@@ -53,6 +53,27 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-28) — a dish typed over another drops the old dish's meat marks (A1, `v31-standard.144`)
+HOUSE walkthrough fix plan §3 A1 (P1-2; friction log 23–25, 90). Wk3 MON lunch "Pulled Pork Sandwich" typed over as
+"Suya Chicken Skewers" kept Pork twice: the main box carried every old tick (the S3 carry, `slotAutoSave`) and the meal
+grid added every ticked box back at Save. So Pork never read as the old dish, Save asked nothing, and the meal stayed a
+pork day (EXPO and HUB showed it unquestioned).
+- **The box** (`doorDropOldMeatMarks`): another dish typed over the main drops the old dish's meat (Pork, Beef, Chicken,
+  Turkey) unless the new words name it (`DOOR_EDITOR_MEAT_DETECT`, turkey
+  bacon is not pork). Its allergens stay, for A2 to place.
+- **The grid** (`doorClearGridMarks`): a mark no box carries any more is unticked, in `slotAutoSave` and the dropdown's
+  new-dish row (`slotSaveManual`). Save's existing question (`doorTicksQuestion`) lists it, Take them off first.
+- **Shared-word mains:** "Pulled Pork Sandwich" → "Pulled Chicken Sandwich" no longer reads as the same dish when the new
+  main names a meat and not the one coming off, so its old meat comes off by default.
+- **Words:** the Edit Menu dropdown says "New dish: “…”. You'll say what it contains next" (was "no allergen data").
+- **Independent review (FIX FIRST), folded:** the first cut dropped marks on every box and on any new words, so a
+  respelling of the vegan hot dog (Wk1 THU) or the halal turkey sausage (Wk2 SUN) lost Processed Meat with no question,
+  and a new main lost Carb-swap by default. Now only the main box drops, only when the new words are another dish
+  (`doorDishesShareWord`: no real word shared), and only the four meats (`DOOR_DROP_MEATS`), never Processed Meat or
+  Carb-swap. The shared-word override never defaults off a meat the halal, no-pork or vegan box carries.
+- **Gate:** `tests/typed_replacement_meat_a1_gate.mjs` (5, frozen Wk3 MON lunch, red 5/5 on `main` `d0bf522`). The new
+  helpers are `typeof`-guarded where gates sandbox `slotAutoSave` without them.
+
 ## Recent (2026-11-28) — a Needs Review answer reaches the resident; an anaphylactic intake is offered the list (A0, `v31-standard.143`)
 HOUSE walkthrough fix plan `conc-kitchen-house/docs/HOUSE_WALKTHROUGH_FIX_PLAN_2026-11-28.md` §3 A0 (status owner §0;
 friction log 91–94). Jason, 2026-11-28: "go". Found with invented residents in the walkthrough deep dive: an import with a
