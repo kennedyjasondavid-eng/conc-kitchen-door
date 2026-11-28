@@ -53,6 +53,23 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-28) — the halal plate is a dish (A5 code, `v31-standard.148`)
+HOUSE walkthrough fix plan §3 A5 (log 12, 20, 33). On a pork night whose halal plate was named only in words (Wk2 TUE
+dinner "Chicken Vindaloo") the halal box was empty and the plate printed no CONTAINS line; a new main asked nothing
+about the halal dish; a chicken change with no halal dish made the sheet invent "Halal Butter Chicken".
+- **Read in** (`doorReadInHalalMain`, before the line read-in and the draft baseline): the halal line's first dish goes
+  into the halal main box when no box holds it; an exact recipe name links with its allergens, else a typed dish.
+- **Always a line:** the vegan and halal plates print CONTAINS, or "Allergens not recorded: check before serving" in red
+  (`doorSectionAllergenStr`, the sheet's `.ps-allergen-unknown`, a red XLSX cell). On today's data exactly the five
+  text-only halal lines read it (Wk1 FRI dinner, Wk2 TUE and THU dinner, Wk3 MON lunch, Wk4 SUN lunch), until A5's data part.
+- **No invented dish** (`getAltMeal` `halal_alt`): "[Halal dish not named: ask the supervisor before service]"; the
+  brackets keep it out of the routing file's `_components`. No published meal hits it today, so routing is unchanged.
+- **Save asks:** a new main asks once about the vegan and halal dishes it still lists (`doorOtherPlatesQuestion`: Keep
+  them / Go back and change them), unless those boxes changed too; meat not halal-certified on a meal with no halal dish
+  asks what halal residents get (`doorHalalUnnamedQuestion`, inside the halal dialog), every week or Just on.
+- **Gate:** browser `tests/browser/halal_plate_a5.mjs` (9, in CI), red 7/9 on `main` `040f288`. Re-pinned with a dated
+  note: `save_dialog_styled_gate` (seven questions).
+
 ## Recent (2026-11-28) — a different dish replaces the menu words (A6, `v31-standard.147`)
 HOUSE walkthrough fix plan §3 A6 (log 16 to 18, 55). Picking Garlic Green Beans for a box that said Steamed Broccoli
 linked the recipe but kept "Steamed Broccoli" as what the menu shows, so the menu, EXPO and HUB still said broccoli.

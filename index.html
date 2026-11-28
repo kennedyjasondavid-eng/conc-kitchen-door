@@ -153,6 +153,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
     [data-theme="dark"] .ps-table th { border-color:#3a4250; }
     [data-theme="dark"] .ps-title { background:#b8a308 !important; color:#1a1a1a !important; }
     [data-theme="dark"] .ps-meal { background:#5c3d24 !important; color:#e8d5c4 !important; }
+    [data-theme="dark"] .ps-meal.ps-allergen-unknown { background:#4a1d1d !important; color:#fca5a5 !important; }
     [data-theme="dark"] .ps-allergen { background:#5c3d24 !important; color:#ffb4b4 !important; }
     [data-theme="dark"] .ps-sect-hdr { background:#a89506 !important; color:#1a1a1a !important; border-color:#a89506; }
     [data-theme="dark"] .ps-total-val { background:#a89506 !important; color:#1a1a1a !important; }
@@ -447,6 +448,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
   .ps-banner-sub { background: #b35555; color: #fff; font-weight: 700; font-size: 11px; text-align: center; }
   .ps-title { background: #ffff00; font-weight: 700; }
   .ps-meal { background: #fce4d6; font-weight: 700; }
+  .ps-meal.ps-allergen-unknown { background: #fee2e2; color: #b91c1c; }
   .ps-allergen { background: #fce4d6; font-weight: 700; color: #cc0000; }
   .ps-sect-hdr { background: #ffff00; font-weight: 700; border-width: 2px; }
   .ps-anaph-hdr { background: #993333; color: #fff; font-weight: 700; border: 2px solid #993333; }
@@ -963,7 +965,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.147';
+const DOOR_APP_VERSION = 'v31-standard.148';
 const DOOR_BUILD_DATE = '2026-11-28';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -15574,10 +15576,9 @@ function getAltMeal(altType, ctx) {
         return ctx.mealHalal.includes(',') ? ctx.mealHalal : withSides(ctx.mealHalal);
       }
       if (ctx.mainAlt) return withSides(ctx.mainAlt);
-      {
-        const _stripped = (ctx.mealName || '').replace(/\b(Pork|Beef)\s+/i, '');
-        return 'Halal ' + (_stripped || ctx.mealName);
-      }
+      // A5 (log 33): never invent a halal dish ("Halal Butter Chicken"). The brackets keep it out of the routing file
+      // _components, which skip a placeholder.
+      return '[Halal dish not named: ask the supervisor before service]';
     case 'nopork_alt':
       // Use No Pork Alt item + sides
       if (ctx.noPorkAlt) return withSides(ctx.noPorkAlt);
@@ -17454,8 +17455,9 @@ function doorSectionAllergenStr(s, pd) {
   // A diabetic plate is the main dish in its whole-wheat version; a dairy-free one is the main without its dairy.
   if (at === 'diabetic_alt') return allergenStr;
   if (at === 'nodairy_alt') return allergenStr.split(',').map(a => a.trim()).filter(a => a && !/dairy|milk|lactose/i.test(a)).join(', ') || null;
-  if (at === 'vegan_alt') return vegAllergenStr;
-  if (at === 'halal_alt') return ctx.halalAllergenStr || null;
+  // A5 (log 12, 33): the vegan and halal plates always say what they contain; with nothing recorded they say so, in red.
+  if (at === 'vegan_alt') return vegAllergenStr || 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING';
+  if (at === 'halal_alt') return ctx.halalAllergenStr || 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING';
   if (at === 'nopork_alt') return ctx.noPorkAllergenStr || null;
   if (s.rule.key === 'soft' && ctx.altMeals && ctx.altMeals.length === 1) {
     const a0 = ctx.altMeals[0];
@@ -22381,6 +22383,28 @@ function doorMakeLineVersion(text) {
 function doorMakeExtrasSlot(text) { const v = doorMakeLineVersion(text); if (v) delete v.mode; return v; }
 // A meal saved before W3b whose vegan (or full halal) line names other sides: read it into versions and extras on
 // open, so the first save keeps it. A line that names no sides keeps the shared ones.
+// A5 (2026-11-28, HOUSE walkthrough fix plan §3 A5, log 12): a halal line held only as words ("Chicken Vindaloo, Rice")
+// is read into the halal main box when no box holds it, as the vegan line is read in below. An exact recipe name links,
+// with its allergens; other words are a typed dish. Read before the draft baseline, so opening changes nothing.
+function doorReadInHalalMain(dayData, period) {
+  if (_slotText(MEAL_SLOT_STATE.mainalt)) return;
+  const text = String((dayData || {})[period + '_halal'] || '').trim();
+  const piece = text.split(',')[0].trim();
+  if (!piece) return;
+  const def = typeof MEAL_SLOT_DEFS !== 'undefined' ? MEAL_SLOT_DEFS.find(d => d.id === 'mainalt') : null;
+  const list = typeof isHubLoaded === 'function' && isHubLoaded() ? DOOR_RECIPE_DATA : [];
+  const hits = list.filter(r => String(r.recipeName || '').toLowerCase() === piece.toLowerCase());
+  const recipe = hits.length === 1 && !(def && typeof doorSlotRefusal === 'function' && doorSlotRefusal(def, hits[0])) ? hits[0] : null;
+  if (recipe) {
+    const linked = (typeof doorMarkLabelUnchecked === 'function' ? doorMarkLabelUnchecked : (x => x))({
+      recipeName: recipe.recipeName, flags: typeof doorLinkFlags === 'function' ? doorLinkFlags(recipe, null) : hubAllergenToFlags(recipe.allergens) }, recipe);
+    if (recipe.recipeName !== piece) linked.displayText = piece;
+    if (recipe.recipeId) linked.recipeId = String(recipe.recipeId);
+    MEAL_SLOT_STATE.mainalt = linked;
+  } else {
+    MEAL_SLOT_STATE.mainalt = { manual: piece, flags: {} };
+  }
+}
 function doorReadInLineVersions(dayData, period) {
   const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const sides = DOOR_LINE_SIDE_IDS.map(id => ({ id, text: _slotText(MEAL_SLOT_STATE[id]) })).filter(x => x.text);
@@ -23566,6 +23590,29 @@ function doorHalalMainChangedSinceOpen() {
   if (!o || o.key !== mcMenuEditKey || !o.dishes) return false;
   return String(o.dishes.mainalt || '').split('|')[0] !== _slotText(MEAL_SLOT_STATE.mainalt);
 }
+// A5 (log 20): a new main asks once about the dishes the vegan and halal plates still get, unless those were changed too.
+function doorOtherPlatesQuestion() {
+  const o = _doorSaveAskAtOpen;
+  if (!o || o.key !== mcMenuEditKey || !o.dishes) return null;
+  const was = id => String(o.dishes[id] || '').split('|')[0];
+  const oldMain = was('main'), newMain = _slotText(MEAL_SLOT_STATE.main);
+  if (!oldMain || !newMain || oldMain.trim().toLowerCase() === newMain.trim().toLowerCase()) return null;
+  const items = [];
+  [['veganalt', 'Vegan plate'], ['mainalt', 'Halal plate']].forEach(([id, plate]) => {
+    const now = _slotText(MEAL_SLOT_STATE[id]);
+    if (now && was(id) === now) items.push(plate + ': ' + now);
+  });
+  if (!items.length) return null;
+  return { title: 'Keep the vegan and halal dishes?', lines: ['The main is now “' + newMain + '” (was “' + oldMain + '”). The other plates still get:'],
+    items, goLabel: 'Keep them', cancelLabel: 'Go back and change them' };
+}
+// A5 (log 33): meat that is not halal-certified, on a meal with no halal dish, leaves halal residents with nothing named.
+function doorHalalUnnamedQuestion() {
+  if (_slotText(MEAL_SLOT_STATE.mainalt)) return null;
+  return { title: 'What do halal residents get?', danger: false,
+    lines: ['This meat is not halal-certified, and the halal plate has no dish named. The plating sheet will say the halal dish is not named until one is.'],
+    goLabel: 'Save anyway', cancelLabel: 'Go back and name the halal main' };
+}
 function doorMeatChangedSinceOpen(slotId) {
   const o = _doorSaveAskAtOpen;
   if (!o || o.key !== mcMenuEditKey) return true;   // unknown: ask, as before
@@ -23802,6 +23849,13 @@ async function saveMenuEdit() {
     if (editSession && _doorMenuDraftBaseline !== editSession) return;
     if (!ok) return;
   }
+  const _platesAsk = doorOtherPlatesQuestion();
+  if (_platesAsk) {
+    const ok = await doorAsk(_platesAsk);
+    if (mcMenuEditKey !== editKey) return;
+    if (editSession && _doorMenuDraftBaseline !== editSession) return;
+    if (!ok) return;
+  }
   _doorSaveNote = _heldNotSaved.length ? 'Not saved: ' + _heldNotSaved.join(', ') + ' (see the note under the box).' : '';
   // Halal cert question is about the Main Alt protein specifically:
   // - On pork days: halal section activates regardless, question is about Main Alt
@@ -23831,9 +23885,14 @@ async function saveMenuEdit() {
     };
     const askAbout = hasPorkInMain ? altMeatProteins : mainMeatProteins;
     return new Promise(resolve => {
-      _showHalalCertDialog(askAbout.join(' & '), hasPorkInMain, slotBreakdown, (isHalal) => {
+      _showHalalCertDialog(askAbout.join(' & '), hasPorkInMain, slotBreakdown, async (isHalal) => {
         if (mcMenuEditKey !== editKey || (editSession && _doorMenuDraftBaseline !== editSession)) { resolve(false); return; }
         flags.halalCertifiedMeat = isHalal;
+        const _unnamed = !isHalal && !hasPorkInMain ? doorHalalUnnamedQuestion() : null;
+        if (_unnamed) {
+          const ok = await doorAsk(_unnamed);
+          if (!ok || mcMenuEditKey !== editKey || (editSession && _doorMenuDraftBaseline !== editSession)) { resolve(false); return; }
+        }
         resolve(_finishMenuSave(name, veg, flags));
       }, () => resolve(false));
     });
@@ -24427,6 +24486,7 @@ function openMenuEdit(week, day, period) {
     const rotFlags = dayData[period + '_flags'];
     if (rotFlags && MEAL_SLOT_STATE['main']) MEAL_SLOT_STATE['main'].flags = {...rotFlags};
   }
+  if (period !== 'breakfast') { try { doorReadInHalalMain(dayData, period); } catch (e) { console.warn('[A5] halal read-in:', e); } }
   if (period !== 'breakfast') { try { doorReadInLineVersions(dayData, period); } catch (e) { console.warn('[W3b] line read-in:', e); } }
 
   // Pre-populate alternative meals
@@ -28696,12 +28756,13 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
     // halal_alt / nopork_alt: from slot-computed halalAllergenStr / noPorkAllergenStr
     // soft: per-alt-meal flags from supervisor (only when a single alt covers everyone)
     // gf/noproc: different meal — don't inherit main allergens
-    const sectionAllergenStr = doorSectionAllergenStr(s, pd);
-    const altMealLine = sectionAllergenStr
-      ? altMeal + '  |  CONTAINS: ' + sectionAllergenStr
-      : altMeal;
+    const _sectionAllergen = doorSectionAllergenStr(s, pd);
+    const _allergenUnknown = _sectionAllergen === 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING';
+    const altMealLine = _allergenUnknown ? altMeal + '  |  Allergens not recorded: check before serving'
+      : _sectionAllergen ? altMeal + '  |  CONTAINS: ' + _sectionAllergen : altMeal;
+    const sectionAllergenStr = _allergenUnknown ? null : _sectionAllergen;
     addMerged(title, F.stdB, 'FFFF00', B.thick, 16);
-    addMerged(altMealLine, F.stdB, 'FCE4D6', B.thin, 22);
+    addMerged(altMealLine, F.stdB, _allergenUnknown ? 'FF9999' : 'FCE4D6', B.thin, 22);
     const hasMultiAlts = s.rule.key === 'soft' && ctx.altMeals && ctx.altMeals.length > 1;
     s.residents.forEach(r => {
       const isDiab = hasCarbAccommodation(r);
@@ -29422,16 +29483,17 @@ function buildPlatingHtml(pd, isTest) {
     restCount += res.length;
     sectNum++;
     const altMeal = breakfastGap && s.rule.altType === 'gf_alt' ? 'UNRESOLVED — specify the gluten-free breakfast' : getAltMeal(s.rule.altType, ctx);
-    const sectionAllergenStr = doorSectionAllergenStr(s, pd);
-    const altMealLine = sectionAllergenStr
-      ? altMeal + '  |  CONTAINS: ' + sectionAllergenStr
-      : altMeal;
+    const _sectionAllergen = doorSectionAllergenStr(s, pd);
+    const _allergenUnknown = _sectionAllergen === 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING';
+    const altMealLine = _allergenUnknown ? altMeal + '  |  Allergens not recorded: check before serving'
+      : _sectionAllergen ? altMeal + '  |  CONTAINS: ' + _sectionAllergen : altMeal;
+    const sectionAllergenStr = _allergenUnknown ? null : _sectionAllergen;
     const mergeNote = s._mergedLabels ? ' incl. ' + s._mergedLabels.join(', ') : '';
     const title = `Special Meal ${sectNum} (${s.rule.label}${mergeNote})`;
     const sectionLabel = s.rule.key === 'soft' ? 'Alternative Meals' : s.rule.key === 'diabetic' ? 'Diabetic / Low Carb' : s.rule.label;
     const titleLine = `Special Meal ${sectNum} (${sectionLabel}${mergeNote})`;
     h += `<tr><td colspan="3" class="ps-sect-hdr">${escapeHtml(titleLine)}</td></tr>`;
-    h += `<tr><td colspan="3" class="ps-meal">${escapeHtml(altMealLine)}</td></tr>`;
+    h += `<tr><td colspan="3" class="ps-meal${_allergenUnknown ? ' ps-allergen-unknown' : ''}">${escapeHtml(altMealLine)}</td></tr>`;
     const hasMultiAlts = s.rule.key === 'soft' && ctx.altMeals && ctx.altMeals.length > 1;
     res.forEach(r => {
       const isDiab  = hasCarbAccommodation(r);
@@ -29723,7 +29785,7 @@ function openDemoFile(filename, idx) {
     const w = window.open('', '_blank');
     w.document.write(`<!DOCTYPE html><html><head><title>${escapeHtml(filename)}</title>
     <style>${sharedStyles}
-      .ps-title{font-weight:700;font-size:14px;} .ps-meal{background:#fff9e6;} .ps-allergen{color:#c00;font-weight:700;}
+      .ps-title{font-weight:700;font-size:14px;} .ps-meal{background:#fff9e6;} .ps-meal.ps-allergen-unknown{background:#fee2e2;color:#b91c1c;} .ps-allergen{color:#c00;font-weight:700;}
       .ps-sect-hdr{background:#ffff00;font-weight:700;} .ps-sect-total{background:#f0f0f0;font-weight:700;}
       .ps-anaph-hdr{background:#cc0000;color:#fff;font-weight:700;} .ps-anaph-row{background:#f2dcdc;font-weight:700;color:#8b0000;}
       .ps-roommate-row{background:#fde8e8;} .ps-diabetic{background:#e8f0ff;}

@@ -78,7 +78,9 @@ test('1. saveMenuEdit asks through doorAsk — no browser confirm() left in Save
   // Review fold (2026-11-19): a fourth, any allergen removal (keep by default), asked whatever the main did.
   // Re-pinned 2026-11-28 (A2): a fifth, before the removal question: an allergen a dish still on the plate names moves to
   // that dish (or stays), never offered off.
-  assert.equal((save.match(/await doorAsk\(/g) || []).length, 5, 'the five questions use doorAsk');
+  // Re-pinned 2026-11-28 (A5): a sixth, a new main asks about the vegan and halal dishes; a seventh, inside the halal
+  // dialog, asks what halal residents get when the meat is not halal-certified and no halal dish is named.
+  assert.equal((save.match(/await doorAsk\(/g) || []).length, 7, 'the seven questions use doorAsk');
   assert.ok(!save.includes('doorRunOnSlots('), 'the run-on box is not a Save question');
 });
 
@@ -91,9 +93,11 @@ test('2. after the answer, Save stops if a different meal is open', () => {
   const first = save.indexOf('if (mcMenuEditKey !== editKey) return;', firstAsk);
   // Re-pinned 2026-11-20 (line words kept): the vegan line is built through doorEditedVegLine().
   assert.ok(first > firstAsk && first < save.indexOf('doorEditedVegLine()'), 'the first question is re-checked before anything is built');
-  const last = save.lastIndexOf('await doorAsk(');
+  // Re-pinned 2026-11-28 (A5): the last question before the halal dialog, and the one inside it, each re-check.
+  const last = save.lastIndexOf('await doorAsk(', save.indexOf('_showHalalCertDialog('));
   const lastRecheck = save.indexOf('if (mcMenuEditKey !== editKey) return;', last);
   assert.ok(lastRecheck > last && lastRecheck < save.indexOf('_finishMenuSave('), 'the last question is re-checked before the meal is written');
+  assert.match(save, /const ok = await doorAsk\(_unnamed\);\s*if \(!ok \|\| mcMenuEditKey !== editKey/, 'the question inside the halal dialog is re-checked too');
 });
 
 test('3. the dialog writes its text as text, never as HTML', () => {
