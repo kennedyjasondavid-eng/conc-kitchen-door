@@ -15576,9 +15576,14 @@ function getAltMeal(altType, ctx) {
         return ctx.mealHalal.includes(',') ? ctx.mealHalal : withSides(ctx.mealHalal);
       }
       if (ctx.mainAlt) return withSides(ctx.mainAlt);
-      // A5 (log 33): never invent a halal dish ("Halal Butter Chicken"). The brackets keep it out of the routing file
-      // _components, which skip a placeholder.
-      return '[Halal dish not named: ask the supervisor before service]';
+      // A5 (log 33): never invent a lunch or dinner halal dish ("Halal Butter Chicken"). The brackets keep it out of the
+      // routing file _components, which skip a placeholder. A breakfast keeps its halal version of the meal: it has no
+      // halal box to name one in, and the kitchen serves it ("Halal Scrambled eggs and sausage").
+      if (ctx && ctx._period && ctx._period !== 'breakfast') return '[Halal dish not named: ask the supervisor before service]';
+      {
+        const _stripped = (ctx.mealName || '').replace(/\b(Pork|Beef)\s+/i, '');
+        return 'Halal ' + (_stripped || ctx.mealName);
+      }
     case 'nopork_alt':
       // Use No Pork Alt item + sides
       if (ctx.noPorkAlt) return withSides(ctx.noPorkAlt);
@@ -17456,8 +17461,10 @@ function doorSectionAllergenStr(s, pd) {
   if (at === 'diabetic_alt') return allergenStr;
   if (at === 'nodairy_alt') return allergenStr.split(',').map(a => a.trim()).filter(a => a && !/dairy|milk|lactose/i.test(a)).join(', ') || null;
   // A5 (log 12, 33): the vegan and halal plates always say what they contain; with nothing recorded they say so, in red.
-  if (at === 'vegan_alt') return vegAllergenStr || 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING';
-  if (at === 'halal_alt') return ctx.halalAllergenStr || 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING';
+  // A breakfast keeps today's line: it has no halal or vegan box to record them in yet, so a red line could not be cleared.
+  const _bf = ctx && ctx._period === 'breakfast';
+  if (at === 'vegan_alt') return vegAllergenStr || (_bf ? vegAllergenStr : 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING');
+  if (at === 'halal_alt') return ctx.halalAllergenStr || (_bf ? null : 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING');
   if (at === 'nopork_alt') return ctx.noPorkAllergenStr || null;
   if (s.rule.key === 'soft' && ctx.altMeals && ctx.altMeals.length === 1) {
     const a0 = ctx.altMeals[0];
@@ -22404,6 +22411,9 @@ function doorReadInHalalMain(dayData, period) {
   } else {
     MEAL_SLOT_STATE.mainalt = { manual: piece, flags: {} };
   }
+  // Review fold (P1, P2): a box read in only shows the dish. It is never saved and its meat never reaches the regular
+  // meal until someone picks, types or answers in it (each of those writes a new box without this mark).
+  MEAL_SLOT_STATE.mainalt._readIn = true;
 }
 function doorReadInLineVersions(dayData, period) {
   const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -22497,6 +22507,7 @@ function _buildSlotSnapshot() {
   const snap = {};
   MEAL_SLOT_DEFS.forEach(d => {
     const s = MEAL_SLOT_STATE[d.id];
+    if (s && s._readIn) return;   // A5 review fold: a halal dish read in from the words is not saved until someone edits it
     if (s) {
       if (s.recipeName) {
         snap[d.id] = { recipeName: s.recipeName, flags: s.flags || {} };
@@ -23597,6 +23608,7 @@ function doorOtherPlatesQuestion() {
   const was = id => String(o.dishes[id] || '').split('|')[0];
   const oldMain = was('main'), newMain = _slotText(MEAL_SLOT_STATE.main);
   if (!oldMain || !newMain || oldMain.trim().toLowerCase() === newMain.trim().toLowerCase()) return null;
+  if (typeof doorDishesShareWord === 'function' && doorDishesShareWord(oldMain, newMain)) return null;   // a respelling, the same dish
   const items = [];
   [['veganalt', 'Vegan plate'], ['mainalt', 'Halal plate']].forEach(([id, plate]) => {
     const now = _slotText(MEAL_SLOT_STATE[id]);
@@ -23768,6 +23780,8 @@ async function saveMenuEdit() {
     // Recipe-attach S3 (meat union, belt-and-suspenders): scan the recipe name AND the display rename AND any manual text.
     // Meat is name-derived and this only SETS flags. THIS SAVE SITE IS THE SOLE AUTHORITY for hasPork/hasBeef:
     // computePlatingData does not re-detect them. S2b: one reader, doorEditorDetectMeat, shared with the plate summary.
+    // A5 review fold (P2): a halal dish only read in from the words adds no meat to the regular meal.
+    if (MEAL_SLOT_STATE[slotId] && MEAL_SLOT_STATE[slotId]._readIn) return [];
     return doorEditorDetectMeat(slotId);
   }
 
@@ -24144,7 +24158,9 @@ function doorEditorDetectMeat(slotId) {
   // S2b: "turkey bacon" is not pork (the import reads it so too, nameDetectFlags). Re-saving a Monday breakfast
   // ("Pancakes, turkey bacon, ...") added a false Pork tick, which makes it a pork day and clears its halal mark.
   const v = val.replace(/turkey bacon/gi, 'turkey');
-  return DOOR_EDITOR_MEAT_DETECT.filter(m => m.kw.test(v)).map(m => ({ ...m }));
+  // A5 review fold: a dish named halal is never pork ("Halal beef sausages" read as pork through "sausage").
+  const halal = /\bhalal\b/i.test(v);
+  return DOOR_EDITOR_MEAT_DETECT.filter(m => m.kw.test(v) && !(halal && m.flag === 'hasPork')).map(m => ({ ...m }));
 }
 const DOOR_SUMMARY_SKIP = { isSpicy: 1, isCarb: 1, halalCertifiedMeat: 1, hasProcessedMeat: 1, hasPork: 1, hasBeef: 1, hasChicken: 1, hasTurkey: 1 };
 // S2b: the plate summary. Each plate as the sheet prints it; a dish whose label is not checked in amber; a halal dish named
@@ -28237,7 +28253,12 @@ function doorPlateFacts(dayData, period, opts) {
   // as a floor, as the vegan line does. Its section printed no CONTAINS, and its rows read the main meal only, so a
   // Halal + No Eggs resident was given Wk2 SAT's halal breaded chicken burger (egg) with nothing said.
   const halalSlots = dayData[period + '_slots'];
-  const halalAllergenStr = (halalSlots && halalSlots.mainalt && (halalSlots.mainalt.recipeName || halalSlots.mainalt.manual))
+  // A5 review fold (P1): a typed halal dish nobody has answered (no tick, not declared) has no allergens recorded, so the
+  // plate reads "not recorded" in red rather than the main dish allergens.
+  const _halalTyped = halalSlots && halalSlots.mainalt && !halalSlots.mainalt.recipeName && halalSlots.mainalt.manual;
+  const _halalUnanswered = _halalTyped && halalSlots.mainalt.declared !== true
+    && !Object.keys(halalSlots.mainalt.flags || {}).some(k => halalSlots.mainalt.flags[k] === true && k !== 'isSpicy' && k !== 'isCarb');
+  const halalAllergenStr = _halalUnanswered ? null : (halalSlots && halalSlots.mainalt && (halalSlots.mainalt.recipeName || halalSlots.mainalt.manual))
     ? mergeVegAltAllergenFloor(getVegAltSlotAllergenStr(halalSlots, ['mainalt', 'starch', 'vegside', 'xtra']),
         flagsToAllergenStr({ ...mealFlags, hasPork: false }).toUpperCase())
         // the halal plate has no pork, whatever a slot's copied ticks say (Wk4 FRI's "Tandoori Chicken" carries hasPork)
@@ -28461,7 +28482,7 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
   const halalCount = sections.filter(s=>s.rule.key==='halal').reduce((sum,s)=>sum+s.residents.length,0);
   const veganCount = sections.filter(s=>s.rule.key==='vegan').reduce((sum,s)=>sum+s.residents.length,0);
   const diabCount = registry.filter(r => (r.tags||[]).includes('Diabetic')).length;
-  const ctx = {mealName, mealVeg, allergenStr, softAlt: mealSoftAlt, altMeals: mealAltMeals, altMealsNone: mealAltMealsNone, noPorkAlt: mealNoPorkAlt, mainAlt: mealMainAlt, mainItem: mealMainItem, sides: mealSides, mealFlags, _gfAlt: mealGfAlt, halalAllergenStr, noPorkAllergenStr: null, mealHalal: mealHalal, ...mealKitchenAlts};
+  const ctx = {_period: period, mealName, mealVeg, allergenStr, softAlt: mealSoftAlt, altMeals: mealAltMeals, altMealsNone: mealAltMealsNone, noPorkAlt: mealNoPorkAlt, mainAlt: mealMainAlt, mainItem: mealMainItem, sides: mealSides, mealFlags, _gfAlt: mealGfAlt, halalAllergenStr, noPorkAllergenStr: null, mealHalal: mealHalal, ...mealKitchenAlts};
 
   // v31: Regular-with-notes — find Regular residents with active conflicts or service notes
   const regularNotes = [];

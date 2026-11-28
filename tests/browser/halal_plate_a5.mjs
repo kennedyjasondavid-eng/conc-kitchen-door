@@ -61,8 +61,20 @@ try {
     const hs = pd.sections.find((s) => s.rule.altType === 'halal_alt' && s.residents.length);
     out.halalStr = hs ? doorSectionAllergenStr(hs, pd) : null;
     closeMenuEdit(true);
-    // 3. Wk2 SAT lunch: a new main asks about the vegan and halal dishes
+    // 2d (review fold P1, P2): an unrelated Save on Wk2 THU dinner (a Mushroom tick) leaves the read-in halal dish
+    // unsaved: the halal plate still reads not recorded, and the regular meal gains no Beef.
     new MutationObserver(() => { const y = document.getElementById('_halal-yes'); if (y) y.click(); }).observe(document.body, { childList: true, subtree: true });
+    openMenuEdit(2, 'THURSDAY', 'dinner');
+    const box = document.getElementById('mc-edit-flag-hasMushroom');
+    if (box && !box.checked) box.click();
+    await Promise.race([saveMenuEdit(), new Promise((res) => setTimeout(res, 4000))]);
+    if (mcMenuEditKey) closeMenuEdit(true);
+    const thu = getMenuData()['2'].THURSDAY;
+    const pdT = computePlatingData('dinner', 2, 'THURSDAY');
+    const hT = pdT.sections.find((s) => s.rule.altType === 'halal_alt' && s.residents.length);
+    out.unrelated = { mushroom: !!(thu.dinner_flags || {}).hasMushroom, beef: !!(thu.dinner_flags || {}).hasBeef,
+      mainalt: !!((thu.dinner_slots || {}).mainalt), halal: hT ? doorSectionAllergenStr(hT, pdT) : null };
+    // 3. Wk2 SAT lunch: a new main asks about the vegan and halal dishes
     openMenuEdit(2, 'SATURDAY', 'lunch');
     MEAL_SLOT_STATE.main = { manual: 'Fish Tacos', flags: { hasFish: true }, declared: true };
     renderSlots(); updateSlotSummary();
@@ -74,6 +86,8 @@ try {
   check('2a the halal line is read into the halal main box (Chicken Vindaloo)', r.readIn === 'Chicken Vindaloo', r.readIn);
   check('2b opening the meal changes nothing', r.dirty === false, r.dirty);
   check('2c Wk2 TUE dinner’s halal plate prints a line', !!r.halalStr, r.halalStr);
+  check('2d an unrelated Save keeps the read-in halal dish unsaved: the plate still reads not recorded, no Beef on the meal',
+    r.unrelated.mushroom && !r.unrelated.beef && !r.unrelated.mainalt && /NOT RECORDED/.test(r.unrelated.halal || ''), r.unrelated);
   check('3 a new main on Wk2 SAT lunch asks about the vegan and halal dishes', r.platesAsk && r.platesAsk.items.some((i) => /^Halal plate: Halal breaded chicken burgers/i.test(i)), r.platesAsk);
   // 4. a one-date chicken change on a meal with no halal dish (a fresh page, no auto-yes)
   const p2 = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -104,11 +118,14 @@ try {
     renderSlots(); updateSlotSummary();
     await Promise.race([saveMenuEdit(), new Promise((res) => setTimeout(res, 4000))]);
     const q = asked.find((x) => /What do halal residents get/.test(x.title || ''));
-    const pd = { ctx: { mealName: 'Butter Chicken, Rice', sides: 'Rice' } };
-    return { target, just: window.__justOn, asked: asked.map(x => x.title), when: _doorSaveWhen, q: q || null, invented: getAltMeal('halal_alt', pd.ctx) };
+    const pd = { ctx: { _period: 'lunch', mealName: 'Butter Chicken, Rice', sides: 'Rice' } };
+    // a breakfast keeps its halal version of the meal (no halal box to name one in yet)
+    const bf = getAltMeal('halal_alt', { _period: 'breakfast', mealName: 'Scrambled eggs & sausage, roll', sides: '' });
+    return { bf, target, just: window.__justOn, asked: asked.map(x => x.title), when: _doorSaveWhen, q: q || null, invented: getAltMeal('halal_alt', pd.ctx) };
   });
   check('4a a one-date chicken change on a meal with no halal dish asks what halal residents get', r4.q && /halal plate has no dish named/.test(r4.q.lines[0]), r4);
   check('4b the sheet invents no halal dish', !/^Halal /.test(r4.invented) && /not named/.test(r4.invented), r4.invented);
+  check('4c a breakfast keeps its halal version of the meal', r4.bf === 'Halal Scrambled eggs & sausage, roll', r4.bf);
   check('no uncaught browser errors', errors.length === 0, errors);
 } finally { await browser.close(); }
 const failed = results.filter((x) => !x.pass).length;

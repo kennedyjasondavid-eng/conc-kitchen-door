@@ -67,8 +67,17 @@ about the halal dish; a chicken change with no halal dish made the sheet invent 
 - **Save asks:** a new main asks once about the vegan and halal dishes it still lists (`doorOtherPlatesQuestion`: Keep
   them / Go back and change them), unless those boxes changed too; meat not halal-certified on a meal with no halal dish
   asks what halal residents get (`doorHalalUnnamedQuestion`, inside the halal dialog), every week or Just on.
-- **Gate:** browser `tests/browser/halal_plate_a5.mjs` (9, in CI), red 7/9 on `main` `040f288`. Re-pinned with a dated
-  note: `save_dialog_styled_gate` (seven questions).
+- **Breakfast is unchanged:** it has no halal or vegan box yet, so it keeps "Halal <breakfast>" and today's line (a red
+  line nobody can clear would train staff to ignore red). The plating context carries the period (`ctx._period`).
+- **Independent review (FIX FIRST), folded:** P1, the read-in box became saved data on any later Save, so the halal plate
+  then printed the main dish's allergens as its CONTAINS; P2, its meat (Beef from "Halal beef sausages") was added to the
+  regular meal. A read-in box (`_readIn`) is never saved (`_buildSlotSnapshot`) and adds no meat (`_detectInSlot`) until
+  someone edits it; a typed halal dish nobody answered reads "not recorded" (`doorPlateFacts`); a dish named halal is never
+  read as pork (`doorEditorDetectMeat`); a respelled main asks nothing. Noted, not changed: a plate checked with no
+  allergens cannot yet be told from one with no data; a resident on a "not recorded" plate gets no row note of its own.
+- **Gate:** browser `tests/browser/halal_plate_a5.mjs` (11, in CI), red on `main` `040f288`. Re-pinned with dated notes:
+  `save_dialog_styled_gate` (seven questions), browser `plain_plate_options` (the red line switched off for its identity
+  check).
 
 ## Recent (2026-11-28) — a different dish replaces the menu words (A6, `v31-standard.147`)
 HOUSE walkthrough fix plan §3 A6 (log 16 to 18, 55). Picking Garlic Green Beans for a box that said Steamed Broccoli
