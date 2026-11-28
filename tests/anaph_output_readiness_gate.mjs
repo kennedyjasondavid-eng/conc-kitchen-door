@@ -153,7 +153,7 @@ function generateBox(proceed) {
   const c=transitionBox(); vm.runInContext(fn('generateFiles'),c);
   const store={},elements={}; const el=id=>elements[id]||(elements[id]={textContent:'',style:{},querySelector:()=>({checked:true})});
   Object.assign(c,{_doorGenerateBusy:false,ensureOperatorName:()=>true,doorAskGenerateWithoutKitchenList:async()=>true,
-    doorTakeNewerKitchenList:async()=>{},doorAskDischargedAnaphRooms:async()=>{},doorAskAnaphRoomsNamingNoAllergen:async()=>[],
+    doorTakeNewerKitchenList:async()=>{},doorAskDischargedAnaphRooms:async()=>{},doorAskAnaphCandidates:async()=>true /* re-pinned 2026-11-28 (A0): Generate asks about meal-list anaphylactic text */,doorAskAnaphRoomsNamingNoAllergen:async()=>[],
     doorAsk:async q=>{c.asked.push(q);return proceed;},asked:[],document:{getElementById:el,querySelector:()=>el('publish')},
     localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;c.writes.push(k);},removeItem:k=>{delete store[k];c.writes.push('REMOVE '+k);}},
     RECENT_LOG:[],showScreen:()=>{},updateRevertButton:()=>{},renderQueue:()=>{},updateBadge:()=>{},saveRecentLog:()=>{},

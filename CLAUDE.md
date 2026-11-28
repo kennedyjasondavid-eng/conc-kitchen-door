@@ -53,6 +53,44 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-28) — a Needs Review answer reaches the resident; an anaphylactic intake is offered the list (A0, `v31-standard.143`)
+HOUSE walkthrough fix plan `conc-kitchen-house/docs/HOUSE_WALKTHROUGH_FIX_PLAN_2026-11-28.md` §3 A0 (status owner §0;
+friction log 91–94). Jason, 2026-11-28: "go". Found with invented residents in the walkthrough deep dive: an import with a
+new intake "Halal, Peanut allergy - ANAPHYLACTIC (epipen)" answered No Peanuts in Needs Review was saved as Halal only, and
+an update's answered No Spicy was lost.
+- **Where an answer lands** (`doorNrApplyAnswer`, `doorNrQueuedChange`): `nrDoneReview` wrote to `REGISTRY_MAP[room]`
+  (`if (!r) return;` for an intake), then Generate applied the import's queued change over it
+  (`doorRegistryQueueTransition` replaces the tags from `c.tags`). Now, with a change queued for the room, the answer goes
+  only onto that change (its tags, `tagLabels`, the plate worked out again with `routeResident`, a note on `serviceNote`),
+  never onto the record (for an intake into an occupied room it is the old resident's). With no queued change it goes onto
+  the record, whose allergen, accommodation and routing lists and section now follow its tags (`doorNrSetRecordTags`).
+  What was written is kept in `concNRApplied`, so Undo (`nrUndoReview`, which left writes in place before) puts it back.
+  The import dialog's own answers also work out the plate again (`existing_q.route`). The bug was import-only: Enter
+  Changes and the Intake Portal raise no Needs Review items.
+- **The anaphylactic list** (`doorMarkAnaphCandidates`, `doorAnaphCandidatesToAsk`, `doorAskAnaphCandidates`): a queued
+  change whose meal-list text says anaphylactic, allergic or EpiPen carries it (`c.anaphCandidate`). Generate asks once,
+  before the other anaphylactic questions: "Put it on the list, for peanuts?" (**Put it on the list** sets `c.isAnaph`,
+  which the intake and update read; **Not anaphylactic** is kept as `c.anaphAsked`; **Go back** stops Generate). With no
+  allergen read it asks to go back and answer Needs Review first. Needs a look shows a red line until then. DOOR never adds
+  a room by itself.
+- **The parser** (`DOOR_ALLERGY_FOODS`, `DOOR_ANAPH_SIGNAL_RE`): "<food> allergy", "allergic to <food>", "anaphylactic to
+  <food>" and "allergy to <food>" read for every family DOOR reads as a "No" restriction (seafood is fish and shellfish).
+  "anaphylactic", "EpiPen", "severe" are signals, never foods: dropped once an allergen is read, else asked about (never
+  "epipen / No epipen"). All 62 restriction texts in the repo (`door_state.json`, `learned_nr.json`) parse as before.
+- **Receipt:** the 5 rooms with answered tags in `learned_nr.json` and the 3 "classified as" entries in `recent_log.json`
+  all hold their answer on today's list, so no real resident lost one.
+- **Independent review (FIX FIRST), folded:** P1, a reassign ignored "Put it on the list" (the reassign branch of
+  `doorRegistryQueueTransition` now reads `c.isAnaph`) and dropped an answered note (P2-3, now applied). P2: EpiPen after a
+  "No X," entry was still asked as a food (the signal reads an implied "No"); "severe" and "life-threatening" mark a row as
+  possibly anaphylactic. P3: Undo takes off only the tags the answer added, keeping an edit made since; the plate is worked
+  out with the anaphylactic state; an answer with nowhere to land (a reload empties the in-memory queue) says so; a plain
+  "nut allergy" reads as peanuts and tree nuts; "oat/coconut/soy milk allergy" is not dairy. Noted, not changed: the record
+  path is written in memory and saved at Generate, after Generate takes the kitchen's newer list (older behaviour).
+- **Gate:** `tests/needs_review_reaches_a0_gate.mjs` (7, red 7/7 on `main` `1985fdb`). Re-pinned with dated notes:
+  `ambiguous_token_confirm_gate` (loads the A0 helpers), `anaph_output_readiness_gate` (stubs the new question),
+  `compliance_docs_c1_gate` 9 (the writer is `doorNrApplyAnswer`). Real page (invented residents, 1280 and 390 px): both
+  answers survive Generate and 3725 lands on the list, no page errors.
+
 ## Recent (2026-11-25) — Wk2 FRI lunch's Vegetarian Chili carries Mushroom (menu data, publication 60)
 Jason, 2026-11-25: "Yes, tick Mushroom". Vegetarian Chili is the Beef Chili pot's vegan batch, made with the house Vegan
 Meat Replacement. CODEX's new Beef Chili record (conc-recipe-hub #418) lists Mushroom for the replacement's button

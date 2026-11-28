@@ -963,7 +963,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.142';
+const DOOR_APP_VERSION = 'v31-standard.143';
 const DOOR_BUILD_DATE = '2026-11-28';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -7418,6 +7418,114 @@ function nrRemovePending(room, idx) {
   buildReview();
 }
 
+// A0 (2026-11-28, walkthrough deep dive R-1): where a Needs Review answer lands. The import queues its change for the
+// room first, and Generate applies that change over the resident (doorRegistryQueueTransition replaces the tags from
+// c.tags). So an answer written only to the resident was dropped for an intake (no record yet) and overwritten for an
+// update: an intake written "Peanut allergy - ANAPHYLACTIC" and answered No Peanuts was saved as Halal only. Now, when
+// a change is queued for the room, the answer goes onto that change and never onto the record, which for an intake into
+// an occupied room is the old resident. With no queued change it goes onto the record, as before. Either way the state
+// before is kept (concNRApplied), so Undo puts it back.
+function doorNrQueuedChange(queue, room) {
+  const key = String(room || '').toLowerCase();
+  for (let i = (queue || []).length - 1; i >= 0; i--) {
+    const c = queue[i];
+    if (c && String(c.room || '').toLowerCase() === key && c.type !== 'discharge' && c.type !== 'switch') return c;
+  }
+  return null;
+}
+const DOOR_NR_RECORD_FIELDS = ['tags', 'rawRestriction', 'serviceNote', 'restrictions', 'allergenFlags', 'accommodations',
+  'preferences', 'avoidances', 'section', 'docs', 'confirm'];
+function doorNrSetRecordTags(r, labels, routeFn) {
+  r.tags = labels.length ? labels : ['Regular'];
+  r.rawRestriction = r.tags.join(', ');
+  r.restrictions = labels.filter(t => ROUTING_TAGS.has(t)); if (!r.restrictions.length) r.restrictions = ['Regular'];
+  r.allergenFlags = labels.filter(t => ALLERGEN_TAGS.has(t));
+  r.accommodations = labels.filter(t => ACCOMMODATION_TAGS.has(t));
+  r.preferences = r.accommodations;
+  r.avoidances = [...r.allergenFlags, ...r.accommodations];
+  if (routeFn) {
+    const keys = {};
+    labels.forEach(l => { const k = Object.keys(TAG_LABELS_MAP).find(x => TAG_LABELS_MAP[x] === l); if (k) keys[k] = true; });
+    const route = routeFn(keys, r.room); if (route) r.section = route;
+  }
+}
+// ctx: { queue, registryMap, route(tags, room), nrText }. Returns what Undo needs.
+function doorNrApplyAnswer(room, pending, ctx) {
+  const c = doorNrQueuedChange(ctx.queue, room);
+  if (c) {
+    const before = { tags: { ...(c.tags || {}) }, tagLabels: (c.tagLabels || []).slice(), route: c.route, serviceNote: c.serviceNote };
+    const added = [], removed = [];
+    c.tags = c.tags || {};
+    let tagsChanged = false;
+    pending.forEach(d => {
+      if (d.action === 'map' && d.value && TAG_LABELS_MAP[d.value]) {
+        if (!c.tags[d.value]) { c.tags[d.value] = true; tagsChanged = true; added.push(d.value); }
+        Object.keys(c.tags).forEach(k => { if (TAG_LABELS_MAP[k] === 'Regular') { delete c.tags[k]; removed.push(k); } });
+      } else if (d.action === 'note' && d.value) {
+        c.serviceNote = dedupeServiceNote(c.serviceNote, d.value);
+      } else if (d.action === 'note' && ctx.nrText) {
+        c.serviceNote = dedupeServiceNote(c.serviceNote, ctx.nrText);
+      }
+    });
+    if (tagsChanged) {
+      c.tagLabels = importTagLabels(c.tags);
+      if (ctx.route) c.route = ctx.route(c.tags, c.room, !!c.isAnaph);
+    }
+    // Undo takes off only what the answer added (review P3), so an edit made in the queue since is kept.
+    return { to: 'queue', room: c.room, type: c.type, before, added, removed, noteAfter: c.serviceNote };
+  }
+  const r = ctx.registryMap[String(room).toLowerCase()];
+  if (!r) return { to: 'none', room };
+  const before = JSON.parse(JSON.stringify(DOOR_NR_RECORD_FIELDS.reduce((o, f) => { if (f in r) o[f] = r[f]; return o; }, {})));
+  pending.forEach(d => {
+    if (d.action === 'map' && d.value) {
+      const label = TAG_LABELS_MAP[d.value];
+      if (label && !(r.tags || []).includes(label)) {
+        // .142: the restriction text follows the tags, as every other tag writer does. A0: so do the lists read from
+        // the tags (allergens, accommodations, routing restrictions) and the stored section.
+        doorNrSetRecordTags(r, (r.tags || []).filter(t => t !== 'Regular').concat(label), ctx.route);
+        doorApplyDocTags(r, r.tags, {});   // compliance C1: a restriction added here that needs a note shows for review
+      }
+    }
+    if (d.action === 'note' && d.value) {
+      // P6: a specific answer ("No White Rice" / "Prefers White Rice") IS the note — never the whole raw intake line.
+      r.serviceNote = dedupeServiceNote(r.serviceNote, d.value);
+    } else if (d.action === 'note' && ctx.nrText) {
+      // Only save as note if it is not just the restriction text (already stored there)
+      if (!(r.rawRestriction && ctx.nrText.toLowerCase().trim() === r.rawRestriction.toLowerCase().trim())) {
+        r.serviceNote = dedupeServiceNote(r.serviceNote, ctx.nrText);
+      }
+    }
+  });
+  return { to: 'registry', room: r.room, before };
+}
+function doorNrUndoAnswer(applied, ctx) {
+  if (!applied) return false;
+  if (applied.to === 'queue') {
+    const c = doorNrQueuedChange(ctx.queue, applied.room);
+    if (!c) return false;
+    c.tags = c.tags || {};
+    (applied.added || []).forEach(k => { delete c.tags[k]; });
+    (applied.removed || []).forEach(k => { if (!Object.keys(c.tags).some(t => c.tags[t])) c.tags[k] = true; });
+    if (applied.added && applied.added.length) {
+      c.tagLabels = importTagLabels(c.tags);
+      c.route = ctx.route ? ctx.route(c.tags, c.room, !!c.isAnaph) : applied.before.route;
+    }
+    if (c.serviceNote === applied.noteAfter) { if (applied.before.serviceNote === undefined) delete c.serviceNote; else c.serviceNote = applied.before.serviceNote; }
+    return true;
+  }
+  if (applied.to === 'registry') {
+    const r = ctx.registryMap[String(applied.room).toLowerCase()];
+    if (!r) return false;
+    DOOR_NR_RECORD_FIELDS.forEach(f => { if (f in applied.before) r[f] = JSON.parse(JSON.stringify(applied.before[f])); else delete r[f]; });
+    return true;
+  }
+  return false;
+}
+function doorNrRoute(tags, room, isAnaph) {
+  try { return routeResident(tags, doorTodayMealFlags('lunch'), room, !!isAnaph); } catch (e) { return null; }
+}
+
 function nrDoneReview(room) {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   let nrRes = {};
@@ -7428,38 +7536,17 @@ function nrDoneReview(room) {
   nrRes[room] = pending;
   delete nrRes['_pending_' + room];
 
-  // Apply each decision to registry
-  pending.forEach(d => {
-    const r = REGISTRY_MAP[room.toLowerCase()];
-    if (!r) return;
-    if (d.action === 'map' && d.value) {
-      const label = TAG_LABELS_MAP[d.value];
-      if (label && !(r.tags||[]).includes(label)) {
-        // .142: the restriction text follows the tags, as every other tag writer does (6666, 8107, 27232).
-        // Before, a word classified here ("No Spicy", 2026-11-27) left rawRestriction behind, so the
-        // published record disagreed with itself and a re-import would read the old text.
-        r.tags = (r.tags||[]).filter(t => t !== 'Regular').concat(label);
-        r.rawRestriction = r.tags.join(', ');
-        doorApplyDocTags(r, r.tags, {});   // compliance C1: a restriction added here that needs a note shows for review
-      }
-    }
-    if (d.action === 'note' && d.value) {
-      // P6: a specific answer ("No White Rice" / "Prefers White Rice") IS the note — never
-      // the whole raw intake line.
-      r.serviceNote = dedupeServiceNote(r.serviceNote, d.value);
-    } else if (d.action === 'note') {
-      const nrItem = (JSON.parse(localStorage.getItem('concUnresolvedNR')||'[]')).find(x=>x.room===room);
-      if (nrItem) {
-        // Only save as note if it's not just the rawRestriction text (already stored there)
-        const noteText = nrItem.text || '';
-        if (noteText && r.rawRestriction && noteText.toLowerCase().trim() === r.rawRestriction.toLowerCase().trim()) {
-          // Skip — this is just the raw restriction, already captured in rawRestriction field
-        } else if (noteText) {
-          r.serviceNote = dedupeServiceNote(r.serviceNote, noteText);
-        }
-      }
-    }
-  });
+  // A0: onto the queued change for the room when there is one, else onto the resident.
+  const _nrItem = (JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]')).find(x => x.room === room);
+  const _applied = doorNrApplyAnswer(room, pending, { queue: changesQueue, registryMap: REGISTRY_MAP, route: doorNrRoute,
+    nrText: _nrItem ? (_nrItem.text || '') : '' });
+  let _appliedAll = {};
+  try { _appliedAll = JSON.parse(localStorage.getItem('concNRApplied') || '{}'); } catch (e) {}
+  _appliedAll[room] = _applied;
+  try { localStorage.setItem('concNRApplied', JSON.stringify(_appliedAll)); } catch (e) {}
+  if (_applied.to === 'queue' && typeof renderQueue === 'function') renderQueue();
+  // Review P3: the queue lives in memory, so after a reload a room it held has nowhere to take the answer. Say so.
+  if (_applied.to === 'none') showToast('Room ' + room + ' isn’t on the list or in today’s changes any more. Import today’s meal list again to apply this answer.');
 
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
   const nrItems = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]');
@@ -7526,6 +7613,15 @@ function nrUndoReview(room) {
   try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch(e) {}
   delete nrRes[room];
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
+  // A0: put back what the answer wrote, on the queued change or the resident (it was left in place before).
+  let _appliedAll = {};
+  try { _appliedAll = JSON.parse(localStorage.getItem('concNRApplied') || '{}'); } catch (e) {}
+  if (_appliedAll[room]) {
+    doorNrUndoAnswer(_appliedAll[room], { queue: changesQueue, registryMap: REGISTRY_MAP, route: doorNrRoute });
+    delete _appliedAll[room];
+    try { localStorage.setItem('concNRApplied', JSON.stringify(_appliedAll)); } catch (e) {}
+    if (typeof renderQueue === 'function') renderQueue();
+  }
   // Restore to unresolved
   const existing = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]');
   if (!existing.find(x => x.room === room)) {
@@ -7657,6 +7753,13 @@ function buildReview() {
   // Flags — queue-based anaphylactic + standing room-level info
   let flagsHtml = changesQueue.filter(c => c.isAnaph).map(c => `
     <div class="alert alert-warn"><span class="alert-icon">${doorIcon("warning")}</span><div class="alert-body"><strong>Room ${escapeHtml(c.room)} — Anaphylactic.</strong> Red flag on all sheets. Confirm with Health & Wellness before generation.</div></div>
+  `).join('');
+
+  // A0: the rooms whose meal-list text says anaphylactic, until Generate's question is answered.
+  flagsHtml += doorAnaphCandidatesToAsk(changesQueue, anaphRooms).map(x => `
+    <div class="alert alert-danger"><span class="alert-icon">${doorIcon("warning")}</span><div class="alert-body"><strong>Room ${escapeHtml(x.c.room)}’s meal list says anaphylactic: “${escapeHtml(String(x.c.anaphCandidate.text || '').slice(0, 120))}”.</strong> ${x.allergens.length
+      ? 'Generate asks whether to put it on the anaphylactic list, for ' + escapeHtml(x.allergens.join(', ')) + '.'
+      : 'DOOR has no allergen for it yet: answer it in Needs Review first.'}</div></div>
   `).join('');
 
   flagsHtml += anaphNamingNone.map(x => `
@@ -7929,6 +8032,53 @@ function doorDischargeAnaphRoom(c) {
   return anaphRooms.some(x => String(x).toLowerCase() === key)
     || REGISTRY_LIST.some(r => String(r.room).toLowerCase() === key && r.isAnaph);
 }
+// A0 (2026-11-28, walkthrough deep dive R-2): a new or changed resident whose meal-list text says anaphylactic,
+// allergic or EpiPen is offered the anaphylactic list at Generate. The meal list is not the anaphylactic list, so DOOR
+// never adds a room by itself; but it asks once, with putting it on the list as the main button. The answer sets
+// c.isAnaph, which the intake and update paths already read; "Not anaphylactic" is kept on the change (anaphAsked) so
+// it isn't asked again. Go back stops Generate.
+function doorMarkAnaphCandidates(queue, entries) {
+  const byRoom = new Map();
+  (entries || []).forEach(e => { if (e && e.parsed && e.parsed.isAnaphCandidate) byRoom.set(String(e.room).toLowerCase(), e.parsed.rawText || ''); });
+  (queue || []).forEach(c => {
+    if (!c || !['intake', 'update', 'reassign'].includes(c.type)) return;
+    const key = String(c.room).toLowerCase();
+    if (byRoom.has(key) && !c.anaphCandidate) c.anaphCandidate = { text: byRoom.get(key) };
+  });
+}
+function doorAnaphCandidatesToAsk(queue, rooms) {
+  const listed = new Set((rooms || []).map(x => String(x).toLowerCase()));
+  return (queue || []).filter(c => c && c.anaphCandidate && ['intake', 'update', 'reassign'].includes(c.type)
+      && !c.isAnaph && !c.anaphAsked && !(c.type !== 'intake' && listed.has(String(c.room).toLowerCase())))
+    .map(c => ({ c, allergens: importTagLabels(c.tags || {}).filter(t => typeof doorIsAnaphAllergenTag === 'function' && doorIsAnaphAllergenTag(t)) }));
+}
+async function doorAskAnaphCandidates(queue) {
+  const word = (t) => (t === 'GF' ? 'gluten' : t.replace(/^No /, '').toLowerCase());
+  for (const x of doorAnaphCandidatesToAsk(queue, anaphRooms)) {
+    const said = '“' + String(x.c.anaphCandidate.text || '').slice(0, 120) + '”';
+    if (!x.allergens.length) {
+      const a = await doorAsk({ title: 'Room ' + x.c.room + ' may be anaphylactic', danger: true,
+        lines: ['Room ' + x.c.room + '’s meal list says ' + said + ', but DOOR has no allergen for it yet, so it can’t keep anything out of its meals.',
+          'Go back and answer it in Needs Review (pick the allergen), then Generate again. Choose Not anaphylactic only if Health & Wellness says so.'],
+        goLabel: 'Go back', altLabel: 'Not anaphylactic', cancelLabel: 'Cancel' });
+      if (a !== 'alt') return false;
+      x.c.anaphAsked = 'no';
+      continue;
+    }
+    const a = await doorAsk({ title: 'Room ' + x.c.room + ' says anaphylactic', danger: true,
+      lines: ['Room ' + x.c.room + '’s meal list says ' + said + '.',
+        'Put it on the anaphylactic list, for ' + x.allergens.map(word).join(', ') + '? Its meals are then kept apart from anything with ' + x.allergens.map(word).join(' or ') + ', its roommates’ too, and it shows red on every sheet. Confirm with Health & Wellness.'],
+      goLabel: 'Put it on the list', altLabel: 'Not anaphylactic', cancelLabel: 'Go back' });
+    if (a === true) {
+      x.c.isAnaph = true;
+      try { x.c.route = routeResident(x.c.tags || {}, doorTodayMealFlags('lunch'), x.c.room, true); } catch (e) {}
+    }
+    else if (a === 'alt') x.c.anaphAsked = 'no';
+    else return false;
+  }
+  return true;
+}
+
 async function doorAskDischargedAnaphRooms(queue) {
   for (const c of (queue || [])) {
     if (c.anaphCleared !== undefined || !doorDischargeAnaphRoom(c)) continue;
@@ -8153,6 +8303,11 @@ function doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, an
           const ai = anaphRooms.findIndex(x => (x||'').toLowerCase() === fromKey);
           if (ai !== -1) anaphRooms[ai] = c.room;
         }
+        // A0 review P1-1 and P2-3: Generate can put a moved resident on the anaphylactic list, and a Needs Review
+        // note answer can ride on the reassign; both were dropped here.
+        if (c.isAnaph) { r.isAnaph = true; if (Array.isArray(anaphRooms) && !anaphRooms.includes(c.room)) anaphRooms.push(c.room); }
+        const movedNote = filterServiceNote(c.serviceNote, c.notes);
+        if (movedNote) r.serviceNote = dedupeServiceNote(r.serviceNote, movedNote);
       }
     }
   });
@@ -9432,6 +9587,7 @@ async function generateFiles() {
     if (!(await doorAskGenerateWithoutKitchenList())) return;   // 2026-11-01: no key to read the kitchen's list
     await doorTakeNewerKitchenList();
     await doorAskDischargedAnaphRooms(changesQueue);
+    if (!(await doorAskAnaphCandidates(changesQueue))) return;   // A0: a meal list that says anaphylactic is offered the list
     anaphListAnswers = await doorAskAnaphRoomsNamingNoAllergen(changesQueue);
     // Assess the same transition that commit uses, without writes, history, logs or queue consumption.
     const projected = doorProjectRegistryQueue(changesQueue, anaphListAnswers);
@@ -9520,6 +9676,7 @@ async function generateFiles() {
   // Clear unresolved NR flag — operator has acknowledged and generated
   localStorage.removeItem('concUnresolvedNR');
   localStorage.removeItem('concNRResolutions');
+  localStorage.removeItem('concNRApplied');
   // NOTE: concLearnedNR is intentionally NOT cleared — it persists across
   // imports so previously-classified tokens don't reappear as amber cards
 
@@ -25150,6 +25307,32 @@ const IMPORT_TAG_RULES = [
   { re: /\bno\s+salt\b/i,                            tag: 'lowSodium' },
 ];
 
+// A0 (2026-11-28, walkthrough deep dive R-3): an allergy written as an allergy. "Peanut allergy", "allergic to sesame",
+// "anaphylactic to tree nuts" were never read (only "No Peanuts" and "allergic to peanut" were), so a new intake
+// written "Halal, Peanut allergy - ANAPHYLACTIC (epipen)" reached DOOR as Halal only. Each family DOOR reads as a "No"
+// restriction is read the same way here. Intolerances are not allergies and are left to their own rules.
+const DOOR_ALLERGY_FOODS = [
+  ['peanuts?', ['noPeanuts']],
+  ['tree\\s*nuts?|almonds?|cashews?|walnuts?|pecans?|pistachios?|hazelnuts?|macadamias?|brazil\\s+nuts?', ['noTreeNuts']],
+  // A0 review: a plain "nut allergy" says neither kind, so it reads as both (the safe side).
+  ['nuts?', ['noTreeNuts', 'noPeanuts']],
+  ['eggs?', ['noEggs']], ['fish', ['noFish']],
+  ['shell\\s*fish|shrimps?|prawns?|crabs?|lobsters?|crustaceans?', ['noShellfish']],
+  ['sea[\\s-]*foods?', ['noFish', 'noShellfish']], ['mollus[ck]s?', ['noMolluscs']],
+  ['sesame', ['noSesame']], ['soy(?:a|beans?)?', ['noSoy']], ['mustard', ['noMustard']], ['coconuts?', ['noCoconut']],
+  ['(?<!(?:oat|coconut|soy|almond|rice|nut)\\s)milk|dairy', ['noDairy']], ['wheat|gluten', ['glutenFree']], ['sul(?:ph|f)ites?', ['noSulphites']],
+  ['mushrooms?', ['noMushroom']], ['corn', ['noCorn']], ['oats?', ['noOats']], ['beans?', ['noBeans']],
+];
+DOOR_ALLERGY_FOODS.forEach(([food, tags]) => {
+  const before = new RegExp('\\b(?:' + food + ')\\s*[-–]?\\s*(?:allerg(?:y|ies|ic)|anaphyla(?:xis|ctic))\\b', 'i');
+  const after = new RegExp('\\b(?:allergic|allerg(?:y|ies)|anaphyla(?:xis|ctic))\\s+(?:reaction\\s+)?(?:to\\s+)?(?:all\\s+)?(?:' + food + ')\\b', 'i');
+  tags.forEach(tag => { IMPORT_TAG_RULES.push({ re: before, tag }); IMPORT_TAG_RULES.push({ re: after, tag }); });
+});
+// A0 (R-4): words that say how serious an allergy is, never a food. "(epipen)" was asked about as "epipen / No epipen /
+// Prefers epipen". Left over once a rule has read the allergen, they are dropped; with no allergen read, they stay a
+// question (never a no-or-prefers question about a food). They still mark the row as possibly anaphylactic.
+const DOOR_ANAPH_SIGNAL_RE = /^[-–—:\s]*(?:no\s+)?(?:anaphyla\w*|epi[- ]?pens?|carries\s+(?:an?\s+)?epi[- ]?pen|severe|allerg\w*|life[- ]threatening)[-–—:\s]*$/i;
+
 // Tokens to ignore (summary rows, noise)
 // A joining word left alone once rules read both sides ("No Shellfish and Molluscs" → "and") is never a question either
 // (2026-10-18, the routing audit: it asked what "and" meant).
@@ -25356,7 +25539,8 @@ function normalizeRestriction(raw) {
   });
 
   // Check for allergic/anaphylactic signal
-  if (/\ballergic\b/i.test(expanded) || /\banaphy/i.test(expanded) || /\bepi[- ]?pen\b/i.test(expanded)) {
+  // A0 review P2-2: "severe" and "life-threatening" mark it too, since the signal pass now drops them once an allergen is read.
+  if (/\ballergic\b/i.test(expanded) || /\banaphy/i.test(expanded) || /\bepi[- ]?pen\b/i.test(expanded) || /\b(?:severe|life[- ]threatening)\b/i.test(expanded)) {
     isAnaphCandidate = true;
   }
 
@@ -25374,6 +25558,12 @@ function normalizeRestriction(raw) {
     // Too short to fuzzy-match, but never dropped (2026-10-18): this returned before the word was recorded, so "GF"
     // was read as nothing and nobody was asked. An unknown short code is a question like any other unmatched word.
     if (low.length < 3) { if (/[a-z]/.test(low) && !IMPORT_SHORT_NOISE_RE.test(low)) unmatched.push(tok); return; }
+    // A0: "anaphylactic", "EpiPen", "severe" say how serious; dropped once an allergen is read, else asked about.
+    if (DOOR_ANAPH_SIGNAL_RE.test(tok)) {
+      const readAllergen = Object.keys(tags).some(k => tags[k] && typeof doorIsAnaphAllergenTag === 'function' && doorIsAnaphAllergenTag(TAG_LABELS_MAP[k]));
+      if (!readAllergen) unmatched.push(tok);
+      return;
+    }
     // A near spelling is read silently only when it is plainly a typo of the same word (2026-11-10): the edit distance
     // is measured on the word after its "No" or "Low", never across the whole phrase, and a short word must be spelled
     // exactly. Before, "No meat" read as "No wheat" (Gluten Free) and nobody was asked; "No Peas" read as No Beans.
@@ -26473,6 +26663,7 @@ function commitImportToQueue() {
       if (existing_q) {
         Object.assign(existing_q.tags, res.tags||{});
         existing_q.tagLabels = importTagLabels(existing_q.tags);
+        existing_q.route = routeResident(existing_q.tags, doorTodayMealFlags('lunch'), room, false);   // A0: the plate follows the answered tags
         if ((res.serviceNotes||[]).length) existing_q.serviceNote = dedupeServiceNote(existing_q.serviceNote, res.serviceNotes.join('; '));
         return;
       }
@@ -26491,6 +26682,10 @@ function commitImportToQueue() {
       pushed++;
     });
   }
+
+  // A0 (R-2): a queued change whose meal-list text says anaphylactic, allergic or EpiPen carries that text, so Generate
+  // can offer the anaphylactic list. The import showed "Possible anaphylactic" and then nothing ever asked.
+  doorMarkAnaphCandidates(changesQueue, IMPORT_STATE.entries || []);
 
   // Log summary
   logMenuEvent('upload_import', `Imported daily list (${IMPORT_STATE.fileName}): ${pushed} change${pushed!==1?'s':''} added to queue${skipped ? `, ${skipped} skipped (already queued)` : ''}${diff.needsReview.length ? `, ${diff.needsReview.length} flagged for review` : ''}`);

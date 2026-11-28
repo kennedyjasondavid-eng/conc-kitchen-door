@@ -109,9 +109,13 @@ function nrSandbox(registry, unresolved) {
   const sb = { console, REGISTRY_MAP, RECENT_LOG: [], TAG_LABELS_MAP: { noBeef: 'No Beef' },
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; }, _store: store },
     dedupeServiceNote: (a, b) => (a ? a + ' · ' : '') + b, saveRecentLog() {}, renderRecentLog() {}, buildReview() {}, showToast() {},
-    PublishAuth: { sidePublish: async () => ({}) }, document: { getElementById: () => null } };
+    PublishAuth: { sidePublish: async () => ({}) }, document: { getElementById: () => null },
+    // Re-pinned 2026-11-28 (A0): nrDoneReview writes through doorNrApplyAnswer, onto the queued change when there is
+    // one; with an empty queue the answer goes onto the record, as this test expects.
+    changesQueue: [], renderQueue() {} };
   vm.createContext(sb);
-  vm.runInContext([fnBlock('nrAddAmbiguous'), fnBlock('nrDoneReview')].join('\n'), sb);
+  const a0 = html.indexOf('function doorNrQueuedChange('), a0End = html.indexOf('\nfunction nrDoneReview(', a0);
+  vm.runInContext([a0 >= 0 ? html.slice(a0, a0End) : '', fnBlock('nrAddAmbiguous'), fnBlock('nrDoneReview')].join('\n'), sb);
   return sb;
 }
 

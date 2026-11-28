@@ -189,7 +189,8 @@ test('9. one writer: no resident writer works confirm out from requiresDocumenta
 
     assert.match(fn(name), /doorApplyDocTags\(/, name);
   }
-  assert.match(fn('nrDoneReview'), /doorApplyDocTags\(r, r\.tags, \{\}\)/, 'a tag added in Needs Review');
+  // Re-pinned 2026-11-28 (A0): a Needs Review answer is written by doorNrApplyAnswer (onto the queued change, else the record).
+  assert.match(fn('doorNrApplyAnswer'), /doorApplyDocTags\(r, r\.tags, \{\}\)/, 'a tag added in Needs Review');
   assert.match(fn('revertResident'), /doorApplyDocTags\(r, r\.tags, \{\}\)/, 'a revert');
   assert.ok(!html.includes('(function autoPromoteAutoTier()'), 'the load-time tidy is the normaliser');
   for (const where of ['function loadRegistryState(', 'async function pullStateFromGitHub(', 'async function revertLastGenerate(']) {
