@@ -963,7 +963,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.144';
+const DOOR_APP_VERSION = 'v31-standard.145';
 const DOOR_BUILD_DATE = '2026-11-28';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -22409,7 +22409,8 @@ function updateSlotSummary() {
   });
   // S2b (Edit Menu redesign): the plate facts come from the one function the plating sheet reads, on the meal as Save
   // would write it; the editor no longer works out its own egg and mustard check for the vegan plate.
-  const draftFacts = (typeof doorDraftPlateFacts === 'function') ? doorDraftPlateFacts(doorEditorDraftFlags(flags)) : null;
+  // A2 (log 21): drawn as the default answers leave it (an allergen coming off is kept unless someone takes it off).
+  const draftFacts = (typeof doorDraftPlateFacts === 'function') ? doorDraftPlateFacts((typeof doorKeepDefaultRemovals === 'function' ? doorKeepDefaultRemovals : (x => x))(doorEditorDraftFlags(flags))) : null;
   if (typeof window !== 'undefined') window.__DOOR_PLATE_SUMMARY__ = draftFacts;
   if (typeof doorRenderWhatChanges === 'function') doorRenderWhatChanges(draftFacts, flags);   // S5b
   if (draftFacts) flags._vegAltSafe = !!draftFacts.mealFlags._vegAltSafe;
@@ -22971,7 +22972,9 @@ function doorCarriedTicks(editKey, flags, slotFlags, detected) {
 // nothing; the primary button is Keep them for the same dish, Take them off for a different one (W3a).
 function doorTicksQuestion(c, ticks) {
   const label = k => { const f = (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).find(x => x.key === k); return f ? f.label : k; };
-  const head = 'The main changed from “' + c.oldMain + '” to “' + c.newMain + '”.';
+  // A2 (log 47): linking the recipe under the same words is not a change of dish; say what happened.
+  const _same = String(c.oldMain || '').trim().toLowerCase() === String(c.newMain || '').trim().toLowerCase();
+  const head = _same ? 'You linked “' + c.newMain + '” to its recipe.' : 'The main changed from “' + c.oldMain + '” to “' + c.newMain + '”.';
   if (c.sameDish) return {
     title: 'Keep the meal’s warnings?',
     lines: [head, 'They read as the same dish, so these warnings stay on the meal unless you take them off:'],
@@ -23111,6 +23114,63 @@ function doorAllergenRemovals(editKey, flags) {
   const saved = (((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {};
   const stored = saved[period + '_flags'] || {};
   return Object.keys(stored).filter(k => stored[k] === true && !flags[k] && k !== 'halalCertifiedMeat' && !DOOR_MEAT_MARKS.includes(k)).sort();
+}
+// A2 (2026-11-28, HOUSE walkthrough fix plan §3 A2, P1-1 interim): an allergen coming off is looked for on the dishes
+// still on the regular plate. A dish whose words name it (DOOR's name readers: "creamy" is Dairy, "slaw" and "broccoli"
+// Brassicas) or whose linked recipe lists it is its likely owner, and the allergen is never offered off: the question
+// says to untick it on that dish instead. A typed owner takes the tick (Move); a linked owner does not (a tick its CODEX
+// recipe does not list is a second home doorLinkFlags drops at the next relink), so the allergen stays on the plate and
+// the question names the recipe to check. Returns { key: { id, name, linked, recipe, how } }.
+const DOOR_REGULAR_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras'];
+function doorRemovalOwners(keys, slots) {
+  const S = slots || (typeof MEAL_SLOT_STATE !== 'undefined' ? MEAL_SLOT_STATE : {});
+  const out = {};
+  const words = t => {
+    if (typeof doorRexPieceFlags === 'function') return doorRexPieceFlags(t, null, null) || {};
+    const f = {}; if (typeof nameDetectFlags === 'function') nameDetectFlags(t, f); return f;
+  };
+  const recipeFlags = s => {
+    const rs = typeof doorSlotRecipesToday === 'function' ? doorSlotRecipesToday(s) : [];
+    const f = {};
+    (rs || []).forEach(r => { if (!(typeof doorRecipeLabelUnchecked === 'function' && doorRecipeLabelUnchecked(r)) && typeof hubAllergenToFlags === 'function')
+      Object.entries(hubAllergenToFlags(r.allergens) || {}).forEach(([k, v]) => { if (v) f[k] = true; }); });
+    return f;
+  };
+  (keys || []).forEach(k => {
+    let best = null;
+    DOOR_REGULAR_BOX_IDS.forEach(id => {
+      const s = S[id];
+      const name = s ? String(s.displayText || s.recipeName || s.manual || '').trim() : '';
+      if (!name) return;
+      const linked = !!s.recipeName;
+      const how = linked && recipeFlags(s)[k] ? 'recipe' : (words(name)[k] ? 'words' : '');
+      if (!how) return;
+      const cand = { id, name, linked, recipe: linked ? s.recipeName : '', how };
+      // A typed owner first (its tick can move there), then a linked one.
+      if (!best || (best.linked && !linked)) best = cand;
+    });
+    if (best) out[k] = best;
+  });
+  return out;
+}
+function doorOwnerQuestion(keys, owners) {
+  const label = k => { const f = (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).find(x => x.key === k); return f ? f.label : k; };
+  const anyMove = keys.some(k => !owners[k].linked);
+  return { title: anyMove ? 'Move these allergens to the dish that has them?' : 'Keep these allergens on the meal?',
+    lines: ['This save would take these off the meal, but a dish still on the plate has them:',
+      'They stay. To take one off, untick it on that dish.'],
+    items: keys.map(k => { const o = owners[k];
+      return o.linked ? label(k) + ': “' + o.name + '” (its CODEX recipe “' + o.recipe + '” does not list it; check that recipe)'
+        : label(k) + ': moves to “' + o.name + '” (' + (o.how === 'words' ? 'its name says so' : 'its recipe lists it') + ')'; }),
+    cancelLabel: 'Go back', goLabel: anyMove ? 'Move them' : 'Keep them' };
+}
+// A2 (log 21): What changes and the plate summary show the meal as the default answers leave it, so an allergen the
+// removal question keeps by default is drawn as kept.
+function doorKeepDefaultRemovals(flags) {
+  const out = { ...(flags || {}) };
+  if (typeof mcMenuEditKey === 'undefined' || !mcMenuEditKey) return out;
+  doorAllergenRemovals(mcMenuEditKey, out).forEach(k => { out[k] = true; });
+  return out;
 }
 function doorRemovalQuestion(keys) {
   const label = k => { const f = (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).find(x => x.key === k); return f ? f.label : k; };
@@ -23330,7 +23390,22 @@ async function saveMenuEdit() {
 
   // S5c (D3) review fold (P1): any allergen the stored meal carries and this save would take off is asked about, keep
   // being the default, whatever the main did (a dish tag switched off, a side cleared or relinked).
-  const _removed = doorAllergenRemovals(editKey, flags);
+  const _removedAll = doorAllergenRemovals(editKey, flags);
+  // A2: an allergen a dish still on the plate names is never offered off; a typed owner takes the tick.
+  const _owners = typeof doorRemovalOwners === 'function' ? doorRemovalOwners(_removedAll) : {};
+  const _owned = _removedAll.filter(k => _owners[k]);
+  if (_owned.length) {
+    const ans = await doorAsk(doorOwnerQuestion(_owned, _owners));
+    if (mcMenuEditKey !== editKey) return;
+    if (editSession && _doorMenuDraftBaseline !== editSession) return;
+    if (!ans) return;
+    _owned.forEach(k => {
+      flags[k] = true;
+      const o = _owners[k];
+      if (!o.linked && MEAL_SLOT_STATE[o.id]) MEAL_SLOT_STATE[o.id] = { ...MEAL_SLOT_STATE[o.id], flags: { ...(MEAL_SLOT_STATE[o.id].flags || {}), [k]: true } };
+    });
+  }
+  const _removed = _removedAll.filter(k => !_owners[k]);
   if (_removed.length) {
     const ans = await doorAsk(doorRemovalQuestion(_removed));
     if (mcMenuEditKey !== editKey) return;
