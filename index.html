@@ -963,7 +963,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.143';
+const DOOR_APP_VERSION = 'v31-standard.144';
 const DOOR_BUILD_DATE = '2026-11-28';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -23065,6 +23065,31 @@ function doorSaveJustOn(name, veg, flags) {
 var _doorSaveAskAtOpen = null, _doorSaveNote = '';
 // The marks that follow the dish (W3a); every other tick is an allergen or a warning and comes off only when confirmed.
 const DOOR_MEAT_MARKS = ['hasPork', 'hasBeef', 'hasChicken', 'hasTurkey', 'hasProcessedMeat', 'isCarb'];
+// A1 (2026-11-28, HOUSE walkthrough fix plan §3 A1, P1-2): a dish typed over another drops the old dish meat and routing
+// marks. The box kept every tick of the dish it replaced (the S3 carry), so "Pulled Pork Sandwich" typed over as "Suya
+// Chicken Skewers" still read Pork, which never looked like the old dish and Save asked nothing: the meal stayed a pork
+// day and the halal plate kept its pork merges. A mark the new words name stays (doorEditorDetectMeat reads the same
+// list). Allergens (Gluten, Dairy, Egg...) stay on the box for A2 to place. Returns the kept flags and what came off.
+function doorDropOldMeatMarks(flags, words) {
+  const out = { ...(flags || {}) }, dropped = [];
+  const w = String(words || '').replace(/turkey bacon/gi, 'turkey');
+  const named = new Set((typeof DOOR_EDITOR_MEAT_DETECT !== 'undefined' ? DOOR_EDITOR_MEAT_DETECT : []).filter(m => m.kw.test(w)).map(m => m.flag));
+  DOOR_MEAT_MARKS.forEach(k => { if (out[k] === true && !named.has(k)) { delete out[k]; dropped.push(k); } });
+  return { flags: out, dropped };
+}
+// A1: the meal grid holds the same marks and Save adds every ticked box back, so a mark no box carries any more is
+// cleared there too. The Save question still lists it (the stored meal had it), off by default.
+function doorClearGridMarks(keys) {
+  if (!keys || !keys.length || typeof document === 'undefined') return [];
+  const union = typeof buildUnionFlags === 'function' ? buildUnionFlags() : {};
+  const cleared = [];
+  keys.forEach(k => {
+    if (union[k]) return;
+    const cb = document.getElementById('mc-edit-flag-' + k);
+    if (cb && cb.checked) { cb.checked = false; cleared.push(k); }
+  });
+  return cleared;
+}
 function doorAllergenRemovals(editKey, flags) {
   const parts = String(editKey || '').split('-');
   if (parts.length !== 3) return [];
@@ -23273,6 +23298,10 @@ async function saveMenuEdit() {
   // off included. When the two mains share a word (the same dish, linked or renamed) keeping them is the default.
   // S5c review fold: the main-changed question carries the meat and routing marks only; allergens are asked below.
   const _offTicks = [...new Set([..._carried.list, ...(_carried.dropped || [])])].filter(k => DOOR_MEAT_MARKS.includes(k)).sort();
+  // A1: two mains that share a word ("Pulled Pork Sandwich" / "Pulled Chicken Sandwich") are not the same dish when the
+  // new one names a meat and not the one coming off; its old meat comes off by default.
+  const _namedMeat = mainProteins.map(m => m.flag);
+  if (_carried.sameDish && _namedMeat.length && _offTicks.some(k => k !== 'isCarb' && k !== 'hasProcessedMeat' && !_namedMeat.includes(k))) _carried.sameDish = false;
   if (_offTicks.length) {
     const ask = doorTicksQuestion(_carried, _offTicks);
     const ans = await doorAsk(ask);
@@ -24512,10 +24541,10 @@ function slotSearch(slotId, query) {
     ? groups.fit.map((r, i) => optionHtml(r, i)).join('')
       + (groups.other.length ? head('Other recipes') + groups.other.map((r, i) => optionHtml(r, groups.fit.length + i)).join('') : '')
       + refusedHtml
-      + (results.length || groups.refused.some(x => x.r.recipeName.toLowerCase() === q) ? '' : '<div onclick="' + _escJsAttrCall('slotSaveManual', [slotId]) + '" onmousedown="event.preventDefault()" style="padding:10px 12px;font-size:12px;color:var(--muted);cursor:pointer;">Use "' + escapeHtml(query) + '" as a typed dish (no allergen data; tick them by hand)</div>')
+      + (results.length || groups.refused.some(x => x.r.recipeName.toLowerCase() === q) ? '' : '<div onclick="' + _escJsAttrCall('slotSaveManual', [slotId]) + '" onmousedown="event.preventDefault()" style="padding:10px 12px;font-size:12px;color:var(--muted);cursor:pointer;">Use "' + escapeHtml(query) + '" as a new dish: you\u2019ll say what it contains next</div>')
     // 2026-11-12 (Week 4 setup log 13, 16): the whole row is the button, and on a linked slot it says it unlinks.
     : '<div onclick="' + _escJsAttrCall('slotSaveManual', [slotId]) + '" onmousedown="event.preventDefault()" style="padding:10px 12px;font-size:12px;color:var(--muted);cursor:pointer;" onmouseover="this.style.background=\'var(--cream)\'" onmouseout="this.style.background=\'\'">No matches — ' +
-      (cur && cur.recipeName ? 'unlink “' + escapeHtml(cur.recipeName) + '” and use "' + escapeHtml(query) + '" (no allergen data; tick them by hand)' : 'Add "' + escapeHtml(query) + '" manually (no allergen data)') + '</div>');
+      (cur && cur.recipeName ? 'unlink “' + escapeHtml(cur.recipeName) + '” and use "' + escapeHtml(query) + '" as a new dish: you\u2019ll say what it contains next' : 'New dish: "' + escapeHtml(query) + '". You\u2019ll say what it contains next') + '</div>');
   dd.style.display = 'block';
   if (input) input.setAttribute('aria-expanded', 'true');
 }
@@ -24719,10 +24748,13 @@ function slotAutoSave(slotId, val, how) {
     const hold = (how !== 'enter' && held && typeof doorSlotHoldTyped === 'function')
       ? doorSlotHoldTyped(val, current, (typeof SLOT_OFFERED !== 'undefined' ? SLOT_OFFERED[slotId] : null)) : null;
     if (hold) { held[slotId] = hold; renderSlots(); updateSlotSummary(); return; }
-    MEAL_SLOT_STATE[slotId] = { manual: val, flags: (current && current.flags) || {} };
-    // S3 review fold (P2): new words keep the old dish ticks (never dropped without a person) but they do not answer
-    // what the new dish contains.
-    if (current && (current.manual || current.recipeName) && Object.keys(current.flags || {}).some(k => current.flags[k] === true)) MEAL_SLOT_STATE[slotId]._carried = true;
+    // A1: the old dish meat and routing marks come off the box (unless the new words name them); its allergens stay.
+    const _drop = current && (current.manual || current.recipeName) ? doorDropOldMeatMarks(current.flags, val) : { flags: (current && current.flags) || {}, dropped: [] };
+    MEAL_SLOT_STATE[slotId] = { manual: val, flags: _drop.flags };
+    // S3 review fold (P2): new words keep the old dish allergen ticks (never dropped without a person) but they do not
+    // answer what the new dish contains.
+    if (current && (current.manual || current.recipeName) && Object.keys(_drop.flags).some(k => _drop.flags[k] === true)) MEAL_SLOT_STATE[slotId]._carried = true;
+    if (_drop.dropped.length) doorClearGridMarks(_drop.dropped);
   }
   if (held) delete held[slotId];
   renderSlots();
@@ -24861,7 +24893,10 @@ function slotSaveManual(slotId, val) {
   if (_ref) { showToast('“' + _ref.recipe + '” can’t go in this box: ' + _ref.reason + '.'); return; }
   const dd = document.getElementById('slot-dd-' + slotId);
   if (dd) dd.style.display = 'none';
+  const _prev = MEAL_SLOT_STATE[slotId];
   MEAL_SLOT_STATE[slotId] = { manual: val };
+  // A1: the grid loses the old dish meat marks no box carries any more (the new typed dish carries none yet).
+  if (_prev && _prev.flags) doorClearGridMarks(doorDropOldMeatMarks(_prev.flags, val).dropped);
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];
   renderSlots();
   updateSlotSummary();
