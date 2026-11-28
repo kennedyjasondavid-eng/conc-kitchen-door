@@ -110,8 +110,9 @@ test('3. new words over a linked recipe point to "Shown on menu as" and never un
   // the list says it while typing, first, and the row is allowed as an inline handler
   const search = fnBlock('slotSearch');
   assert.match(search, /doorSlotIsRename\(query, cur\)/);
-  assert.match(search, /Renaming the dish\? Show “\$\{escapeHtml\(String\(query\)\.trim\(\)\)\}” on the menu \(“Shown on menu as”\)/);
-  assert.match(search, /dd\.innerHTML = renameRow \+/, 'the rename row comes first');
+  // Re-pinned 2026-11-28 (A6, log 16): the recipes come first and the rename row last, worded "Same dish, new name".
+  assert.match(search, /Same dish, new name: show “\$\{escapeHtml\(String\(query\)\.trim\(\)\)\}” on the menu/);
+  assert.match(search, /\+ renameRow;/, 'the rename row comes last');
   assert.match(search, /SLOT_OFFERED\[slotId\] = results\.map/, 'the list remembers what it offered');
   assert.match(html, /DOOR_INLINE_HANDLER_ALLOWLIST = \{[\s\S]*?slotRenameShown: true/);
 });
