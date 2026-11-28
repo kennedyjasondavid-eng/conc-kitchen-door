@@ -76,7 +76,9 @@ test('1. saveMenuEdit asks through doorAsk — no browser confirm() left in Save
   // changes now. Save asks three things through doorAsk: the soft plate (only when it can matter), the old dish's
   // warnings (keep is the default), and a new anaphylactic conflict (red). Halal keeps its own dialog.
   // Review fold (2026-11-19): a fourth, any allergen removal (keep by default), asked whatever the main did.
-  assert.equal((save.match(/await doorAsk\(/g) || []).length, 4, 'the four questions use doorAsk');
+  // Re-pinned 2026-11-28 (A2): a fifth, before the removal question: an allergen a dish still on the plate names moves to
+  // that dish (or stays), never offered off.
+  assert.equal((save.match(/await doorAsk\(/g) || []).length, 5, 'the five questions use doorAsk');
   assert.ok(!save.includes('doorRunOnSlots('), 'the run-on box is not a Save question');
 });
 

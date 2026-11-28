@@ -195,7 +195,8 @@ test('5. linking the main names every warning Save would take off, and keeps the
   const save = fnBlock('saveMenuEdit');
   assert.match(save, /const _offTicks = \[\.\.\.new Set\(\[\.\.\._carried\.list, \.\.\.\(_carried\.dropped \|\| \[\]\)\]\)\]\.filter\(k => DOOR_MEAT_MARKS\.includes\(k\)\)/);
   assert.match(save, /if \(!ans\) return;\s*const takeOff = _carried\.sameDish \? ans === 'alt' : ans === true;\s*_offTicks\.forEach\(k => \{ flags\[k\] = !takeOff; \}\);/);
-  assert.match(save, /const _removed = doorAllergenRemovals\(editKey, flags\);/, 'allergens: asked whatever the main did');
+  // Re-pinned 2026-11-28 (A2): every removal is found first; one a dish still on the plate names is asked as a move.
+  assert.match(save, /const _removedAll = doorAllergenRemovals\(editKey, flags\);/, 'allergens: asked whatever the main did');
 });
 
 test('6. no control characters in the page; a linked "...Beans" dish gets its Beans tick', () => {
