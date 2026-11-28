@@ -76,8 +76,9 @@ about the halal dish; a chicken change with no halal dish made the sheet invent 
   read as pork (`doorEditorDetectMeat`); a respelled main asks nothing. Noted, not changed: a plate checked with no
   allergens cannot yet be told from one with no data; a resident on a "not recorded" plate gets no row note of its own.
 - **Gate:** browser `tests/browser/halal_plate_a5.mjs` (11, in CI), red on `main` `040f288`. Re-pinned with dated notes:
-  `save_dialog_styled_gate` (seven questions), browser `plain_plate_options` (the red line switched off for its identity
-  check).
+  `save_dialog_styled_gate` (seven questions), browser `plain_plate_options` and `library_recipe_lookup_boundary` (the red
+  line switched off for their identity checks), browser `save_questions_s5c` (its walk-through keeps the other plates).
+  A read-in box also leaves the stored `_mainAlt` as it was and adds no meat to the draft summary.
 
 ## Recent (2026-11-28) — a different dish replaces the menu words (A6, `v31-standard.147`)
 HOUSE walkthrough fix plan §3 A6 (log 16 to 18, 55). Picking Garlic Green Beans for a box that said Steamed Broccoli

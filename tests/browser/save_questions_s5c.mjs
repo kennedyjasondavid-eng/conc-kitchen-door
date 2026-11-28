@@ -50,7 +50,8 @@ async function boot(res) {
           const go = ask ? ask.querySelector('.door-ask-go').textContent : '';
           const alt = ask && ask.querySelector('.door-ask-alt') ? ask.querySelector('.door-ask-alt').textContent : '';
           seen.push(title);
-          if (through && /^(Take off the old dish’s meat marks|Keep the meal’s warnings|Take these allergens off the meal|Move these allergens to the dish that has them|Keep these allergens on the meal)\?$/.test(title)) { ask.querySelector('.door-ask-go').click(); await new Promise((r) => setTimeout(r, 30)); continue; }
+          // Re-pinned 2026-11-28 (A5): a new main also asks about the vegan and halal dishes; the walk-through keeps them.
+          if (through && /^(Take off the old dish’s meat marks|Keep the meal’s warnings|Take these allergens off the meal|Move these allergens to the dish that has them|Keep these allergens on the meal|Keep the vegan and halal dishes)\?$/.test(title)) { ask.querySelector('.door-ask-go').click(); await new Promise((r) => setTimeout(r, 30)); continue; }
           if (ask) ask.querySelector(answer === 'go' ? '.door-ask-go' : '.door-ask-cancel').click();
           else halal.remove();
           await new Promise((r) => setTimeout(r, 30));

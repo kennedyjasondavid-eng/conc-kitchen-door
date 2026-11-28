@@ -55,6 +55,9 @@ try {
  // 2026-11-22 (v31-standard.140, Jason: "we don't usually request docs for no pork"): No Pork is self-declared, so the
  // rooms whose only restriction needing a note was No Pork now read Confirmed (owned by tests/compliance_anaph_allergen_gate.mjs 8 and compliance_docs_c1_gate 11); their stored status is put back here.
  await b.b.page.evaluate(orig=>{const by=Object.fromEntries(orig.map(o=>[o.room,o]));REGISTRY_LIST.forEach(r=>{const o=by[r.room];if(o&&(r.tags||[]).includes('No Pork')&&r.confirm!==o.confirm){r.confirm=o.confirm;r.confirmBy=o.confirmBy;}});},files['door_state.json'].residents);
+ // 2026-11-28 (A5, the halal plate is a dish): the red "not recorded" line on vegan and halal plates is owned by
+ // tests/browser/halal_plate_a5.mjs; switched off here so the identity checks still read every other byte.
+ await b.b.page.evaluate(()=>{const sa=window.doorSectionAllergenStr;window.doorSectionAllergenStr=(...a)=>{const v=sa(...a);return v==='ALLERGENS NOT RECORDED: CHECK BEFORE SERVING'?null:v;};});
  await b.b.page.evaluate(()=>{window.doorBreakfastNoteText=()=>'';window.doorPlatingBreakfastNotes=()=>({});const pf=window.doorPlateFacts;window.doorPlateFacts=(...a)=>{const f=pf(...a);if(f&&f.mealFlags)delete f.mealFlags._halalDishFlags;return f;};});
   const withSwap=await snapshot(b.b);
   await b.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});

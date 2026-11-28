@@ -24111,7 +24111,8 @@ function doorWriteEditorMeal(target, period, name, veg, flags) {
   Object.entries(doorKitchenAltInputValues()).forEach(([k, v]) => { target[period + '_' + k] = v; });
   target[period + '_noPorkAlt'] = buildNoPorkAlt(); // v30
   target[period + '_mainItem'] = (typeof doorEditedMainItem === 'function') ? doorEditedMainItem() : buildMainItem(); // v30; 2026-11-20: kept words
-  target[period + '_mainAlt'] = (typeof doorEditedMainAlt === 'function') ? doorEditedMainAlt() : buildMainAltItem(); // v30; 2026-11-20: kept words
+  // A5 review fold: a halal dish only read in from the words leaves the stored halal main as it was.
+  if (!(MEAL_SLOT_STATE.mainalt && MEAL_SLOT_STATE.mainalt._readIn)) target[period + '_mainAlt'] = (typeof doorEditedMainAlt === 'function') ? doorEditedMainAlt() : buildMainAltItem(); // v30; 2026-11-20: kept words
   target[period + '_sides']   = (typeof doorEditedSides === 'function') ? doorEditedSides() : buildSides(); // v30; 2026-11-20: the sides text keeps its words
   // v30: Save individual slot values for lossless re-open
   target[period + '_slots'] = _buildSlotSnapshot();
@@ -24153,6 +24154,7 @@ const DOOR_EDITOR_MEAT_DETECT = [
 ];
 function doorEditorDetectMeat(slotId) {
   const s = MEAL_SLOT_STATE[slotId];
+  if (s && s._readIn) return [];   // A5 review fold: a halal dish only read in adds no meat anywhere until someone edits it
   const val = s ? [s.recipeName, s.displayText, s.manual].filter(Boolean).join(' ') : '';
   if (!val) return [];
   // S2b: "turkey bacon" is not pork (the import reads it so too, nameDetectFlags). Re-saving a Monday breakfast
