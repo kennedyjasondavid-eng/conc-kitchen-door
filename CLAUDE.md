@@ -72,8 +72,16 @@ nobody was told.
   what both changed, merged again against the copy this computer has now. No default.
 - **Who:** `_meta.dayEditedBy` in `menu_overlay.json` (a kitchen file, not on Pages) names the newest edit of each day.
 - The publisher merges with `keepBases: false`, so a publish that does not land finds the bases again.
-- **Gate:** `tests/two_computers_one_day_a10_gate.mjs` (7, two stand-in computers on one kitchen file), red 6/7 on
-  `main` `aa06064` (5 locks that different days merge as before).
+- **Independent review (FIX FIRST), folded:** P1, the bases were never updated when this computer's own publish landed,
+  so a second save of a day after a publish was held as a clash with itself, and a stale base could undo a tick another
+  computer put back while saying "Kept both"; now the acknowledge step re-bases every day it sent
+  (`doorRebaseAfterPublish`; a day this publish merged or held keeps its old base). P2: a day not yet in the overlay
+  starts from the base menu day (`doorBaseMenuDay`); a merge the kitchen copy already holds is adopted as it is, with
+  nothing said and no new stamp; a held change that cannot be kept (storage full) stops the merge out loud. P3: the
+  buttons go through `_escJsAttrCall` and the allowlist; a week take-back drops the day's `dayEditedBy`. Noted, not
+  changed: `preMergeOverlayWithCloud` has no caller in the app (gates stub it).
+- **Gate:** `tests/two_computers_one_day_a10_gate.mjs` (12, two stand-in computers on one kitchen file), red 10/12 on
+  `main` `aa06064` (5 and 12 lock what must not change); the fold's five cases red on the pre-fold build.
 
 ## Recent (2026-11-28) — the allergen-removal question names the dish that likely has it (A2, `v31-standard.145`)
 HOUSE walkthrough fix plan §3 A2 (P1-1 interim; friction log 21, 32, 47, 48). A meal's allergens sat on its main dish,

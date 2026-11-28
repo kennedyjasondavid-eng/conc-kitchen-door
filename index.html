@@ -5560,6 +5560,7 @@ function highlightHtml(value, query) {
 }
 
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
+  doorResolveHeldDay: true,
   setImportDupChoice: true,
   toggleImportSelect: true,
   toggleAllImport: true,
@@ -12102,6 +12103,7 @@ function doorOverlayApplyTakeBacks(overlay) {
       if (doorOverlayDayStamp(overlay, weekKey, dayKey) > at) return;
       delete overlay[weekKey][dayKey];
       if (stamps) delete stamps[weekKey + '|' + dayKey];
+      if (doorIsPlainObject(overlay._meta.dayEditedBy)) delete overlay._meta.dayEditedBy[weekKey + '|' + dayKey];
     });
     if (!Object.keys(overlay[weekKey]).length) delete overlay[weekKey];
   });
@@ -12139,15 +12141,15 @@ function doorStampOverlayEdits(prevOverlay, nextOverlay, now) {
 }
 
 // A10 (HOUSE walkthrough fix plan §3 A10, 2026-11-28): two computers saving the same menu day. The merge below is per
-// day, newest edit wins, so a second computer that saved a day with an older view replaced the first computer's change
-// to that day with no word (Ana changed the starch, Ben the main: Ana's starch was gone). Now each computer remembers,
+// day, newest edit wins, so a second computer that saved a day with an older view replaced the first computer’s change
+// to that day with no word (Ana changed the starch, Ben the main: Ana’s starch was gone). Now each computer remembers,
 // for a day it changed, the copy it started from (its base, concMenuDayBases, never sent). When the kitchen copy and
-// this computer's copy both changed since that base, the two are merged meal by meal and box by box: a meal only one of
+// this computer’s copy both changed since that base, the two are merged meal by meal and box by box: a meal only one of
 // them changed takes that version; a meal both changed keeps both when they changed different boxes (the menu words get
 // each change in place, by the D4 rule); when they changed the same box, or the words cannot be placed, the kitchen
-// copy stays and this computer's change is held (concMenuDayHeld), not sent, until someone chooses. Pure.
+// copy stays and this computer’s change is held (concMenuDayHeld), not sent, until someone chooses. Pure.
 const DOOR_MEAL_PERIODS = ['breakfast', 'lunch', 'dinner'];
-// The fields worked out from the boxes, rebuilt from one side's words with the other side's box changes placed in them.
+// The fields worked out from the boxes, rebuilt from one side’s words with the other side’s box changes placed in them.
 const DOOR_MERGE_WORD_FIELDS = { '': null, _veg: 'veg', _halal: 'halal', _sides: 'sides', _mainItem: 'mainItem', _mainAlt: 'mainAlt' };
 function doorMealPeriodOf(key) {
   for (const p of DOOR_MEAL_PERIODS) {
@@ -12191,7 +12193,7 @@ function doorMergeMeal3(p, base, mine, theirs) {
     const b = base[k], m = mine[k], t = theirs[k];
     if (doorMergeSame(m, b)) { if (t !== undefined) out[k] = doorCloneJSON(t); return; }
     if (doorMergeSame(t, b) || doorMergeSame(m, t)) { if (m !== undefined) out[k] = doorCloneJSON(m); return; }
-    if (suf === '_original') { out[k] = doorCloneJSON(t !== undefined ? t : m); return; }   // the first copy kept: the kitchen's
+    if (suf === '_original') { out[k] = doorCloneJSON(t !== undefined ? t : m); return; }   // the first copy kept: the kitchen copy
     if (suf === '_flags' && doorIsPlainObject(m) && doorIsPlainObject(t)) {
       const f = {}, bf = doorIsPlainObject(b) ? b : {};
       new Set(Object.keys(m).concat(Object.keys(t), Object.keys(bf))).forEach(fk => {
@@ -12202,12 +12204,12 @@ function doorMergeMeal3(p, base, mine, theirs) {
       return;
     }
     if (Object.prototype.hasOwnProperty.call(DOOR_MERGE_WORD_FIELDS, suf) && slotsUsable && typeof doorKeptLineWords === 'function' && typeof doorLineWordMap === 'function') {
-      // the kitchen words, with this computer's box changes placed in them
+      // the kitchen words, with this computer’s box changes placed in them
       const which = DOOR_MERGE_WORD_FIELDS[suf];
       const ids = which ? DOOR_LINE_WORD_IDS[which] : ['extras'].concat(DOOR_WORD_SLOT_IDS);
       const map = s => which ? doorLineWordMap(which, s) : Object.fromEntries(ids.map(id => [id, String(_slotText(s[id]) || '').trim()]));
       // this computer changed these words only through its boxes; the kitchen words name the kitchen boxes, and the
-      // merged boxes differ from them exactly by this computer's changes
+      // merged boxes differ from them exactly by this computer’s changes
       const was = map(bs), now = map(ms);
       const moved = ids.some(id => was[id] !== now[id]);
       const before = map(ts), after = map(out[p + '_slots'] || {});
@@ -12228,9 +12230,9 @@ function doorMergeMeal3(p, base, mine, theirs) {
   }
   return { ok: true, fields: out };
 }
-// One day, three ways. base: the day this computer started from ({} when it had none); mine: this computer's copy now;
-// theirs: the kitchen's. Returns { ok, day, items, mine, theirs }: day is the merge when ok; otherwise mine / theirs are
-// the day with each side's version of every meal both changed (and the merge of the rest).
+// One day, three ways. base: the day this computer started from ({} when it had none); mine: this computer’s copy now;
+// theirs: the kitchen’s. Returns { ok, day, items, mine, theirs }: day is the merge when ok; otherwise mine / theirs are
+// the day with each side’s version of every meal both changed (and the merge of the rest).
 function doorMergeMenuDay3(base, mine, theirs) {
   base = doorIsPlainObject(base) ? base : {}; mine = doorIsPlainObject(mine) ? mine : {}; theirs = doorIsPlainObject(theirs) ? theirs : {};
   const clean = {}, preferMine = {}, preferTheirs = {}, items = [];
@@ -12245,7 +12247,7 @@ function doorMergeMenuDay3(base, mine, theirs) {
     r.items.forEach(x => items.push(x));
     put(preferMine, doorCloneJSON(m)); put(preferTheirs, doorCloneJSON(t));
   });
-  // anything on the day that is no meal's
+  // anything on the day that is no meal’s
   new Set(Object.keys(base).concat(Object.keys(mine), Object.keys(theirs))).forEach(k => {
     if (doorMealPeriodOf(k)) return;
     const b = base[k], m = mine[k], t = theirs[k];
@@ -12265,7 +12267,7 @@ function doorMergeMenuOverlayWithCloud(localOverlay, cloudOverlay, opts) {
   const addedDays = [];
   const adoptedDays = [];
   const keptBoth = [], held = [];
-  // A10: this computer's bases (opts.bases, never sent); a copy is returned with the days now in step taken out.
+  // A10: this computer’s bases (opts.bases, never sent); a copy is returned with the days now in step taken out.
   const bases = opts && doorIsPlainObject(opts.bases) ? doorCloneJSON(opts.bases) : null;
   const stamps = {};
   [cloud, local].forEach(function(side) {
@@ -12300,13 +12302,18 @@ function doorMergeMenuOverlayWithCloud(localOverlay, cloudOverlay, opts) {
     if (doorMergeSame(mine, theirs) || doorMergeSame(mine, baseDay) || doorMergeSame(theirs, baseDay) || !(cs > (Number(b.at) || 0))) return false;
     const r = doorMergeMenuDay3(baseDay, mine, theirs);
     const who = { week: weekKey, day: dayKey, by: byOf(cloud, k), at: cs };
-    if (r.ok) {
+    if (r.ok && doorMergeSame(r.day, theirs)) {
+      // review P2-2: the kitchen copy already holds every change made here: take it as it is, with nothing said
+      merged[weekKey][dayKey] = doorCloneJSON(theirs);
+      stamps[k] = cs;
+      adoptedDays.push({ week: weekKey, day: dayKey });
+    } else if (r.ok) {
       merged[weekKey][dayKey] = r.day;
       stamps[k] = Math.max(cs, doorOverlayDayStamp(local, weekKey, dayKey)) + 1;   // the merge is the newest copy: it is sent
       bases[k] = { at: cs, copy: doorCloneJSON(theirs) };
-      keptBoth.push(who);
+      if (!doorMergeSame(r.day, mine)) keptBoth.push(who);   // said only when the kitchen brought a change in
     } else {
-      // the kitchen copy stays; this computer's change is held, not sent, until someone chooses
+      // the kitchen copy stays; this computer’s change is held, not sent, until someone chooses
       merged[weekKey][dayKey] = doorCloneJSON(theirs);
       stamps[k] = cs;
       held.push(Object.assign(who, { items: r.items, base: doorCloneJSON(baseDay), mine: doorCloneJSON(mine) }));
@@ -12333,7 +12340,7 @@ function doorMergeMenuOverlayWithCloud(localOverlay, cloudOverlay, opts) {
   });
   if (Object.keys(stamps).length) merged._meta.dayEditedAt = stamps;
   else delete merged._meta.dayEditedAt;
-  // A10: who made each day's newest edit, from the side whose stamp won (this computer's on a tie).
+  // A10: who made each day’s newest edit, from the side whose stamp won (this computer’s on a tie).
   const by = {};
   Object.keys(stamps).forEach(function(k) {
     const parts = k.split('|');
@@ -13101,11 +13108,12 @@ function doorPublishCapture(revision) {
   const removed = doorMergeSwapReverts(local('concRemovedSpecialKeys',{}),cloud['special_meals_removed.json'],'');
   const today = doorDateKey(new Date());
   const custom = local('concCustomTagRules',[]), patterns = new Set(custom.map(r => r.pattern));
-  const inputs = { revision, before, outbox:doorOutboxRead(),
+  // A10: held days keep the kitchen copy; the bases stay until the commit lands (keepBases false), then are updated
+  const overlayMerge = typeof doorMergeOverlayWithKitchen === 'function' ? doorMergeOverlayWithKitchen(local('concMenuBase',{}),cloud['menu_overlay.json'],{keepBases:false}) : doorMergeMenuOverlayWithCloud(local('concMenuBase',{}),cloud['menu_overlay.json']);
+  const inputs = { revision, before, outbox:doorOutboxRead(), overlayMerge,
     uploaded:useRemoteMenu ? remoteMenu.menu : uploaded,
     uploadedAt:useRemoteMenu ? remoteMenuAt : uploadedAt,
-    // A10: held days keep the kitchen copy; the bases stay until the commit lands (keepBases false)
-    overlay:(typeof doorMergeOverlayWithKitchen === 'function' ? doorMergeOverlayWithKitchen(local('concMenuBase',{}),cloud['menu_overlay.json'],{keepBases:false}) : doorMergeMenuOverlayWithCloud(local('concMenuBase',{}),cloud['menu_overlay.json'])).merged,
+    overlay:overlayMerge.merged,
     // Pork is never halal-certified in a published swap or special meal (A2-P1-1, 2026-11-17).
     swaps:(typeof doorDatedStorePorkNeverHalal === 'function' ? doorDatedStorePorkNeverHalal : (x => x))(doorMergeSwapStores(local('concMealSwaps',{}),cloud['meal_swaps.json'],reverted,today)),
     specials:(typeof doorDatedStorePorkNeverHalal === 'function' ? doorDatedStorePorkNeverHalal : (x => x))(doorMergeSwapStores(local('concSpecialMeals',{}),cloud['special_meals.json'],removed,'')),
@@ -13178,6 +13186,8 @@ function doorPublishAcknowledge(inputs, commitSha) {
     if (localStorage.getItem(key) !== inputs.before[key]) { newer = true; continue; }
     if (!doorSetItemSafe(key,JSON.stringify(value))) throw new Error('Published, but this computer could not save the receipt.');
   }
+  // A10 (review P1): the days this commit sent are what this computer now starts from
+  if (typeof doorRebaseAfterPublish === 'function') doorRebaseAfterPublish(inputs.overlay, inputs.overlayMerge);
   REVERTED_SWAP_KEYS.mergeRemote(inputs.reverted);
   REMOVED_SPECIAL_KEYS.mergeRemote(inputs.removed);
   const currentRegistry = buildStateJSON();
@@ -13787,11 +13797,11 @@ function doorUsePublishedMenuDays() {
   });
   if (Object.keys(stamps).length) local._meta.dayEditedAt = stamps; else delete local._meta.dayEditedAt;
   localStorage.setItem('concMenuBase', JSON.stringify(doorNormalizeMenuOverlay(local)));
-  // A10: these days are now the kitchen's copy, so this computer no longer started from anything else
+  // A10: these days are now the kitchen’s copy, so this computer no longer started from anything else
   if (typeof doorLoadDayBases === 'function') {
     const bases = doorLoadDayBases();
     days.forEach(function(d) { delete bases[d.week + '|' + d.day]; });
-    if (Object.keys(bases).length) doorSetItemSafe(DOOR_DAY_BASES_KEY, JSON.stringify(bases)); else localStorage.removeItem(DOOR_DAY_BASES_KEY);
+    doorSaveDayBases(bases);
   }
   const n = days.length;
   _doorOverlayCloudDiff = { days: [], cloud: cloud };
@@ -13801,7 +13811,7 @@ function doorUsePublishedMenuDays() {
   return n;
 }
 
-// A10: this computer's starting copies (bases) and held changes. Neither is ever sent: they say what this computer
+// A10: this computer’s starting copies (bases) and held changes. Neither is ever sent: they say what this computer
 // started from, and what it changed that the kitchen copy also changed.
 const DOOR_DAY_BASES_KEY = 'concMenuDayBases';
 const DOOR_DAY_HELD_KEY = 'concMenuDayHeld';
@@ -13812,7 +13822,39 @@ function doorLoadHeldDays() {
   try { const v = JSON.parse(localStorage.getItem(DOOR_DAY_HELD_KEY) || '[]'); return Array.isArray(v) ? v.filter(doorIsPlainObject) : []; } catch (e) { return []; }
 }
 function doorSaveHeldDays(list) {
-  if (list.length) doorSetItemSafe(DOOR_DAY_HELD_KEY, JSON.stringify(list)); else localStorage.removeItem(DOOR_DAY_HELD_KEY);
+  if (!list.length) { localStorage.removeItem(DOOR_DAY_HELD_KEY); return true; }
+  return doorSetItemSafe(DOOR_DAY_HELD_KEY, JSON.stringify(list)) !== false;
+}
+function doorSaveDayBases(bases) {
+  if (Object.keys(bases).length) doorSetItemSafe(DOOR_DAY_BASES_KEY, JSON.stringify(bases)); else localStorage.removeItem(DOOR_DAY_BASES_KEY);
+}
+// Review P1 (2026-11-28): once a commit lands, each day it sent is the copy this computer starts from. A day now in step
+// loses its base; a day changed here while the publish ran takes the sent copy as its base. A day this publish merged or
+// held keeps its old base, so the next merge works it out again (a held change is never re-based onto the kitchen copy).
+function doorRebaseAfterPublish(sent, merge) {
+  if (!doorIsPlainObject(sent)) return;
+  const bases = doorLoadDayBases(), local = loadMenuBaseOverlay();
+  const skip = new Set([].concat((merge && merge.keptBoth) || [], (merge && merge.held) || []).map(function(x) { return x.week + '|' + x.day; }));
+  let changed = false;
+  Object.keys(bases).forEach(function(k) {
+    const parts = k.split('|');
+    const s = doorIsPlainObject(sent[parts[0]]) ? sent[parts[0]][parts[1]] : undefined;
+    if (s === undefined) return;
+    const l = doorIsPlainObject(local[parts[0]]) ? local[parts[0]][parts[1]] : undefined;
+    if (doorMergeSame(l, s)) { delete bases[k]; changed = true; return; }
+    if (skip.has(k)) return;
+    bases[k] = { at: doorOverlayDayStamp(sent, parts[0], parts[1]), copy: doorCloneJSON(s) };
+    changed = true;
+  });
+  if (changed) doorSaveDayBases(bases);
+}
+// The day as this computer showed it when the overlay had no copy of it: the base menu day (review P2-1).
+function doorBaseMenuDay(weekKey, dayKey) {
+  try {
+    const m = JSON.parse(localStorage.getItem('concUploadedMenu') || 'null');
+    const d = m && doorIsPlainObject(m[weekKey]) ? m[weekKey][dayKey] : undefined;
+    return doorIsPlainObject(d) ? doorCloneJSON(d) : null;
+  } catch (e) { return null; }
 }
 // A save records, for each day it changes that has no base yet, the copy this computer had before it (its stamp too).
 function doorRecordDayBases(prev, next) {
@@ -13824,27 +13866,30 @@ function doorRecordDayBases(prev, next) {
       const k = weekKey + '|' + dayKey;
       const before = doorIsPlainObject(prev[weekKey]) ? prev[weekKey][dayKey] : undefined;
       if (bases[k] || doorMergeSame(before, next[weekKey][dayKey])) return;
-      bases[k] = { at: doorOverlayDayStamp(prev, weekKey, dayKey), copy: before === undefined ? null : doorCloneJSON(before) };
+      bases[k] = { at: doorOverlayDayStamp(prev, weekKey, dayKey), copy: before === undefined ? doorBaseMenuDay(weekKey, dayKey) : doorCloneJSON(before) };
       changed = true;
     });
   });
   if (changed) doorSetItemSafe(DOOR_DAY_BASES_KEY, JSON.stringify(bases));
 }
-// Every merge of this computer's menu with the kitchen's goes through here (boot, sync, publish). keepBases false (the
+// Every merge of this computer’s menu with the kitchen’s goes through here (boot, sync, publish). keepBases false (the
 // publisher, before its commit lands) leaves the bases as they are: a publish that does not land must find them again.
 function doorMergeOverlayWithKitchen(local, cloud, opts) {
   const r = doorMergeMenuOverlayWithCloud(local, cloud, { bases: doorLoadDayBases() });
-  if (!(opts && opts.keepBases === false) && r.bases) {
-    if (Object.keys(r.bases).length) doorSetItemSafe(DOOR_DAY_BASES_KEY, JSON.stringify(r.bases)); else localStorage.removeItem(DOOR_DAY_BASES_KEY);
-  }
   if (r.held.length) {
     const list = doorLoadHeldDays();
     r.held.forEach(function(h) {
       if (list.some(function(x) { return x.week === h.week && x.day === h.day && doorMergeSame(x.mine, h.mine); })) return;
       list.push(Object.assign({ id: h.week + '|' + h.day + '|' + Date.now() + '|' + list.length }, h));
     });
-    doorSaveHeldDays(list);
+    // Review P2-3: a held change that cannot be kept on this computer stops the merge, so nothing writes over it
+    if (!doorSaveHeldDays(list)) {
+      const msg = 'This computer is full, so it could not keep your change to ' + r.held.map(function(h) { return doorDayName(h.week, h.day); }).join(', ') + '. Nothing was replaced or sent.';
+      if (typeof updateSyncBar === 'function') updateSyncBar(msg, 'var(--danger-ink, #b91c1c)');
+      throw new Error(msg);
+    }
   }
+  if (!(opts && opts.keepBases === false) && r.bases) doorSaveDayBases(r.bases);
   if (r.keptBoth.length || r.held.length) {
     try { doorSayTwoComputers(r); } catch (e) {}
   }
@@ -13882,12 +13927,11 @@ function renderHeldDaysBanner() {
       escapeHtml(doorWhoChanged(h)) + ' changed it, and that version is in the kitchen. Your change is held on this computer and has not been sent.' +
       '<ul style="margin:6px 0 6px 18px;padding:0;">' + rows + '</ul>' +
       '<div style="font-size:12px;margin-bottom:6px;">Both of you changed the same thing. Your other changes to this day are kept whichever you choose.</div>' +
-      '<button type="button" class="btn btn-sm" onclick="doorResolveHeldDay(\'' + _escJsAttrSafe(h.id) + '\', \'mine\')">Keep mine</button> ' +
-      '<button type="button" class="btn btn-sm" onclick="doorResolveHeldDay(\'' + _escJsAttrSafe(h.id) + '\', \'theirs\')">Keep ' + escapeHtml(h.by ? h.by + '’s' : 'the kitchen’s') + '</button></div>';
+      '<button type="button" class="btn btn-sm" onclick="' + _escJsAttrCall('doorResolveHeldDay', [h.id, 'mine']) + '">Keep mine</button> ' +
+      '<button type="button" class="btn btn-sm" onclick="' + _escJsAttrCall('doorResolveHeldDay', [h.id, 'theirs']) + '">Keep ' + escapeHtml(h.by ? h.by + '’s' : 'the kitchen’s') + '</button></div>';
   }).join('');
   el.style.display = 'block';
 }
-function _escJsAttrSafe(v) { return String(v).replace(/[^A-Za-z0-9|_-]/g, ''); }
 // Keep mine / Keep theirs: the held change is merged again with the copy this computer has now (the kitchen may have
 // moved on since), each side keeping what only it changed; the choice decides only what both changed.
 function doorResolveHeldDay(id, choice) {
@@ -13904,8 +13948,8 @@ function doorResolveHeldDay(id, choice) {
   doorSaveHeldDays(list);
   // the choice is made against the kitchen copy this computer has now, so that copy is its new starting point
   const bases = doorLoadDayBases(), k = h.week + '|' + h.day;
-  bases[k] = { at: doorOverlayDayStamp(local, h.week, h.day), copy: current === undefined ? null : doorCloneJSON(current) };
-  doorSetItemSafe(DOOR_DAY_BASES_KEY, JSON.stringify(bases));
+  bases[k] = { at: doorOverlayDayStamp(local, h.week, h.day), copy: current === undefined ? doorBaseMenuDay(h.week, h.day) : doorCloneJSON(current) };
+  doorSaveDayBases(bases);
   if (!doorMergeSame(day, current) && Object.keys(day).length) {
     const next = doorCloneJSON(local);
     if (!doorIsPlainObject(next[h.week])) next[h.week] = {};
@@ -16390,7 +16434,7 @@ function saveMenuBaseOverlay(obj, opts) {
   let stamped = obj;
   if (!(opts && opts.noStamp)) {
     stamped = doorStampOverlayEdits(prevOverlay, obj, Date.now());
-    // A10: who made each changed day's edit, and the copy this computer started from (its base, never sent)
+    // A10: who made each changed day’s edit, and the copy this computer started from (its base, never sent)
     const was = doorIsPlainObject(prevOverlay._meta) && doorIsPlainObject(prevOverlay._meta.dayEditedAt) ? prevOverlay._meta.dayEditedAt : {};
     const now = stamped._meta.dayEditedAt || {}, name = typeof getOperatorName === 'function' ? getOperatorName() : '';
     const by = doorIsPlainObject(stamped._meta.dayEditedBy) ? Object.assign({}, stamped._meta.dayEditedBy) : {};

@@ -51,7 +51,7 @@ function computer(name, clock) {
   const said = [];
   const c = {
     Array, JSON, Object, Number, String, Set, Map, Math, isFinite, console, Date: D, localStorage,
-    escapeHtml: (s) => String(s), _escJsAttr: (s) => String(s),
+    escapeHtml: (s) => String(s), _escJsAttrCall: (f, a) => f + '(' + a.map(x => JSON.stringify(x)).join(',') + ')',
     doorSetItemSafe: (k, v) => { localStorage.setItem(k, v); return true; },
     getOperatorName: () => name,
     showToast: (m) => said.push(m), updateSyncBar: (m) => said.push(m),
@@ -68,8 +68,9 @@ function computer(name, clock) {
     'function flagsToMenuAllergens(f) { return Object.keys(f || {}).filter(k => f[k]).sort().join(","); }\n',
     ...['doorWordPieces', 'doorFindDishRun', 'doorKeepLineWords', 'doorKeptLineWords', 'doorLineWordMap',
       'loadMenuBaseOverlay', 'saveMenuBaseOverlay',
-      'doorLoadDayBases', 'doorLoadHeldDays', 'doorSaveHeldDays', 'doorRecordDayBases', 'doorMergeOverlayWithKitchen',
-      'doorDayName', 'doorClock', 'doorWhoChanged', 'doorSayTwoComputers', 'renderHeldDaysBanner', '_escJsAttrSafe',
+      'doorLoadDayBases', 'doorLoadHeldDays', 'doorSaveHeldDays', 'doorSaveDayBases', 'doorRebaseAfterPublish', 'doorBaseMenuDay',
+      'doorRecordDayBases', 'doorMergeOverlayWithKitchen',
+      'doorDayName', 'doorClock', 'doorWhoChanged', 'doorSayTwoComputers', 'renderHeldDaysBanner',
       'doorResolveHeldDay'].map(fnBlock),
     constLine('DOOR_DAY_BASES_KEY'), constLine('DOOR_DAY_HELD_KEY'),
   ].join('\n');
@@ -88,10 +89,15 @@ function computer(name, clock) {
       c.saveMenuBaseOverlay(next);
     },
     // the publisher: merge with the kitchen copy at its revision (bases kept until it lands), send, then acknowledge
-    publish() {
+    // the publisher as doorPublishCapture and doorPublishAcknowledge run it: merge (bases kept), send, write the
+    // receipt unless this computer changed meanwhile, then re-base the days sent
+    publish(duringPublish) {
+      const before = localStorage.getItem('concMenuBase');
       const r = merge(pc.overlay(), kitchen.overlay || {}, { keepBases: false });
       kitchen.overlay = JSON.parse(JSON.stringify(r.merged));
-      localStorage.setItem('concMenuBase', JSON.stringify(r.merged));
+      if (duringPublish) duringPublish();
+      if (localStorage.getItem('concMenuBase') === before) localStorage.setItem('concMenuBase', JSON.stringify(r.merged));
+      if (typeof c.doorRebaseAfterPublish === 'function') c.doorRebaseAfterPublish(r.merged, r);
       return r;
     },
     sync() {
@@ -245,7 +251,69 @@ test('A10-7 the bases never leave the computer; the kitchen file names who edite
   assert.ok(!/concMenuDayBases|"copy"/.test(sent), 'no base in the kitchen file');
   assert.equal(kitchen.overlay._meta.dayEditedBy['1|SATURDAY'], 'Ana');
   assert.ok(/doorMergeOverlayWithKitchen\(local\('concMenuBase',\{\}\),cloud\['menu_overlay\.json'\],\{keepBases:false\}\)/.test(html), 'the publisher merges through the A10 merge, keeping the bases until the commit lands');
+  assert.ok(/overlay:overlayMerge\.merged,/.test(html) && /doorRebaseAfterPublish\(inputs\.overlay, inputs\.overlayMerge\)/.test(html), 'the acknowledge step re-bases the days it sent');
   assert.ok(/const mergeResult = doorMergeOverlayWithKitchen\(local, d\);/.test(html), 'the sync merges through it');
   assert.ok(/doorMergeOverlayWithKitchen\(local, remote\)/.test(html), 'the boot sync merges through it');
   assert.ok(/id="mc-two-computers-banner"/.test(html) && /renderHeldDaysBanner\(\);\n  renderUnmappedAllergenBanner/.test(html), 'the Menu page shows held days');
+});
+
+test('A10-8 (review P1-1) one computer saving the same day twice, with a publish between, sends both saves', () => {
+  const { clock, ana } = start();
+  clock.t = 3000; ana.save('1', 'SATURDAY', anaCorn); ana.publish();
+  clock.t = 4000;
+  ana.save('1', 'SATURDAY', (d) => { d.dinner_slots.starch = slot('Peas'); d.dinner = 'Beef Tacos, Peas, Sauteed Cabbage'; d.dinner_sides = 'Peas, Sauteed Cabbage'; });
+  const r = ana.publish();
+  assert.equal(kitchen.overlay['1'].SATURDAY.dinner, 'Beef Tacos, Peas, Sauteed Cabbage');
+  assert.equal(ana.held().length, 0, 'nothing held');
+  assert.equal((r.keptBoth || []).length, 0, 'no two-computer notice for her own change');
+  assert.equal(ana.said.length, 0, ana.said.join(' | '));
+});
+
+test('A10-9 (review P1-2) a tick another computer put back after this one took it off is kept', () => {
+  const { clock, ana, ben } = start();
+  clock.t = 3000; ben.save('1', 'SATURDAY', (d) => { d.dinner_flags = { hasBeef: true }; }); ben.publish();
+  clock.t = 4000; ana.sync();
+  ana.save('1', 'SATURDAY', (d) => { d.dinner_flags = { hasBeef: true, hasBrassicas: true }; d.lunch = 'Chicken Wrap, Fries, Pickle'; });
+  ana.publish();
+  clock.t = 5000; ben.save('1', 'SATURDAY', (d) => { d.lunch_slots.starch = slot('Salad'); d.lunch_sides = 'Salad'; }); ben.publish();
+  const d = kitchen.overlay['1'].SATURDAY;
+  assert.equal(d.dinner_flags.hasBrassicas, true, 'Ana put Brassicas back after Ben took it off: it stays');
+});
+
+test('A10-10 (review P2-2) a computer whose change the kitchen already holds takes the kitchen copy, with nothing said', () => {
+  const { clock, ana, ben } = start();
+  clock.t = 3000; ana.save('1', 'SATURDAY', anaCorn); ana.publish();
+  clock.t = 4000; ben.save('1', 'SATURDAY', benChicken); ben.publish();
+  const stamp = kitchen.overlay._meta.dayEditedAt['1|SATURDAY'];
+  clock.t = 5000; ana.sync();
+  assert.equal(ana.said.length, 0, 'Ana is not told about a merge she did not make: ' + ana.said.join(' | '));
+  assert.equal(ana.overlay()._meta.dayEditedAt['1|SATURDAY'], stamp, 'the stamp is not moved');
+  ana.publish();
+  assert.equal(kitchen.overlay._meta.dayEditedBy['1|SATURDAY'], 'Ben', 'Ben is still named');
+});
+
+test('A10-11 (review P2-1) a day not yet in the overlay starts from the base menu day, so different boxes keep both', () => {
+  const clock = { t: 2000 };
+  const ana = computer('Ana', clock), ben = computer('Ben', clock);
+  const meta = ana.c.doorNormalizeMenuOverlay({})._meta;
+  kitchen.overlay = { _meta: Object.assign({}, meta) };
+  for (const pc of [ana, ben]) { pc.store.set('concUploadedMenu', JSON.stringify({ '1': { SATURDAY: SAT() } })); pc.sync(); }
+  const fresh = (change) => (d) => { Object.assign(d, SAT()); change(d); };
+  clock.t = 3000; ana.save('1', 'SATURDAY', fresh(anaCorn)); ana.publish();
+  clock.t = 4000; ben.save('1', 'SATURDAY', fresh(benChicken)); ben.publish();
+  assert.equal(kitchen.overlay['1'].SATURDAY.dinner, 'Chicken Tacos, Corn on the Cob, Sauteed Cabbage');
+  assert.equal(ben.held().length, 0);
+});
+
+test('A10-12 a publish that does not write its receipt (an edit made meanwhile) keeps the held change for the next merge', () => {
+  const { clock, ana, ben } = start();
+  clock.t = 3000; ana.save('1', 'SATURDAY', anaCorn); ana.publish();
+  clock.t = 4000;
+  ben.save('1', 'SATURDAY', (d) => { d.dinner_slots.starch = slot('Roast Potatoes'); d.dinner = 'Beef Tacos, Roast Potatoes, Sauteed Cabbage'; d.dinner_sides = 'Roast Potatoes, Sauteed Cabbage'; });
+  ben.publish(() => ben.save('1', 'SUNDAY', (d) => { d.lunch = 'Soup, Roll'; }));
+  assert.equal(kitchen.overlay['1'].SATURDAY.dinner, 'Beef Tacos, Corn on the Cob, Sauteed Cabbage');
+  ben.publish();
+  assert.equal(kitchen.overlay['1'].SATURDAY.dinner, 'Beef Tacos, Corn on the Cob, Sauteed Cabbage', 'still not sent');
+  assert.equal(kitchen.overlay['1'].SUNDAY.lunch, 'Soup, Roll');
+  assert.equal(ben.held().length, 1, 'held once');
 });
