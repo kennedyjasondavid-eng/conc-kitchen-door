@@ -53,6 +53,28 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-28) — two computers saving one menu day keep both changes (A10, `v31-standard.146`)
+HOUSE walkthrough fix plan §3 A10 (live P1; friction log 107). Ana changed Wk1 SAT dinner's starch and saved; Ben, with
+an older view, changed its main and saved. Menu days merged newest-edit-wins per day, so Ben's day replaced Ana's and
+nobody was told.
+- **The base** (`doorRecordDayBases`, called by `saveMenuBaseOverlay`): the first save of a day on a computer records the
+  copy and stamp it started from in `concMenuDayBases` (localStorage only, never sent). It goes once the day is in step
+  with the kitchen copy.
+- **The merge** (`doorMergeMenuOverlayWithCloud(local, cloud, { bases })`, through `doorMergeOverlayWithKitchen` at boot,
+  each sync and the publisher): a day both copies changed since the base is merged three ways (`doorMergeMenuDay3`,
+  `doorMergeMeal3`, publish-validation core). A meal only one side changed takes that side. A meal both changed keeps
+  both when they changed different boxes: ticks per tick, the allergen line from the merged ticks, the menu words, lines,
+  sides and main items by placing this computer's box changes in the kitchen words (D4's `doorKeptLineWords`). The merge
+  is stamped newest and sent; the person saving is told "Kept both changes to Wk1 Sat: yours and Ana's (10:42)".
+- **The same box, or words that can't be placed:** the kitchen copy stays and this computer's change is held in
+  `concMenuDayHeld`, not sent. A red banner on the Menu page (`#mc-two-computers-banner`, `renderHeldDaysBanner`) names
+  who changed it and when, and each box both changed; **Keep mine** / **Keep Ana's** (`doorResolveHeldDay`) decide only
+  what both changed, merged again against the copy this computer has now. No default.
+- **Who:** `_meta.dayEditedBy` in `menu_overlay.json` (a kitchen file, not on Pages) names the newest edit of each day.
+- The publisher merges with `keepBases: false`, so a publish that does not land finds the bases again.
+- **Gate:** `tests/two_computers_one_day_a10_gate.mjs` (7, two stand-in computers on one kitchen file), red 6/7 on
+  `main` `aa06064` (5 locks that different days merge as before).
+
 ## Recent (2026-11-28) — the allergen-removal question names the dish that likely has it (A2, `v31-standard.145`)
 HOUSE walkthrough fix plan §3 A2 (P1-1 interim; friction log 21, 32, 47, 48). A meal's allergens sat on its main dish,
 so replacing or linking the main took off allergens a side still carried (Wk2 WED's Broccoli Brassicas, Wk3 MON's creamy
