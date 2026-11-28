@@ -13899,7 +13899,7 @@ function doorDayName(week, day) { return 'Wk' + week + ' ' + String(day).charAt(
 function doorClock(at) {
   try { return at ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''; } catch (e) { return ''; }
 }
-function doorWhoChanged(h) { return (h.by ? h.by : 'Another computer') + (doorClock(h.at) ? ' at ' + doorClock(h.at) : ''); }
+function doorWhoChanged(h) { return (h.by ? h.by : 'Another computer') + ' changed it' + (doorClock(h.at) ? ' at ' + doorClock(h.at) : ''); }
 function doorSayTwoComputers(r) {
   r.keptBoth.forEach(function(x) {
     if (typeof showToast === 'function') showToast('Kept both changes to ' + doorDayName(x.week, x.day) + ': yours and ' + (x.by || 'another computer') + '’s' + (doorClock(x.at) ? ' (' + doorClock(x.at) + ')' : '') + '.');
@@ -13924,7 +13924,7 @@ function renderHeldDaysBanner() {
       return '<li>' + escapeHtml(meal(x.meal) + ' · ' + x.what) + ': yours “' + escapeHtml(x.mine || 'empty') + '”, ' + escapeHtml(theirs) + ' “' + escapeHtml(x.theirs || 'empty') + '”</li>';
     }).join('');
     return '<div style="margin-bottom:10px;"><strong>' + escapeHtml(doorDayName(h.week, h.day)) + ' has changes from two computers.</strong> ' +
-      escapeHtml(doorWhoChanged(h)) + ' changed it, and that version is in the kitchen. Your change is held on this computer and has not been sent.' +
+      escapeHtml(doorWhoChanged(h)) + ', and that version is in the kitchen. Your change is held on this computer and has not been sent.' +
       '<ul style="margin:6px 0 6px 18px;padding:0;">' + rows + '</ul>' +
       '<div style="font-size:12px;margin-bottom:6px;">Both of you changed the same thing. Your other changes to this day are kept whichever you choose.</div>' +
       '<button type="button" class="btn btn-sm" onclick="' + _escJsAttrCall('doorResolveHeldDay', [h.id, 'mine']) + '">Keep mine</button> ' +
