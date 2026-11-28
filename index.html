@@ -963,8 +963,8 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.141';
-const DOOR_BUILD_DATE = '2026-11-22';
+const DOOR_APP_VERSION = 'v31-standard.142';
+const DOOR_BUILD_DATE = '2026-11-28';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
   menu_reno: 2,
@@ -7435,7 +7435,11 @@ function nrDoneReview(room) {
     if (d.action === 'map' && d.value) {
       const label = TAG_LABELS_MAP[d.value];
       if (label && !(r.tags||[]).includes(label)) {
-        (r.tags = r.tags||[]).push(label);
+        // .142: the restriction text follows the tags, as every other tag writer does (6666, 8107, 27232).
+        // Before, a word classified here ("No Spicy", 2026-11-27) left rawRestriction behind, so the
+        // published record disagreed with itself and a re-import would read the old text.
+        r.tags = (r.tags||[]).filter(t => t !== 'Regular').concat(label);
+        r.rawRestriction = r.tags.join(', ');
         doorApplyDocTags(r, r.tags, {});   // compliance C1: a restriction added here that needs a note shows for review
       }
     }
