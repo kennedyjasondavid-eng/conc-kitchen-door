@@ -50,7 +50,7 @@ async function boot(res) {
           const go = ask ? ask.querySelector('.door-ask-go').textContent : '';
           const alt = ask && ask.querySelector('.door-ask-alt') ? ask.querySelector('.door-ask-alt').textContent : '';
           seen.push(title);
-          if (through && /^(Take off the old dish’s meat marks|Keep the meal’s warnings|Take these allergens off the meal)\?$/.test(title)) { ask.querySelector('.door-ask-go').click(); await new Promise((r) => setTimeout(r, 30)); continue; }
+          if (through && /^(Take off the old dish’s meat marks|Keep the meal’s warnings|Take these allergens off the meal|Move these allergens to the dish that has them|Keep these allergens on the meal)\?$/.test(title)) { ask.querySelector('.door-ask-go').click(); await new Promise((r) => setTimeout(r, 30)); continue; }
           if (ask) ask.querySelector(answer === 'go' ? '.door-ask-go' : '.door-ask-cancel').click();
           else halal.remove();
           await new Promise((r) => setTimeout(r, 30));
@@ -146,9 +146,12 @@ try {
     const egg = !!((getMenuData()['1'] || {}).MONDAY || {}).lunch_flags.hasEgg;
     return { back, keep, egg };
   });
+  // Re-pinned 2026-11-28 (A2): a dish still on the plate whose words name Egg owns it, so the question is the owner
+  // question (keep or move it there), still keep by default and still before anything is written.
+  const _removalTitle = t => t === 'Take these allergens off the meal?' || t === 'Keep these allergens on the meal?' || t === 'Move these allergens to the dish that has them?';
   check('an allergen coming off with the main unchanged is asked about, before anything is written',
-    pill.back.asked === 'Take these allergens off the meal?' && pill.back.go === 'Keep them' && !pill.back.wrote, pill);
-  check('the default keeps it on the saved meal', pill.keep.asked === 'Take these allergens off the meal?' && pill.egg === true, pill);
+    _removalTitle(pill.back.asked) && /^(Keep them|Move them)$/.test(pill.back.go) && !pill.back.wrote, pill);
+  check('the default keeps it on the saved meal', _removalTitle(pill.keep.asked) && pill.egg === true, pill);
 
   // 4c. Review fold (P2): words held out of a save that changed something else stay in their box after the meal reopens.
   const held = await p.evaluate(async () => {

@@ -53,6 +53,30 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-28) — the allergen-removal question names the dish that likely has it (A2, `v31-standard.145`)
+HOUSE walkthrough fix plan §3 A2 (P1-1 interim; friction log 21, 32, 47, 48). A meal's allergens sat on its main dish,
+so replacing or linking the main took off allergens a side still carried (Wk2 WED's Broccoli Brassicas, Wk3 MON's creamy
+coleslaw Dairy), and the question offered only Keep or Take off, naming no dish.
+- **The owner** (`doorRemovalOwners`): for each allergen Save would take off (`doorAllergenRemovals`), a dish still on
+  the regular plate whose linked recipe lists it (`how: 'recipe'`) or whose words name it (DOOR's name readers via
+  `doorRexPieceFlags`: "creamy" is Dairy, "slaw" and "broccoli" Brassicas). A typed owner is preferred.
+- **The question** (`doorOwnerQuestion`, asked before the plain removal question): an owned allergen is never in the
+  plain Take-off question. A typed owner takes the tick (**Move them**, the default), saved as `moved` so it does not
+  count as answering what the dish contains (`doorTypedDishUnanswered`, S3). A linked owner keeps it on the meal and the
+  question names the CODEX recipe (lists it, or does not and should be checked).
+- **The way out** (independent review P1, FIX FIRST): a dish named as owner only by its words can be wrong ("Butternut
+  Squash" reads as butter), so that question offers "“X” doesn't have it: take it off", which records `notIn` on the
+  dish (saved in `_slots`); it is then never that allergen's owner by its words again (no loop). Words the menu reader
+  itself reads on every meal (brassicas, a lead's added dish words: `doorApplyTextDetectedFlags`) own it outright, with
+  no way out from here (it would come back), and the question says to change the dish.
+- **Words:** "You linked “X” to its recipe" when the main is linked under the same words (was "changed from X to X").
+- **The editor summary** (`updateSlotSummary`) draws the default answers: an allergen Save will ask about stays in the
+  preview, routing and What changes, which says "Save will ask about Egg: kept unless you take it off then".
+- **Gate:** `tests/removal_owner_a2_gate.mjs` (4, frozen Wk2 WED and Wk3 MON lunch, red 4/4 on `main` `deca215`).
+  Re-pinned with dated notes: `save_dialog_styled_gate` (five questions), `w3e_slot_commit_ticks_gate` (`_removedAll`),
+  browser `save_questions_s5c` (a dish whose words name Egg makes it the owner question). Real page (1280, 390): Brassicas
+  moves to Broccoli; "doesn't have it" takes Dairy off Creamy Coleslaw and a second Save asks nothing.
+
 ## Recent (2026-11-28) — a dish typed over another drops the old dish's meat marks (A1, `v31-standard.144`)
 HOUSE walkthrough fix plan §3 A1 (P1-2; friction log 23–25, 90). Wk3 MON lunch "Pulled Pork Sandwich" typed over as
 "Suya Chicken Skewers" kept Pork twice: the main box carried every old tick (the S3 carry, `slotAutoSave`) and the meal

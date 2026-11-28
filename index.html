@@ -23153,10 +23153,14 @@ function doorRemovalOwners(keys, slots) {
       if (!name) return;
       const linked = !!s.recipeName;
       // Review fold (P1): a dish someone said does not have it is never its owner by its words.
-      const notIn = Array.isArray(s.notIn) && s.notIn.indexOf(k) >= 0;
+      const notIn = Array.isArray(s.notIn) && s.notIn.indexOf(k) >= 0 && !(k === 'hasBrassicas' && typeof DOOR_BRASSICA_RE !== 'undefined' && DOOR_BRASSICA_RE.test(name));
       const how = linked && recipeFlags(s)[k] ? 'recipe' : (!notIn && words(name)[k] ? 'words' : '');
       if (!how) return;
-      const cand = { id, name, linked, recipe: linked ? s.recipeName : '', how };
+      // Live fold: words the menu reader itself reads at the meal level (brassicas, a lead's added dish words) put the
+      // allergen back on the meal whatever is answered here, so they own it outright, with no way out from here.
+      const always = how === 'words' && ((k === 'hasBrassicas' && typeof DOOR_BRASSICA_RE !== 'undefined' && DOOR_BRASSICA_RE.test(name))
+        || (typeof doorRulesTextTargets === 'function' && (doorRulesTextTargets('menuName', name) || []).indexOf(k) >= 0));
+      const cand = { id, name, linked, recipe: linked ? s.recipeName : '', how, always };
       // A typed owner first (its tick can move there), then a linked one.
       if (!best || (best.linked && !linked)) best = cand;
     });
@@ -23169,10 +23173,10 @@ function doorOwnerQuestion(keys, owners) {
   const anyMove = keys.some(k => !owners[k].linked);
   // Review fold (P1): a dish named as the owner only by its words can be wrong ("Butternut Squash" reads as butter, so
   // Dairy), so those get a way out that records the answer on the dish. A recipe that lists it owns it outright.
-  const byWords = keys.every(k => owners[k].how === 'words');
+  const byWords = keys.every(k => owners[k].how === 'words' && !owners[k].always);
   const q = { title: anyMove ? 'Move these allergens to the dish that has them?' : 'Keep these allergens on the meal?',
     lines: ['This save would take these off the meal, but a dish still on the plate looks like it has them:',
-      byWords ? 'They stay unless that dish does not have them.' : 'They stay. To take one off, change that dish or its recipe.'],
+      byWords ? 'They stay unless that dish does not have them.' : 'They stay. To take one off, change that dish or its recipe (DOOR reads some from the dish name on every meal).'],
     items: keys.map(k => { const o = owners[k];
       if (o.how === 'recipe') return label(k) + ': “' + o.name + '” (its CODEX recipe “' + o.recipe + '” lists it)';
       return o.linked ? label(k) + ': “' + o.name + '” (its name says so, but its CODEX recipe “' + o.recipe + '” does not list it; check that recipe)'
@@ -23402,7 +23406,7 @@ async function saveMenuEdit() {
   const _removedAll = doorAllergenRemovals(editKey, flags);
   // A2: an allergen a dish still on the plate names is never offered off; a typed owner takes the tick.
   const _owners = typeof doorRemovalOwners === 'function' ? doorRemovalOwners(_removedAll) : {};
-  for (const _group of [_removedAll.filter(k => _owners[k] && _owners[k].how === 'recipe'), _removedAll.filter(k => _owners[k] && _owners[k].how === 'words')]) {
+  for (const _group of [_removedAll.filter(k => _owners[k] && (_owners[k].how === 'recipe' || _owners[k].always)), _removedAll.filter(k => _owners[k] && _owners[k].how === 'words' && !_owners[k].always)]) {
     if (!_group.length) continue;
     const ans = await doorAsk(doorOwnerQuestion(_group, _owners));
     if (mcMenuEditKey !== editKey) return;

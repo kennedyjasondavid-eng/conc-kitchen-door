@@ -50,12 +50,12 @@ test('1. doorRemovalOwners: words or a linked recipe name the owner; typed prefe
   sb.MEAL_SLOT_STATE = { main: { recipeName: 'Butter Chicken', flags: { hasDairy: true } }, starch: { manual: 'Sweet Potato Biscuit', flags: { hasGluten: true } },
     vegside: { manual: 'Broccoli', flags: {} }, xtra: { recipeName: 'House Coleslaw', flags: {} } };
   const o = out(vm.runInContext('doorRemovalOwners(["hasBrassicas", "hasEgg", "hasCorn"])', sb));
-  assert.deepEqual(o.hasBrassicas, { id: 'vegside', name: 'Broccoli', linked: false, recipe: '', how: 'words' });
+  assert.deepEqual(o.hasBrassicas, { id: 'vegside', name: 'Broccoli', linked: false, recipe: '', how: 'words', always: true });
   assert.equal(o.hasEgg.id, 'xtra', 'a linked recipe that lists it owns it'); assert.equal(o.hasEgg.linked, true); assert.equal(o.hasEgg.how, 'recipe');
   assert.equal(o.hasCorn, undefined, 'nothing names Corn');
 });
 
-test('2. Wk2 WED lunch: Brassicas moves to the typed Broccoli by default; the only way off says the dish does not have it', () => {
+test('2. Wk2 WED lunch: Brassicas moves to the typed Broccoli by default and is never offered off (the menu reader reads it)', () => {
   const sb = box();
   // After Oven Fried Chicken (which carried the meal's Brassicas) is relinked to Butter Chicken.
   sb.MEAL_SLOT_STATE = { main: { recipeName: 'Butter Chicken', flags: { hasDairy: true, hasTreeNuts: true, hasCoconut: true } },
@@ -65,8 +65,10 @@ test('2. Wk2 WED lunch: Brassicas moves to the typed Broccoli by default; the on
   const q = out(vm.runInContext('doorOwnerQuestion(["hasBrassicas"], ' + JSON.stringify(owners) + ')', sb));
   assert.equal(q.goLabel, 'Move them', 'Move is the default');
   assert.match(q.items[0], /Brassicas: moves to “Broccoli” \(its name says so\)/);
-  // Review fold (P1): an owner read from its words alone can be wrong, so there is a way out, said about the dish.
-  assert.equal(q.altLabel, '“Broccoli” doesn’t have it: take it off');
+  // Brassicas is read from the dish name at the meal level on every meal (the menu reader), so it is owned outright: no
+  // way out from here, and the question says to change the dish.
+  assert.equal(q.altLabel, undefined);
+  assert.match(q.lines.join(' '), /change that dish or its recipe/);
 });
 
 test('3. Wk3 MON lunch: Dairy and Brassicas go to Creamy Coleslaw; a recipe that lists it owns it outright; Egg keeps Keep', () => {
@@ -76,9 +78,13 @@ test('3. Wk3 MON lunch: Dairy and Brassicas go to Creamy Coleslaw; a recipe that
   assert.equal(owners.hasDairy.name, 'Creamy Coleslaw', '"creamy" reads as Dairy');
   assert.equal(owners.hasBrassicas.name, 'Creamy Coleslaw', '"slaw" reads as Brassicas');
   assert.equal(owners.hasEgg, undefined, 'nothing DOOR can read names Egg');
-  const q = out(vm.runInContext('doorOwnerQuestion(["hasDairy", "hasBrassicas"], ' + JSON.stringify(owners) + ')', sb));
+  // Review fold (P1): Dairy read from "creamy" alone can be wrong ("Butternut Squash" reads as butter), so it has a way
+  // out, said about the dish. Brassicas from "slaw" is read by the menu reader too: owned outright.
+  const q = out(vm.runInContext('doorOwnerQuestion(["hasDairy"], ' + JSON.stringify(owners) + ')', sb));
   assert.equal(q.goLabel, 'Move them');
-  assert.match(q.altLabel, /don’t have them: take them off/, 'the only way off says the dish does not have it');
+  assert.equal(q.altLabel, '“Creamy Coleslaw” doesn’t have it: take it off', 'the only way off says the dish does not have it');
+  assert.equal(owners.hasBrassicas.always, true);
+  assert.equal(out(vm.runInContext('doorOwnerQuestion(["hasBrassicas"], ' + JSON.stringify(owners) + ')', sb)).altLabel, undefined);
   const plain = out(vm.runInContext('doorRemovalQuestion(["hasEgg"])', sb));
   assert.equal(plain.goLabel, 'Keep them', 'no owner: Keep is the default'); assert.equal(plain.altLabel, 'Take them off');
   // A linked owner: no Move; the allergen stays and the question names the CODEX record to check.
