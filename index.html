@@ -963,7 +963,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.146';
+const DOOR_APP_VERSION = 'v31-standard.147';
 const DOOR_BUILD_DATE = '2026-11-28';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -5561,6 +5561,8 @@ function highlightHtml(value, query) {
 
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorResolveHeldDay: true,
+  slotKeepOldWords: true,
+  slotShowRecipeWords: true,
   setImportDupChoice: true,
   toggleImportSelect: true,
   toggleAllImport: true,
@@ -22995,6 +22997,7 @@ function renderSlotCard(def, ns) {
           oninput="${_escAttr('slotSetDisplayText(' + _jsArgLiteral(def.id) + ',this.value)')}"
           style="width:100%;padding:4px 8px;border:${heldTyped && heldTyped.kind === 'rename' ? '2px solid #d97706' : '1px dashed var(--border)'};border-radius:6px;font-size:12px;box-sizing:border-box;">
         <div id="slot-routewarn-${_escAttr(def.id)}" style="margin-top:3px;">${_slotRouteWarnHTML(def.id)}</div>
+        ${state._replaced ? `<div class="slot-replaced" style="margin-top:3px;font-size:11px;color:var(--ink-mid);">Replaces “${escapeHtml(state._replaced)}” on the menu. <button type="button" onclick="${_escJsAttrCall('slotKeepOldWords', [def.id])}" style="font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Keep the old words</button></div>` : ''}
       </div>`
     : '';
   return `<div style="padding:10px 12px;border:1px solid ${borderColor};border-radius:8px;background:var(--paper);">
@@ -24980,7 +24983,7 @@ function slotSearch(slotId, query) {
     ? `<div class="slot-rename-hint" onmousedown="event.preventDefault();${_escJsAttrCall('slotRenameShown', [slotId, String(query).trim()])}"
         style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);font-size:12px;background:var(--amber-pale);color:var(--warn-ink, #92400e);"
         onmouseover="this.style.opacity='.85'" onmouseout="this.style.opacity=''">
-        Renaming the dish? Show “${escapeHtml(String(query).trim())}” on the menu (“Shown on menu as”). The recipe “${escapeHtml(cur.recipeName)}” and its allergens stay linked.
+        Same dish, new name: show “${escapeHtml(String(query).trim())}” on the menu. The recipe “${escapeHtml(cur.recipeName)}” and its allergens stay linked.
       </div>`
     : '';
   if (!results.length && !groups.refused.length && !q) { dd.style.display = 'none'; return; }
@@ -24999,14 +25002,15 @@ function slotSearch(slotId, query) {
           <div>${escapeHtml(x.r.recipeName)}</div>
           <div style="margin-top:2px;font-size:11px;">Can’t go here: ${escapeHtml(x.reason)}</div>
         </div>`).join('');
-  dd.innerHTML = renameRow + (results.length || groups.refused.length
+  // A6 (log 16): the recipes first; renaming the dish last.
+  dd.innerHTML = (results.length || groups.refused.length
     ? groups.fit.map((r, i) => optionHtml(r, i)).join('')
       + (groups.other.length ? head('Other recipes') + groups.other.map((r, i) => optionHtml(r, groups.fit.length + i)).join('') : '')
       + refusedHtml
       + (results.length || groups.refused.some(x => x.r.recipeName.toLowerCase() === q) ? '' : '<div onclick="' + _escJsAttrCall('slotSaveManual', [slotId]) + '" onmousedown="event.preventDefault()" style="padding:10px 12px;font-size:12px;color:var(--muted);cursor:pointer;">Use "' + escapeHtml(query) + '" as a new dish: you\u2019ll say what it contains next</div>')
     // 2026-11-12 (Week 4 setup log 13, 16): the whole row is the button, and on a linked slot it says it unlinks.
     : '<div onclick="' + _escJsAttrCall('slotSaveManual', [slotId]) + '" onmousedown="event.preventDefault()" style="padding:10px 12px;font-size:12px;color:var(--muted);cursor:pointer;" onmouseover="this.style.background=\'var(--cream)\'" onmouseout="this.style.background=\'\'">No matches — ' +
-      (cur && cur.recipeName ? 'unlink “' + escapeHtml(cur.recipeName) + '” and use "' + escapeHtml(query) + '" as a new dish: you\u2019ll say what it contains next' : 'New dish: "' + escapeHtml(query) + '". You\u2019ll say what it contains next') + '</div>');
+      (cur && cur.recipeName ? 'unlink “' + escapeHtml(cur.recipeName) + '” and use "' + escapeHtml(query) + '" as a new dish: you\u2019ll say what it contains next' : 'New dish: "' + escapeHtml(query) + '". You\u2019ll say what it contains next') + '</div>') + renameRow;
   dd.style.display = 'block';
   if (input) input.setAttribute('aria-expanded', 'true');
 }
@@ -25053,6 +25057,44 @@ function slotRenameShown(slotId, val) {
   updateSlotSummary();
 }
 
+// A6 (2026-11-28, HOUSE walkthrough fix plan §3 A6, log 16 to 18): the words a recipe puts on the menu: its name without
+// a bracketed note ("Potato Salad (for Honey BBQ Drums)" reads "Potato Salad").
+function doorMenuWordsForRecipe(name) {
+  const t = String(name || '').replace(/\s*\([^()]*\)\s*$/, '').trim();
+  return t || String(name || '').trim();
+}
+// A6: the shown words a pick keeps. Linking a recipe to the words a box held keeps those words only when they are the same
+// dish (they share a real word, as doorDishesShareWord reads it); a different dish replaces them with the recipe words.
+// Returns { displayText, replaced }: displayText to store (or null for the recipe name as it is), and the words it
+// replaced (for "replaces X" and Keep the old words), or null.
+function doorPickShownWords(oldWords, recipeName) {
+  const words = doorMenuWordsForRecipe(recipeName);
+  const shown = words !== recipeName ? words : null;
+  const was = String(oldWords || '').trim();
+  if (!was || was.toLowerCase() === recipeName.toLowerCase() || was.toLowerCase() === words.toLowerCase()) return { displayText: shown, replaced: null };
+  if (typeof doorDishesShareWord === 'function' && doorDishesShareWord(was, words)) return { displayText: was, replaced: null };
+  return { displayText: shown, replaced: was };
+}
+// A6: Keep the old words on the menu, the recipe and its allergens still linked.
+function slotKeepOldWords(slotId) {
+  const s = MEAL_SLOT_STATE[slotId];
+  if (!s || !s.recipeName || !s._replaced) return;
+  s.displayText = s._replaced;
+  delete s._replaced;
+  renderSlots();
+  updateSlotSummary();
+}
+// A6: show the recipe words on the menu (the offer that replaced the EXPO routing warning).
+function slotShowRecipeWords(slotId) {
+  const s = MEAL_SLOT_STATE[slotId];
+  if (!s || !s.recipeName) return;
+  const w = doorMenuWordsForRecipe(s.recipeName);
+  if (w === s.recipeName) delete s.displayText; else s.displayText = w;
+  delete s._replaced;
+  renderSlots();
+  updateSlotSummary();
+}
+
 function slotSelect(slotId, recipeName) {
   const choices = isHubLoaded() ? DOOR_RECIPE_DATA.filter(r => r.recipeName === recipeName) : [];
   const recipe = choices[0];
@@ -25074,8 +25116,21 @@ function slotSelect(slotId, recipeName) {
   // Recipe-attach S2: a same-recipe re-confirm keeps the operator's display override;
   // a genuine recipe change drops it (the rename belonged to the old dish).
   if (sameRecipe && current.displayText) next.displayText = current.displayText;
-  // W3c (2026-11-08, Week 3 log 7): linking a hand-typed dish keeps the menu's words as what the menu shows.
-  else if (current && !current.recipeName && current.manual && current.manual.trim().toLowerCase() !== recipeName.toLowerCase()) next.displayText = current.manual.trim();
+  else if (typeof doorPickShownWords !== 'function') {
+    if (current && !current.recipeName && current.manual && current.manual.trim().toLowerCase() !== recipeName.toLowerCase()) next.displayText = current.manual.trim();
+  } else {
+    // W3c (2026-11-08, Week 3 log 7): linking a hand-typed dish keeps the menu words as what the menu shows, when they are
+    // the same dish. A6: a different dish replaces them (the box says so, with Keep the old words), and a bracketed
+    // note in the recipe name stays off the menu.
+    // A linked slot re-pointed at another recipe drops its old shown words, as before (they named the old dish); only
+    // typed words are kept when they are the same dish.
+    const linkedBefore = !!(current && current.recipeName);
+    const oldWords = current ? (linkedBefore ? (current.displayText || current.recipeName) : current.manual) : '';
+    const pick = doorPickShownWords(oldWords, recipeName);
+    if (linkedBefore && pick.displayText === String(oldWords || '').trim()) pick.displayText = doorMenuWordsForRecipe(recipeName) !== recipeName ? doorMenuWordsForRecipe(recipeName) : null;
+    if (pick.displayText) next.displayText = pick.displayText;
+    if (pick.replaced) next._replaced = pick.replaced;
+  }
   // Recipe-attach phase-2 (store the id): additively record the CODEX recipe's stable id.
   // Nothing reads it yet in DOOR; it is published in _slots so HUB can build an exact
   // ?recipe= deep-link instead of a fuzzy display-text guess, and it is the anchor a later
@@ -25201,6 +25256,7 @@ function slotAutoSave(slotId, val, how) {
       flags: sameRecipe && (typeof doorKeepCapturedFlags === 'function' ? doorKeepCapturedFlags(current) : current.flags) ? current.flags : doorLinkFlags(match, current),
     }, match);
     if (sameRecipe && current.displayText) next.displayText = current.displayText;   // S2: keep the display override on re-confirm
+    else if (typeof doorMenuWordsForRecipe === 'function' && doorMenuWordsForRecipe(match.recipeName) !== match.recipeName) next.displayText = doorMenuWordsForRecipe(match.recipeName);   // A6
     if (match.recipeId) next.recipeId = String(match.recipeId);                      // phase-2: store the stable id (published for HUB deep-links)
     MEAL_SLOT_STATE[slotId] = next;
   } else {
@@ -25289,8 +25345,10 @@ function _slotRouteWarnHTML(slotId) {
   if (!s || !s.recipeName || !s.displayText) return '';
   const missing = _slotDisplayRoutingWarn(s.recipeName, s.displayText);
   if (!missing.length) return '';
-  const q = missing.map(w => '“' + escapeHtml(w) + '”').join(', ');
-  return `<span style="font-size:10px;color:var(--warn-ink, #92400e);line-height:1.35;">${doorIcon("warning")} ${q} ${missing.length > 1 ? "aren't" : "isn't"} in the shown name — EXPO routes on the dish name, so this may not route. Allergens stay linked, so they're safe.</span>`;
+  // A6 (log 18): an offer, not a warning. EXPO plans a linked slot by its recipe, but a refused link falls back to the
+  // menu words, so the menu showing another dish still matters.
+  const words = doorMenuWordsForRecipe(s.recipeName);
+  return `<span style="font-size:11px;color:var(--ink-mid);line-height:1.35;">The menu shows “${escapeHtml(s.displayText)}”. Show it as “${escapeHtml(words)}”? <button type="button" onclick="${_escJsAttrCall('slotShowRecipeWords', [slotId])}" style="font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Show “${escapeHtml(words)}”</button></span>`;
 }
 function _refreshSlotRoutingWarn(slotId) {
   const el = document.getElementById('slot-routewarn-' + slotId);

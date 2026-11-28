@@ -126,7 +126,9 @@ test('the new display sinks are escaped, and carb-detect keys off the recipe (so
   const card = fnBlock('renderSlotCard');
   // the sole new stored-input HTML sink: the "Shown as" input value MUST go through _escAttr
   assertContains(card, '_escAttr(state.displayText', 'the display-text input value is _escAttr-escaped (XSS surface locked)');
-  assertContains(fnBlock('_slotRouteWarnHTML'), 'escapeHtml(w)', 'the routing-warn words are escapeHtml-escaped');
+  // Re-pinned 2026-11-28 (A6, log 18): the routing warning became an offer ("Show it as …?"); both words it shows are escaped.
+  assertContains(fnBlock('_slotRouteWarnHTML'), 'escapeHtml(s.displayText)', 'the shown words in the offer are escapeHtml-escaped');
+  assertContains(fnBlock('_slotRouteWarnHTML'), 'escapeHtml(words)', 'the recipe words in the offer are escapeHtml-escaped');
   // P3-1 fold: carb auto-detect must probe the recipe identity, not just the renamed display
   const summary = fnBlock('updateSlotSummary');
   assertContains(summary, 'carbProbe', 'carb detect uses the recipe-inclusive probe, not the display name alone');

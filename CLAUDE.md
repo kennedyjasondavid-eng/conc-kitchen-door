@@ -53,6 +53,25 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-28) — a different dish replaces the menu words (A6, `v31-standard.147`)
+HOUSE walkthrough fix plan §3 A6 (log 16 to 18, 55). Picking Garlic Green Beans for a box that said Steamed Broccoli
+linked the recipe but kept "Steamed Broccoli" as what the menu shows, so the menu, EXPO and HUB still said broccoli.
+- **The pick** (`slotSelect`, `doorPickShownWords`): typed words are kept as the shown name only when they are the same dish
+  (`doorDishesShareWord`, W3c). A different dish shows the recipe words, and the card says "Replaces “Steamed Broccoli” on
+  the menu" with **Keep the old words** (`slotKeepOldWords`; the old words ride as `_replaced`, never saved). A linked slot
+  re-pointed at another recipe drops its old shown words, as before. D4 then places the new words in the meal, the sides
+  and the vegan line.
+- **Bracketed notes** stay off the menu (`doorMenuWordsForRecipe`): "Potato Salad (for Honey BBQ Drums)" shows "Potato
+  Salad", on a pick and on Enter.
+- **The routing warning is an offer** (`_slotRouteWarnHTML`): "The menu shows “X”. Show it as “Y”?" (`slotShowRecipeWords`).
+  EXPO plans a linked slot by its recipe, but a refused link falls back to the words, so the offer stays.
+- **The search list** puts the recipes first and "Same dish, new name: show “…” on the menu" last.
+- No published data moves: the six live slots whose shown words share no word with their recipe are the same dish in
+  other words (Potato Hash for Home Fry Potatoes, Vegetarian Collard Stew for Vegan Gomen Be Siga…); they get the offer.
+- **Gate:** browser `tests/browser/replace_words_a6.mjs` (7, in CI), red 4/7 on `main` `d6ae33f` (2 and 3 lock what must
+  not change). Re-pinned with dated notes: `recipe_attach_s2_bind_ui_gate` (the offer escapes both words),
+  `w3e_slot_commit_ticks_gate` (the rename row last, new words).
+
 ## Recent (2026-11-28) — two computers saving one menu day keep both changes (A10, `v31-standard.146`)
 HOUSE walkthrough fix plan §3 A10 (live P1; friction log 107). Ana changed Wk1 SAT dinner's starch and saved; Ben, with
 an older view, changed its main and saved. Menu days merged newest-edit-wins per day, so Ben's day replaced Ana's and
