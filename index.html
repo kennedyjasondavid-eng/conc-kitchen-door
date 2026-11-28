@@ -22997,7 +22997,7 @@ function renderSlotCard(def, ns) {
           oninput="${_escAttr('slotSetDisplayText(' + _jsArgLiteral(def.id) + ',this.value)')}"
           style="width:100%;padding:4px 8px;border:${heldTyped && heldTyped.kind === 'rename' ? '2px solid #d97706' : '1px dashed var(--border)'};border-radius:6px;font-size:12px;box-sizing:border-box;">
         <div id="slot-routewarn-${_escAttr(def.id)}" style="margin-top:3px;">${_slotRouteWarnHTML(def.id)}</div>
-        ${state._replaced ? `<div class="slot-replaced" style="margin-top:3px;font-size:11px;color:var(--ink-mid);">Replaces “${escapeHtml(state._replaced)}” on the menu. <button type="button" onclick="${_escJsAttrCall('slotKeepOldWords', [def.id])}" style="font-size:10px;padding:1px 8px;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Keep the old words</button></div>` : ''}
+        ${state._replaced ? `<div class="slot-replaced" style="margin-top:3px;font-size:11px;color:var(--ink-mid);">Replaces “${escapeHtml(state._replaced)}” on the menu. <button type="button" onclick="${_escJsAttrCall('slotKeepOldWords', [def.id])}" style="font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Keep the old words</button></div>` : ''}
       </div>`
     : '';
   return `<div style="padding:10px 12px;border:1px solid ${borderColor};border-radius:8px;background:var(--paper);">
@@ -25348,7 +25348,7 @@ function _slotRouteWarnHTML(slotId) {
   // A6 (log 18): an offer, not a warning. EXPO plans a linked slot by its recipe, but a refused link falls back to the
   // menu words, so the menu showing another dish still matters.
   const words = doorMenuWordsForRecipe(s.recipeName);
-  return `<span style="font-size:11px;color:var(--ink-mid);line-height:1.35;">The menu shows “${escapeHtml(s.displayText)}”. Show it as “${escapeHtml(words)}”? <button type="button" onclick="${_escJsAttrCall('slotShowRecipeWords', [slotId])}" style="font-size:10px;padding:1px 8px;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Show “${escapeHtml(words)}”</button></span>`;
+  return `<span style="font-size:11px;color:var(--ink-mid);line-height:1.35;">The menu shows “${escapeHtml(s.displayText)}”. Show it as “${escapeHtml(words)}”? <button type="button" onclick="${_escJsAttrCall('slotShowRecipeWords', [slotId])}" style="font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Show “${escapeHtml(words)}”</button></span>`;
 }
 function _refreshSlotRoutingWarn(slotId) {
   const el = document.getElementById('slot-routewarn-' + slotId);
