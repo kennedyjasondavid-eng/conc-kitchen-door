@@ -24749,12 +24749,12 @@ function slotAutoSave(slotId, val, how) {
       ? doorSlotHoldTyped(val, current, (typeof SLOT_OFFERED !== 'undefined' ? SLOT_OFFERED[slotId] : null)) : null;
     if (hold) { held[slotId] = hold; renderSlots(); updateSlotSummary(); return; }
     // A1: the old dish meat and routing marks come off the box (unless the new words name them); its allergens stay.
-    const _drop = current && (current.manual || current.recipeName) ? doorDropOldMeatMarks(current.flags, val) : { flags: (current && current.flags) || {}, dropped: [] };
+    const _drop = current && (current.manual || current.recipeName) && typeof doorDropOldMeatMarks === 'function' ? doorDropOldMeatMarks(current.flags, val) : { flags: (current && current.flags) || {}, dropped: [] };
     MEAL_SLOT_STATE[slotId] = { manual: val, flags: _drop.flags };
     // S3 review fold (P2): new words keep the old dish allergen ticks (never dropped without a person) but they do not
     // answer what the new dish contains.
     if (current && (current.manual || current.recipeName) && Object.keys(_drop.flags).some(k => _drop.flags[k] === true)) MEAL_SLOT_STATE[slotId]._carried = true;
-    if (_drop.dropped.length) doorClearGridMarks(_drop.dropped);
+    if (_drop.dropped.length && typeof doorClearGridMarks === 'function') doorClearGridMarks(_drop.dropped);
   }
   if (held) delete held[slotId];
   renderSlots();
@@ -24896,7 +24896,7 @@ function slotSaveManual(slotId, val) {
   const _prev = MEAL_SLOT_STATE[slotId];
   MEAL_SLOT_STATE[slotId] = { manual: val };
   // A1: the grid loses the old dish meat marks no box carries any more (the new typed dish carries none yet).
-  if (_prev && _prev.flags) doorClearGridMarks(doorDropOldMeatMarks(_prev.flags, val).dropped);
+  if (_prev && _prev.flags && typeof doorClearGridMarks === 'function') doorClearGridMarks(doorDropOldMeatMarks(_prev.flags, val).dropped);
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];
   renderSlots();
   updateSlotSummary();
