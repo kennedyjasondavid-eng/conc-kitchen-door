@@ -23070,11 +23070,25 @@ const DOOR_MEAT_MARKS = ['hasPork', 'hasBeef', 'hasChicken', 'hasTurkey', 'hasPr
 // Chicken Skewers" still read Pork, which never looked like the old dish and Save asked nothing: the meal stayed a pork
 // day and the halal plate kept its pork merges. A mark the new words name stays (doorEditorDetectMeat reads the same
 // list). Allergens (Gluten, Dairy, Egg...) stay on the box for A2 to place. Returns the kept flags and what came off.
-function doorDropOldMeatMarks(flags, words) {
+// Review fold (FIX FIRST): only the four meats, never Processed Meat or Carb-swap (no word list can say a new dish lacks
+// them, and a respelling dropped them with no question); and only when the new words are another dish (oldWords given
+// and sharing no real word), so a typo fix or a plural keeps every mark.
+const DOOR_DROP_MEATS = ['hasPork', 'hasBeef', 'hasChicken', 'hasTurkey'];
+function doorDishesShareWord(a, b) {
+  const GENERIC = new Set(['and', 'the', 'with', 'for', 'vegan', 'veg', 'vegetarian', 'sauce', 'pasta', 'rice', 'style', 'plain',
+    'roast', 'roasted', 'baked', 'grilled', 'fried', 'house', 'homemade', 'fresh', 'mixed', 'seasonal', 'side', 'dish', 'meal']);
+  const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const words = t => norm(t).split(' ').map(w => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w))
+    .filter(w => w.length > 2 && !GENERIC.has(w));
+  const aw = words(a);
+  return norm(a) === norm(b) || words(b).some(w => aw.indexOf(w) >= 0);
+}
+function doorDropOldMeatMarks(flags, words, oldWords) {
   const out = { ...(flags || {}) }, dropped = [];
+  if (oldWords !== undefined && doorDishesShareWord(oldWords, words)) return { flags: out, dropped };
   const w = String(words || '').replace(/turkey bacon/gi, 'turkey');
   const named = new Set((typeof DOOR_EDITOR_MEAT_DETECT !== 'undefined' ? DOOR_EDITOR_MEAT_DETECT : []).filter(m => m.kw.test(w)).map(m => m.flag));
-  DOOR_MEAT_MARKS.forEach(k => { if (out[k] === true && !named.has(k)) { delete out[k]; dropped.push(k); } });
+  DOOR_DROP_MEATS.forEach(k => { if (out[k] === true && !named.has(k)) { delete out[k]; dropped.push(k); } });
   return { flags: out, dropped };
 }
 // A1: the meal grid holds the same marks and Save adds every ticked box back, so a mark no box carries any more is
@@ -23300,8 +23314,10 @@ async function saveMenuEdit() {
   const _offTicks = [...new Set([..._carried.list, ...(_carried.dropped || [])])].filter(k => DOOR_MEAT_MARKS.includes(k)).sort();
   // A1: two mains that share a word ("Pulled Pork Sandwich" / "Pulled Chicken Sandwich") are not the same dish when the
   // new one names a meat and not the one coming off; its old meat comes off by default.
+  // Review fold (P2-2): never a mark an alternative box (halal, no-pork, vegan) carries.
   const _namedMeat = mainProteins.map(m => m.flag);
-  if (_carried.sameDish && _namedMeat.length && _offTicks.some(k => k !== 'isCarb' && k !== 'hasProcessedMeat' && !_namedMeat.includes(k))) _carried.sameDish = false;
+  const _altCarries = k => ['mainalt', 'noporkalt', 'veganalt'].some(id => MEAL_SLOT_STATE[id] && (MEAL_SLOT_STATE[id].flags || {})[k] === true);
+  if (_carried.sameDish && _namedMeat.length && _offTicks.some(k => DOOR_DROP_MEATS.includes(k) && !_namedMeat.includes(k) && !_altCarries(k))) _carried.sameDish = false;
   if (_offTicks.length) {
     const ask = doorTicksQuestion(_carried, _offTicks);
     const ans = await doorAsk(ask);
@@ -24749,7 +24765,9 @@ function slotAutoSave(slotId, val, how) {
       ? doorSlotHoldTyped(val, current, (typeof SLOT_OFFERED !== 'undefined' ? SLOT_OFFERED[slotId] : null)) : null;
     if (hold) { held[slotId] = hold; renderSlots(); updateSlotSummary(); return; }
     // A1: the old dish meat and routing marks come off the box (unless the new words name them); its allergens stay.
-    const _drop = current && (current.manual || current.recipeName) && typeof doorDropOldMeatMarks === 'function' ? doorDropOldMeatMarks(current.flags, val) : { flags: (current && current.flags) || {}, dropped: [] };
+    // Review fold: the main box only (Save asks about meat marks when the main changes), and only for another dish.
+    const _drop = slotId === 'main' && current && (current.manual || current.recipeName) && typeof doorDropOldMeatMarks === 'function'
+      ? doorDropOldMeatMarks(current.flags, val, current.displayText || current.recipeName || current.manual) : { flags: (current && current.flags) || {}, dropped: [] };
     MEAL_SLOT_STATE[slotId] = { manual: val, flags: _drop.flags };
     // S3 review fold (P2): new words keep the old dish allergen ticks (never dropped without a person) but they do not
     // answer what the new dish contains.
@@ -24896,7 +24914,8 @@ function slotSaveManual(slotId, val) {
   const _prev = MEAL_SLOT_STATE[slotId];
   MEAL_SLOT_STATE[slotId] = { manual: val };
   // A1: the grid loses the old dish meat marks no box carries any more (the new typed dish carries none yet).
-  if (_prev && _prev.flags && typeof doorClearGridMarks === 'function') doorClearGridMarks(doorDropOldMeatMarks(_prev.flags, val).dropped);
+  if (slotId === 'main' && _prev && _prev.flags && typeof doorClearGridMarks === 'function')
+    doorClearGridMarks(doorDropOldMeatMarks(_prev.flags, val, _prev.displayText || _prev.recipeName || _prev.manual).dropped);
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];
   renderSlots();
   updateSlotSummary();

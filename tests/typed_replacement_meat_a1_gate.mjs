@@ -7,6 +7,8 @@
 //   2. typing the new dish over the old (slotAutoSave): the box opens without Pork, Gluten/Dairy/Egg kept; the grid loses Pork
 //   3. Save offers Pork off (a different dish, Take them off first); taking it off saves no Pork; allergens unchanged
 //   4. "New dish: you'll say what it contains next" replaces "no allergen data"; shared-word mains with another meat differ
+//   5. review fold: a respelling, a non-main box, Processed Meat and Carb-swap keep every mark; a halal box's meat is never
+//      defaulted off by the shared-word override
 // Frozen fixture: Wk3 MON lunch as published in menu_current.json on 2026-11-28 (DOOR main 1985fdb). Authored to fail on
 // main d0bf522 (1–4). Env: A1_HTML (another index.html).
 import test from 'node:test';
@@ -37,8 +39,8 @@ function box(gridTicked) {
     isHubLoaded: () => false, recipeMatchesSlotDef: () => true,
     getMenuData: () => ({ 3: { MONDAY: WK3_MON } }),
     FLAG_DEFS: [{ key: 'hasPork', label: 'Pork' }, { key: 'isCarb', label: 'Carb-swap' }] };
-  // The union of every box, as buildUnionFlags reads it.
-  sb.buildUnionFlags = () => { const u = {}; Object.values(sb.MEAL_SLOT_STATE).forEach((s) => Object.entries((s && s.flags) || {}).forEach(([k, v]) => { if (v) u[k] = true; })); return u; };
+  // The union of the regular boxes, as buildUnionFlags reads it (review fold: never the alternative boxes).
+  sb.buildUnionFlags = () => { const u = {}; ['main', 'starch', 'vegside', 'xtra', 'extras'].forEach((id) => Object.entries(((sb.MEAL_SLOT_STATE[id]) || {}).flags || {}).forEach(([k, v]) => { if (v) u[k] = true; })); return u; };
   vm.createContext(sb);
   const src = [between('const DOOR_EDITOR_MEAT_DETECT = [', '\nfunction doorEditorDetectMeat('), fn('doorEditorDetectMeat'),
     between('const DOOR_MEAT_MARKS = [', '\nfunction doorClearGridMarks('), fn('doorClearGridMarks'), fn('doorCarriedTicks'), fn('doorTicksQuestion'), fn('slotAutoSave'), fn('slotSaveManual')];
@@ -53,8 +55,8 @@ test('1. doorDropOldMeatMarks: old meat and routing marks come off unless the ne
   const r = out(vm.runInContext('doorDropOldMeatMarks(' + JSON.stringify(WK3_MON_LUNCH_FLAGS) + ', "Suya Chicken Skewers")', sb));
   assert.deepEqual(r.dropped, ['hasPork']);
   assert.deepEqual(on(r.flags), ['hasBrassicas', 'hasDairy', 'hasEgg', 'hasGluten', 'hasSulphites']);
-  const kept = out(vm.runInContext('doorDropOldMeatMarks({ hasPork: true, isCarb: true, hasGluten: true }, "Pork Carnitas Tacos")', sb));
-  assert.deepEqual(on(kept.flags), ['hasGluten', 'hasPork'], 'a mark the new words name stays; Carb-swap follows the dish');
+  const kept = out(vm.runInContext('doorDropOldMeatMarks({ hasPork: true, isCarb: true, hasProcessedMeat: true, hasGluten: true }, "Pork Carnitas Tacos")', sb));
+  assert.deepEqual(on(kept.flags), ['hasGluten', 'hasPork', 'hasProcessedMeat', 'isCarb'], 'a mark the new words name stays; Processed Meat and Carb-swap are never dropped by words');
   const tb = out(vm.runInContext('doorDropOldMeatMarks({ hasPork: true }, "Turkey bacon wrap")', sb));
   assert.deepEqual(tb.dropped, ['hasPork'], 'turkey bacon is not pork');
 });
@@ -101,4 +103,27 @@ test('4. the dropdown says what happens next; a shared-word main with another me
   assert.match(search, /say what it contains next/);
   const save = between('async function saveMenuEdit(', '\n}\n');
   assert.match(save, /_carried\.sameDish && _namedMeat\.length && _offTicks\.some\(/, 'Pulled Pork / Pulled Chicken differ');
+});
+
+test('5. review fold: a respelling, a non-main box, Processed Meat and Carb-swap keep every mark; a halal meat is never defaulted off', () => {
+  const sb = box({ hasChicken: true, hasProcessedMeat: true });
+  // A respelling of the main keeps its meat (the same dish).
+  sb.MEAL_SLOT_STATE.main = { manual: 'Jerk Chicken', flags: { hasChicken: true, hasGluten: true } };
+  vm.runInContext('slotAutoSave("main", "Jerk Chiken")', sb);
+  assert.equal(sb.MEAL_SLOT_STATE.main.flags.hasChicken, true, 'a typo fix keeps Chicken');
+  // A non-main box retyped keeps Processed Meat (Wk1 THU lunch's vegan hot dog, Wk2 SUN dinner's halal turkey sausage).
+  sb.MEAL_SLOT_STATE.veganalt = { manual: 'Vegan Chili Cheese Hotdog', flags: { hasProcessedMeat: true, hasSoy: true } };
+  vm.runInContext('slotAutoSave("veganalt", "Vegan Chili Cheese Hot Dogs")', sb);
+  assert.equal(sb.MEAL_SLOT_STATE.veganalt.flags.hasProcessedMeat, true, 'the vegan box keeps Processed Meat');
+  sb.MEAL_SLOT_STATE.mainalt = { manual: 'Halal Turkey Sausage', flags: { hasTurkey: true, hasProcessedMeat: true } };
+  vm.runInContext('slotAutoSave("mainalt", "Halal Chicken Kebab")', sb);
+  assert.deepEqual(on(sb.MEAL_SLOT_STATE.mainalt.flags), ['hasProcessedMeat', 'hasTurkey'], 'only the main box drops marks');
+  assert.equal(sb.__grid['mc-edit-flag-hasChicken'].checked, true, 'an alternative box edit clears nothing in the grid');
+  // Carb-swap stays with a different main (the diabetic plate is not dropped by words).
+  sb.MEAL_SLOT_STATE.main = { manual: 'Beef Burger', flags: { hasBeef: true, isCarb: true, hasGluten: true } };
+  vm.runInContext('slotAutoSave("main", "Jerk Chicken Sandwich")', sb);
+  assert.deepEqual(on(sb.MEAL_SLOT_STATE.main.flags), ['hasGluten', 'isCarb'], 'Beef off, Carb-swap kept');
+  // The shared-word override never defaults off a meat an alternative box carries.
+  const save = between('async function saveMenuEdit(', '\n}\n');
+  assert.match(save, /_altCarries\(k\)/, 'the override leaves out marks the halal, no-pork and vegan boxes carry');
 });
