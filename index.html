@@ -7454,12 +7454,13 @@ function doorNrApplyAnswer(room, pending, ctx) {
   const c = doorNrQueuedChange(ctx.queue, room);
   if (c) {
     const before = { tags: { ...(c.tags || {}) }, tagLabels: (c.tagLabels || []).slice(), route: c.route, serviceNote: c.serviceNote };
+    const added = [], removed = [];
     c.tags = c.tags || {};
     let tagsChanged = false;
     pending.forEach(d => {
       if (d.action === 'map' && d.value && TAG_LABELS_MAP[d.value]) {
-        if (!c.tags[d.value]) { c.tags[d.value] = true; tagsChanged = true; }
-        Object.keys(c.tags).forEach(k => { if (TAG_LABELS_MAP[k] === 'Regular') delete c.tags[k]; });
+        if (!c.tags[d.value]) { c.tags[d.value] = true; tagsChanged = true; added.push(d.value); }
+        Object.keys(c.tags).forEach(k => { if (TAG_LABELS_MAP[k] === 'Regular') { delete c.tags[k]; removed.push(k); } });
       } else if (d.action === 'note' && d.value) {
         c.serviceNote = dedupeServiceNote(c.serviceNote, d.value);
       } else if (d.action === 'note' && ctx.nrText) {
@@ -7468,9 +7469,10 @@ function doorNrApplyAnswer(room, pending, ctx) {
     });
     if (tagsChanged) {
       c.tagLabels = importTagLabels(c.tags);
-      if (ctx.route) c.route = ctx.route(c.tags, c.room);
+      if (ctx.route) c.route = ctx.route(c.tags, c.room, !!c.isAnaph);
     }
-    return { to: 'queue', room: c.room, type: c.type, before };
+    // Undo takes off only what the answer added (review P3), so an edit made in the queue since is kept.
+    return { to: 'queue', room: c.room, type: c.type, before, added, removed, noteAfter: c.serviceNote };
   }
   const r = ctx.registryMap[String(room).toLowerCase()];
   if (!r) return { to: 'none', room };
@@ -7502,8 +7504,14 @@ function doorNrUndoAnswer(applied, ctx) {
   if (applied.to === 'queue') {
     const c = doorNrQueuedChange(ctx.queue, applied.room);
     if (!c) return false;
-    c.tags = { ...applied.before.tags }; c.tagLabels = applied.before.tagLabels.slice(); c.route = applied.before.route;
-    if (applied.before.serviceNote === undefined) delete c.serviceNote; else c.serviceNote = applied.before.serviceNote;
+    c.tags = c.tags || {};
+    (applied.added || []).forEach(k => { delete c.tags[k]; });
+    (applied.removed || []).forEach(k => { if (!Object.keys(c.tags).some(t => c.tags[t])) c.tags[k] = true; });
+    if (applied.added && applied.added.length) {
+      c.tagLabels = importTagLabels(c.tags);
+      c.route = ctx.route ? ctx.route(c.tags, c.room, !!c.isAnaph) : applied.before.route;
+    }
+    if (c.serviceNote === applied.noteAfter) { if (applied.before.serviceNote === undefined) delete c.serviceNote; else c.serviceNote = applied.before.serviceNote; }
     return true;
   }
   if (applied.to === 'registry') {
@@ -7514,8 +7522,8 @@ function doorNrUndoAnswer(applied, ctx) {
   }
   return false;
 }
-function doorNrRoute(tags, room) {
-  try { return routeResident(tags, doorTodayMealFlags('lunch'), room, false); } catch (e) { return null; }
+function doorNrRoute(tags, room, isAnaph) {
+  try { return routeResident(tags, doorTodayMealFlags('lunch'), room, !!isAnaph); } catch (e) { return null; }
 }
 
 function nrDoneReview(room) {
@@ -7537,6 +7545,8 @@ function nrDoneReview(room) {
   _appliedAll[room] = _applied;
   try { localStorage.setItem('concNRApplied', JSON.stringify(_appliedAll)); } catch (e) {}
   if (_applied.to === 'queue' && typeof renderQueue === 'function') renderQueue();
+  // Review P3: the queue lives in memory, so after a reload a room it held has nowhere to take the answer. Say so.
+  if (_applied.to === 'none') showToast('Room ' + room + ' isn’t on the list or in today’s changes any more. Import today’s meal list again to apply this answer.');
 
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
   const nrItems = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]');
@@ -7607,7 +7617,7 @@ function nrUndoReview(room) {
   let _appliedAll = {};
   try { _appliedAll = JSON.parse(localStorage.getItem('concNRApplied') || '{}'); } catch (e) {}
   if (_appliedAll[room]) {
-    doorNrUndoAnswer(_appliedAll[room], { queue: changesQueue, registryMap: REGISTRY_MAP });
+    doorNrUndoAnswer(_appliedAll[room], { queue: changesQueue, registryMap: REGISTRY_MAP, route: doorNrRoute });
     delete _appliedAll[room];
     try { localStorage.setItem('concNRApplied', JSON.stringify(_appliedAll)); } catch (e) {}
     if (typeof renderQueue === 'function') renderQueue();
@@ -8059,7 +8069,10 @@ async function doorAskAnaphCandidates(queue) {
       lines: ['Room ' + x.c.room + '’s meal list says ' + said + '.',
         'Put it on the anaphylactic list, for ' + x.allergens.map(word).join(', ') + '? Its meals are then kept apart from anything with ' + x.allergens.map(word).join(' or ') + ', its roommates’ too, and it shows red on every sheet. Confirm with Health & Wellness.'],
       goLabel: 'Put it on the list', altLabel: 'Not anaphylactic', cancelLabel: 'Go back' });
-    if (a === true) x.c.isAnaph = true;
+    if (a === true) {
+      x.c.isAnaph = true;
+      try { x.c.route = routeResident(x.c.tags || {}, doorTodayMealFlags('lunch'), x.c.room, true); } catch (e) {}
+    }
     else if (a === 'alt') x.c.anaphAsked = 'no';
     else return false;
   }
@@ -8290,6 +8303,11 @@ function doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, an
           const ai = anaphRooms.findIndex(x => (x||'').toLowerCase() === fromKey);
           if (ai !== -1) anaphRooms[ai] = c.room;
         }
+        // A0 review P1-1 and P2-3: Generate can put a moved resident on the anaphylactic list, and a Needs Review
+        // note answer can ride on the reassign; both were dropped here.
+        if (c.isAnaph) { r.isAnaph = true; if (Array.isArray(anaphRooms) && !anaphRooms.includes(c.room)) anaphRooms.push(c.room); }
+        const movedNote = filterServiceNote(c.serviceNote, c.notes);
+        if (movedNote) r.serviceNote = dedupeServiceNote(r.serviceNote, movedNote);
       }
     }
   });
@@ -25295,12 +25313,14 @@ const IMPORT_TAG_RULES = [
 // restriction is read the same way here. Intolerances are not allergies and are left to their own rules.
 const DOOR_ALLERGY_FOODS = [
   ['peanuts?', ['noPeanuts']],
-  ['tree\\s*nuts?|nuts?|almonds?|cashews?|walnuts?|pecans?|pistachios?|hazelnuts?|macadamias?|brazil\\s+nuts?', ['noTreeNuts']],
+  ['tree\\s*nuts?|almonds?|cashews?|walnuts?|pecans?|pistachios?|hazelnuts?|macadamias?|brazil\\s+nuts?', ['noTreeNuts']],
+  // A0 review: a plain "nut allergy" says neither kind, so it reads as both (the safe side).
+  ['nuts?', ['noTreeNuts', 'noPeanuts']],
   ['eggs?', ['noEggs']], ['fish', ['noFish']],
   ['shell\\s*fish|shrimps?|prawns?|crabs?|lobsters?|crustaceans?', ['noShellfish']],
   ['sea[\\s-]*foods?', ['noFish', 'noShellfish']], ['mollus[ck]s?', ['noMolluscs']],
   ['sesame', ['noSesame']], ['soy(?:a|beans?)?', ['noSoy']], ['mustard', ['noMustard']], ['coconuts?', ['noCoconut']],
-  ['milk|dairy', ['noDairy']], ['wheat|gluten', ['glutenFree']], ['sul(?:ph|f)ites?', ['noSulphites']],
+  ['(?<!(?:oat|coconut|soy|almond|rice|nut)\\s)milk|dairy', ['noDairy']], ['wheat|gluten', ['glutenFree']], ['sul(?:ph|f)ites?', ['noSulphites']],
   ['mushrooms?', ['noMushroom']], ['corn', ['noCorn']], ['oats?', ['noOats']], ['beans?', ['noBeans']],
 ];
 DOOR_ALLERGY_FOODS.forEach(([food, tags]) => {
@@ -25311,7 +25331,7 @@ DOOR_ALLERGY_FOODS.forEach(([food, tags]) => {
 // A0 (R-4): words that say how serious an allergy is, never a food. "(epipen)" was asked about as "epipen / No epipen /
 // Prefers epipen". Left over once a rule has read the allergen, they are dropped; with no allergen read, they stay a
 // question (never a no-or-prefers question about a food). They still mark the row as possibly anaphylactic.
-const DOOR_ANAPH_SIGNAL_RE = /^[-–—:\s]*(?:anaphyla\w*|epi[- ]?pens?|carries\s+(?:an?\s+)?epi[- ]?pen|severe|allerg\w*|life[- ]threatening)[-–—:\s]*$/i;
+const DOOR_ANAPH_SIGNAL_RE = /^[-–—:\s]*(?:no\s+)?(?:anaphyla\w*|epi[- ]?pens?|carries\s+(?:an?\s+)?epi[- ]?pen|severe|allerg\w*|life[- ]threatening)[-–—:\s]*$/i;
 
 // Tokens to ignore (summary rows, noise)
 // A joining word left alone once rules read both sides ("No Shellfish and Molluscs" → "and") is never a question either
@@ -25519,7 +25539,8 @@ function normalizeRestriction(raw) {
   });
 
   // Check for allergic/anaphylactic signal
-  if (/\ballergic\b/i.test(expanded) || /\banaphy/i.test(expanded) || /\bepi[- ]?pen\b/i.test(expanded)) {
+  // A0 review P2-2: "severe" and "life-threatening" mark it too, since the signal pass now drops them once an allergen is read.
+  if (/\ballergic\b/i.test(expanded) || /\banaphy/i.test(expanded) || /\bepi[- ]?pen\b/i.test(expanded) || /\b(?:severe|life[- ]threatening)\b/i.test(expanded)) {
     isAnaphCandidate = true;
   }
 

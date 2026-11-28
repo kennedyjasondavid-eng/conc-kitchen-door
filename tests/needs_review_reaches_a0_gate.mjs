@@ -221,3 +221,35 @@ test('6. Generate asks before the other anaphylactic questions; the import marks
   assert.match(fn('buildReview'), /doorAnaphCandidatesToAsk\(changesQueue, anaphRooms\)/);
   assert.match(fn('commitImportToQueue'), /existing_q\.route = routeResident\(existing_q\.tags/, 'an import-dialog answer works out the plate too');
 });
+
+test('7. review fold: a reassign takes the list answer and a note; EpiPen after "No X"; severe; nut; oat milk; Undo keeps edits', () => {
+  // A reassign (moved resident) put on the list at Generate, with an answered note, through the real transition.
+  const box = reviewBox({
+    registry: [{ room: '3302', tags: ['Halal'], section: 'Halal', rawRestriction: 'Halal', serviceNote: '' }],
+    queue: [{ room: '3402', fromRoom: '3302', type: 'reassign', tags: { halal: true, noPeanuts: true }, tagLabels: ['Halal', 'No Peanuts'], route: 'Halal', isAnaph: true, serviceNote: 'Prefers rice' }],
+  });
+  generate(box);
+  const moved = rec(box, '3402');
+  assert.equal(moved.isAnaph, true, 'a reassign put on the list is flagged');
+  assert.ok(box.anaphRooms.includes('3402'), 'and on the anaphylactic list');
+  assert.match(moved.serviceNote || '', /Prefers rice/, 'an answered note on a reassign reaches the resident');
+  // Parser.
+  const b = parserBox();
+  for (const t of ['No Pork, Peanut allergy, EpiPen', 'No Dairy, peanut allergy, epipen', 'No Pork / Peanut allergy / epipen']) {
+    const r = parse(b, t);
+    assert.deepEqual(r.ambiguous, [], t + ': EpiPen is not a food');
+    assert.ok(on(r.tags).includes('noPeanuts'), t);
+    assert.equal(r.isAnaphCandidate, true, t);
+  }
+  assert.equal(parse(b, 'Diabetic, Severe peanut allergy').isAnaphCandidate, true, 'severe marks it');
+  assert.deepEqual(on(parse(b, 'Nut allergy').tags), ['noPeanuts', 'noTreeNuts'], 'a plain nut allergy reads as both');
+  assert.ok(!on(parse(b, 'Oat milk allergy').tags).includes('noDairy'), 'oat milk is not dairy');
+  assert.ok(on(parse(b, 'Milk allergy').tags).includes('noDairy'));
+  // Undo after the queue editor changed the change: only the answer's tag comes off.
+  const box2 = reviewBox({ queue: [{ room: '3725', type: 'intake', tags: { halal: true }, tagLabels: ['Halal'], route: 'Halal', isAnaph: false }],
+    nrItems: [{ room: '3725', text: 'Halal, Peanut allergy' }] });
+  answer(box2, '3725', [{ action: 'map', value: 'noPeanuts' }]);
+  vm.runInContext('changesQueue[0].tags.glutenFree = true', box2);
+  vm.runInContext('nrUndoReview("3725")', box2);
+  assert.deepEqual(on(box2.changesQueue[0].tags), ['glutenFree', 'halal'], 'the edit made since is kept');
+});

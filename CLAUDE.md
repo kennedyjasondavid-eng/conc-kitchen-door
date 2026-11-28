@@ -79,9 +79,17 @@ an update's answered No Spicy was lost.
   "epipen / No epipen"). All 62 restriction texts in the repo (`door_state.json`, `learned_nr.json`) parse as before.
 - **Receipt:** the 5 rooms with answered tags in `learned_nr.json` and the 3 "classified as" entries in `recent_log.json`
   all hold their answer on today's list, so no real resident lost one.
-- **Gate:** `tests/needs_review_reaches_a0_gate.mjs` (6, red 6/6 on `main` `1985fdb`). Re-pinned with dated notes:
+- **Independent review (FIX FIRST), folded:** P1, a reassign ignored "Put it on the list" (the reassign branch of
+  `doorRegistryQueueTransition` now reads `c.isAnaph`) and dropped an answered note (P2-3, now applied). P2: EpiPen after a
+  "No X," entry was still asked as a food (the signal reads an implied "No"); "severe" and "life-threatening" mark a row as
+  possibly anaphylactic. P3: Undo takes off only the tags the answer added, keeping an edit made since; the plate is worked
+  out with the anaphylactic state; an answer with nowhere to land (a reload empties the in-memory queue) says so; a plain
+  "nut allergy" reads as peanuts and tree nuts; "oat/coconut/soy milk allergy" is not dairy. Noted, not changed: the record
+  path is written in memory and saved at Generate, after Generate takes the kitchen's newer list (older behaviour).
+- **Gate:** `tests/needs_review_reaches_a0_gate.mjs` (7, red 7/7 on `main` `1985fdb`). Re-pinned with dated notes:
   `ambiguous_token_confirm_gate` (loads the A0 helpers), `anaph_output_readiness_gate` (stubs the new question),
-  `compliance_docs_c1_gate` 9 (the writer is `doorNrApplyAnswer`).
+  `compliance_docs_c1_gate` 9 (the writer is `doorNrApplyAnswer`). Real page (invented residents, 1280 and 390 px): both
+  answers survive Generate and 3725 lands on the list, no page errors.
 
 ## Recent (2026-11-25) — Wk2 FRI lunch's Vegetarian Chili carries Mushroom (menu data, publication 60)
 Jason, 2026-11-25: "Yes, tick Mushroom". Vegetarian Chili is the Beef Chili pot's vegan batch, made with the house Vegan
