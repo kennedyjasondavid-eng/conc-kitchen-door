@@ -73,6 +73,10 @@ try {
  await current.b.page.evaluate(orig=>{const by=Object.fromEntries(orig.map(o=>[o.room,o]));REGISTRY_LIST.forEach(r=>{if(!r._docsResolvedSig)return;const o=by[r.room]||{};for(const k of ['docs','_docsResolvedSig','confirm','confirmBy']){if(k in o)r[k]=JSON.parse(JSON.stringify(o[k]));else delete r[k];}});},files['door_state.json'].residents);
  // 2026-11-22 (v31-standard.140, No Pork is self-declared): No Pork rooms that now read Confirmed get their stored status back.
  await current.b.page.evaluate(orig=>{const by=Object.fromEntries(orig.map(o=>[o.room,o]));REGISTRY_LIST.forEach(r=>{const o=by[r.room];if(o&&(r.tags||[]).includes('No Pork')&&r.confirm!==o.confirm){r.confirm=o.confirm;r.confirmBy=o.confirmBy;}});},files['door_state.json'].residents);
+ // 2026-11-28 (A5, the halal plate is a dish): the vegan and halal plates always print a line, red "not recorded" when
+ // nothing is recorded (the five text-only halal lines today). tests/browser/halal_plate_a5.mjs owns that line; it is
+ // switched off here so the identity checks still read every other byte.
+ await current.b.page.evaluate(()=>{const sa=window.doorSectionAllergenStr;window.doorSectionAllergenStr=(...a)=>{const v=sa(...a);return v==='ALLERGENS NOT RECORDED: CHECK BEFORE SERVING'?null:v;};});
  await current.b.page.evaluate(()=>{window.doorBreakfastNoteText=()=>'';window.doorPlatingBreakfastNotes=()=>({});const pf=window.doorPlateFacts;window.doorPlateFacts=(...a)=>{const f=pf(...a);if(f&&f.mealFlags)delete f.mealFlags._halalDishFlags;return f;};});
  const withSwap=await snapshot(current.b);
  await current.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});
