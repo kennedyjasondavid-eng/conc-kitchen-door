@@ -65,6 +65,8 @@ A typed dish can carry C2's "label not checked" mark (`labelUnchecked`), which u
   - 5 (new): Label read takes the mark off and keeps the ticks.
   - 1b, 1c and 5 are red without the code.
 - `label_unchecked_gate`, re-pinned with dated notes: the tag line breaks before Label read, and the one mark today is Wk2 THU.
+- Browser `plain_plate_options` and `library_recipe_lookup_boundary`, re-pinned with dated notes: they compare with an older baseline build, which does not know the typed mark, so it is set aside for their identity checks.
+- CI browser gates, all 46: green.
 
 ## After merge
 

@@ -65,7 +65,8 @@ not recorded" now hold a dish in the halal box, through Edit Menu's own Save and
   Edit Menu shows the tag with **Label read** (`slotLabelRead`), which takes the mark off and keeps the ticks.
 - Routing counts unchanged. The meal ticks gain the halal dish's meat (W1b), Wk2 THU gains Carb-swap.
 - **Gates:** `tests/a5_halal_dishes_data_gate.mjs` (4, red 4/4 on `main` `b6e0a87`). Re-pinned with dated notes: browser
-  `halal_plate_a5` (13; one not-recorded plate, Label read) and `label_unchecked_gate` (one mark today). Receipt
+  `halal_plate_a5` (13; one not-recorded plate, Label read), `label_unchecked_gate` (one mark today), and browser
+  `plain_plate_options` and `library_recipe_lookup_boundary` (the typed mark set aside for their identity checks). Receipt
   `docs/receipts/door_a5_halal_dishes_2026-11-29.md`. After merge: republish EXPO once.
 
 ## Recent (2026-11-28) — the halal plate is a dish (A5 code, `v31-standard.148`)
