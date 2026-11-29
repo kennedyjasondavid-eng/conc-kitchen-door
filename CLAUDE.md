@@ -73,13 +73,22 @@ HOUSE walkthrough fix plan §3 A8 (W5; log 39). The Special Meal editor was a se
   `REMOVED_SPECIAL_KEYS`, `SM_ALLERGENS` (the swap banner and Rex's import read it).
 - The draft signature leaves out the date picker and the event name box; an event name counts as a change only in date
   mode, so picking a date is not an unsaved change, and an event name alone can be saved.
-- **Gate:** browser `tests/browser/a8_special_meal_just_on.mjs` (15, in CI), red on `main` `64fd66d`: Dec 25 opens Wk1
+- **Independent review (SHIP WITH FIXES), folded:** P2-1, dishes written in Every week mode and then a date on another
+  slot picked asked "Save menu changes?", and Save wrote them to the old slot every week; now the dish boxes are carried
+  to the picked date (`doorJustOnPickDate`, `_doorCarriedFrom`, a line says so) and the old slot is untouched. P2-2, an
+  event name typed and then another slot's date picked wrote a special meal for the old date; the name now goes with the
+  pick and is left out of that dirty check. P2-3, Undo Last on a special meal records the removal
+  (`REMOVED_SPECIAL_KEYS`) and sends, as Remove does, so the next sync cannot bring it back. P3: the banner and the change
+  log name the event (escaped); a special meal from Edit Menu is not "allergens unverified" and shows no "(overwrite)"; a
+  refused, past or cleared date clears the pick and says why; `doorRankedRecipeMatches` (no caller) removed.
+- **Gate:** browser `tests/browser/a8_special_meal_just_on.mjs` (25, in CI; the fold's 9 checks red on the pre-fold
+  build `ec2a42b`), red on `main` `64fd66d`: Dec 25 opens Wk1
   FRI; with an event name the entry is written whole and read by EXPO's real `_datedMealFor` when the EXPO repo is beside
   DOOR (a copy otherwise); without one it is a one-date change; More has no Special meal; an older special entry still
-  plates and is listed; a past date and breakfast. Re-pinned with dated notes (checks of the removed editor retired,
+  plates and is listed; a past date and breakfast; the every-week meal unchanged; the review cases. Re-pinned with dated notes (checks of the removed editor retired,
   moved to `doorSaveJustOn` where the behaviour lives): `door-smoke`, `just_on_date_s6a`, `label_unchecked`,
   `legacy_slot_marker`, `menu_field_freetext`, `menu_page_s6c` (and browser), `other_plates_s8`, `phone_hidden_panels`,
-  `recipe_binding_v7`, `recipe_changed_badge`, `recipe_search_s1`, `site_guard_g1` (and browser), `slot_editor_live_commit`,
+  `recipe_binding_v7` and `recipe_search_s1` (and `doorRankedRecipeMatches` removed), `recipe_changed_badge`, `site_guard_g1` (and browser), `slot_editor_live_commit`,
   `slot_swap_whole_meal`, `special_meal_flags`, `swap_revert_reaches`, `w3c_edit_menu_import`, `w3e_slot_commit_ticks`,
   `yoghurt_swap`.
 

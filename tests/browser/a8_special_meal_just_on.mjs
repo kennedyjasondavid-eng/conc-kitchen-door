@@ -11,6 +11,9 @@
 //      Upcoming Special Meals banner still lists it;
 //   6  a past date is refused; breakfast offers no other date.
 //   (1c) the date picker is not a change to the meal; an event name in date mode is.
+// Independent review (SHIP WITH FIXES), folded 2026-11-29: 2b also checks the every-week meal is unchanged; 7 (P2-1,
+// P2-2) a date on another slot carries the draft and the event name; 8 (P2-3) Undo Last records the removal; 9 the
+// banner names the event; 10 a taken or cleared date clears the pick.
 // Real page, the published menu, network blocked; today pinned to Sat Nov 28 2026. Authored to fail on main 64fd66d
 // (no Another date, no Event name, Special meal still under More).
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
@@ -29,7 +32,7 @@ function expoDatedMealFor(stores, key) {
   if (!entry) return null;
   const whole = entry._meal && typeof entry._meal === 'object' && !Array.isArray(entry._meal) && entry._meal[''] === entry.specialName ? entry._meal : null;
   return { kind: sm ? 'special' : 'swap', name: String(entry.specialName).trim(), veg: String((whole ? whole._veg : entry.veg) || '').trim(),
-    flags: whole ? Object.assign({}, whole._flags || {}) : null, meal: whole };
+    flags: whole ? Object.assign({}, whole._flags || {}) : expoDatedFlags(entry), meal: whole };
 }
 // EXPO's real reader, when conc-kitchen-expo sits beside DOOR (as on Jason's computer and in a HOUSE session): its
 // _datedMealFor, run as written with the slot date pinned to the key's date. CI has only DOOR, so it uses the copy above.
@@ -46,6 +49,11 @@ try {
   }
 } catch (e) { expoReal = null; }
 console.log('EXPO reader: ' + (expoReal ? 'conc-kitchen-expo index.html _datedMealFor' : 'the copy in this gate'));
+// EXPO's _doorDatedFlags (review P3: with no whole meal the copy reads the entry flags, as EXPO does, not null).
+function expoDatedFlags(entry) {
+  if (entry._flagsRaw && typeof entry._flagsRaw === 'object') return Object.assign({}, entry._flagsRaw);
+  const f = {}; (entry.allergens || []).forEach((k) => { f[k] = true; }); return f;
+}
 const browser = await chromium.launch();
 async function boot(seed) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -67,6 +75,7 @@ async function boot(seed) {
 }
 // From Wk2 WED dinner, pick Fri Dec 25 in Another date, put a new main in, set (or not) an event name, then Save.
 const PICK_AND_SAVE = async (p, eventName) => p.evaluate(async (eventName) => {
+  const weekBefore = JSON.stringify((getMenuData()['1'] || {}).FRIDAY.dinner);
   openMenuEdit(2, 'WEDNESDAY', 'dinner');
   const before = mcMenuEditKey;
   const field = document.getElementById('mc-when-date');
@@ -83,7 +92,7 @@ const PICK_AND_SAVE = async (p, eventName) => p.evaluate(async (eventName) => {
   new MutationObserver(() => { const y = document.getElementById('_halal-yes'); if (y) y.click(); }).observe(document.body, { childList: true, subtree: true });
   const ok = await Promise.race([saveMenuEdit(), new Promise((r) => setTimeout(() => r('timeout'), 6000))]);
   return { before, field: true, event: !!ev, after, when, target, ok, specials: loadSpecialMeals(), swaps: loadMealSwaps(),
-    slot: doorSlotOfDate('2026-12-25') };
+    slot: doorSlotOfDate('2026-12-25'), weekSame: weekBefore === JSON.stringify((getMenuData()['1'] || {}).FRIDAY.dinner) };
 }, eventName);
 try {
   // 1-2. with an event name
@@ -98,6 +107,7 @@ try {
     !!sp && !Object.keys(a.swaps || {}).length, { specials: Object.keys(a.specials || {}), swaps: Object.keys(a.swaps || {}) });
   check('2b the entry is the whole meal, its name the entry name, with the event name',
     !!sp && sp.eventName === 'Christmas dinner' && sp._meal && sp._meal[''] === sp.specialName && /QA Roast Turkey/.test(sp.specialName) && sp._rotationSlot === '1-FRIDAY-dinner', sp);
+  check('2b2 the every-week meal (Wk1 FRI dinner) is unchanged after the dated save', a.weekSame === true, a.weekSame);
   check('2c every flag travels: Turkey, Coconut and Spicy in allergens and _flagsRaw, pork never halal',
     !!sp && ['hasTurkey', 'hasCoconut', 'isSpicy', 'hasGluten'].every((k) => sp.allergens.includes(k) && sp._flagsRaw[k] === true)
       && !(sp._flagsRaw.hasPork && sp._flagsRaw.halalCertifiedMeat), sp && { allergens: sp.allergens, raw: sp._flagsRaw });
@@ -130,6 +140,96 @@ try {
   });
   check('1c a date is not a change to the meal; an event name in date mode is; back to every week it is not',
     dirt.afterDate.dirty === false && dirt.afterName === true && dirt.backToWeek === false, dirt);
+  // 7 (review fold). P2-1: dishes written in Every week mode, then a date on another slot picked: no question, the dishes
+  // go to the picked date, and the old slot every week is unchanged. P2-2: an event name typed in date mode, then a date
+  // on another slot picked: the name goes with it, and nothing is written for the old date.
+  await p.close();
+  p = await boot();
+  const r1 = await p.evaluate(async () => {
+    const before = JSON.stringify((getMenuData()['3'] || {}).TUESDAY.dinner);
+    openMenuEdit(3, 'TUESDAY', 'dinner');
+    window.__asks = []; window.doorAsk = async (q) => { window.__asks.push(q.title || ''); return true; };
+    MEAL_SLOT_STATE.main = { manual: 'QA Xmas Ham', flags: { hasPork: true }, declared: true };
+    renderSlots(); updateSlotSummary();
+    const dirty = doorMenuDraftIsDirty();
+    doorJustOnPickDate('2026-12-25');
+    await new Promise((r) => setTimeout(r, 50));
+    const picked = { key: mcMenuEditKey, when: _doorSaveWhen, main: MEAL_SLOT_STATE.main && MEAL_SLOT_STATE.main.manual,
+      note: (document.querySelector('#mc-when-choice .door-when-carried') || {}).textContent || '', asks: window.__asks.slice() };
+    new MutationObserver(() => { const y = document.getElementById('_halal-yes'); if (y) y.click(); }).observe(document.body, { childList: true, subtree: true });
+    const ok = await Promise.race([saveMenuEdit(), new Promise((r) => setTimeout(() => r('timeout'), 6000))]);
+    const after = JSON.stringify((getMenuData()['3'] || {}).TUESDAY.dinner);
+    const fri = JSON.stringify((getMenuData()['1'] || {}).FRIDAY.dinner);
+    return { dirty, picked, ok, sameOld: before === after, swaps: loadMealSwaps(), fri };
+  });
+  const sw25 = (r1.swaps || {})['2026-12-25-dinner'];
+  check('7a P2-1 dishes written every week, then Dec 25 picked: no question, Wk1 FRI dinner opens in date mode with the dishes carried, and says so',
+    r1.dirty && r1.picked.key === '1-FRIDAY-dinner' && r1.picked.when === 'date' && r1.picked.main === 'QA Xmas Ham'
+      && !r1.picked.asks.some((t) => /Save menu changes/.test(t)) && /carried to/.test(r1.picked.note) && /Wk3/.test(r1.picked.note), r1.picked);
+  check('7b P2-1 Save writes the carried dishes for Dec 25 only; Wk3 TUE dinner every week is unchanged',
+    !!sw25 && /QA Xmas Ham/.test(sw25.specialName) && r1.sameOld && !/QA Xmas Ham/.test(r1.fri), { sw: sw25 && sw25.specialName, sameOld: r1.sameOld });
+  await p.close();
+  p = await boot();
+  const r2 = await p.evaluate(async () => {
+    openMenuEdit(2, 'WEDNESDAY', 'dinner');
+    window.__asks = []; window.doorAsk = async (q) => { window.__asks.push(q.title || ''); return true; };
+    doorSetSaveWhen('date');
+    const ev = document.getElementById('mc-event-name'); ev.value = 'Christmas dinner'; ev.dispatchEvent(new Event('input', { bubbles: true }));
+    doorJustOnPickDate('2026-12-25');
+    await new Promise((r) => setTimeout(r, 50));
+    const picked = { key: mcMenuEditKey, when: _doorSaveWhen, name: _doorEventName, box: (document.getElementById('mc-event-name') || {}).value, asks: window.__asks.slice() };
+    MEAL_SLOT_STATE.main = { manual: 'QA Roast Turkey', flags: { hasTurkey: true }, declared: true };
+    renderSlots(); updateSlotSummary();
+    new MutationObserver(() => { const y = document.getElementById('_halal-yes'); if (y) y.click(); }).observe(document.body, { childList: true, subtree: true });
+    const ok = await Promise.race([saveMenuEdit(), new Promise((r) => setTimeout(() => r('timeout'), 6000))]);
+    return { picked, ok, specials: loadSpecialMeals(), swaps: loadMealSwaps() };
+  });
+  check('7c P2-2 an event name typed, then Dec 25 picked: no question, the name goes with it',
+    r2.picked.key === '1-FRIDAY-dinner' && r2.picked.when === 'date' && r2.picked.name === 'Christmas dinner' && r2.picked.box === 'Christmas dinner'
+      && !r2.picked.asks.some((t) => /Save menu changes/.test(t)), r2.picked);
+  check('7d P2-2 the special meal is written for Dec 25, and nothing for the old date (Dec 2)',
+    !!(r2.specials || {})['2026-12-25-dinner'] && r2.specials['2026-12-25-dinner'].eventName === 'Christmas dinner'
+      && !(r2.specials || {})['2026-12-02-dinner'] && !(r2.swaps || {})['2026-12-02-dinner'], { specials: Object.keys(r2.specials || {}), swaps: Object.keys(r2.swaps || {}) });
+  // 8 (review fold P2-3): Undo Last on a special meal records the removal, so the kitchen copy cannot bring it back
+  const r3 = await p.evaluate(async () => {
+    const key = '2026-12-25-dinner';
+    const entry = loadSpecialMeals()[key];
+    window.doorAsk = async () => true; window.alert = () => {};
+    await revertLastChange();
+    const local = loadSpecialMeals();
+    const merged = doorMergeSwapStores(local, { [key]: entry }, REMOVED_SPECIAL_KEYS.toPublished(), '');
+    return { had: !!entry, gone: !local[key], recorded: REMOVED_SPECIAL_KEYS.has(key), back: !!merged[key] };
+  });
+  check('8 P2-3 Undo Last on a special meal records its removal; the next sync does not bring it back', r3.had && r3.gone && r3.recorded && !r3.back, r3);
+  // 9 (review fold P3): the banner names the event, and a meal from Edit Menu is not "allergens unverified"
+  const r4 = await p.evaluate(() => {
+    const k = doorDateKey(nextDateForSlot(1, 'FRIDAY')) === '2026-12-25' ? '2026-12-25-dinner' : '2026-12-25-dinner';
+    const m = loadSpecialMeals(); m[k] = { specialName: 'QA Roast Turkey', eventName: 'QA <b>Party</b>', veg: '', allergens: ['hasTurkey'], verified: true, _meal: { '': 'QA Roast Turkey' }, createdAt: new Date().toISOString() };
+    saveSpecialMeals(m); renderSpecialsBanner();
+    const el = document.getElementById('mc-specials-list');
+    return { text: el ? el.textContent : '', html: el ? el.innerHTML : '' };
+  });
+  check('9 the banner names the event (escaped), with no "allergens unverified" or "(overwrite)"',
+    /QA <b>Party<\/b>:/.test(r4.text) && !/<b>Party/.test(r4.html) && !/unverified/.test(r4.text) && !/overwrite/.test(r4.text), r4);
+  // 10 (review fold): a picked date that already holds a swap or a special meal is refused, and the pick is cleared
+  const r5 = await p.evaluate(async () => {
+    closeMenuEdit(true); openMenuEdit(2, 'WEDNESDAY', 'dinner');
+    window.showToast = (m) => { window.__toast = m; };
+    doorJustOnPickDate('2026-12-25');   // holds the special meal from 9
+    const special = { key: mcMenuEditKey, when: _doorSaveWhen, date: _doorJustOnDate, toast: window.__toast || '' };
+    const sw = loadMealSwaps(); sw['2026-12-22-dinner'] = { specialName: 'QA Swap', veg: '', allergens: [], createdAt: new Date().toISOString(), _oneDate: true };
+    saveMealSwaps(sw);
+    window.__toast = '';
+    doorJustOnPickDate('2026-12-22');
+    const swap = { key: mcMenuEditKey, when: _doorSaveWhen, date: _doorJustOnDate, toast: window.__toast || '' };
+    doorJustOnPickDate('');
+    const cleared = { date: _doorJustOnDate };
+    return { special, swap, cleared };
+  });
+  check('10a a date holding a special meal is refused, said out loud, and the pick cleared',
+    r5.special.when === 'week' && r5.special.date === null && /special meal/i.test(r5.special.toast), r5.special);
+  check('10b a date holding a one-date change is refused the same way', r5.swap.when === 'week' && r5.swap.date === null && /one-date change/i.test(r5.swap.toast), r5.swap);
+  check('10c clearing the date field clears the pick', r5.cleared.date === null, r5.cleared);
   // 6. a past date, breakfast
   const c = await p.evaluate(() => {
     openMenuEdit(2, 'WEDNESDAY', 'dinner');

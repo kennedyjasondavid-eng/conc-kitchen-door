@@ -1158,7 +1158,7 @@ test('recipe slot dropdowns render synced recipe names and manual no-match text 
     // 2026-10-07 (V7): both searches list the best match first through these helpers.
     extractFunctionBlock(html, 'doorNormDishName'),
     extractFunctionBlock(html, 'doorRecipeMatchRank'),
-    extractFunctionBlock(html, 'doorRankedRecipeMatches'),
+    // doorRankedRecipeMatches removed 2026-11-29 (A8 review P3: no caller once the Special Meal search went)
     // 2026-11-19 (Edit Menu redesign S1): slotSearch groups the list (fit, Other recipes, refused) through these.
     extractConstBlock(html, 'DOOR_ANIMAL_FAMILIES'), extractConstBlock(html, 'DOOR_PORK_NAME_RE'),
     extractConstBlock(html, 'DOOR_SLOT_LINE'), extractConstBlock(html, 'DOOR_REGULAR_SLOT_IDS'),

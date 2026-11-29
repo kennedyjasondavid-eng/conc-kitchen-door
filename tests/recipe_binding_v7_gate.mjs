@@ -47,7 +47,7 @@ function ctx() {
   const c = { DOOR_RECIPE_DATA: RECIPES, isHubLoaded: () => true, recipeMatchesSlotDef: () => true, escapeHtml: s => String(s),
     _escAttr: s => String(s), _jsArgLiteral: s => JSON.stringify(s) };
   vm.createContext(c);
-  for (const f of ['doorNormDishName', 'doorRecipeMatchRank', 'doorRankedRecipeMatches', 'doorRecipeSuggestionFor', 'doorRunOnSlots', '_slotLinkSuggestionHTML'])
+  for (const f of ['doorNormDishName', 'doorRecipeMatchRank', /* doorRankedRecipeMatches removed 2026-11-29 (A8 review: no caller left) */ 'doorRecipeSuggestionFor', 'doorRunOnSlots', '_slotLinkSuggestionHTML'])
     vm.runInContext(fnBlock(f), c);
   vm.runInContext(constLine('DOOR_RUNON_RE'), c);
   vm.runInContext('this.DOOR_RUNON_RE = DOOR_RUNON_RE;', c);
@@ -56,7 +56,11 @@ function ctx() {
 
 test('V7a the dropdown lists the best match first', () => {
   const c = ctx();
-  const names = c.doorRankedRecipeMatches({ id: 'starch' }, 'couscous', 6).map(r => r.recipeName);
+  // Re-pinned 2026-11-29 (A8 review P3): doorRankedRecipeMatches had no caller once the Special Meal search went, and is
+  // removed; Edit Menu ranks through doorRecipeMatchRank (in doorSlotSearchGroups), checked here by the same order.
+  const names = RECIPES.map((r, i) => ({ r, i, k: c.doorRecipeMatchRank(r.recipeName, 'couscous') })).filter(x => x.k >= 0)
+    .sort((a, b) => a.k - b.k || a.i - b.i).slice(0, 6).map(x => x.r.recipeName);
+  assert.match(fnBlock('doorSlotSearchGroups'), /doorRecipeMatchRank\(r\.recipeName, q\)/);
   assert.deepEqual(names, ['Couscous', 'Couscous Salad', 'Herbed Couscous']);
 });
 
