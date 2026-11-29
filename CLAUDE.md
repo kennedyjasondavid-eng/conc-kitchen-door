@@ -53,6 +53,28 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — the copied floor comes off an answered plate (A3b, `v31-standard.152`)
+HOUSE walkthrough fix plan §3 A3b, ruling W1. The vegan and halal plates have always carried a floor copied from the
+regular meal's ticks (#63), so a vegan plate with egg-free dishes read EGGS from the chicken breading, and No Egg / Mustard
+residents were kept off it.
+- **Answered, strictly** (`doorPlateAnswered(dayData, period, line)`): the meal has dish boxes; the plate box (A3a) holds
+  nothing; every dish the plate gets (`doorLinePieces`, line versions and extras included) is linked to exactly one recipe
+  on today's list whose label is checked, or typed and marked `declared` (A4's "Is that everything it contains? Yes"), with
+  no label mark; and every dish the line words name is one of those dishes. One tick on a typed dish is not an answer.
+  A swap or special meal on the date keeps the floor.
+- **Even then, only what a regular dish plainly owns comes off** (`doorAnsweredPlateFloor`): an allergen a regular box
+  names by its recipe or words (`doorSortBoxNames`) and no box holds beyond what it names. Kept: Spicy (a meal mark), an
+  allergen a box holds beyond its recipe or words, sorted or not (the tortilla's Gluten on "Pork Al Pastor"), a meal tick no
+  box holds, and what the plate's own dishes name by their words ("Vegetarian Tacos" names Gluten when its recipe is only
+  the filling). The halal plate never reads pork.
+- **On today's menu** (live CODEX feed): six meals have an answered vegan plate and one (Wk4 FRI lunch) an answered halal plate;
+  only Wk1 MON lunch's vegan plate changes (EGGS goes: the chicken breading's, by its recipe; Mustard stays, so no
+  resident moves). With the built-in recipe list one plate is answered and nothing changes. More plates answer as A4's sort
+  is done and dishes are declared.
+- **Gate:** browser `tests/browser/a3b_answered_plate_floor.mjs` (12, in CI): what counts as answered and what stays, on
+  made-up meals; a census on the published menu (every allergen lost is explained, flips and moves only on an answered
+  plate). Red on `main` (the functions are new).
+
 ## Recent (2026-11-29) — Sort the allergens, once (A4 screen, `v31-standard.151`)
 HOUSE walkthrough fix plan §3 A4, ruling W1. Until A3a the main box held the whole meal ticks, so a regular-plate box can
 hold an allergen its own recipe or words do not name. Menu Config lists each one (`#mc-sort-allergens`, `doorSortList`,
