@@ -76,12 +76,19 @@ frittata day kept "GF roll, scrambled eggs, pork sausage") until moved by hand. 
   Each says what its residents get once cleared, in the plating sheet's words (`doorRexPlateFallback`, from
   `DOOR_KITCHEN_ALT_NOT_MADE`). It replaces the editable alternatives box; a cleared plate is named after Save on the Menu
   page (S8's lines). `doorRexBuildMeal` writes answered plates for breakfast too.
-- **Gates:** `tests/rex_week_moves_d1_gate.mjs` (6, red 5/6 on `main` `6990d24`; 3 locks a repeat) and browser
+- **Gates:** `tests/rex_week_moves_d1_gate.mjs` (7, red 6/7 on `main` `6990d24`; 3 locks a repeat) and browser
   `tests/browser/rex_week_moves_d1.mjs` (26 at 1280 and 390 px, in CI; stops before its first check on `main`). Frozen made-up
   sheet `tests/fixtures/rex_week/Week 2 made-up D1 rotation.rows.json` against DOOR's Wk2 before the import
   (`door_wk2_before_2026-11-29.json`, `menu_current.json` at `dd5a1b4^`); Rex's real file comes later as a receipt. Week 1
   and Week 4 plan exactly as before (frozen from `main`). Re-pinned with a dated note: `import_review_kept_u4_gate` U4-4
   (built from `doorRexBuildDay`); `tests/helpers/rex_week_box.mjs` exports `doorRexMeats`.
+- **Rex's real Week 2 sheet** (`tests/fixtures/rex_week/Week 2 - Menu Nov 29- Dec 05.xlsx` and its `.rows.json`, read with
+  SheetJS `header:1, defval:''` as the app reads it): gate check 7 runs it against the same DOOR Wk2. The three breakfasts
+  are the only group, each plate moves, Thursday keeps no pork plate, and Wednesday's vegan cereal keeps its oat milk.
+  The made-up sheet stays for the repeat, a changed main with no group, and the remembered group.
+- **Re-pinned (dated):** `tue_vegan_oat_milk_gate` (red on `main` since the Nov 29 publish) reads the day that serves
+  the cereal breakfast (Wk2: Wednesday), not Tuesday by name. TO-2 and TO-6 keep publication 43's record on the weeks
+  still on Tuesday, and TO-7 checks that Wk2's cereal moved whole with its gluten-free plate.
 
 ## Recent (2026-11-29) — C1 / C4 independent review (SHIP WITH FIXES), folded (DOOR #308)
 - **P2-1:** the Needs Review tag list no longer answers on its own (a key press or a mis-pick on a closed list did):

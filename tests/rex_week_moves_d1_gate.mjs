@@ -15,7 +15,7 @@
 // Fixtures: a frozen made-up sheet in Rex's shape (tests/fixtures/rex_week/Week 2 made-up D1 rotation.rows.json: DOOR's
 // Wk2 with the breakfasts in Rex's Nov 29 order, and one made-up lunch main) against DOOR's Wk2 as published before the
 // Nov 29 import (door_wk2_before_2026-11-29.json: menu_current.json at dd5a1b4^). Rex's real file is added later.
-// Authored to fail on origin/main 6990d24: 5 of 6 red (3 locks that a repeat is never a move).
+// Authored to fail on origin/main 6990d24: 6 of 7 red (3 locks that a repeat is never a move).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -180,4 +180,30 @@ test('6. Rex’s Week 1 and Week 4 plan as before; a Week 1 lunch pair moves who
   assert.equal(m['1-THURSDAY-lunch'].moveFrom, 'FRIDAY');
   assert.equal(m['1-FRIDAY-lunch'].moveFrom, 'THURSDAY');
   assert.equal(m['1-THURSDAY-lunch'].halal.result, String(MENU['1'].FRIDAY.lunch_halal || '').trim(), 'the halal line travels with its meal');
+});
+
+// Added 2026-11-29: Rex's real Week 2 sheet (Nov 29 – Dec 5), read with SheetJS header:1 / defval:'' as the app reads it
+// (tests/fixtures/rex_week/Week 2 - Menu Nov 29- Dec 05.rows.json), against the same DOOR Wk2. The made-up fixture
+// stays for the cases the real sheet has no example of (a repeat, a changed main with no group, a remembered group).
+test('7. Rex’s real Week 2 sheet: the Tue, Wed and Thu breakfasts are one group; each plate moves; Thursday no pork plate', () => {
+  const REAL = F('Week 2 - Menu Nov 29- Dec 05.rows.json');
+  const m = byKey(plan(REAL));
+  ['TUESDAY', 'WEDNESDAY', 'THURSDAY'].forEach(d => {
+    const x = m['2-' + d + '-breakfast'];
+    assert.ok(x.group, d + ' breakfast is in a group');
+    assert.equal(x.group.key, GROUP);
+    assert.deepEqual(x.choices, ['rotation', 'keep'], 'no breakfast This week only');
+  });
+  assert.equal(m['2-TUESDAY-breakfast'].moveFrom, 'THURSDAY');
+  assert.equal(m['2-WEDNESDAY-breakfast'].moveFrom, 'TUESDAY');
+  assert.equal(m['2-THURSDAY-breakfast'].moveFrom, 'WEDNESDAY');
+  const tue = saved(m['2-TUESDAY-breakfast']), wed = saved(m['2-WEDNESDAY-breakfast']), thu = saved(m['2-THURSDAY-breakfast']);
+  assert.equal(tue.breakfast_gfAlt, WK2.THURSDAY.breakfast_gfAlt);
+  assert.equal(wed.breakfast_gfAlt, WK2.TUESDAY.breakfast_gfAlt);
+  assert.equal(thu.breakfast_gfAlt, WK2.WEDNESDAY.breakfast_gfAlt);
+  assert.ok(!/pork|sausage/i.test(thu.breakfast_gfAlt + ' ' + (thu.breakfast_noPorkAlt || '')), 'Thursday keeps no pork plate');
+  assert.ok(!thu.breakfast_flags.hasPork);
+  assert.equal(wed.breakfast_veg, 'Cereal and oat milk, fruit', 'the vegan cereal keeps its oat milk as it moves');
+  // No other meal of the real sheet is read as a move.
+  assert.deepEqual(Object.values(m).filter(x => x.group).map(x => x.key).sort(), ['2-THURSDAY-breakfast', '2-TUESDAY-breakfast', '2-WEDNESDAY-breakfast']);
 });
