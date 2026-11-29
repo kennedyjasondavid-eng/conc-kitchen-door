@@ -99,6 +99,67 @@ try {
   p = await boot(BOARD({ 'butter-chicken': 5 }, 2));
   const d = await OPEN(p);
   check('5b a newer kind of board (v 2) is refused out loud, with the generic line', d.state === 'refused' && /newer kind/.test(d.panel), d);
+  // 7 (review fold): what the change does not bring, the reset, the panel button, a board still loading
+  await p.close();
+  p = await boot(BOARD({ 'butter-chicken': 5, 'okra-and-cassava-stew': 6 }));
+  const g = await OPEN(p);
+  check('7a a dish already in the meal (the rotation Okra and Cassava Stew, lead 6) is not checked: EXPO holds nothing for it', !/Okra/.test(g.panel) && /Butter Chicken starts 5 days ahead/.test(g.panel), g.panel);
+  const g2 = await p.evaluate(async () => {
+    closeMenuEdit(true); openMenuEdit(2, 'WEDNESDAY', 'dinner');
+    MEAL_SLOT_STATE.starch = { manual: 'Coconut Rice and peas', flags: {}, declared: true };
+    doorSetSaveWhen('date');
+    const panel = (document.querySelector('#mc-when-choice .door-lead-panel') || {}).textContent || '';
+    window.__asks = []; window.doorAsk = async (q) => { window.__asks.push(q.title); return true; };
+    new MutationObserver(() => { const y = document.getElementById('_halal-yes'); if (y) y.click(); }).observe(document.body, { childList: true, subtree: true });
+    slotAutoSave('xtra', 'Fried Plantain', 'enter'); updateSlotSummary();
+    const panel2 = (document.querySelector('#mc-when-choice .door-lead-panel') || {}).textContent || '';
+    const ok = await Promise.race([saveMenuEdit(), new Promise((r) => setTimeout(() => r('timeout'), 6000))]);
+    return { panel, panel2, asks: window.__asks, keys: Object.keys(loadMealSwaps()) };
+  });
+  check('7b only the rotation dishes: "No new dish", and after a side is added the panel follows the boxes; no lead question', /No new dish for this date/.test(g2.panel) && /Fried Plantain[^:]*: EXPO plans it/.test(g2.panel2) && !g2.asks.some((t) => /Not enough time/.test(t)), g2);
+  await p.close();
+  p = await boot(BOARD({ 'butter-chicken': 5 }));
+  await OPEN(p);
+  const h = await p.evaluate(() => {
+    const k0 = doorJustOnTarget(mcMenuEditKey).key;
+    const btn = [...document.querySelectorAll('#mc-when-choice button')].find((b) => /Use the next turn/.test(b.textContent));
+    if (btn) btn.click();
+    const k1 = doorJustOnTarget(mcMenuEditKey).key;
+    doorSetSaveWhen('week'); const k2 = doorJustOnTarget(mcMenuEditKey).key;
+    doorSetSaveWhen('date'); document.querySelector('#mc-when-choice button[onclick="doorJustOnNextTurn()"]').click();
+    closeMenuEdit(true); openMenuEdit(2, 'WEDNESDAY', 'dinner'); const k3 = doorJustOnTarget(mcMenuEditKey).key;
+    return { k0, k1, k2, k3, clicked: !!btn };
+  });
+  check('7c the panel button moves the date to the next turn; Every week and reopening the meal put it back', h.clicked && h.k0 === '2026-12-02-dinner' && h.k1 === '2026-12-30-dinner' && h.k2 === '2026-12-02-dinner' && h.k3 === '2026-12-02-dinner', h);
+  await p.close();
+  // a board that answers after Save is pressed: Save waits for it, then asks
+  p = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install({ time: new Date('2026-11-28T15:00:00') });
+  await p.route(/^https?:/, async (r) => {
+    if (/conc-kitchen-hub\/hub_schedule\.json/.test(r.request().url())) { await new Promise((res) => setTimeout(res, 1500)); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BOARD({ 'butter-chicken': 5 })) }); }
+    return r.abort();
+  });
+  await p.addInitScript(({ m, o }) => {
+    if (sessionStorage.getItem('_s')) return; sessionStorage.setItem('_s', '1');
+    localStorage.setItem('concUploadedMenu', JSON.stringify(m)); localStorage.setItem('concMenuBase', JSON.stringify(o));
+    localStorage.setItem('concAltFlagSweepV1', 'done'); localStorage.setItem('concOperatorName', 'QA'); localStorage.setItem('concMealSwaps', '{}'); localStorage.setItem('concSpecialMeals', '{}');
+    window.Chart = function () { return { destroy() {}, update() {} }; };
+  }, { m: menu, o: overlay });
+  await p.goto(pathToFileURL(source).href);
+  await p.waitForFunction(() => typeof openMenuEdit === 'function' && typeof doorJustOnTarget === 'function');
+  const w = await p.evaluate(async () => {
+    window.publishAndSync = () => {}; window.showToast = () => {}; showScreen('menu-config');
+    openMenuEdit(2, 'WEDNESDAY', 'dinner');
+    MEAL_SLOT_STATE.main = { recipeName: 'Butter Chicken', recipeId: 'butter-chicken', displayText: 'Butter Chicken', flags: { hasDairy: true, hasChicken: true } };
+    updateSlotSummary(); doorSetSaveWhen('date');
+    const st = _doorHubLeads.state;
+    window.__asks = []; window.doorAsk = async (q) => { window.__asks.push(q.title); return /Not enough time/.test(q.title) ? false : true; };
+    new MutationObserver(() => { const y = document.getElementById('_halal-yes'); if (y) y.click(); }).observe(document.body, { childList: true, subtree: true });
+    await Promise.race([saveMenuEdit(), new Promise((r) => setTimeout(() => r('timeout'), 12000))]);
+    return { st, asks: window.__asks, keys: Object.keys(loadMealSwaps()) };
+  });
+  check('7d Save while the board is still loading waits for it, then asks (Go back: nothing saved)', w.st === 'loading' && w.asks.some((t) => /Not enough time/.test(t)) && w.keys.length === 0, w);
   // 6. the pure check
   const e = await p.evaluate(() => ({
     byName: doorLeadCheck({ main: { recipeName: 'Butter Chicken', flags: {} } }, '2026-12-02', '2026-11-28', { 'butter-chicken': 5 }),

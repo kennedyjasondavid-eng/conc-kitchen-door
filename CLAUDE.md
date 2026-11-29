@@ -72,8 +72,12 @@ HOUSE walkthrough fix plan §3 A7, W4. HUB's reader (conc-kitchen-hub #83) and E
   - in time: "in time";
   - no lead: the generic line.
 - **Save asks once** when a dish is late (`doorSaveJustOn`, now async): Save anyway / Use the next turn / Go back.
-- **Gate:** browser `tests/browser/a7_just_on_lead.mjs` (15, in CI), the walkthrough case (Butter Chicken Just on Wed Dec 2,
-  today Sat Nov 28, lead 5). Red on `main` (the functions are new). Coverage is about half the linked dishes until more
+- **Only what the change brings is checked:** a dish already in the every-week meal (by recipeId or words) is the
+  rotation chain, already started, and EXPO holds nothing for it (independent review P2-1). With nothing new the panel
+  says so. Save waits for a board still loading, and stops if another meal opened meanwhile (P2-2). Line versions and the
+  no-pork main are read; the Event Name is not a dish; the panel follows the boxes.
+- **Gate:** browser `tests/browser/a7_just_on_lead.mjs` (19, in CI), the walkthrough case (Butter Chicken Just on Wed Dec 2,
+  today Sat Nov 28, lead 5), and the review cases. Red on `main` (the functions are new). Coverage is about half the linked dishes until more
   slots carry a `recipeId` (B7a).
 
 ## Recent (2026-11-29) — the copied floor comes off an answered plate (A3b, `v31-standard.152`)
