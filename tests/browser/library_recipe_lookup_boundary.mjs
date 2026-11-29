@@ -62,6 +62,9 @@ try {
  // reads not recorded with a label check, which the baseline build does not know; halal_plate_a5 1b/1c and
  // label_unchecked_gate own it, so the mark is set aside for the identity checks here.
  await b.b.page.evaluate(()=>{window.doorBreakfastNoteText=()=>'';window.doorPlatingBreakfastNotes=()=>({});const pf=window.doorPlateFacts;window.doorPlateFacts=(...a)=>{if(a[0]&&a[1]){const sl=a[0][a[1]+'_slots'];if(sl&&Object.keys(sl).some(k=>sl[k]&&!sl[k].recipeName&&sl[k].labelUnchecked)){a[0]={...a[0]};const c={};Object.keys(sl).forEach(k=>{c[k]=sl[k]&&!sl[k].recipeName&&sl[k].labelUnchecked?(({labelUnchecked,...x})=>({...x,declared:true}))(sl[k]):sl[k];});a[0][a[1]+'_slots']=c;}}const f=pf(...a);if(f&&f.mealFlags)delete f.mealFlags._halalDishFlags;return f;};});
+  // 2026-11-29 (A3b): an answered vegan or halal plate drops the copied floor allergens a regular dish owns (Wk1 MON lunch
+  // vegan plate loses EGGS); tests/browser/a3b_answered_plate_floor.mjs owns it, switched off here.
+  await b.b.page.evaluate(()=>{window.doorPlateAnswered=()=>false;});
   const withSwap=await snapshot(b.b);
   await b.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});
   const guard=await snapshot(b.b);
