@@ -965,7 +965,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.150';
+const DOOR_APP_VERSION = 'v31-standard.151';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2176,6 +2176,7 @@ function updateCODEXBadge() {
     <div id="mc-two-computers-banner" role="alert" style="display:none;background:var(--danger-faint, #fee2e2);border:1.5px solid #dc2626;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;"></div>
     <div id="mc-overlay-diff-banner" role="status" style="display:none;background:var(--card,#fff);border:1px solid var(--border,#d1d5db);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px;"></div>
     <div id="mc-typed-unanswered" style="display:none;font-size:12px;margin-bottom:12px;"></div>
+    <div id="mc-sort-allergens" style="display:none;font-size:12px;margin-bottom:12px;"></div>
     <div id="mc-label-resave-banner" role="status" style="display:none;background:var(--amber-pale);border:1.5px solid #f59e0b;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;"></div>
     <div id="mc-unmapped-allergen-banner" style="display:none;background:var(--danger-faint, #fee2e2);border:1.5px solid #dc2626;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;"></div>
 
@@ -5565,6 +5566,11 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorResolveHeldDay: true,
   slotKeepOldWords: true,
   slotLabelRead: true,
+  doorSortTidy: true,
+  doorSortMove: true,
+  doorSortKeep: true,
+  doorSortKeepAll: true,
+  doorSortOff: true,
   slotShowRecipeWords: true,
   setImportDupChoice: true,
   toggleImportSelect: true,
@@ -16367,6 +16373,7 @@ function renderMenuConfig() {
   renderUnmappedAllergenBanner();
   if (typeof renderLabelResaveBanner === 'function') renderLabelResaveBanner();
   if (typeof renderTypedUnansweredList === 'function') renderTypedUnansweredList();
+  if (typeof renderSortAllergens === 'function') renderSortAllergens();   // A4
 }
 
 // D3 (silent-drift): persistent, un-missable warning when DOOR is serving the
@@ -17314,6 +17321,237 @@ function renderTypedUnansweredList() {
     + '<ul style="margin:6px 0 0 18px;padding:0;">' + list.map(x => '<li><a style="color:var(--info-ink, #1d4ed8);" href="#menu-config/edit/' + encodeURIComponent(x.week) + '/'
       + encodeURIComponent(x.day) + '/' + encodeURIComponent(x.period) + '">' + escapeHtml('Wk' + x.week + ' ' + x.day.slice(0, 3) + ' ' + x.period)
       + '</a>: ' + escapeHtml(x.dishes.join(', ')) + '</li>').join('') + '</ul></details>';
+  el.style.display = 'block';
+}
+// A4 (HOUSE walkthrough fix plan §3 A4, ruling W1; 2026-11-29): the one-time sort. Until A3a the main box held the whole
+// meal ticks, so a regular-plate box can hold an allergen its own recipe or words do not name. The list names each one,
+// with the dish DOOR can read as its owner, and a lead (Jason or a named lead, as for the allergen rules) sorts it: move
+// it to that dish, keep it on this dish, or take it off the plate. Meal marks (Spicy, Carb-swap, Halal-certified meat,
+// Processed Meat) are never asked about. The list goes once it is empty.
+const DOOR_SORT_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras'];
+// What a box names: its words as DOOR reads a dish name, and its CODEX recipe when the label is checked.
+function doorSortBoxNames(s) {
+  const name = String((s && (s.displayText || s.recipeName || s.manual)) || '').trim();
+  const f = (name && typeof doorRexPieceFlags === 'function') ? (doorRexPieceFlags(name, null, null) || {}) : {};
+  // Review fold (P3): what someone said a dish does not have (A2 notIn) is not named by its words.
+  if (s && Array.isArray(s.notIn)) s.notIn.forEach(k => { delete f[k]; });
+  if (s && s.recipeName && typeof doorSlotRecipesToday === 'function' && typeof hubAllergenToFlags === 'function')
+    (doorSlotRecipesToday(s) || []).forEach(r => {
+      if (typeof doorRecipeLabelUnchecked === 'function' && doorRecipeLabelUnchecked(r)) return;
+      Object.entries(hubAllergenToFlags(r.allergens) || {}).forEach(([k, v]) => { if (v) f[k] = true; });
+    });
+  return f;
+}
+// One meal: the ticks held by a box that does not name them, and the meal ticks no box holds. Null with no dish boxes.
+// kind: already (the dish that names it holds it too: taking it off this box changes nothing), owner (a dish names it),
+// none (no dish DOOR can read names it).
+function doorSortMeal(d, period) {
+  const sl = d && d[period + '_slots'];
+  if (!sl || typeof sl !== 'object') return null;
+  const marks = {};
+  (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(f => { if (f.mealLevel) marks[f.key] = true; });
+  const boxes = DOOR_SORT_BOX_IDS.filter(id => sl[id] && (sl[id].recipeName || sl[id].manual)).map(id => ({
+    id, dish: _slotText(sl[id]), names: doorSortBoxNames(sl[id]), linked: !!sl[id].recipeName, recipe: sl[id].recipeName || '' }));
+  const held = [];
+  boxes.forEach(b => {
+    const s = sl[b.id];
+    const kept = Array.isArray(s.confirmed) ? s.confirmed : [];
+    Object.keys(s.flags || {}).forEach(k => {
+      if (s.flags[k] !== true || marks[k] || b.names[k] || kept.indexOf(k) >= 0) return;
+      const others = boxes.filter(o => o.id !== b.id);
+      const on = others.find(o => (sl[o.id].flags || {})[k] === true && o.names[k]);
+      const own = on || others.find(o => o.names[k]);
+      held.push({ id: b.id, dish: b.dish, linked: b.linked, recipe: b.recipe, key: k, kind: on ? 'already' : (own ? 'owner' : 'none'),
+        to: own ? own.id : '', toDish: own ? own.dish : '' });
+    });
+  });
+  const inBox = {};
+  boxes.forEach(b => Object.keys(sl[b.id].flags || {}).forEach(k => { if (sl[b.id].flags[k] === true) inBox[k] = true; }));
+  const mf = d[period + '_flags'] || {};
+  const plate = Object.keys(mf).filter(k => mf[k] === true && !marks[k] && !inBox[k]).map(key => {
+    const own = boxes.find(o => o.names[key]);
+    return { key, to: own ? own.id : '', toDish: own ? own.dish : '' };
+  });
+  return { held, plate, boxes: boxes.map(b => ({ id: b.id, dish: b.dish, linked: b.linked, recipe: b.recipe })) };
+}
+// Every lunch and dinner with something to sort (breakfasts have no dish boxes yet).
+function doorSortList(menu) {
+  const m = menu || (typeof getMenuData === 'function' ? getMenuData() : {});
+  const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  const out = [];
+  ['1', '2', '3', '4'].forEach(wk => DAYS.forEach(day => ['lunch', 'dinner'].forEach(period => {
+    const d = (m[wk] || {})[day];
+    if (!d || !d[period]) return;
+    const r = doorSortMeal(d, period);
+    if (r && (r.held.length || r.plate.length)) out.push(Object.assign({ week: wk, day, period, name: d[period] }, r));
+  })));
+  return out;
+}
+function doorSortFlagLabel(k) {
+  const f = (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).find(x => x.key === k);
+  return f ? f.label : k;
+}
+// The one writer: the stored dish boxes and, when a tick comes off the plate, the meal ticks; then the change log and a send.
+function doorSortWrite(week, day, period, apply, what) {
+  if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;
+  if (!guardStandardMenuWrite('Sort the allergens')) return false;
+  const who = typeof doorRulesWhoHere === 'function' ? doorRulesWhoHere() : { canEdit: false, why: '' };
+  if (!who.canEdit) { showToast(who.why || 'Only Jason or a named lead sorts the allergens.'); return false; }
+  const dayData = (getMenuData()[String(week)] || {})[day] || {};
+  const stored = dayData[period + '_slots'];
+  if (!stored || typeof stored !== 'object') return false;
+  const overlay = loadMenuBaseOverlay();
+  const before = doorMealCopy(doorStoredMenuDay(overlay, week, day), period);
+  if (!overlay[week]) overlay[week] = {};
+  if (!overlay[week][day]) overlay[week][day] = {};
+  const slots = JSON.parse(JSON.stringify(stored));
+  const flags = Object.assign({}, dayData[period + '_flags'] || {});
+  const flagsChanged = apply(slots, flags) === true;
+  if (slots.plate && (!slots.plate.flags || !Object.keys(slots.plate.flags).some(k => slots.plate.flags[k] === true))) delete slots.plate;
+  overlay[week][day][period + '_slots'] = slots;
+  if (flagsChanged) doorSetMealFlags(overlay[week][day], period, flags);
+  const noted = doorNoteMealChange(overlay, week, day, period, before, 'Sort the allergens');
+  saveMenuBaseOverlay(overlay);
+  const name = dayData[period] || '—';
+  appendChangeLog({ type: 'permanent_edit', week, day, period, oldName: name, newName: name,
+    before: noted.before, afterSig: noted.afterSig, first: noted.first, via: 'sort_allergens' });
+  if (typeof renderMenuConfig === 'function') renderMenuConfig();
+  if (typeof showToast === 'function') showToast(what);
+  if (typeof publishAndSync === 'function') publishAndSync('allergen sort');
+  return true;
+}
+function doorSortFind(week, day, period) {
+  const d = (getMenuData()[String(week)] || {})[day] || {};
+  return doorSortMeal(d, period);
+}
+// Takes the ticks the dish that names them already holds off the box that does not name them. Nothing on the plate moves.
+function doorSortTidy(week, day, period) {
+  const r = doorSortFind(week, day, period);
+  const items = r ? r.held.filter(x => x.kind === 'already') : [];
+  if (!items.length) return false;
+  return doorSortWrite(week, day, period, slots => { items.forEach(x => { if (slots[x.id] && slots[x.id].flags) delete slots[x.id].flags[x.key]; }); },
+    'Tidied ' + items.length + ' allergen' + (items.length === 1 ? '' : 's') + ': each stays on the dish that names it. Nothing on the plate changed.');
+}
+// Moves one tick to another dish (from a box, or from the plate). The plate keeps the allergen.
+function doorSortMove(week, day, period, from, key, to) {
+  return doorSortWrite(week, day, period, slots => {
+    if (from === 'plate') { if (slots.plate && slots.plate.flags) delete slots.plate.flags[key]; }
+    else if (slots[from] && slots[from].flags) delete slots[from].flags[key];
+    if (!slots[to]) return;
+    slots[to].flags = Object.assign({}, slots[to].flags || {}, { [key]: true });
+  }, doorSortFlagLabel(key) + ' moved to ' + _slotText(((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'][to] || {}) + '. The plate still has it.');
+}
+// Keeps one tick on the dish that holds it (a typed dish someone knows has it; a linked dish whose CODEX record to check).
+function doorSortKeep(week, day, period, id, key) {
+  return doorSortWrite(week, day, period, slots => {
+    if (!slots[id]) return;
+    const c = Array.isArray(slots[id].confirmed) ? slots[id].confirmed.slice() : [];
+    if (c.indexOf(key) < 0) c.push(key);
+    slots[id].confirmed = c;
+  }, doorSortFlagLabel(key) + ' kept on ' + _slotText(((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'][id] || {}) + '.');
+}
+// "Yes, they are its": every tick no dish names stays on this dish. Then: is that everything it contains?
+async function doorSortKeepAll(week, day, period, id) {
+  if (!doorSortMayEdit()) return false;
+  const r = doorSortFind(week, day, period);
+  const keys = r ? r.held.filter(x => x.id === id && x.kind === 'none').map(x => x.key) : [];
+  if (!keys.length) return false;
+  const box = r.boxes.find(b => b.id === id) || {};
+  // Review fold (P2): asked only when nothing else of this dish waits in the sort, naming every allergen it holds.
+  const waiting = r.held.some(x => x.id === id && x.kind !== 'none');
+  const marks = {}; (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(f => { if (f.mealLevel) marks[f.key] = true; });
+  const sl = ((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'] || {};
+  const all = Object.keys((sl[id] || {}).flags || {}).filter(k => sl[id].flags[k] === true && !marks[k]);
+  let declared = false;
+  if (!box.linked && !waiting && typeof doorAsk === 'function') declared = (await doorAsk({ title: 'Is that everything ' + box.dish + ' contains?',
+    lines: ['Everything it holds: ' + all.map(doorSortFlagLabel).join(', ') + '.', 'Say yes only if you know nothing else is in it. Not sure leaves it open, and the vegan and halal plates keep copying the regular plate.'],
+    goLabel: 'Yes, that is all', cancelLabel: 'Not sure' })) === true;
+  return doorSortWrite(week, day, period, slots => {
+    if (!slots[id]) return;
+    const c = Array.isArray(slots[id].confirmed) ? slots[id].confirmed.slice() : [];
+    keys.forEach(k => { if (c.indexOf(k) < 0) c.push(k); });
+    slots[id].confirmed = c;
+    if (declared) slots[id].declared = true;
+  }, keys.map(doorSortFlagLabel).join(', ') + ' kept on ' + box.dish + (declared ? ', and that is all it contains.' : '.'));
+}
+// Takes one allergen off the plate, after one question. Another dish that holds it keeps it on the plate.
+async function doorSortOff(week, day, period, from, key) {
+  if (!doorSortMayEdit()) return false;
+  const r = doorSortFind(week, day, period);
+  if (!r) return false;
+  const what = doorSortFlagLabel(key);
+  const sl = ((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'] || {};
+  // Review fold (P1): a dish on the plate that holds it or names it keeps it on the plate; it moves there, and the meal
+  // keeps the allergen. Only with no such dish does it come off the whole plate.
+  const keeper = DOOR_SORT_BOX_IDS.find(id => id !== from && sl[id] && (sl[id].recipeName || sl[id].manual)
+    && (((sl[id].flags || {})[key] === true) || doorSortBoxNames(sl[id])[key]));
+  const where = from === 'plate' ? 'the plate' : ((r.boxes.find(b => b.id === from) || {}).dish || 'this dish');
+  const ok = typeof doorAsk === 'function' ? (await doorAsk(keeper
+    ? { title: 'Take ' + what + ' off ' + where + '?', lines: [_slotText(sl[keeper]) + ' has it, so the plate keeps ' + what + ': it moves to ' + _slotText(sl[keeper]) + '.'], goLabel: 'Take it off ' + where, cancelLabel: 'Go back' }
+    : { title: 'Take ' + what + ' off the whole plate?', danger: true,
+      lines: ['No other dish on this plate holds or names ' + what + '. Only if you know it is not there: a resident with a ' + what + ' restriction would then be served this plate without a warning.'],
+      goLabel: 'Take it off the plate', cancelLabel: 'Go back' })) === true : false;
+  if (!ok) return false;
+  return doorSortWrite(week, day, period, (slots, flags) => {
+    if (from === 'plate') { if (slots.plate && slots.plate.flags) delete slots.plate.flags[key]; }
+    else if (slots[from] && slots[from].flags) delete slots[from].flags[key];
+    if (keeper && slots[keeper]) { slots[keeper].flags = Object.assign({}, slots[keeper].flags || {}, { [key]: true }); return false; }
+    const still = DOOR_SORT_BOX_IDS.some(id => slots[id] && (slots[id].flags || {})[key] === true) || !!(slots.plate && (slots.plate.flags || {})[key]);
+    if (!still && flags[key]) { flags[key] = false; return true; }
+    return false;
+  }, keeper ? what + ' moved to ' + _slotText(sl[keeper]) + '; the plate keeps it.' : what + ' taken off the plate.');
+}
+function doorSortMayEdit() {
+  const who = typeof doorRulesWhoHere === 'function' ? doorRulesWhoHere() : { canEdit: false, why: '' };
+  if (!who.canEdit && typeof showToast === 'function') showToast(who.why || 'Only Jason or a named lead sorts the allergens.');
+  return !!who.canEdit;
+}
+// The list in Menu Config, under the typed dishes not answered.
+function renderSortAllergens() {
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-sort-allergens') : null;
+  if (!el) return;
+  const list = doorSortList();
+  if (!list.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const who = typeof doorRulesWhoHere === 'function' ? doorRulesWhoHere() : { canEdit: false, why: '' };
+  const n = list.reduce((t, x) => t + x.held.length + x.plate.length, 0);
+  const btn = (fn, args, label, main) => who.canEdit
+    ? '<button type="button" class="btn btn-' + (main ? 'primary' : 'ghost') + ' btn-sm" style="margin:2px 4px 2px 0;font-size:11px;" onclick="' + _escJsAttrCall(fn, args) + '">' + escapeHtml(label) + '</button>' : '';
+  const meal = x => {
+    const at = [x.week, x.day, x.period];
+    const rows = [];
+    const already = x.held.filter(h => h.kind === 'already');
+    if (already.length) rows.push('<div class="mc-sort-row">' + escapeHtml(already.map(h => doorSortFlagLabel(h.key) + ' (on ' + h.toDish + ')').join(', '))
+      + ' also sit on ' + escapeHtml([...new Set(already.map(h => h.dish))].join(', ')) + '. ' + btn('doorSortTidy', at, 'Leave them on their dish', true) + '</div>');
+    x.held.filter(h => h.kind === 'owner').forEach(h => rows.push('<div class="mc-sort-row"><b>' + escapeHtml(doorSortFlagLabel(h.key)) + '</b> sits on ' + escapeHtml(h.dish)
+      + '; ' + escapeHtml(h.toDish) + ' looks like it has it. ' + btn('doorSortMove', at.concat([h.id, h.key, h.to]), 'Move to ' + h.toDish, true)
+      + btn('doorSortKeep', at.concat([h.id, h.key]), 'Keep on ' + h.dish) + btn('doorSortOff', at.concat([h.id, h.key]), 'Not on this plate') + '</div>'));
+    const byBox = {};
+    x.held.filter(h => h.kind === 'none').forEach(h => { (byBox[h.id] = byBox[h.id] || []).push(h); });
+    Object.keys(byBox).forEach(id => {
+      const hs = byBox[id], h0 = hs[0];
+      const keys = hs.map(h => doorSortFlagLabel(h.key)).join(', ');
+      const others = x.boxes.filter(b => b.id !== id);
+      rows.push('<div class="mc-sort-row">' + (h0.linked
+        ? 'On <b>' + escapeHtml(h0.dish) + '</b>, its CODEX recipe “' + escapeHtml(h0.recipe) + '” does not list <b>' + escapeHtml(keys) + '</b>. Keeping them is the safe side; ask CODEX to check the recipe. '
+        : 'Are these <b>' + escapeHtml(h0.dish) + '</b>’s: <b>' + escapeHtml(keys) + '</b>? ')
+        + btn('doorSortKeepAll', at.concat([id]), h0.linked ? 'Keep them (CODEX to check)' : 'Yes, they are its', true)
+        + '<details style="display:inline-block;margin-left:4px;"><summary style="cursor:pointer;font-size:11px;color:var(--muted);">Sort them one by one</summary>'
+        + hs.map(h => '<div style="margin:2px 0 2px 12px;">' + escapeHtml(doorSortFlagLabel(h.key)) + ': ' + btn('doorSortKeep', at.concat([id, h.key]), 'Keep')
+          + others.map(o => btn('doorSortMove', at.concat([id, h.key, o.id]), 'Move to ' + o.dish)).join('') + btn('doorSortOff', at.concat([id, h.key]), 'Not on this plate') + '</div>').join('')
+        + '</details></div>');
+    });
+    x.plate.forEach(p => rows.push('<div class="mc-sort-row"><b>' + escapeHtml(doorSortFlagLabel(p.key)) + '</b> is on the plate, but no dish holds it. '
+      + (p.to ? btn('doorSortMove', at.concat(['plate', p.key, p.to]), 'Move to ' + p.toDish, true) : '')
+      + x.boxes.filter(b => b.id !== p.to).map(b => btn('doorSortMove', at.concat(['plate', p.key, b.id]), 'Move to ' + b.dish)).join('')
+      + btn('doorSortOff', at.concat(['plate', p.key]), 'Not on this plate') + '</div>'));
+    return '<div class="mc-sort-meal" style="margin:8px 0;padding:6px 8px;border:1px solid var(--border);border-radius:6px;"><div style="font-weight:600;margin-bottom:2px;">'
+      + '<a style="color:var(--info-ink, #1d4ed8);" href="#menu-config/edit/' + encodeURIComponent(x.week) + '/' + encodeURIComponent(x.day) + '/' + encodeURIComponent(x.period) + '">'
+      + escapeHtml('Wk' + x.week + ' ' + x.day.slice(0, 3) + ' ' + x.period) + '</a>: ' + escapeHtml(x.name) + '</div>' + rows.join('') + '</div>';
+  };
+  el.innerHTML = '<details><summary style="cursor:pointer;color:var(--warn-ink, #92400e);font-weight:600;">Sort the allergens: ' + n + ' on ' + list.length
+    + ' meals sit on a dish that does not name them. Once each, then this list goes.</summary>'
+    + (who.canEdit ? '' : '<div style="margin:6px 0;color:var(--muted);">' + escapeHtml(who.why || 'Only Jason or a named lead sorts the allergens.') + '</div>')
+    + list.map(meal).join('') + '</details>';
   el.style.display = 'block';
 }
 // The typed dishes a meal had when it was opened: one of those not answered reads quietly (it was saved before S3); a dish
@@ -22470,6 +22708,8 @@ function _buildSlotSnapshot() {
       }
       // A2: what someone said a dish does not have, and the ticks DOOR moved to it (no key otherwise).
       if (snap[d.id] && Array.isArray(s.notIn) && s.notIn.length) snap[d.id].notIn = s.notIn.slice();
+      // A4: the allergens a lead kept on this dish in the sort (only those it still holds; no key otherwise).
+      if (snap[d.id] && Array.isArray(s.confirmed)) { const kept = s.confirmed.filter(k => (s.flags || {})[k] === true); if (kept.length) snap[d.id].confirmed = kept; }
       if (snap[d.id] && s.manual && !s.recipeName && Array.isArray(s.moved) && s.moved.length) snap[d.id].moved = s.moved.filter(k => (s.flags || {})[k] === true);
       if (snap[d.id] && snap[d.id].moved && !snap[d.id].moved.length) delete snap[d.id].moved;
       // W3b: a side's vegan / halal line version travels with it.
