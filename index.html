@@ -232,6 +232,15 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 
   /* MAIN */
   .main { margin-left: var(--sidebar-w); flex: 1; min-height: 100vh; }
+  /* B1: the delivery strip, one line on every screen but Enter Changes */
+  #door-delivery-strip { position: sticky; top: 0; z-index: 60; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; font-size: 13px; background: var(--surface-alt, var(--cream)); border-bottom: 1px solid var(--border); color: var(--text-1, var(--ink)); }
+  #door-delivery-strip[hidden] { display: none; }
+  #door-delivery-strip.is-red { background: var(--danger-faint, #fee2e2); border-bottom-color: #dc2626; color: var(--danger-ink, #7f1d1d); }
+  #door-delivery-strip.is-amber { background: var(--warn-faint, #fef3c7); border-bottom-color: #f59e0b; color: var(--warn-ink, #78350f); }
+  #door-delivery-strip .door-strip-text { flex: 1 1 240px; min-width: 0; }
+  #door-delivery-strip .door-strip-btn { font-size: 12px; padding: 4px 12px; min-height: 32px; background: var(--forest); color: #fff; }
+  #door-delivery-strip.is-red .door-strip-btn { background: #b91c1c; }
+  #door-delivery-strip.is-amber .door-strip-btn { background: #b45309; }
   .topbar { background: var(--paper); border-bottom: 1px solid var(--border); padding: 14px 28px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 5; }
   .topbar-title { font-size: 18px; font-weight: 700; }
   .topbar-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
@@ -965,7 +974,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.154';
+const DOOR_APP_VERSION = 'v31-standard.155';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -1303,6 +1312,7 @@ function updateCODEXBadge() {
 </aside>
 
 <main class="main">
+<div id="door-delivery-strip" role="status" aria-live="polite" hidden></div>
 <div id="door-site-guard-banner" role="status" style="display:none;margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--surface-alt, var(--cream));border:1px solid var(--border);color:var(--text-1, var(--ink));font-size:13px;"></div>
 
 <!-- ===== ENTER CHANGES ===== -->
@@ -8369,6 +8379,7 @@ const DOOR_PUBLISH_SKIP_REASONS = Object.freeze({
   'validation-stop':           { label: 'the last send was stopped by a data check', action: 'settings' },
   'validation-stop-cancelled': { label: 'the last send was cancelled at a data check', action: 'settings' },
   'registry-cancelled':        { label: 'the last send was cancelled at the resident-list question', action: 'settings' },
+  offline:                     { label: 'offline: it will send when the connection is back', action: 'retry' }, // B1 (2026-11-29)
   error:                       { label: 'the last send didn’t go through', action: 'connect' }
 });
 
@@ -8399,7 +8410,11 @@ function doorDeviceCapability(inp) {
   if (inp.lastSkip && inp.lastSkip.reason) {
     // Historical builds stored raw provider errors here. Never echo that saved
     // diagnostic into the standing staff banner.
-    const m = DOOR_PUBLISH_SKIP_REASONS[inp.lastSkip.reason] || { label: 'the last send didn’t go through — try again, or ask Jason', action: 'settings' };
+    let m = DOOR_PUBLISH_SKIP_REASONS[inp.lastSkip.reason] || { label: 'the last send didn’t go through — try again, or ask Jason', action: 'settings' };
+    // B1 (HOUSE walkthrough fix plan, 2026-11-29): Connect only when this computer is not connected. A connected
+    // computer whose last send failed (or was skipped before its key was saved) is offered Try again.
+    const connectedNow = !!inp.hasToken && !inp.tokenExpired && !viewing;
+    if (connectedNow && m.action === 'connect' && inp.lastSkip.reason !== 'viewing_key') m = { label: 'the last send didn’t go through', action: 'retry' };
     // don't double-report a cause already listed live (e.g. missing key AND missing_auth skip)
     const dup = (m.action === 'connect' && reasons.some(r => r.action === 'connect')) ||
                 (inp.lastSkip.reason === 'stale-tab' && inp.tabStale) ||
@@ -8425,7 +8440,8 @@ function doorDeviceCapability(inp) {
   const sendInFlight = !!inp.sendInFlight;
   const reconnectAfterUpdate = reasons.some(r => r.code === 'reconnect-after-update');
   const level = sendInFlight ? 'none' : ((pending || listUnreadable || reconnectAfterUpdate) ? 'red' : (reasons.length ? 'amber' : 'none'));
-  return { canPublish, reasons, unpublished: { pending, count: outbox.length, since }, sendInFlight, level, viewing, listUnreadable, reconnectAfterUpdate };
+  const saves = typeof doorOutboxSaveCount === 'function' ? doorOutboxSaveCount(outbox) : outbox.length;   // B1
+  return { canPublish, reasons, unpublished: { pending, count: outbox.length, saves, since }, sendInFlight, level, viewing, listUnreadable, reconnectAfterUpdate };
 }
 
 // Live reader for the pure function. Everything is read at call time — no cached fossil.
@@ -8468,11 +8484,11 @@ function _doorDeviceBannerHTML(capOpt) {
   // Readable themes (2026-11-13): the banner panel and words follow the theme; the buttons are fills white reads on.
   const bg = red ? 'var(--danger-faint, #fee2e2)' : 'var(--warn-faint, #fef3c7)', bd = red ? '#dc2626' : '#f59e0b', ti = red ? 'var(--danger-ink, #991b1b)' : 'var(--warn-ink, #92400e)', tx = red ? 'var(--danger-ink, #7f1d1d)' : 'var(--warn-ink, #78350f)';
   const btnBg = red ? '#b91c1c' : '#b45309';
-  const BTN = { connect: 'Connect', name: 'Set name', settings: 'Open settings', reload: 'Reload' };
+  const BTN = { connect: 'Connect', name: 'Set name', settings: 'Open settings', reload: 'Reload', retry: 'Try again' };
   let head;
   if (c.unpublished.pending) {
     const since = c.unpublished.since ? new Date(c.unpublished.since).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-    const n = c.unpublished.count || 0;
+    const n = c.unpublished.saves || c.unpublished.count || 0;   // B1: Saves, not requests
     head = '&#x26A0; ' + (n > 1 ? n + ' sets of changes' : 'Changes') + ' on this computer have NOT reached the kitchen' + (since ? ' (' + (n ? 'oldest ' : 'generated ') + escapeHtml(since) + ')' : '');
   } else if (c.listUnreadable) {
     head = '&#x26A0; This computer can’t get the kitchen’s resident list'; // 2026-11-01
@@ -8486,7 +8502,9 @@ function _doorDeviceBannerHTML(capOpt) {
       '<span style="flex:1;">&mdash; ' + escapeHtml(r.label) + '</span>' +
       '<button class="btn btn-sm" style="font-size:11px;padding:3px 10px;background:' + btnBg + ';color:#fff;flex-shrink:0;" onclick="doorDeviceBannerFix(' + _escAttr(JSON.stringify(r.action)) + ')">' + BTN[r.action] + '</button>' +
     '</div>').join('');
-  const tail = c.reasons.length ? '' : '<div style="margin-top:6px;">&mdash; the last send didn’t go through. Generate again.</div>';
+  // B1: nothing to fix on this computer, so the one action is to send again (not Generate again).
+  const tail = c.reasons.length ? '' : '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;"><span style="flex:1;">&mdash; the last send didn’t go through.</span>' +
+    '<button class="btn btn-sm" style="font-size:11px;padding:3px 10px;background:' + btnBg + ';color:#fff;flex-shrink:0;" onclick="doorDeviceBannerFix(&quot;retry&quot;)">Try again</button></div>';
   return '<div style="padding:12px 14px;background:' + bg + ';border:1px solid ' + bd + ';border-radius:8px;font-size:13px;margin-bottom:10px;color:' + tx + ';">' +
     '<div style="font-weight:700;color:' + ti + ';">' + head + '</div>' + rows + tail + cardHtml + '</div>';
 }
@@ -8495,6 +8513,7 @@ function _doorDeviceBannerHTML(capOpt) {
 // card (P2) right inside the banner; 'settings' is the remaining Settings hop.
 function doorDeviceBannerFix(action) {
   if (action === 'reload') { location.reload(); return; }
+  if (action === 'retry') { doorRetrySend(); return; }
   if (action === 'connect') {
     _doorConnectCardOpen = true;
     updateDailyImportPrompt();
@@ -8505,6 +8524,85 @@ function doorDeviceBannerFix(action) {
   const nav = document.querySelector('[data-screen="settings"]');
   if (typeof showScreen === 'function') showScreen('settings', nav);
 }
+
+// B1 (HOUSE walkthrough fix plan, 2026-11-29; friction log 29, 30, 108): one delivery strip on every screen, Try
+// again on a connected computer, an offline Save says so, and the Save footer says how its send ended.
+function doorIsOffline() {
+  return typeof navigator !== 'undefined' && navigator && navigator.onLine === false;
+}
+const DOOR_OFFLINE_COPY = 'Offline: it will send when the connection is back.';
+function doorRetrySend() {
+  if (doorIsOffline()) { if (typeof showToast === 'function') showToast('Still offline. ' + DOOR_OFFLINE_COPY); return 0; }
+  const n = (typeof doorOutboxDrain === 'function') ? doorOutboxDrain('try again') : 0;
+  if (!n && typeof publishAndSync === 'function') publishAndSync('try again');
+  return n || 1;
+}
+// The strip: the device banner in one line, shown on every screen except Enter Changes, which carries the full
+// banner (and its connection card). Hidden when nothing is owed and nothing is wrong.
+function doorDeliveryStripHTML(capOpt) {
+  const c = capOpt || doorDeviceCapability(doorDeviceCapabilityInput());
+  if (!c) return '';
+  if (c.sendInFlight) return '<span class="door-strip-text">Sending to the kitchen\u2026</span>';
+  if (c.level === 'none') return '';
+  const red = c.level === 'red';
+  let head;
+  if (c.unpublished && c.unpublished.pending) {
+    const n = c.unpublished.saves || c.unpublished.count || 0;
+    head = (n > 1 ? n + ' saves' : 'A save') + ' on this computer ' + (n > 1 ? 'have' : 'has') + ' not reached the kitchen';
+  } else if (c.listUnreadable) head = 'This computer can\u2019t get the kitchen\u2019s resident list';
+  else if (c.reconnectAfterUpdate) head = 'This computer stopped sending to the kitchen after an update';
+  else head = 'This computer can\u2019t send changes to the kitchen yet';
+  const r = (c.reasons || [])[0] || (c.unpublished && c.unpublished.pending ? { label: 'the last send didn\u2019t go through', action: 'retry' } : null);
+  const BTN = { connect: 'Connect', name: 'Set name', settings: 'Open settings', reload: 'Reload', retry: 'Try again' };
+  const btn = r && BTN[r.action] ? '<button type="button" class="btn btn-sm door-strip-btn" onclick="doorDeliveryStripFix(' + _escAttr(JSON.stringify(r.action)) + ')">' + BTN[r.action] + '</button>' : '';
+  return '<span class="door-strip-text door-strip-' + (red ? 'red' : 'amber') + '">\u26A0 ' + escapeHtml(head) + (r ? ': ' + escapeHtml(r.label) : '') + '</span>' + btn;
+}
+function doorRenderDeliveryStrip() {
+  const el = typeof document !== 'undefined' ? document.getElementById('door-delivery-strip') : null;
+  if (!el) return;
+  const enter = document.getElementById('screen-enter');
+  const onEnter = !!(enter && enter.classList && enter.classList.contains('active'));
+  let html = '';
+  try { html = onEnter ? '' : doorDeliveryStripHTML(); } catch (e) { html = ''; }
+  if (el.innerHTML !== html) el.innerHTML = html;
+  el.hidden = !html;
+  el.className = html ? (/door-strip-red/.test(html) ? 'door-strip is-red' : /door-strip-amber/.test(html) ? 'door-strip is-amber' : 'door-strip') : '';
+}
+function doorDeliveryStripFix(action) {
+  if (action === 'connect' || action === 'name') {
+    const nav = document.querySelector('[data-screen="enter"]');
+    if (typeof showScreen === 'function') showScreen('enter', nav);
+  }
+  doorDeviceBannerFix(action);
+}
+// The Save footer resolves: it said Sending to the kitchen; it now says whether the send arrived.
+var _doorLastSendOutcome = null;
+function doorResolveSaveStatus(outcome) {
+  _doorLastSendOutcome = outcome ? Object.assign({ seenAt: Date.now() }, outcome) : null;
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-footer-status') : null;
+  if (!el || !el.dataset || el.dataset.sending !== '1' || !outcome) return false;
+  el.dataset.sending = '';
+  const base = String(el.dataset.saved || '').replace(/\s*Sending to the kitchen[\s\S]*$/, '').trim();
+  if (outcome.ok) {
+    const t = new Date(outcome.at || Date.now()).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
+    el.textContent = (base ? base + ' ' : '') + 'In the kitchen ' + t + '.';
+    el.style.color = 'var(--ok-ink, #065f46)';
+    return true;
+  }
+  el.textContent = (base ? base + ' ' : '') + (outcome.offline ? DOOR_OFFLINE_COPY : 'Not sent' + (outcome.why ? ': ' + outcome.why : '') + '. ');
+  el.style.color = 'var(--warn-ink, #92400e)';
+  if (!outcome.offline) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn btn-sm'; b.textContent = 'Try again';
+    b.setAttribute('onclick', 'doorRetrySend()');
+    el.appendChild(b);
+  }
+  return true;
+}
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('online', () => {
+  try { if (typeof doorOutboxDrain === 'function') doorOutboxDrain('back online'); } catch (e) {}
+  try { doorRenderDeliveryStrip(); } catch (e) {}
+});
 
 // P2 (publish-resilience plan, 2026-09-11): connect at the moment of need.
 // When a publish is skipped for want of a connection key, or staff press the banner's
@@ -8611,6 +8709,18 @@ async function doorConnectCardSubmit() {
 // never listed. Still full: loud on the console, return false, nothing else removed.
 const DOOR_PUBLISH_OUTBOX_KEY = 'concPublishOutbox';
 const DOOR_OUTBOX_MAX = 50;
+const DOOR_OUTBOX_SAVE_GAP_MS = 10000; // B1: owed entries this close together are one Save to the person who saved
+// B1 (2026-11-29, friction log 30): a Save sends its overlay and its meal in two requests moments apart, and each
+// owed request is its own entry (the publisher acknowledges entries one by one, so they are never merged in storage).
+// What staff are told counts Saves: entries within DOOR_OUTBOX_SAVE_GAP_MS of the first of a run are one Save.
+function doorOutboxSaveCount(list) {
+  let n = 0, runStart = NaN;
+  (Array.isArray(list) ? list : []).forEach(e => {
+    const t = Date.parse(e && e.ts);
+    if (!Number.isFinite(t) || !Number.isFinite(runStart) || t - runStart > DOOR_OUTBOX_SAVE_GAP_MS || t < runStart) { n++; runStart = t; }
+  });
+  return n;
+}
 const DOOR_EXPENDABLE_KEYS = [
   'door_recipe_data_cache',
   'door_house_sites_cache',
@@ -9080,6 +9190,17 @@ function publishAndSync(context) {
   const _recordSkip = (reason, message) => {
     try { localStorage.setItem('concLastPublishSkip', JSON.stringify({ reason: reason || 'skipped', message: message || '', at: new Date().toISOString() })); } catch(e) {}
   };
+  const _resolve = (o) => { try { if (typeof doorResolveSaveStatus === 'function') doorResolveSaveStatus(o); } catch (e) {} };
+  // B1 (2026-11-29, friction log 108): offline, nothing is tried; the save is owed and sends when the connection is back.
+  if (typeof doorIsOffline === 'function' && doorIsOffline()) {
+    _recordSkip('offline', 'offline');
+    try { if (typeof doorOutboxAppend === 'function') doorOutboxAppend(context, 'offline'); } catch (e) {}
+    updateSyncBar('Saved on this computer · ' + timeStr + ' · ' + DOOR_OFFLINE_COPY, 'var(--warn-ink, #92400e)');
+    _doorPublishInFlight = false;
+    _resolve({ ok: false, offline: true });
+    if (typeof updateDailyImportPrompt === 'function') updateDailyImportPrompt();
+    return Promise.resolve({ skipped: true, reason: 'offline' });
+  }
   return publishToGitHub(false).then((result) => {
     if (result && result.skipped) {
       const reason = result.message || 'publish skipped';
@@ -9091,6 +9212,7 @@ function publishAndSync(context) {
       const _skipWhy = result.reason === 'viewing_key' ? ' ' + DOOR_VIEWING_KEY_COPY : result.reason === 'other_site' ? ' ' + DOOR_SITE_GUARD_COPY : '';
       updateSyncBar('Saved on this computer — not sent to the kitchen yet · ' + timeStr + _skipWhy, 'var(--danger-ink, #b91c1c)');
       if (typeof showToast === 'function') showToast('Saved on this computer — not sent to the kitchen yet.' + _skipWhy);
+      _resolve({ ok: false, why: ((DOOR_PUBLISH_SKIP_REASONS[result.reason] || {}).label) || 'not sent to the kitchen yet' });
       return;
     }
     if (result && result.degraded) {
@@ -9102,9 +9224,11 @@ function publishAndSync(context) {
       const staffMsg = 'Committed — delivery pending; a data check flagged something on today’s list. Let Jason know so he can look.';
       updateSyncBar(staffMsg, 'var(--danger-ink, #b91c1c)');
       if (typeof showToast === 'function') showToast(staffMsg);
+      _resolve({ ok: true, at: Date.now() });
       return;
     }
     doorDeliveryRender();
+    _resolve({ ok: true, at: Date.now() });
   }).catch((err) => {
     const msg = (err && err.message) ? err.message : 'sync failed';
     if (err?.doorCommittedSha) {
@@ -9113,6 +9237,7 @@ function publishAndSync(context) {
       const staffMsg='Committed — confirmation on this computer is pending. Try Generate again to check.';
       updateSyncBar(staffMsg,'var(--muted)');
       if(typeof showToast==='function')showToast(staffMsg);
+      _resolve({ ok: true, at: Date.now() });
       return;
     }
     // P3 (found by the e2e): with NO key at all, _doPublishToGitHub THROWS from the
@@ -9126,6 +9251,7 @@ function publishAndSync(context) {
     if (typeof doorOutboxAppend === 'function') doorOutboxAppend(context, _code); // P3
     if (_code === 'missing_auth') _doorConnectCardOpen = true;
     updateSyncBar('Saved on this computer — couldn’t send to the kitchen just now. Try Generate again; if it keeps happening, tell Jason.', 'var(--danger-ink, #b91c1c)');
+    _resolve({ ok: false, why: 'couldn\u2019t reach the kitchen just now' });
     if (typeof showToast === 'function') showToast('Saved on this computer — couldn’t send to the kitchen just now. Try Generate again; if it keeps happening, tell Jason.');
   }).finally(() => {
     _doorPublishInFlight = false;
@@ -9258,6 +9384,7 @@ function updateDailyImportPrompt() {
       `<div class="daily-update-sub" style="font-size:11px;margin-top:8px;">Import today's meal list to add changes automatically, or enter changes below.</div>` +
       `</div>`;
   }
+  if (typeof doorRenderDeliveryStrip === 'function') { try { doorRenderDeliveryStrip(); } catch (e) {} }   // B1
 }
 
 function updateGeneratedIndicator() {
@@ -10786,6 +10913,7 @@ function showScreen(name, navEl) {
   if (name === 'custom-reports') initCustomReports();
   if (name === 'leftover') { buildLogDateOptions(); }
   if (name === 'menu-config') renderMenuConfig();
+  if (typeof doorRenderDeliveryStrip === 'function') doorRenderDeliveryStrip();   // B1: the strip shows on every screen but Enter Changes
   closeMobileNav();
 }
 
@@ -24456,7 +24584,10 @@ function doorMenuSavedMessage(week, day, period) {
   const d = String(day || ''), meal = 'Wk' + week + ' ' + d.charAt(0) + d.slice(1, 3).toLowerCase() + ' ' + String(period || '');
   let cap = null;
   try { cap = (typeof doorDeviceCapability === 'function' && typeof doorDeviceCapabilityInput === 'function') ? doorDeviceCapability(doorDeviceCapabilityInput()) : null; } catch (e) { cap = null; }
-  if (cap && cap.canPublish) return 'Saved: ' + meal + ', every cycle. Sending to the kitchen; the status bar says when it arrives.';
+  // B1: offline says so; otherwise the footer resolves to In the kitchen hh:mm or Not sent (doorResolveSaveStatus).
+  const offlineOnly = cap && cap.reasons && cap.reasons.every(r => r.code === 'last-skip' && /offline/.test(r.label));
+  if (typeof doorIsOffline === 'function' && doorIsOffline() && cap && (cap.canPublish || offlineOnly)) return 'Saved on this computer: ' + meal + ', every cycle. ' + DOOR_OFFLINE_COPY;
+  if (cap && cap.canPublish) return 'Saved: ' + meal + ', every cycle. Sending to the kitchen\u2026';
   const why = cap && cap.reasons && cap.reasons[0] ? cap.reasons[0].label : 'this computer could not check its connection';
   return 'Saved on this computer only: ' + meal + ', every cycle. Not sent to the kitchen: ' + why + '.';
 }
@@ -24844,6 +24975,8 @@ function doorSetSaveStatus(text, refused) {
   if (!el) return;
   el.textContent = text || '';
   el.style.color = refused ? 'var(--warn-ink, #92400e)' : 'var(--ok-ink, #065f46)';
+  // B1: a line that says it is sending waits for the send to end (doorResolveSaveStatus).
+  if (el.dataset) { el.dataset.sending = /Sending to the kitchen/.test(text || '') ? '1' : ''; el.dataset.saved = text || ''; }
 }
 // S5a: after a save the meal stays open; the line says when it was saved and whether it was sent.
 var _doorReopenAfterSave = false;
@@ -24859,7 +24992,7 @@ function doorStayOnSavedMeal(week, day, period, message) {
   }
   if (message && typeof showToast === 'function') showToast(message);   // re-review P3: placed above the footer, now on screen
   const t = new Date().toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
-  doorSetSaveStatus((message || 'Saved.') + ' · ' + t, /this computer only|Not sent/.test(message || ''));
+  doorSetSaveStatus((message || 'Saved.') + ' · ' + t, /this computer only|Not sent|Offline/.test(message || ''));
 }
 function closeMenuEdit(savedOrDiscarded) {
   if (!savedOrDiscarded && doorMenuDraftIsDirty()) { doorMenuDraftLeave(() => closeMenuEdit(true)); return; }

@@ -53,6 +53,27 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — one delivery strip; Try again; an offline Save says so; the footer says how the send ended (B1, `v31-standard.155`)
+HOUSE walkthrough fix plan §4 B1 (friction log 29, 30, 108).
+- **The strip** (`#door-delivery-strip`, `doorDeliveryStripHTML`, `doorRenderDeliveryStrip`): the device banner in one line at
+  the top of every screen but Enter Changes (which keeps the full banner and its connection card); drawn on each screen
+  change (`showScreen`) and each send outcome (`updateDailyImportPrompt`); hidden when nothing is owed; "Sending to the
+  kitchen…" while a send runs. Its Connect and Set name buttons go to Enter Changes first (`doorDeliveryStripFix`).
+- **Try again, Connect only when not connected:** a connected computer whose last send failed (or was skipped before its
+  key was saved) is offered **Try again** (`doorRetrySend`: drain the outbox, else send), never Connect
+  (`doorDeviceCapability`); the banner tail says Try again, not "Generate again".
+- **One Save reads as one Save:** a Save sends its overlay and its meal moments apart; each owed request stays its own
+  entry (the publisher acknowledges entries one by one), and what staff are told counts Saves
+  (`doorOutboxSaveCount`, entries within `DOOR_OUTBOX_SAVE_GAP_MS` of the first of a run; `unpublished.saves`).
+- **Offline** (`doorIsOffline`, `DOOR_OFFLINE_COPY`, skip reason `offline`): nothing is tried, the save is owed, and the
+  bar, footer and strip say "Offline: it will send when the connection is back." Back online, the outbox drains by itself
+  (`online` listener).
+- **The Save footer resolves** (`doorResolveSaveStatus`, from every end of `publishAndSync`): "Sending to the kitchen…"
+  becomes "In the kitchen hh:mm" or "Not sent: <why>" with **Try again**.
+- **Gates:** `tests/delivery_strip_b1_gate.mjs` (7, red 7/7 on `main` `8f0e68f`) and browser
+  `tests/browser/delivery_strip_b1.mjs` (17 at 1280 and 390 px, in CI; stops at boot on `main`). Re-pinned with a dated
+  note: `save_in_view_s5a_gate` (an offline Save reads amber).
+
 ## Recent (2026-11-29) — a special meal is made in Edit Menu's "Just on <date>" (A8, `v31-standard.154`)
 HOUSE walkthrough fix plan §3 A8 (W5; log 39). The Special Meal editor was a second meal editor with its own boxes, a
 14-allergen grid and no plate questions, so a celebration meal lost flags the regular editor keeps.
