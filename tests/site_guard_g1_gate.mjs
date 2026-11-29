@@ -89,9 +89,11 @@ test('G1-2 one message, from one place: a quiet banner while another site is pic
 // Re-pinned 2026-11-19 (Edit Menu redesign S6b, D5): saveEditFlags, makePermanent, revertMealSwap and applyMealSwap are
 // retired with the meal panel. Their writes moved to _finishMenuSave (every week), doorSaveJustOn (one date, reached only
 // through _finishMenuSave's guard, checked below), revertMenuEdit and revertSwapFromBanner, all guarded.
+// Re-pinned 2026-11-29 (A8): saveSpecialMeal is retired with the Special Meal editor; a special meal is written by
+// doorSaveJustOn, reached only through _finishMenuSave's guard (as a one-date change is).
 const GUARDED = ['saveMenuEdit', '_finishMenuSave', 'doorRepairMealTicks', 'doorWriteAnswersOnly',
   'makeSwapPermanentFromBanner', 'revertMenuEdit', 'revertSwapFromBanner', 'clearAllSwaps', 'clearPastSpecials',
-  'saveSpecialMeal', 'removeSpecialMeal', 'enterSlotSwapMode', 'executeSlotSwap', 'publishMenuFromConfig', 'doorUsePublishedMenuDays', 'revertLastChange',
+  'removeSpecialMeal', 'enterSlotSwapMode', 'executeSlotSwap', 'publishMenuFromConfig', 'doorUsePublishedMenuDays', 'revertLastChange',
   'triggerRexWeekUpload', 'doorSaveRexWeek', 'triggerMenuUpload', 'addChange', 'saveChangeEdit', 'removeFromQueue', 'clearQueue', 'generateFiles',
   'revertLastGenerate', 'commitImportToQueue', 'addToIntakeQueue', 'commitIntakeQueue', 'saveDirectFromForm', 'addAnaphRoom', 'removeAnaphRoom',
   'saveInlineNote', 'batchConfirmCompliance', 'batchSetDeadline', /* batchResolveCompliance retired 2026-11-22, compliance C1 */ 'submitResolve', 'reopenComplianceItem',

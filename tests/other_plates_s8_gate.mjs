@@ -22,5 +22,6 @@ test('S8-2 each plate says how many residents get it, and what happens when it i
   // Review fold: a plate with a fallback the sheet prints says so in the sheet's own terms.
   assert.match(html, /gfAlt: 'Not named: gluten-free residents get the house plate \(Plain Roasted Chicken, Plain Rice & Stir-fried Veg\)\.'/);
   assert.match(html, /anaphAlt: 'Not named: the plating sheet stays NOT READY until the separate anaphylactic meal is named\.'/);
-  assert.match(fn('doorMenuDraftSignature'), /\.filter\(e => e\.id !== 'mc-kalt-add-select'\)/, 'the add-plate picker is not part of the meal');
+  // Re-pinned 2026-11-29 (A8): the same filter also leaves out the Just on date picker and event name box.
+  assert.match(fn('doorMenuDraftSignature'), /\.filter\(e => e\.id !== 'mc-kalt-add-select' &&/, 'the add-plate picker is not part of the meal');
 });

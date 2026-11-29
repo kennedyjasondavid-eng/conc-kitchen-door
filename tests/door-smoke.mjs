@@ -1166,8 +1166,8 @@ test('recipe slot dropdowns render synced recipe names and manual no-match text 
     extractFunctionBlock(html, 'doorRecipeNamesPork'), extractFunctionBlock(html, 'doorAnimalFamilyNamed'),
     extractFunctionBlock(html, 'doorLineRefusal'), extractFunctionBlock(html, 'doorSlotRefusal'),
     extractFunctionBlock(html, 'doorSlotSearchGroups'),
-    extractFunctionBlock(html, 'slotSearch'),
-    extractFunctionBlock(html, 'smSlotSearch')
+    extractFunctionBlock(html, 'slotSearch')
+    // Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its smSlot* code is gone, so its checks are retired.
   ].join('\n\n'), context, { filename: 'index.html#xss-slot-search', timeout: 1000 });
 
   context.slotSearch('main', 'soup');
@@ -1221,8 +1221,8 @@ test('recipe slot autosave applies stream filters before exact recipe linking', 
     extractFunctionBlock(html, 'hubAllergenToFlags'),
     "const DOOR_NON_CODEX_TICKS = ['hasMushroom', 'hasBeans'];", extractFunctionBlock(html, 'doorLinkFlags'), // W3a 2026-11-08
     extractFunctionBlock(html, 'recipeMatchesSlotDef'),
-    extractFunctionBlock(html, 'slotAutoSave'),
-    extractFunctionBlock(html, 'smSlotAutoSave')
+    extractFunctionBlock(html, 'slotAutoSave')
+    // Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its smSlot* code is gone, so its checks are retired.
   ].join('\n\n'), context, { filename: 'index.html#slot-autosave-streams', timeout: 1000 });
 
   context.slotAutoSave('main', 'BBQ Chicken Legs');
@@ -1239,65 +1239,15 @@ test('recipe slot autosave applies stream filters before exact recipe linking', 
   context.slotAutoSave('veganalt', 'Vegan Chili');
   assert.equal(context.MEAL_SLOT_STATE.veganalt.recipeName, 'Vegan Chili');
   assert.equal(context.MEAL_SLOT_STATE.veganalt.flags.hasSoy, true);
-
-  context.smSlotAutoSave('veganalt', 'BBQ Chicken Legs');
-  assert.equal(context.SM_SLOT_STATE.veganalt.manual, 'BBQ Chicken Legs');
-  assert.equal(context.SM_SLOT_STATE.veganalt.recipeName, undefined);
-
-  context.smSlotAutoSave('veganalt', 'Vegan Chili');
-  assert.equal(context.SM_SLOT_STATE.veganalt.recipeName, 'Vegan Chili');
-  assert.equal(context.SM_SLOT_STATE.veganalt.flags.hasSoy, true);
 });
 
-test('special meal summary renders staff-entered meal text safely', () => {
+// Re-pinned 2026-11-29 (A8): the Special Meal editor summary (buildSmMealName, updateSmSlotSummary) is gone with
+// the editor. A special meal is now made in Edit Menu (its summary is updateSlotSummary, checked elsewhere); the one
+// new box typed by staff, the event name, is checked here instead.
+test('the Just on event name box renders staff-entered text safely', () => {
   const html = readText('index.html');
-  const summaryEl = { style: {}, innerHTML: '' };
-  const context = {
-    Array,
-    Object,
-    Set,
-    URL,
-    window: { location: { href: 'https://kennedyjasondavid-eng.github.io/conc-kitchen-door/' } },
-    document: {
-      getElementById(id) {
-        if (id === 'sm-slot-summary') return summaryEl;
-        if (id.startsWith('sm-al-')) return { checked: false };
-        return null;
-      }
-    },
-    MEAL_SLOT_DEFS: [
-      { id: 'extras' },
-      { id: 'main' },
-      { id: 'mainalt' },
-      { id: 'starch' },
-      { id: 'vegside' },
-      { id: 'xtra' },
-      { id: 'veganalt' }
-    ],
-    SM_SLOT_STATE: {
-      extras: { manual: '<img src=x onerror=alert(1)> Holiday' },
-      main: null,
-      mainalt: null,
-      starch: null,
-      vegside: null,
-      xtra: null,
-      veganalt: { manual: '<svg onload=alert(2)> Vegan Alt' }
-    },
-    SM_ALLERGENS: []
-  };
-  vm.createContext(context);
-  vm.runInContext([
-    extractOutputEncodingBlock(html),
-    extractFunctionBlock(html, 'buildSmMealName'),
-    extractFunctionBlock(html, 'buildSmVegAlt'),
-    extractFunctionBlock(html, 'buildSmUnionFlags'),
-    extractFunctionBlock(html, 'updateSmSlotSummary')
-  ].join('\n\n'), context, { filename: 'index.html#xss-special-summary', timeout: 1000 });
-
-  context.updateSmSlotSummary();
-  assertContains(summaryEl.innerHTML, '&lt;img src=x onerror=alert(1)&gt; Holiday');
-  assertContains(summaryEl.innerHTML, '&lt;svg onload=alert(2)&gt; Vegan Alt');
-  assertNoRawExecutablePayload(summaryEl.innerHTML, 'special meal summary');
+  const fnSrc = extractFunctionBlock(html, 'doorRenderWhenChoice');
+  assert.match(fnSrc, /id="mc-event-name"[^\n]*escapeHtml\(_doorEventName/, 'the event name box value goes through escapeHtml');
 });
 
 test('plating HTML renders synced resident payload text safely', () => {

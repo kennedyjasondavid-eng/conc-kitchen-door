@@ -98,7 +98,8 @@ test('V7e both editors use the ranked list, and Save asks before it writes anyth
   // Special Meal editor keeps doorRankedRecipeMatches. Both rank through doorRecipeMatchRank.
   assert.match(fnBlock('slotSearch'), /doorSlotSearchGroups\(def, q, 6\)/);
   assert.match(fnBlock('doorSlotSearchGroups'), /doorRecipeMatchRank\(r\.recipeName, q\)/);
-  assert.match(fnBlock('smSlotSearch'), /doorRankedRecipeMatches\(def, q, 6\)/);
+  // Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its smSlot* code is gone.
+  assert.ok(!/function smSlotSearch\(/.test(html), 'one search, Edit Menu');
   // Re-pinned 2026-11-19 (Edit Menu redesign S5c, D3: "Follow lean"): a run-on box is a line in What changes, not a
   // Save question.
   assert.ok(!fnBlock('saveMenuEdit').includes('More than one dish in a slot?'));

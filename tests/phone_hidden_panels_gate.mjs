@@ -98,10 +98,10 @@ test('2. the grid layouts the rule was written for still stack on all six screen
     const shown = { screen, classes: [], style: 'display: block; margin-top: 16px;' };
     assert.ok(forced(shown).length > 0, screen + ': a panel a script has shown still takes the phone layout');
   }
-  const special = tagOf('mc-special-panel');
-  assert.ok(special.classes.includes('mc-special-noauto'));
-  assert.deepEqual(forced({ screen: 'menu-config', classes: special.classes, style: 'display: block; margin-top: 20px;' }), [],
-    'the Special Meal panel, once open, keeps its own layout');
+  // Re-pinned 2026-11-29 (A8): the Special Meal panel is gone (folded into Edit Menu's Just on <date>), and with it its
+  // exception class; the rule no longer names it.
+  assert.ok(!html.includes('id="mc-special-panel"'), 'the Special Meal panel is gone');
+  assert.ok(!html.includes('mc-special-noauto'), 'its exception class is gone from the phone rule');
 });
 
 test('3. one rule per screen and no duplicate; every phone rule of this kind is one the check can read', () => {

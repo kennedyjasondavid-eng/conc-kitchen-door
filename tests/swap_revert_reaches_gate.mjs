@@ -159,7 +159,8 @@ test('4c. review P2: a special meal removed on one computer is removed on every 
   assert.deepEqual(Object.keys(c.doorMergeSwapStores({ '2026-01-01-dinner': sm }, {}, {}, '')), ['2026-01-01-dinner'], 'a past special meal stays until Clear expired');
   assert.match(html, /const REMOVED_SPECIAL_KEYS = doorMakeRevertList\('concRemovedSpecialKeys', 'special_meals_removed\.json'/);
   assert.match(fnBlock('removeSpecialMeal'), /REMOVED_SPECIAL_KEYS\.add\(key\)/, 'Remove records it');
-  assert.match(fnBlock('saveSpecialMeal'), /REMOVED_SPECIAL_KEYS\.delete\(key\)/, 'saving it again takes the removal off');
+  // Re-pinned 2026-11-29 (A8): a special meal is saved from Edit Menu's Just on <date> (saveSpecialMeal is retired).
+  assert.match(fnBlock('doorSaveJustOn'), /REMOVED_SPECIAL_KEYS\.delete\(key\)/, 'saving it again takes the removal off');
   const pull = fnBlock('pullSecondaryState');
   const iRem = pull.indexOf("['special_meals_removed.json'"), iSm = pull.indexOf("['special_meals.json'");
   assert.ok(iRem > 0 && iSm > iRem && /doorApplyRemoteSpecials\(d, null\)/.test(pull), 'the sync reads the removal list first');

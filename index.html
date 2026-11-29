@@ -733,7 +733,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
     #screen-settings .content > div[style]:not([style*="display:none"]):not([style*="display: none"]),
     #screen-review .content > div[style]:not([style*="display:none"]):not([style*="display: none"]),
     #screen-leftover .content > div[style]:not([style*="display:none"]):not([style*="display: none"]),
-    #screen-menu-config .content > div[style]:not(.mc-special-noauto):not([style*="display:none"]):not([style*="display: none"]) {
+    #screen-menu-config .content > div[style]:not([style*="display:none"]):not([style*="display: none"]) {
       display: block !important;
     }
     #screen-custom-reports .content > div > div[style],
@@ -965,7 +965,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.153';
+const DOOR_APP_VERSION = 'v31-standard.154';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2155,7 +2155,6 @@ function updateCODEXBadge() {
         <summary class="btn btn-ghost btn-sm" style="list-style:none;cursor:pointer;">More ▾</summary>
         <div class="mc-more-menu" style="position:absolute;right:0;top:100%;z-index:60;min-width:240px;margin-top:4px;padding:6px;background:var(--paper);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:2px;">
       <button class="btn btn-ghost btn-sm mc-more-item" style="justify-content:flex-start;width:100%;" id="mc-swap-slots-btn" onclick="enterSlotSwapMode()"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M3 7h17l-4-4m4 14H3l4 4M20 7l-4 4M3 17l4-4"/></svg> Swap two meals</button>
-      <button class="btn btn-ghost btn-sm mc-more-item" style="justify-content:flex-start;width:100%;" onclick="openSpecialMealPanel()"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="m12 2 3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1 3-7Z"/></svg> Special meal</button>
       <button class="btn btn-ghost btn-sm mc-more-item" style="justify-content:flex-start;width:100%;" id="mc-rex-week-btn" onclick="triggerRexWeekUpload()" title="Upload the week's menu sheet Rex sends. DOOR shows what changed and asks about what it can't tell.">Rex’s week sheet</button>
           <button class="btn btn-ghost btn-sm mc-more-item" style="justify-content:flex-start;width:100%;" onclick="triggerMenuUpload()" title="Replace the whole 4-week menu from a workbook (.xlsx)">Replace the whole menu from a file</button>
         </div>
@@ -2276,99 +2275,6 @@ function updateCODEXBadge() {
     </div>
 
     <!-- ===== TEST MEAL PANEL ===== -->
-
-    <!-- ===== SPECIAL MEAL PANEL ===== -->
-    <div id="mc-special-panel" class="mc-special-noauto" style="display:none;margin-top:20px;background:var(--paper);border:1.5px solid var(--forest-light);border-radius:10px;padding:20px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-        <div>
-          <div style="font-size:13px;font-weight:700;color:var(--forest-mid-text);"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="m12 2 3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1 3-7Z"/></svg> Insert Special Meal</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px;">One-time override for a specific date. The rotation is untouched. Entry is permanent in the change log.</div>
-        </div>
-        <button class="btn btn-ghost btn-sm" onclick="closeSpecialMealPanel()">Close</button>
-      </div>
-
-      <!-- Step 1: Date + period -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
-        <div>
-          <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Date</div>
-          <input type="date" id="sm-date" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;">
-        </div>
-        <div>
-          <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Meal period</div>
-          <select id="sm-period" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;">
-            <option value="lunch">Lunch</option>
-            <option value="dinner">Dinner</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Step 2: Placement mode -->
-      <div style="margin-bottom:16px;">
-        <div style="font-size:12px;font-weight:600;margin-bottom:8px;">Placement</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <label style="display:flex;align-items:center;gap:6px;padding:8px 12px;border:1.5px solid var(--border);border-radius:6px;cursor:pointer;font-size:13px;" id="sm-mode-overwrite-label">
-            <input type="radio" name="sm-mode" value="overwrite" id="sm-mode-overwrite" checked onchange="updateSmModeUI()"> Overwrite
-            <span style="font-size:11px;color:var(--muted);">— replaces this slot for this date only</span>
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;padding:8px 12px;border:1.5px solid var(--border);border-radius:6px;cursor:pointer;font-size:13px;" id="sm-mode-displace-label">
-            <input type="radio" name="sm-mode" value="displace" id="sm-mode-displace" onchange="updateSmModeUI()"> Displace
-            <span style="font-size:11px;color:var(--muted);">— moves original to another slot, drops whatever is there</span>
-          </label>
-        </div>
-        <!-- Displace target (hidden unless displace selected) -->
-        <div id="sm-displace-target" style="display:none;margin-top:10px;background:var(--cream);border-radius:8px;padding:12px;">
-          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Move original meal to:</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
-            <div>
-              <div style="font-size:11px;font-weight:600;margin-bottom:4px;">Date</div>
-              <input type="date" id="sm-displace-date" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:5px;font-size:12px;">
-            </div>
-            <div>
-              <div style="font-size:11px;font-weight:600;margin-bottom:4px;">Period</div>
-              <select id="sm-displace-period" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:5px;font-size:12px;">
-                <option value="lunch">Lunch</option>
-                <option value="dinner">Dinner</option>
-              </select>
-            </div>
-            <div>
-              <div style="font-size:11px;color:var(--muted);margin-top:18px;font-size:11px;">Whatever is scheduled there will be dropped for that date.</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Step 3: Meal builder -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:16px;">
-        <div>
-          <div style="font-size:12px;font-weight:600;margin-bottom:8px;">Meal components</div>
-          <div id="sm-slot-panel" style="display:flex;flex-direction:column;gap:8px;"></div>
-        </div>
-        <div>
-          <div style="font-size:12px;font-weight:600;margin-bottom:8px;">Section preview</div>
-          <div id="sm-section-preview"></div>
-          <div id="sm-slot-summary" style="display:none;margin-top:12px;padding:10px 12px;background:var(--cream);border-radius:8px;font-size:13px;"></div>
-        </div>
-      </div>
-
-      <!-- Step 4: Allergen flags (auto-filled from slots, fully editable) -->
-      <div style="margin-bottom:16px;">
-        <div style="font-size:12px;font-weight:600;margin-bottom:4px;">Allergen &amp; routing flags</div>
-        <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Auto-filled from linked recipes. Check any additional flags manually (Pork, Beef, Carb-swap are always manual).</div>
-        <div id="sm-allergen-grid" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;"></div>
-      </div>
-
-      <!-- Step 6: Notes -->
-      <div style="margin-bottom:16px;">
-        <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Notes (optional)</div>
-        <input type="text" id="sm-notes" placeholder="e.g. Easter dinner — donated protein from Maple Leaf Foods" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;">
-      </div>
-
-      <div style="display:flex;gap:8px;align-items:center;">
-        <button class="btn btn-primary" onclick="saveSpecialMeal()">Save Special Meal</button>
-        <button class="btn btn-ghost btn-sm" onclick="closeSpecialMealPanel()">Cancel</button>
-        <span id="sm-save-error" style="font-size:12px;color:var(--red-text);display:none;"></span>
-      </div>
-    </div>
 
     <!-- ===== CHANGE LOG ===== -->
     <div style="margin-top:20px;">
@@ -5608,9 +5514,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   slotSelect: true,
   slotRenameShown: true,
   slotDropHeld: true,   // S1 review fold: put a refused box back
-  smSlotSelect: true,
   slotSaveManual: true,
-  smSlotSaveManual: true,
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
 
@@ -21894,7 +21798,6 @@ async function goHome() {
 
   // Close any open dialogs / panels
   closeMenuEdit();
-  closeSpecialMealPanel();
   closeImportDialog();
 
   // Clear transient render hints
@@ -23208,7 +23111,7 @@ function updateSlotSummary() {
 document.addEventListener('click', function(e) {
   MEAL_SLOT_DEFS.forEach(def => {
     if (def.manual) return;
-    ['slot-dd-', 'sm-slot-dd-'].forEach(prefix => {
+    ['slot-dd-'].forEach(prefix => {
       const dd  = document.getElementById(prefix + def.id);
       const inp = document.getElementById(prefix.replace('dd','search') + def.id);
       if (dd && inp && !inp.contains(e.target) && !dd.contains(e.target)) dd.style.display = 'none';
@@ -23275,9 +23178,9 @@ function slotLineText(id, line, text) {
   renderSlots(); updateSlotSummary();
 }
 function renderSlotCard(def, ns) {
-  // ns = 'slot' (Edit Menu) or 'sm-slot' (Special Meal)
-  const state = ns === 'slot' ? MEAL_SLOT_STATE[def.id] : SM_SLOT_STATE[def.id];
-  const fn    = ns === 'slot' ? 'slot'   : 'smSlot';
+  // ns = 'slot' (Edit Menu; the Special Meal editor folded into Just on, A8 2026-11-29)
+  const state = MEAL_SLOT_STATE[def.id];
+  const fn    = 'slot';
   const pfx   = ns;
   const hasValue = state && (state.recipeName || state.manual);
   const optLabel = '';   // S4b: no "optional" tags; every box but the main may be empty
@@ -23333,7 +23236,7 @@ function renderSlotCard(def, ns) {
       return {ok:true, label:'Linked to CODEX', changed: changed.length ? changed : null};
     }
     return names.length === 1
-      ? {ok:false, label:ns === 'sm-slot' ? 'Linked by name' : 'Linked by name — confirm recipe'}
+      ? {ok:false, label:'Linked by name — confirm recipe'}
       : {ok:false, label:names.length ? 'Ambiguous recipe — review link' : 'Recipe unavailable — review link'};
   })();
   const badgeText = binding ? binding.label : 'Unlinked (manual)';
@@ -23451,8 +23354,8 @@ function splitVegAltIntoSlots(vegAlt) {
 
 function slotManualFlagRow(slotId, currentFlags, ns) {
   const f = currentFlags || {};
-  const fn = ns === 'sm-slot' ? 'smSlotToggleFlag' : 'slotToggleFlag';
-  const expandFn = ns === 'sm-slot' ? 'smSlotExpandFlags' : 'slotExpandFlags';
+  const fn = 'slotToggleFlag';
+  const expandFn = 'slotExpandFlags';
   const expanded = SLOT_FLAGS_EXPANDED.has(ns + ':' + slotId);
   const allergenFlags = FLAG_DEFS.filter(fd => !fd.mealLevel);
   const primary = allergenFlags.filter(fd => fd.primary);
@@ -23484,13 +23387,6 @@ function slotExpandFlags(slotId) {
   if (SLOT_FLAGS_EXPANDED.has(k)) SLOT_FLAGS_EXPANDED.delete(k);
   else SLOT_FLAGS_EXPANDED.add(k);
   renderSlots(); updateSlotSummary();
-}
-
-function smSlotExpandFlags(slotId) {
-  const k = 'sm-slot:' + slotId;
-  if (SLOT_FLAGS_EXPANDED.has(k)) SLOT_FLAGS_EXPANDED.delete(k);
-  else SLOT_FLAGS_EXPANDED.add(k);
-  renderSmSlots(); updateSmSlotSummary();
 }
 
 function slotToggleFlag(slotId, key) {
@@ -23528,16 +23424,6 @@ function doorAddCodexTicks(states, slotId) {
 }
 function slotAddCodexTicks(slotId) {
   if (doorAddCodexTicks(MEAL_SLOT_STATE, slotId).length) { renderSlots(); updateSlotSummary(); }
-}
-function smSlotAddCodexTicks(slotId) {
-  if (doorAddCodexTicks(SM_SLOT_STATE, slotId).length) { renderSmSlots(); updateSmSlotSummary(); }
-}
-
-function smSlotToggleFlag(slotId, key) {
-  if (!SM_SLOT_STATE[slotId]) SM_SLOT_STATE[slotId] = { manual: '' };
-  if (!SM_SLOT_STATE[slotId].flags) SM_SLOT_STATE[slotId].flags = {};
-  SM_SLOT_STATE[slotId].flags[key] = !SM_SLOT_STATE[slotId].flags[key];
-  renderSmSlots(); updateSmSlotSummary();
 }
 
 function renderEditFlagGrid(currentFlags, plateFlags) {
@@ -23734,11 +23620,37 @@ function doorTicksQuestion(c, ticks) {
 // way Swap Slots stores a moved meal (meal_swaps.json, the whole meal in _meal), so the plating sheet, the routing file,
 // EXPO and HUB read it as they read a swap ("Swap for Nov 23"); its revert is the swap revert. Breakfast is refused
 // (the dated readers read lunch and dinner only), and so is a date that already holds a swap or a special meal.
+// A8 (HOUSE walkthrough fix plan §3 A8, W5; 2026-11-29): the Special Meal panel folds into this choice. Any lunch or
+// dinner date can be picked (Another date): a date is tied to its own rotation slot (Dec 25 is Wk1 FRI), and the editor
+// opens that slot (doorJustOnPickDate). With an Event name the dated save writes special_meals.json (EXPO and HUB show
+// "Special meal for Dec 25"), without one meal_swaps.json, as before. The event name is its own field (eventName):
+// specialName stays the meal line, so EXPO keeps the meal parts (it reads _meal only while _meal[''] is specialName).
 var _doorSaveWhen = 'week';
+var _doorJustOnDate = null, _doorEventName = '';
+const DOOR_WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+function doorIsoNoon(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+  return (d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3])) ? d : null;
+}
+// The rotation slot a date falls on: { week, day }, or null.
+function doorSlotOfDate(iso) {
+  const d = doorIsoNoon(iso);
+  if (!d || typeof doorRotationWeekOf !== 'function') return null;
+  const week = doorRotationWeekOf(d);
+  return week ? { week: Number(week), day: DOOR_WEEKDAYS[d.getDay()] } : null;
+}
 function doorJustOnTarget(editKey) {
   const [week, day, period] = String(editKey || '').split('-');
   if (period !== 'lunch' && period !== 'dinner') return { refused: 'A one-date change is not available for breakfast.' };
-  const d = typeof nextDateForSlot === 'function' ? nextDateForSlot(Number(week), day) : null;
+  let d = null;
+  if (typeof _doorJustOnDate !== 'undefined' && _doorJustOnDate) {
+    d = doorIsoNoon(_doorJustOnDate);
+    const slot = doorSlotOfDate(_doorJustOnDate);
+    if (!d || !slot || slot.week !== Number(week) || slot.day !== day) return { refused: 'That date is not this meal.' };
+    if (doorDateKey(d) < doorDateKey(new Date())) return { refused: 'That date has passed.' };
+  } else d = typeof nextDateForSlot === 'function' ? nextDateForSlot(Number(week), day) : null;
   if (!d) return { refused: 'DOOR could not work out the next date of this meal.' };
   // A7: the next turn (28 days on) when the cook for the next date cannot be ready.
   if (typeof _doorJustOnLater !== 'undefined' && _doorJustOnLater) d.setDate(d.getDate() + _doorJustOnLater);
@@ -23757,19 +23669,52 @@ function doorRenderWhenChoice() {
   const t = doorJustOnTarget(mcMenuEditKey);
   const btn = (val, text, disabled) => '<button type="button" class="btn btn-sm ' + (_doorSaveWhen === val ? 'btn-primary' : 'btn-ghost') + '" aria-pressed="' + (_doorSaveWhen === val) + '"'
     + (disabled ? ' disabled' : ' onclick="doorSetSaveWhen(\'' + val + '\')"') + ' style="margin-right:6px;">' + escapeHtml(text) + '</button>';
+  const period = String(mcMenuEditKey).split('-')[2];
+  const today = doorDateKey(new Date());
+  const other = (period === 'lunch' || period === 'dinner')
+    ? '<label style="font-size:12px;color:var(--text-2, var(--muted));white-space:nowrap;">Another date <input type="date" id="mc-when-date" min="' + today + '" value="'
+      + escapeHtml(_doorJustOnDate || '') + '" onchange="doorJustOnPickDate(this.value)" style="font-size:12px;"></label>' : '';
+  const event = '<div style="margin-top:6px;"><label style="font-size:12px;color:var(--text-2, var(--muted));">Event name (optional) '
+    + '<input type="text" id="mc-event-name" maxlength="60" placeholder="e.g. Christmas dinner" value="' + escapeHtml(_doorEventName || '')
+    + '" oninput="doorSetEventName(this.value)" style="font-size:12px;width:16em;"></label>'
+    + '<div style="font-size:11px;color:var(--muted);margin-top:2px;">With an event name it is saved as a special meal; without one, as a one-date change.</div></div>';
   el.innerHTML = '<div style="font-size:12px;color:var(--text-2, var(--muted));margin-bottom:4px;">This change is for:</div>'
-    + btn('week', 'Every week', false) + btn('date', t.label ? 'Just on ' + t.label : 'Just on one date', !!t.refused)
+    + btn('week', 'Every week', false) + btn('date', t.label ? 'Just on ' + t.label : 'Just on one date', !!t.refused) + other
     + (t.refused ? '<div class="door-when-refused" style="font-size:11px;color:var(--muted);margin-top:4px;">' + escapeHtml(t.refused) + '</div>'
       : _doorSaveWhen === 'date' ? '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Only ' + escapeHtml(t.label) + ' changes. The every-week meal stays as it is.</div>'
-        + (typeof doorLeadPanelHTML === 'function' ? doorLeadPanelHTML(t) : '') : '');
+        + event + (typeof doorLeadPanelHTML === 'function' ? doorLeadPanelHTML(t) : '') : '');
 }
 function doorSetSaveWhen(val) {
-  if (val !== 'date') _doorJustOnLater = 0;
+  if (val !== 'date') { _doorJustOnLater = 0; _doorJustOnDate = null; }
   const t = doorJustOnTarget(mcMenuEditKey);
   _doorSaveWhen = val === 'date' && !t.refused ? 'date' : 'week';
   if (_doorSaveWhen === 'date' && typeof doorLoadHubLeads === 'function') doorLoadHubLeads();
   doorRenderWhenChoice();
   if (typeof updateSlotSummary === 'function') updateSlotSummary();
+}
+// A8: another date. Its own rotation slot opens when it is not the meal open now (unsaved changes are asked about first).
+function doorJustOnPickDate(iso) {
+  const slot = doorSlotOfDate(iso);
+  const period = String(mcMenuEditKey || '').split('-')[2];
+  if (!slot) return;
+  if (period !== 'lunch' && period !== 'dinner') { showToast('A one-date change is not available for breakfast.', 'error'); return; }
+  if (doorDateKey(doorIsoNoon(iso)) < doorDateKey(new Date())) { showToast('That date has passed.', 'error'); doorRenderWhenChoice(); return; }
+  const key = slot.week + '-' + slot.day + '-' + period;
+  const go = () => {
+    if (mcMenuEditKey !== key) openMenuEdit(slot.week, slot.day, period);
+    _doorJustOnDate = iso; _doorJustOnLater = 0;
+    const t = doorJustOnTarget(mcMenuEditKey);
+    _doorSaveWhen = t.refused ? 'week' : 'date';
+    if (!t.refused && typeof doorLoadHubLeads === 'function') doorLoadHubLeads();
+    doorRenderWhenChoice();
+    if (typeof updateSlotSummary === 'function') updateSlotSummary();
+  };
+  if (mcMenuEditKey !== key && typeof doorMenuDraftIsDirty === 'function' && doorMenuDraftIsDirty()) { doorMenuDraftLeave(go); return; }
+  go();
+}
+function doorSetEventName(val) {
+  _doorEventName = String(val || '').slice(0, 60);
+  if (typeof doorRefreshSaveBar === 'function') doorRefreshSaveBar();   // the document listener ran before this handler
 }
 // A7 (HOUSE walkthrough fix plan §3 A7, W4; 2026-11-29): lead time is checked where the change is made. At "Just on
 // <date>" DOOR reads the last board EXPO published (hub_schedule.json, HUB Pages, anonymous) for RECIPE_LEADS: the days
@@ -23926,23 +23871,38 @@ async function doorSaveJustOn(name, veg, flags) {
   const meal = doorMealCopy(dayData, period);
   meal[''] = name;
   if (meal._flags) meal._flags = pnh(meal._flags);
-  const allergens = typeof SM_ALLERGENS !== 'undefined' ? SM_ALLERGENS.filter(al => flags[al.key]).map(al => al.key) : [];
-  const swaps = loadMealSwaps();
-  swaps[key] = {
+  // A8: every flag the meal carries (the 14-box list dropped Coconut, Nightshades, the meats...), as _flagsRaw does.
+  const allergens = Object.keys(flags || {}).filter(k => flags[k] === true && /^(has|is)[A-Z]/.test(k));
+  const eventName = String((typeof _doorEventName !== 'undefined' && _doorEventName) || '').trim().slice(0, 60);
+  const entry = {
     specialName: name, veg: veg || '', allergens, verified: false,
-    notes: 'One-date change from Edit Menu (Wk' + week + ' ' + dayLabel(day) + ' ' + period + ')',
+    notes: (eventName ? 'Special meal from Edit Menu: ' + eventName : 'One-date change from Edit Menu') + ' (Wk' + week + ' ' + dayLabel(day) + ' ' + period + ')',
     createdAt: new Date().toISOString(), site: getSelectedSite() || 'unknown',
-    _flagsRaw: pnh({ ...flags }), _rotationSlot: mcMenuEditKey, _meal: meal,
-    _oneDate: true   // S6a review fold: a one-date change from Edit Menu (no partner, may keep the meal name); EXPO ignores it
+    _flagsRaw: pnh({ ...flags }), _rotationSlot: mcMenuEditKey, _meal: meal
   };
-  saveMealSwaps(swaps);
-  appendChangeLog({ type: 'one_date', week, day, period, date: key.slice(0, 10), newName: name, flags });
+  let msg;
+  if (eventName) {
+    // A special meal: special_meals.json, read by the plating sheet, EXPO and HUB as "Special meal for <date>".
+    entry.eventName = eventName;
+    const meals = loadSpecialMeals();
+    meals[key] = entry;
+    if (REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);   // saved again after a removal (as before)
+    saveSpecialMeals(meals);
+    appendChangeLog({ type: 'special_meal', week, day, period, date: key.slice(0, 10), specialName: name, eventName, flags });
+    msg = 'Saved as a special meal (' + eventName + ') for ' + label + ' only. Showing the every-week meal, which is unchanged; remove it from Upcoming Special Meals to take it back.';
+  } else {
+    entry._oneDate = true;   // S6a review fold: a one-date change from Edit Menu (no partner, may keep the meal name); EXPO ignores it
+    const swaps = loadMealSwaps();
+    swaps[key] = entry;
+    saveMealSwaps(swaps);
+    appendChangeLog({ type: 'one_date', week, day, period, date: key.slice(0, 10), newName: name, flags });
+    msg = 'Saved for ' + label + ' only. Showing the every-week meal, which is unchanged; revert the ' + label + ' change from Active Swaps to take it back.';
+  }
   closeMenuEdit(true);
   renderMenuConfig();
   if (typeof renderTodayMealContext === 'function') renderTodayMealContext();
-  const msg = 'Saved for ' + label + ' only. Showing the every-week meal, which is unchanged; revert the ' + label + ' change from Active Swaps to take it back.';
   showToast(msg);
-  publishAndSync('one-date change saved');
+  publishAndSync(eventName ? 'special meal saved' : 'one-date change saved');
   if (typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(week, day, period, msg);
   return true;
 }
@@ -24779,13 +24739,15 @@ var _doorMenuDraftLeavePending = false;
 function doorMenuDraftSignature() {
   const panel = document.getElementById('mc-menu-edit-panel');
   if (!panel) return '';
-  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select').map(e => [   // S8: the add-plate picker is not part of the meal
+  // A8: the date picker and the event name box are not boxes of the meal; the event name counts only in date mode.
+  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name').map(e => [   // S8: the add-plate picker is not part of the meal
     e.id || e.getAttribute('data-slot-line') || e.getAttribute('data-slot-line-text') || e.name || '',
     e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value
   ]);
   const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort().map(k => [k, sorted(value[k])])) : value;
-  return JSON.stringify(sorted({slots:MEAL_SLOT_STATE, held:SLOT_HELD, alternatives:ALT_MEALS, none:ALT_MEALS_NONE, fields}));
+  const event = typeof _doorSaveWhen !== 'undefined' && _doorSaveWhen === 'date' && typeof _doorEventName !== 'undefined' ? String(_doorEventName || '').trim() : '';
+  return JSON.stringify(sorted({slots:MEAL_SLOT_STATE, held:SLOT_HELD, alternatives:ALT_MEALS, none:ALT_MEALS_NONE, fields, event}));
 }
 // S5c (D3): held words are never saved, so whether the meal changed is decided with them set aside (the boxes show
 // their saved values for the moment of the check). Otherwise a box holding only unsaved words rewrote the meal.
@@ -25049,6 +25011,7 @@ function openMenuEdit(week, day, period) {
     mainAlt: { text: String(dayData[period + '_mainAlt'] || ''), slots: doorLineWordMap('mainAlt') },
   };
   _doorSaveWhen = 'week';   // S6a: every meal opens on Every week
+  _doorJustOnDate = null; _doorEventName = '';   // A8: and on the next date, with no event name
   _doorJustOnLater = 0;   // A7: and on the next date
   if (typeof doorRenderWhenChoice === 'function') doorRenderWhenChoice();
   // S5c (D3): the meat each main box named and the dishes when the meal opened; Save asks about halal only when the meat changed.
@@ -25305,43 +25268,6 @@ const SM_ALLERGENS = [
   {key:'isCarb', label:'Carb-swap'},
 ];
 
-// The flags a special meal keeps (2026-10-18). The grid shows the priority allergens only, so a linked recipe's
-// coconut, nightshades or chicken never reached the meal: every flag the main-meal slots carry (the slots
-// buildSmUnionFlags reads) travels as _flagsRaw, and the grid's own boxes decide their keys.
-function smMealFlagsRaw(slots, checkedKeys) {
-  const raw = {};
-  ['main','starch','vegside','xtra','extras'].forEach(id => {
-    const s = slots && slots[id];
-    if (s && s.flags) Object.keys(s.flags).forEach(k => { if (s.flags[k]) raw[k] = true; });
-  });
-  SM_ALLERGENS.forEach(a => { raw[a.key] = (checkedKeys || []).includes(a.key); });
-  return raw;
-}
-// Every flag a rotation meal carries (has* / is* and halalCertifiedMeat), for the copy a displaced special meal leaves.
-function doorMealFlagsOf(meal) {
-  const out = {};
-  Object.keys(meal || {}).forEach(k => {
-    if ((/^(has|is)[A-Z]/.test(k) || k === 'halalCertifiedMeat') && typeof meal[k] === 'boolean') out[k] = meal[k];
-  });
-  return out;
-}
-
-// ── SM Slot state (separate namespace from Edit Menu slots) ───
-let SM_SLOT_STATE = {};
-
-function initSmSlotState() {
-  SM_SLOT_STATE = {};
-  MEAL_SLOT_DEFS.forEach(d => { SM_SLOT_STATE[d.id] = null; });
-}
-
-function renderSmSlots() {
-  const container = document.getElementById('sm-slot-panel');
-  if (!container) return;
-  if (typeof doorRefreshLabelChecks === 'function') doorRefreshLabelChecks(SM_SLOT_STATE);   // C2: a label checked since brings its allergens
-  _slotRenderDepth++;   // W3e: the blur a redraw fires is not a commit (see slotAutoSave)
-  try { container.innerHTML = MEAL_SLOT_DEFS.map(def => renderSlotCard(def, 'sm-slot')).join(''); }
-  finally { _slotRenderDepth--; }
-}
 
 // V7 (2026-10-07, Jason: "follow your leans, go ahead with 2, 3, 4 and 5"): binding a dish to its
 // recipe is the normal path. The dropdown lists the best match first (same name → starts with the
@@ -25460,46 +25386,6 @@ function doorRunOnSlots(state, defs) {
     out.push({ id: def.id, label: def.label, text });
   });
   return out;
-}
-
-function smSlotSearch(slotId, query) {
-  const dd = document.getElementById('sm-slot-dd-' + slotId);
-  if (!dd) return;
-  const def = MEAL_SLOT_DEFS.find(d => d.id === slotId);
-  if (!def || !isHubLoaded()) { dd.style.display = 'none'; return; }
-  const q = (query || '').trim().toLowerCase();
-  const results = doorRankedRecipeMatches(def, q, 6);   // V7: best match first
-  if (!results.length && !q) { dd.style.display = 'none'; return; }
-  dd.innerHTML = results.length
-    ? results.map(r => {
-        const hilite = highlightHtml(r.recipeName, q);
-        return `<div onmousedown="event.preventDefault();${_escJsAttrCall('smSlotSelect', [slotId, r.recipeName])}"
-          style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);font-size:13px;"
-          onmouseover="this.style.background='var(--cream)'" onmouseout="this.style.background=''">
-          <div>${hilite}</div>
-          <div style="margin-top:3px;line-height:1.4;">${_allergenPreview(r.allergens, typeof doorRecipeLabelUnchecked === 'function' && doorRecipeLabelUnchecked(r))}</div>
-        </div>`;
-      }).join('')
-    : `<div onclick="${_escJsAttrCall('smSlotSaveManual', [slotId])}" onmousedown="event.preventDefault()"
-        style="padding:10px 12px;font-size:12px;color:var(--info-ink, #1d4ed8);cursor:pointer;"
-        onmouseover="this.style.background='var(--cream)'" onmouseout="this.style.background=''">
-        + Add "<strong>${escapeHtml(q)}</strong>" manually (no allergen data)</div>`;
-  dd.style.display = 'block';
-}
-
-function smSlotSelect(slotId, recipeName) {
-  const recipe = isHubLoaded() && DOOR_RECIPE_DATA.find(r => r.recipeName === recipeName);
-  if (!recipe) return;
-  const current = SM_SLOT_STATE[slotId];
-  const sameRecipe = current && current.recipeName === recipeName;
-  SM_SLOT_STATE[slotId] = (typeof doorMarkLabelUnchecked === 'function' ? doorMarkLabelUnchecked : (x => x))({
-    recipeName,
-    flags: sameRecipe && (typeof doorKeepCapturedFlags === 'function' ? doorKeepCapturedFlags(current) : current.flags) ? current.flags : doorLinkFlags(recipe, current),
-  }, recipe);
-  const dd = document.getElementById('sm-slot-dd-' + slotId);
-  if (dd) dd.style.display = 'none';
-  renderSmSlots();
-  updateSmSlotSummary();
 }
 
 // Short allergen preview text for a typeahead row — shows what flags would
@@ -25761,21 +25647,6 @@ function _commitLiveSlotInputs() {
   pending.forEach(p => slotAutoSave(p[0], p[1]));
 }
 
-// Special Meal editor — same blur-only commit, same save-reads-state shape. See above.
-function _commitLiveSmSlotInputs() {
-  const pending = [];
-  MEAL_SLOT_DEFS.forEach(def => {
-    if (def.manual) return;
-    const inp = document.getElementById('sm-slot-search-' + def.id);
-    if (!inp) return;
-    const val = (inp.value || '').trim();
-    const s = SM_SLOT_STATE[def.id];
-    const cur = s ? (s.recipeName || s.manual || '') : '';
-    if (val !== cur) pending.push([def.id, val]);
-  });
-  pending.forEach(p => smSlotAutoSave(p[0], p[1]));
-}
-
 function slotAutoSave(slotId, val, how) {
   // W3e (2026-11-09): a blur fired while the cards are redrawn (the box is being replaced) is not a commit. slotSelect
   // redraws the cards, the browser blurs the old box on its way out, and that box still held "Bolo": the half-typed
@@ -25870,35 +25741,6 @@ function slotAutoSave(slotId, val, how) {
   if (held) delete held[slotId];
   renderSlots();
   updateSlotSummary();
-}
-
-function smSlotAutoSave(slotId, val) {
-  if (typeof _slotRenderDepth !== 'undefined' && _slotRenderDepth > 0) return;   // W3e: a redraw blur is not a commit
-  val = (val || '').trim();
-  const dd = document.getElementById('sm-slot-dd-' + slotId);
-  // Commit the typed text — a row click keeps focus (mousedown-preventDefault), so only a
-  // genuine click-away / Enter reaches here and the exact text must be kept (see slotAutoSave).
-  if (dd) dd.style.display = 'none';
-  if (!val) { SM_SLOT_STATE[slotId] = null; renderSmSlots(); updateSmSlotSummary(); return; }
-  const current = SM_SLOT_STATE[slotId];
-  if (current && !current.recipeName && String(current.manual || '').trim() === val) return;   // H4: an unchanged typed dish stays as it is
-  if (current && current.recipeName && current.recipeName === val) return;
-  const recipes = isHubLoaded() ? DOOR_RECIPE_DATA : [];
-  const def = MEAL_SLOT_DEFS.find(d => d.id === slotId);
-  const pool = def ? recipes.filter(r => recipeMatchesSlotDef(def, r)) : recipes;
-  // Exact match only — see slotAutoSave for rationale.
-  const match = pool.find(r => r.recipeName.toLowerCase() === val.toLowerCase());
-  if (match) {
-    const sameRecipe = current && current.recipeName === match.recipeName;
-    SM_SLOT_STATE[slotId] = (typeof doorMarkLabelUnchecked === 'function' ? doorMarkLabelUnchecked : (x => x))({
-      recipeName: match.recipeName,
-      flags: sameRecipe && (typeof doorKeepCapturedFlags === 'function' ? doorKeepCapturedFlags(current) : current.flags) ? current.flags : doorLinkFlags(match, current),
-    }, match);
-  } else {
-    SM_SLOT_STATE[slotId] = { manual: val, flags: (current && current.flags) || {} };
-  }
-  renderSmSlots();
-  updateSmSlotSummary();
 }
 
 function slotSetManual(slotId, val) {
@@ -26016,95 +25858,6 @@ function slotSaveManual(slotId, val) {
   updateSlotSummary();
 }
 
-function smSlotClear(slotId) {
-  SM_SLOT_STATE[slotId] = null;
-  renderSmSlots();
-  updateSmSlotSummary();
-}
-
-function smSlotSetManual(slotId, val) {
-  SM_SLOT_STATE[slotId] = val ? { manual: val } : null;
-  updateSmSlotSummary();
-}
-
-function smSlotKey(e, slotId) {
-  const dd = document.getElementById('sm-slot-dd-' + slotId);
-  if (e.key === 'Escape') { if (dd) dd.style.display = 'none'; }
-  if (e.key === 'Enter') {
-    // Commit exactly what was typed — never auto-adopt a partial CODEX match (see slotKey).
-    e.preventDefault();
-    if (dd) dd.style.display = 'none';
-    const inp = document.getElementById('sm-slot-search-' + slotId);
-    if (inp) smSlotAutoSave(slotId, inp.value.trim());
-  }
-}
-function smSlotSaveManual(slotId, val) {
-  if (!val) {
-    const inp = document.getElementById('sm-slot-search-' + slotId);
-    val = inp ? inp.value.trim() : '';
-  }
-  if (!val) return;
-  const dd = document.getElementById('sm-slot-dd-' + slotId);
-  if (dd) dd.style.display = 'none';
-  SM_SLOT_STATE[slotId] = { manual: val };
-  renderSmSlots();
-  updateSmSlotSummary();
-}
-
-function buildSmMealName() {
-  // Meal Title (extras) leads — then all other components
-  return ['extras','main','mainalt','starch','vegside','xtra']
-    .map(id => { const s = SM_SLOT_STATE[id]; return s ? (s.recipeName || s.manual || '') : ''; })
-    .filter(Boolean).join(', ');
-}
-
-function buildSmVegAlt() {
-  return ['veganalt','starch','vegside','xtra']
-    .map(id => { const s = SM_SLOT_STATE[id]; return s ? (s.recipeName || s.manual || '') : ''; })
-    .filter(Boolean).join(', ');
-}
-
-function buildSmUnionFlags() {
-  // Main meal only — alt-routing slots carry their own allergens.
-  const union = {};
-  SM_ALLERGENS.forEach(a => { union[a.key] = false; });
-  ['main','starch','vegside','xtra','extras'].forEach(id => {
-    const s = SM_SLOT_STATE[id];
-    if (s && s.flags) Object.keys(union).forEach(k => { if (s.flags[k]) union[k] = true; });
-  });
-  return union;
-}
-
-function updateSmSlotSummary() {
-  // Update section preview using FLAG_DEFS-compatible flags
-  const unionFlags = buildSmUnionFlags();
-  const prev = document.getElementById('sm-section-preview');
-  if (prev && typeof renderSectionPreviewInto === 'function') renderSectionPreviewInto(unionFlags, prev);
-
-  // Pre-fill allergen checkboxes (union from slots, preserve manual overrides)
-  SM_ALLERGENS.forEach(a => {
-    const cb = document.getElementById('sm-al-' + a.key);
-    if (cb && unionFlags[a.key]) cb.checked = true; // only auto-check, never auto-uncheck manual
-  });
-
-  // Meal summary
-  const name = buildSmMealName();
-  const veg  = buildSmVegAlt();
-  const sumEl = document.getElementById('sm-slot-summary');
-  if (sumEl) {
-    if (name || veg) {
-      sumEl.style.display = 'block';
-      sumEl.innerHTML =
-        '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:4px;">Will save as</div>' +
-        (name ? `<div style="font-size:13px;font-weight:600;margin-bottom:2px;">${escapeHtml(name)}</div>` : '') +
-        (veg  ? `<div style="font-size:12px;color:var(--muted);">Alt: ${escapeHtml(veg)}</div>` : '') +
-        (typeof doorLabelUncheckedLinesHTML === 'function' ? doorLabelUncheckedLinesHTML(doorUncheckedSlotDishes(SM_SLOT_STATE)) : '');
-    } else {
-      sumEl.style.display = 'none';
-    }
-  }
-}
-
 function loadSpecialMeals() {
   if (typeof _doorPublishInputs !== 'undefined' && _doorPublishInputs) return _doorPublishInputs.specials;
   try { return (typeof doorDatedStorePorkNeverHalal === 'function' ? doorDatedStorePorkNeverHalal : (x => x))(JSON.parse(localStorage.getItem('concSpecialMeals') || '{}')); } catch(e) { return {}; }
@@ -26214,154 +25967,6 @@ function clearPastSwaps() {
   let removed = 0;
   Object.keys(swaps).forEach(k => { if (k.slice(0,10) < today) { delete swaps[k]; removed++; } });
   if (removed) saveMealSwaps(swaps);
-}
-
-function openSpecialMealPanel() {
-  // Init slots
-  initSmSlotState();
-  // Prefill the period from the meal open in the meal view, if any
-  if (mcMenuEditKey) {
-    const parts = mcMenuEditKey.split('-');
-    const p = document.getElementById('sm-period');
-    if (p) p.value = parts[2] || 'lunch';
-  }
-  // Default date = today
-  const today = new Date();
-  const dateEl = document.getElementById('sm-date');
-  if (dateEl) dateEl.value = today.toISOString().slice(0,10);
-  const notesEl = document.getElementById('sm-notes');
-  if (notesEl) notesEl.value = '';
-  const modeEl = document.getElementById('sm-mode-overwrite');
-  if (modeEl) modeEl.checked = true;
-  updateSmModeUI();
-  renderSmSlots();
-  renderSmAllergenGrid([]);
-  updateSmSlotSummary();
-  const errEl = document.getElementById('sm-save-error');
-  if (errEl) errEl.style.display = 'none';
-  document.getElementById('mc-special-panel').style.display = 'block';
-  document.getElementById('mc-special-panel').scrollIntoView({behavior:'smooth', block:'start'});
-  // Focus main slot search
-  setTimeout(() => { const s = document.getElementById('sm-slot-search-main'); if (s) s.focus(); }, 80);
-}
-
-function closeSpecialMealPanel() {
-  document.getElementById('mc-special-panel').style.display = 'none';
-  initSmSlotState();
-}
-
-function updateSmModeUI() {
-  const isDisplace = document.getElementById('sm-mode-displace').checked;
-  document.getElementById('sm-displace-target').style.display = isDisplace ? 'block' : 'none';
-}
-
-function renderSmAllergenGrid(checked) {
-  const el = document.getElementById('sm-allergen-grid');
-  if (!el) return;
-  el.innerHTML = SM_ALLERGENS.map(a => {
-    const isChecked = checked.includes(a.key) ? 'checked' : '';
-    return '<label style="display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;cursor:pointer;">' +
-      '<input type="checkbox" id="sm-al-' + a.key + '" ' + isChecked + '> ' + a.label + '</label>';
-  }).join('');
-}
-
-function saveSpecialMeal() {
-  if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
-  _commitLiveSmSlotInputs();   // save reads SM_SLOT_STATE — take whatever is in the boxes right now
-  const date   = document.getElementById('sm-date').value;
-  const period = document.getElementById('sm-period').value;
-  const notes  = (document.getElementById('sm-notes') || {}).value || '';
-  const errEl  = document.getElementById('sm-save-error');
-
-  if (!date) { errEl.textContent = 'Select a date.'; errEl.style.display = 'inline'; return; }
-
-  // Build name and veg from slots
-  const name = buildSmMealName();
-  const veg  = buildSmVegAlt();
-  if (!name) { errEl.textContent = 'Add at least a main dish before saving.'; errEl.style.display = 'inline'; return; }
-  errEl.style.display = 'none';
-
-  const mode = document.getElementById('sm-mode-displace').checked ? 'displace' : 'overwrite';
-  let displaceDate = null, displacePeriod = null;
-  if (mode === 'displace') {
-    displaceDate  = document.getElementById('sm-displace-date').value;
-    displacePeriod = document.getElementById('sm-displace-period').value;
-    if (!displaceDate) { errEl.textContent = 'Select a displacement target date.'; errEl.style.display = 'inline'; return; }
-  }
-
-  // Collect allergens from checkboxes (auto-filled from slots + manual overrides)
-  const allergens = SM_ALLERGENS.filter(a => {
-    const cb = document.getElementById('sm-al-' + a.key);
-    return cb && cb.checked;
-  }).map(a => a.key);
-
-  // Build linkedRecipes map from slot state
-  const linkedRecipes = {};
-  Object.entries(SM_SLOT_STATE).forEach(([slotId, s]) => {
-    if (s && s.recipeName) linkedRecipes[slotId] = s.recipeName;
-  });
-  const verified = Object.values(linkedRecipes).length > 0;
-  // C2: the linked dishes whose label is not checked (no key when none, so a saved meal is as before).
-  const labelUnchecked = typeof doorSlotLabelUnchecked === 'function' ? Object.keys(linkedRecipes).filter(id => doorSlotLabelUnchecked(SM_SLOT_STATE[id])) : [];
-
-  const key = date + '-' + period;
-  const meals = loadSpecialMeals();
-
-  if (mode === 'displace' && displaceDate && displacePeriod) {
-    const targetDate = new Date(displaceDate + 'T12:00:00');
-    const origAtTarget = getMealForDate(targetDate);
-    const origMeal = origAtTarget[displacePeriod] || {};
-    const displaceKey = displaceDate + '-' + displacePeriod;
-    meals[displaceKey] = {
-      specialName: origMeal.name || '(rotation meal)',
-      veg: origMeal.veg || '',
-      allergens: SM_ALLERGENS.filter(a => origMeal[a.key]).map(a => a.key),
-      _flagsRaw: doorMealFlagsOf(origMeal),
-      // The displaced rotation meal moves whole (2026-11-04): its halal line, plates, parts and slots with it.
-      _meal: doorMealCopy(((getMenuData()[String(origAtTarget.week)] || {})[origAtTarget.day]) || {}, displacePeriod),
-      verified: true, linkedRecipes: {},
-      notes: 'Displaced from ' + date + ' ' + period + ' by "' + name + '"',
-      mode: 'overwrite', createdAt: new Date().toISOString(),
-      site: getSelectedSite() || 'unknown'
-    };
-  }
-
-  meals[key] = {
-    specialName: name,
-    veg,
-    allergens,
-    _flagsRaw: smMealFlagsRaw(SM_SLOT_STATE, allergens),
-    verified,
-    linkedRecipes,
-    notes,
-    mode,
-    displaceDate,
-    displacePeriod,
-    createdAt: new Date().toISOString(),
-    site: getSelectedSite() || 'unknown'
-  };
-  if (labelUnchecked.length) meals[key].labelUnchecked = labelUnchecked;
-  // saved again after a removal: this computer's removal no longer applies (one elsewhere is older than this meal)
-  if (REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);
-  saveSpecialMeals(meals);
-
-  appendChangeLog({
-    type: 'special_meal',
-    date,
-    period,
-    specialName: name,
-    mode,
-    linkedRecipes: Object.values(linkedRecipes),
-    allergens,
-    verified,
-    notes,
-    displaceDate,
-    displacePeriod
-  });
-
-  closeSpecialMealPanel();
-  renderMenuConfig();
-  alert('Special meal saved for ' + date + ' ' + period + '.');
 }
 
 const generatedFiles = []; // {filename, builder} — persists in session

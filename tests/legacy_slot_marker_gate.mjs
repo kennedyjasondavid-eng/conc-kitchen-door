@@ -144,11 +144,11 @@ test('renderSlotCard never renders the marker in either namespace', () => {
   assert.ok(!renderSlots.includes(MARKER), 'the slot panel does not repeat the marker per card');
 });
 
-test('the Special Meal editor never sets or shows the marker', () => {
-  for (const fn of ['openSpecialMealPanel', 'renderSmSlots']) {
-    assert.ok(!fnBlock(fn).includes(MARKER), fn + ': Special Meals are authored here, never legacy text rows');
-    assert.ok(!/_mcSlotsBlockPresent/.test(fnBlock(fn)), fn + ' does not touch the Edit Menu flag');
-  }
+// Re-pinned 2026-11-29 (A8): the Special Meal editor (openSpecialMealPanel, renderSmSlots) is gone; a special meal is
+// made in Edit Menu's Just on <date>. What remains to check: the Just on save carries no marker text.
+test('the Just on save never carries the marker', () => {
+  assert.ok(!fnBlock('doorSaveJustOn').includes(MARKER), 'doorSaveJustOn carries no marker text');
+  assert.ok(!/_mcSlotsBlockPresent/.test(fnBlock('doorSaveJustOn')), 'doorSaveJustOn does not read the display flag');
 });
 
 // ── display-only: nothing saved, nothing published ───────────────────────────────────────

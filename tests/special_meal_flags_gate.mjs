@@ -60,38 +60,36 @@ test('older records\' Crustaceans, Molluscs and Wheat boxes count as Shellfish a
   assert.deepEqual(on(ctx.resolveFlags({ allergens: ['hasFish', 'hasCrustacean', 'hasWheat', 'hasGluten'] })), ['hasFish', 'hasGluten', 'hasShellfish']);
 });
 
-test('a linked CODEX recipe\'s flags travel with the special meal, and the boxes decide their own keys', () => {
-  assert.equal(typeof ctx.smMealFlagsRaw, 'function', 'smMealFlagsRaw');
-  const slots = {
-    main: { recipeName: 'Shrimp Curry', flags: ctx.hubAllergenToFlags(['Crustaceans (Shrimp)', 'Tree Nuts (Coconut Milk)', 'Nightshades (Tomato)']) },
-    starch: { manual: 'Rice', flags: { hasChicken: true } },
-    veganalt: { recipeName: 'Tofu Curry', flags: { hasSoy: true } },
-  };
-  const checked = ['hasShellfish', 'hasTreeNuts'];   // what the grid auto-ticks from the slots
-  const raw = out(ctx.smMealFlagsRaw(slots, checked));
-  assert.deepEqual(on(raw), ['hasChicken', 'hasCoconut', 'hasNightshades', 'hasShellfish', 'hasTreeNuts'],
-    'shellfish from its box; coconut, nightshades and chicken from the dishes, though the grid has no box for them');
-  assert.equal(raw.hasSoy, false, 'an alternative-plate slot is not the main meal (and Soy is a box nobody ticked)');
-  const untick = out(ctx.smMealFlagsRaw(slots, ['hasShellfish']));
-  assert.equal(untick.hasTreeNuts, false, 'a box the operator unticked stays off, as before');
-  assert.equal(untick.hasCoconut, true, 'a flag with no box still travels');
-  // end to end: the meal as getMealForDate reads it routes a No Shellfish resident to the vegan plate
-  const meal = ctx.resolveFlags({ allergens: checked, _flagsRaw: raw });
+// Re-pinned 2026-11-29 (A8): the Special Meal editor (smMealFlagsRaw, doorMealFlagsOf, saveSpecialMeal and its
+// displace choice) folded into Edit Menu's Just on <date>. A special meal is now the meal Edit Menu builds, so it carries
+// every flag the editor gives the meal (its dishes and boxes): _flagsRaw is the whole flag set, and allergens lists every
+// flag that is on (the 14-box list dropped Coconut, Nightshades and the meats). There is no displaced entry any more:
+// the every-week meal is untouched. Tests 4 to 6 now check the Just on save.
+test('a linked CODEX recipe\'s flags travel with the special meal (Just on save)', () => {
+  const save = fn('doorSaveJustOn');
+  assert.match(save, /_flagsRaw: pnh\(\{ \.\.\.flags \}\)/, 'every flag the editor gives the meal, pork never halal');
+  assert.match(save, /const allergens = Object\.keys\(flags \|\| \{\}\)\.filter\(k => flags\[k\] === true && \/\^\(has\|is\)\[A-Z\]\/\.test\(k\)\);/,
+    'allergens lists every flag that is on');
+  // end to end: a shrimp curry special meal, as resolveFlags reads it, routes a No Shellfish resident to the vegan plate
+  const raw = out(ctx.hubAllergenToFlags(['Crustaceans (Shrimp)', 'Tree Nuts (Coconut Milk)', 'Nightshades (Tomato)']));
+  const allergens = Object.keys(raw).filter(k => raw[k] === true);
+  const meal = ctx.resolveFlags({ allergens, _flagsRaw: raw });
+  assert.equal(meal.hasShellfish, true); assert.equal(meal.hasCoconut, true); assert.equal(meal.hasNightshades, true);
   const seats = out(ctx.computeSections(meal, [{ room: '201', tags: ['No Shellfish'] }]).map(s => [s.rule.key, s.residents.map(r => r.room)]));
   assert.deepEqual(seats.find(([, r]) => r.includes('201'))[0], 'vegan');
+  assert.ok(allergens.includes('hasCoconut') && allergens.includes('hasNightshades'), 'the list names them too, for a reader without _flagsRaw');
 });
 
-test('a displaced rotation meal keeps all its flags', () => {
-  assert.equal(typeof ctx.doorMealFlagsOf, 'function', 'doorMealFlagsOf');
-  const meal = { name: 'Coconut Curry', veg: 'Tofu', hasCoconut: true, isSpicy: true, hasShellfish: false, halalCertifiedMeat: true,
-    _vegAltSafe: true, _altMeals: [], mainItem: 'Curry' };
-  assert.deepEqual(out(ctx.doorMealFlagsOf(meal)), { hasCoconut: true, isSpicy: true, hasShellfish: false, halalCertifiedMeat: true });
-  assert.deepEqual(out(ctx.doorMealFlagsOf(null)), {});
+test('no displaced entry is written: the every-week meal stays as it is', () => {
+  assert.ok(!html.includes('function saveSpecialMeal('), 'the Special Meal editor save is gone');
+  assert.ok(!html.includes('function doorMealFlagsOf('), 'its displace helper is gone');
+  assert.ok(!/displaced from/i.test(fn('doorSaveJustOn')), 'Just on writes no displaced entry');
+  assert.ok(!/saveMenuBaseOverlay\(/.test(fn('doorSaveJustOn')), 'the every-week meal is never written');
 });
 
-test('both saves write the flags, and the published special meals are unchanged', () => {
-  const save = fn('saveSpecialMeal');
-  assert.match(save, /_flagsRaw: smMealFlagsRaw\(SM_SLOT_STATE, allergens\)/, 'a new special meal');
-  assert.match(save, /_flagsRaw: doorMealFlagsOf\(origMeal\)/, 'the displaced rotation meal');
+test('the Just on save writes the special meal, and the published special meals are unchanged', () => {
+  const save = fn('doorSaveJustOn');
+  assert.match(save, /meals\[key\] = entry;[\s\S]*saveSpecialMeals\(meals\);/, 'a special meal with an event name');
+  assert.match(save, /swaps\[key\] = entry;[\s\S]*saveMealSwaps\(swaps\);/, 'a one-date change without one');
   assert.deepEqual(Object.keys(json('special_meals.json')), [], 'no special meal is published today');
 });

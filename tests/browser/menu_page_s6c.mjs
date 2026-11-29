@@ -1,6 +1,6 @@
 // S6c of the Edit Menu redesign (docs/DOOR_MENU_EDIT_REDESIGN_PLAN_2026-11-19.md): the Menu page and More.
 // No Edit mode: a meal card opens the meal view. Cards show the dishes, how many allergens and whether the meal is
-// spicy. Swap two meals, Special meal, Rex's week sheet and Replace the whole menu from a file are under More.
+// spicy. Swap two meals (Special meal until 2026-11-29, A8), Rex's week sheet and Replace the whole menu from a file are under More.
 // Real app in Chromium, the published menu, network blocked, no resident data.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
@@ -60,8 +60,10 @@ try {
       cell.click();
       return { items, swapMode, closed, opened: !!mcMenuEditKey };
     });
-    check(width + ' More holds Swap two meals, Special meal, Rex’s week sheet and Replace the whole menu from a file',
-      ['Swap two meals', 'Special meal', 'Rex’s week sheet', 'Replace the whole menu from a file'].every((t) => more.items.includes(t)), more.items);
+    // Re-pinned 2026-11-29 (A8): Special meal left More; it is Edit Menu's Just on <date> with an event name.
+    check(width + ' More holds Swap two meals, Rex’s week sheet and Replace the whole menu from a file, and no Special meal',
+      ['Swap two meals', 'Rex’s week sheet', 'Replace the whole menu from a file'].every((t) => more.items.includes(t))
+        && !more.items.some((t) => /Special meal/.test(t)), more.items);
     check(width + ' a More item works and closes the menu', more.swapMode && more.closed, more);
     check(width + ' clicking a meal card opens the meal view', more.opened, more);
     check(width + ' no sideways scroll', !page.wide, page.wide);
@@ -74,7 +76,7 @@ try {
       const hits = [...document.querySelectorAll('.mc-more-menu .mc-more-item')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!el && (el === b || b.contains(el)); });
       return { left: m.left, right: m.right, w: window.innerWidth, hits };
     });
-    check(width + ' the open More menu is inside the screen and every item can be tapped', place.left >= 0 && place.right <= place.w && place.hits.length >= 4 && place.hits.every(Boolean), place);
+    check(width + ' the open More menu is inside the screen and every item can be tapped', place.left >= 0 && place.right <= place.w && place.hits.length >= 3 /* 3 since 2026-11-29 (A8): Special meal left More */ && place.hits.every(Boolean), place);
     await p.keyboard.press('Escape');
     check(width + ' Escape closes More', await p.evaluate(() => !document.querySelector('details.mc-more').open), null);
     await p.close();
