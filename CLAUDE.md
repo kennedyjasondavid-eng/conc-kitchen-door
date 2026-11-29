@@ -79,7 +79,8 @@ HOUSE walkthrough fix plan §4 B3 (friction log 36, 37).
   there with **Undo it** (`revertSwapFromBanner`, the Active Swaps Revert).
 - **Gate:** browser `tests/browser/undo_last_save_b3.mjs` (16 at 1280 and 390 px, in CI); on `main` `8f0e68f` it stops at the
   first check (no Undo my last save). Re-pinned with dated notes: `restore_original_gate` (the question and the button's
-  condition), `save_in_view_s5a_gate` (the footer buttons).
+  condition), `save_in_view_s5a_gate` (the footer buttons), `daily_entry_ask_gate` (five doorAsk answers), browser
+  `just_on_date_s6a` (Undo it, not a pointer to Revert).
 
 ## Recent (2026-11-29) — what DOOR draws at load is drawn again after the kitchen's menu arrives (B2, `v31-standard.156`)
 HOUSE walkthrough fix plan §4 B2 (friction log 1, 2). `MEAL_DATA` is worked out at load from this computer's copy of the
@@ -117,6 +118,9 @@ HOUSE walkthrough fix plan §4 B1 (friction log 29, 30, 108).
 - **Gates:** `tests/delivery_strip_b1_gate.mjs` (7, red 7/7 on `main` `8f0e68f`) and browser
   `tests/browser/delivery_strip_b1.mjs` (17 at 1280 and 390 px, in CI; stops at boot on `main`). Re-pinned with a dated
   note: `save_in_view_s5a_gate` (an offline Save reads amber).
+- **Found by the full browser run:** the strip is not sticky (a sticky strip covered Menu Config's sticky top bar, More and
+  Send), and the wide-screen meal panel starts at the header's bottom edge, not its height (`doorPlaceMealPanel`), so the
+  strip above it never puts the panel over the header; `wide_screen_scale_gate` WS-5 re-pinned (dated).
 
 ## Recent (2026-11-29) — a special meal is made in Edit Menu's "Just on <date>" (A8, `v31-standard.154`)
 HOUSE walkthrough fix plan §3 A8 (W5; log 39). The Special Meal editor was a second meal editor with its own boxes, a
