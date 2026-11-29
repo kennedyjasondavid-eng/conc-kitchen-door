@@ -965,7 +965,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.148';
+const DOOR_APP_VERSION = 'v31-standard.149';
 const DOOR_BUILD_DATE = '2026-11-28';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -5564,6 +5564,7 @@ function highlightHtml(value, query) {
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorResolveHeldDay: true,
   slotKeepOldWords: true,
+  slotLabelRead: true,
   slotShowRecipeWords: true,
   setImportDupChoice: true,
   toggleImportSelect: true,
@@ -22049,6 +22050,8 @@ function doorSlotRecipeToday(s) {
 // slot whose recipe left the list, or whose name holds two records, stays not checked. A slot with no mark whose recipe
 // is not on this list reads as before: an offline list lacks many linked recipes.
 function doorSlotLabelState(s) {
+  // A5 data (Jason, 2026-11-29): a typed bought dish can carry the mark too, until someone reads its label (Label read).
+  if (s && !s.recipeName) return (s.manual && s.labelUnchecked === true) ? { unchecked: true } : null;
   if (!s || !s.recipeName) return null;
   const rs = doorSlotRecipesToday(s);
   if (rs.some(r => typeof doorRecipeLabelUnchecked === 'function' && doorRecipeLabelUnchecked(r))) return { unchecked: true };
@@ -22529,6 +22532,8 @@ function _buildSlotSnapshot() {
         snap[d.id] = { manual: s.manual, flags: s.flags || {} };
         // S3 (D2, Jason 2026-11-19: "Follow lean"): someone answered what this typed dish contains (no key otherwise).
         if (s.declared === true) snap[d.id].declared = true;
+        // A5 data (Jason, 2026-11-29): a typed bought dish whose label nobody has read yet (C2 mark, no key otherwise).
+        if (s.labelUnchecked === true) snap[d.id].labelUnchecked = true;
       }
       // A2: what someone said a dish does not have, and the ticks DOOR moved to it (no key otherwise).
       if (snap[d.id] && Array.isArray(s.notIn) && s.notIn.length) snap[d.id].notIn = s.notIn.slice();
@@ -23020,7 +23025,10 @@ function renderSlotCard(def, ns) {
       + escapeHtml('CODEX lists ' + binding.changed.map(doorFlagLabel).join(', ') + ', not ticked here') + '</span>'
       + '<button type="button" onclick="' + _escAttr(fn + 'AddCodexTicks(' + _jsArgLiteral(def.id) + ')') + '" style="margin-left:6px;font-size:10px;padding:1px 8px;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;text-transform:none;letter-spacing:0;">Add them</button>' : '';
   const borderColor = hasValue ? (binding && binding.ok ? '#10b981' : '#60a5fa') : 'var(--border)';
-  const labelTag = hasValue && typeof doorSlotLabelUnchecked === 'function' && doorSlotLabelUnchecked(state) ? doorLabelUncheckedTagHTML() : '';
+  const labelTag = hasValue && typeof doorSlotLabelUnchecked === 'function' && doorSlotLabelUnchecked(state)
+    ? doorLabelUncheckedTagHTML() + (ns === 'slot' && !state.recipeName
+      ? '<button type="button" class="slot-label-read" onclick="' + _escJsAttrCall('slotLabelRead', [def.id]) + '" style="margin-left:6px;font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Label read</button>' : '')
+    : '';
   // Recipe-attach S2: "Shown on menu as" — ANY bound slot (main group + the alt slots),
   // regular editor only (SM has its own path). Lets the operator show e.g. "Pork Al Pastor
   // Taco" / "Vegan Nacho Mix" while allergens stay linked to the bound recipe. Absent on
@@ -23484,6 +23492,9 @@ function doorDishesShareWord(a, b) {
   const aw = words(a);
   return norm(a) === norm(b) || words(b).some(w => aw.indexOf(w) >= 0);
 }
+// A5 data review fold (P2): marks that say what meat or routing a dish is, not what its label lists; a typed halal dish
+// carrying only these has no allergens recorded.
+const DOOR_NOT_AN_ANSWER = Object.freeze({ isSpicy: true, isCarb: true, hasPork: true, hasBeef: true, hasChicken: true, hasTurkey: true, hasProcessedMeat: true, halalCertifiedMeat: true });
 function doorDropOldMeatMarks(flags, words, oldWords) {
   const out = { ...(flags || {}) }, dropped = [];
   if (oldWords !== undefined && doorDishesShareWord(oldWords, words)) return { flags: out, dropped };
@@ -25154,6 +25165,21 @@ function doorPickShownWords(oldWords, recipeName) {
   return { displayText: shown, replaced: was };
 }
 // A6: Keep the old words on the menu, the recipe and its allergens still linked.
+// A5 data: someone read the label of a typed bought dish. Its ticks stand as the answer, and the mark goes.
+// Review fold (P3): it asks first, naming what the ticks say, since the plate then prints them as everything it lists.
+async function slotLabelRead(slotId) {
+  const s = MEAL_SLOT_STATE[slotId];
+  if (!s || s.recipeName || !s.manual) return;
+  const on = Object.keys(s.flags || {}).filter(k => s.flags[k] === true && !(typeof DOOR_NOT_AN_ANSWER !== 'undefined' && DOOR_NOT_AN_ANSWER[k]));
+  const words = on.length ? on.map(k => (typeof doorFlagLabel === 'function' ? doorFlagLabel(k) : k)).join(', ') : 'no allergens';
+  const ok = typeof doorAsk === 'function' ? await doorAsk({ title: 'Does the label list only this?',
+    lines: ['The label of “' + String(s.manual).trim() + '” lists: ' + words + '.', 'If it lists anything else, go back and tick it first.'],
+    goLabel: 'Yes, that is all it lists', cancelLabel: 'Go back' }) : true;
+  if (!ok || MEAL_SLOT_STATE[slotId] !== s) return;
+  delete s.labelUnchecked;
+  s.declared = true;
+  renderSlots(); updateSlotSummary();
+}
 function slotKeepOldWords(slotId) {
   const s = MEAL_SLOT_STATE[slotId];
   if (!s || !s.recipeName || !s._replaced) return;
@@ -25346,8 +25372,15 @@ function slotAutoSave(slotId, val, how) {
     if (hold) { held[slotId] = hold; renderSlots(); updateSlotSummary(); return; }
     // A1: the old dish meat and routing marks come off the box (unless the new words name them); its allergens stay.
     // Review fold: the main box only (Save asks about meat marks when the main changes), and only for another dish.
-    const _drop = slotId === 'main' && current && (current.manual || current.recipeName) && typeof doorDropOldMeatMarks === 'function'
-      ? doorDropOldMeatMarks(current.flags, val, current.displayText || current.recipeName || current.manual) : { flags: (current && current.flags) || {}, dropped: [] };
+    // A5 data review fold (P2): a halal or no-pork box holds one dish whose words name its meat ("Halal beef sausages"), so
+    // other words drop each meat they do not name, even when they share a word ("Halal chicken sausages").
+    // A respelling that names no meat ("Halal Turky Sausage") keeps every mark; only words naming another halal meat (beef,
+    // chicken, turkey; never pork, which sausage reads as) drop the old one.
+    const _altBox = (slotId === 'mainalt' || slotId === 'noporkalt') && current && (current.manual || current.recipeName)
+      && String(val).toLowerCase() !== String(current.displayText || current.recipeName || current.manual || '').trim().toLowerCase()
+      && typeof DOOR_EDITOR_MEAT_DETECT !== 'undefined' && DOOR_EDITOR_MEAT_DETECT.some(m => m.flag !== 'hasPork' && DOOR_DROP_MEATS.indexOf(m.flag) >= 0 && m.kw.test(String(val).replace(/turkey bacon/gi, 'turkey')));
+    const _drop = typeof doorDropOldMeatMarks === 'function' && (_altBox || (slotId === 'main' && current && (current.manual || current.recipeName)))
+      ? doorDropOldMeatMarks(current.flags, val, _altBox ? undefined : (current.displayText || current.recipeName || current.manual)) : { flags: (current && current.flags) || {}, dropped: [] };
     MEAL_SLOT_STATE[slotId] = { manual: val, flags: _drop.flags };
     // S3 review fold (P2): new words keep the old dish allergen ticks (never dropped without a person) but they do not
     // answer what the new dish contains.
@@ -28258,8 +28291,9 @@ function doorPlateFacts(dayData, period, opts) {
   // A5 review fold (P1): a typed halal dish nobody has answered (no tick, not declared) has no allergens recorded, so the
   // plate reads "not recorded" in red rather than the main dish allergens.
   const _halalTyped = halalSlots && halalSlots.mainalt && !halalSlots.mainalt.recipeName && halalSlots.mainalt.manual;
-  const _halalUnanswered = _halalTyped && halalSlots.mainalt.declared !== true
-    && !Object.keys(halalSlots.mainalt.flags || {}).some(k => halalSlots.mainalt.flags[k] === true && k !== 'isSpicy' && k !== 'isCarb');
+  const _halalUnanswered = _halalTyped && (halalSlots.mainalt.labelUnchecked === true || (halalSlots.mainalt.declared !== true
+    && !Object.keys(halalSlots.mainalt.flags || {}).some(k => halalSlots.mainalt.flags[k] === true
+      && (typeof DOOR_NOT_AN_ANSWER !== 'undefined' ? !DOOR_NOT_AN_ANSWER[k] : (k !== 'isSpicy' && k !== 'isCarb')))));
   const halalAllergenStr = _halalUnanswered ? null : (halalSlots && halalSlots.mainalt && (halalSlots.mainalt.recipeName || halalSlots.mainalt.manual))
     ? mergeVegAltAllergenFloor(getVegAltSlotAllergenStr(halalSlots, ['mainalt', 'starch', 'vegside', 'xtra']),
         flagsToAllergenStr({ ...mealFlags, hasPork: false }).toUpperCase())

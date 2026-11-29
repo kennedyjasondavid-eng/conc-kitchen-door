@@ -77,7 +77,10 @@ try {
  // nothing is recorded (the five text-only halal lines today). tests/browser/halal_plate_a5.mjs owns that line; it is
  // switched off here so the identity checks still read every other byte.
  await current.b.page.evaluate(()=>{const sa=window.doorSectionAllergenStr;window.doorSectionAllergenStr=(...a)=>{const v=sa(...a);return v==='ALLERGENS NOT RECORDED: CHECK BEFORE SERVING'?null:v;};});
- await current.b.page.evaluate(()=>{window.doorBreakfastNoteText=()=>'';window.doorPlatingBreakfastNotes=()=>({});const pf=window.doorPlateFacts;window.doorPlateFacts=(...a)=>{const f=pf(...a);if(f&&f.mealFlags)delete f.mealFlags._halalDishFlags;return f;};});
+ // 2026-11-29 (A5 data, publication 64): a typed dish whose label is not checked (Wk2 THU dinner's Halal beef sausages)
+ // reads not recorded with a label check, which the baseline build does not know; halal_plate_a5 1b/1c and
+ // label_unchecked_gate own it, so the mark is set aside for the identity checks here.
+ await current.b.page.evaluate(()=>{window.doorBreakfastNoteText=()=>'';window.doorPlatingBreakfastNotes=()=>({});const pf=window.doorPlateFacts;window.doorPlateFacts=(...a)=>{if(a[0]&&a[1]){const sl=a[0][a[1]+'_slots'];if(sl&&Object.keys(sl).some(k=>sl[k]&&!sl[k].recipeName&&sl[k].labelUnchecked)){a[0]={...a[0]};const c={};Object.keys(sl).forEach(k=>{c[k]=sl[k]&&!sl[k].recipeName&&sl[k].labelUnchecked?(({labelUnchecked,...x})=>({...x,declared:true}))(sl[k]):sl[k];});a[0][a[1]+'_slots']=c;}}const f=pf(...a);if(f&&f.mealFlags)delete f.mealFlags._halalDishFlags;return f;};});
  const withSwap=await snapshot(current.b);
  await current.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});
  const after=await snapshot(current.b);

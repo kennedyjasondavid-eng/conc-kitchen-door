@@ -193,7 +193,8 @@ test('the editor shows an amber "label not checked" tag and a preview line; Save
   c.slotSelect('main', 'Soy Glazed Chicken');
   assert.deepEqual(J(c.doorUncheckedSlotDishes(c.MEAL_SLOT_STATE)), ['Rice Chex']);
   // wired: both slot cards, both summaries
-  assert.match(fn('renderSlotCard'), /doorSlotLabelUnchecked\(state\) \? doorLabelUncheckedTagHTML\(\)/);
+  // Re-pinned 2026-11-29 (A5 data): a typed dish can carry the mark too, so the tag line breaks before Label read.
+  assert.match(fn('renderSlotCard'), /doorSlotLabelUnchecked\(state\)\s*\? doorLabelUncheckedTagHTML\(\)/);
   // Re-pinned 2026-11-19 (U2): the badge's Add them button sits between the badge and the label tag.
   assert.match(fn('renderSlotCard'), /\$\{matchBadge\}\$\{changedBtn\}\$\{labelTag\}/);
   assert.match(fn('updateSlotSummary'), /doorLabelUncheckedLinesHTML\(doorUncheckedSlotDishes\(MEAL_SLOT_STATE\)\)/);
@@ -289,7 +290,11 @@ test('today: no recipe is unchecked (the C2 bought items list their allergens si
   // Re-pinned 2026-11-19 (CODEX #384, Jason: "follow lean"): the four now list their published allergens, so none is unchecked.
   if (fs.existsSync(sibling)) assert.deepEqual(JSON.parse(fs.readFileSync(sibling, 'utf8')).filter((r) => sb.unchecked(r)).map((r) => r.recipeName).sort(), []);
   const menu = json('menu_current.json').menu, state = json('door_state.json');
-  assert.doesNotMatch(JSON.stringify(menu), /labelUnchecked/);
+  // Re-pinned 2026-11-29 (A5 data, publication 64): one typed dish carries the mark, Wk2 THU dinner's Halal beef sausages
+  // (its label not read yet); that meal lists it on the halal plate, and every other meal plates as without the check.
+  const marks = []; const walk = (o, p) => { if (o && typeof o === 'object') Object.keys(o).forEach((k) => { if (k === 'labelUnchecked') marks.push(p); else walk(o[k], p + '.' + k); }); };
+  walk(menu, '');
+  assert.deepEqual(marks, ['.2.THURSDAY.dinner_slots.mainalt']);
   const withCheck = harness(fallback, state.residents.map((r) => ({ ...r })), menu);
   const without = harness(fallback, state.residents.map((r) => ({ ...r })), menu);
   without.doorPlatesLabelUnchecked = () => null;   // the build before this slice
@@ -299,6 +304,11 @@ test('today: no recipe is unchecked (the C2 bought items list their allergens si
     const a = withCheck.computePlatingData(period, wk, day), b = without.computePlatingData(period, wk, day);
     if (!a) { assert.equal(b, null); continue; }
     meals++;
+    if (wk === '2' && day === 'THURSDAY' && period === 'dinner') {
+      assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.halal)), ['Halal beef sausages']);
+      assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.regular)), []);
+      continue;
+    }
     assert.equal(a.mealFlags._labelUnchecked, undefined, 'W' + wk + ' ' + day + ' ' + period);
     assert.equal(JSON.stringify([a.sections, a.regularNotes, a.anaphSect, a.allergenStr, a.vegAllergenStr]), JSON.stringify([b.sections, b.regularNotes, b.anaphSect, b.allergenStr, b.vegAllergenStr]));
     assert.deepEqual(seatNotes(withCheck, a), seatNotes(without, b));

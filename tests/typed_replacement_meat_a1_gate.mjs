@@ -117,7 +117,12 @@ test('5. review fold: a respelling, a non-main box, Processed Meat and Carb-swap
   assert.equal(sb.MEAL_SLOT_STATE.veganalt.flags.hasProcessedMeat, true, 'the vegan box keeps Processed Meat');
   sb.MEAL_SLOT_STATE.mainalt = { manual: 'Halal Turkey Sausage', flags: { hasTurkey: true, hasProcessedMeat: true } };
   vm.runInContext('slotAutoSave("mainalt", "Halal Chicken Kebab")', sb);
-  assert.deepEqual(on(sb.MEAL_SLOT_STATE.mainalt.flags), ['hasProcessedMeat', 'hasTurkey'], 'only the main box drops marks');
+  // Re-pinned 2026-11-29 (A5 data review fold P2): a halal box holds one dish whose words name its meat, so words naming
+  // another meat drop the old one (Turkey off for a chicken kebab); Processed Meat stays, and a respelling keeps every mark.
+  assert.deepEqual(on(sb.MEAL_SLOT_STATE.mainalt.flags), ['hasProcessedMeat'], 'another meat named: the old one comes off');
+  sb.MEAL_SLOT_STATE.mainalt = { manual: 'Halal Turkey Sausage', flags: { hasTurkey: true, hasProcessedMeat: true } };
+  vm.runInContext('slotAutoSave("mainalt", "Halal Turky Sausage")', sb);
+  assert.deepEqual(on(sb.MEAL_SLOT_STATE.mainalt.flags), ['hasProcessedMeat', 'hasTurkey'], 'a respelling naming no meat keeps it');
   assert.equal(sb.__grid['mc-edit-flag-hasChicken'].checked, true, 'an alternative box edit clears nothing in the grid');
   // Carb-swap stays with a different main (the diabetic plate is not dropped by words).
   sb.MEAL_SLOT_STATE.main = { manual: 'Beef Burger', flags: { hasBeef: true, isCarb: true, hasGluten: true } };
