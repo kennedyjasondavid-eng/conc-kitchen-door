@@ -123,5 +123,12 @@ test('5c. P3: "Rice and Peas", and a dish DOOR knows whole, never split', () => 
 test('5d. P3 lock: steamed veg drift still needs no question', () => {
   assert.deepEqual(out(api.doorRexAlignLine('Chicken, Broccoli', 'Chicken, Steamed Broccoli', [])).diffs.map(x => x.status), ['same', 'same']);
   assert.deepEqual(out(api.doorRexAlignLine('Chicken, Steamed Broccoli', 'Chicken, Broccoli', [])).diffs.map(x => x.status), ['same', 'same']);
-  assert.equal(byKey(plan())['2-SATURDAY-dinner'].status, 'auto', 'Steamed vegetables for Roasted Zucchini applies without a question');
+  // Re-pinned 2026-11-29 (D4, HOUSE walkthrough fix plan 11): on Rex's real sheet the Veg dinner row still says Roasted
+  // Zucchini, so the meal row and its veg row disagree and Sat dinner is asked. The drift itself still needs no question
+  // when the two rows agree (the Veg dinner row saying Steamed vegetables).
+  assert.equal(byKey(plan())['2-SATURDAY-dinner'].status, 'ask', 'the sheet disagrees with itself: asked');
+  const rows = out(REAL);
+  rows[18][7] = 'Steamed vegetables';
+  const sat = byKey(out(api.doorPlanRexWeek(api.doorReadRexWeekRows(rows), WK2, rexCtx(api, { datesFrom: '2026-11-29', today: '2026-11-29' }))))['2-SATURDAY-dinner'];
+  assert.equal(sat.status, 'auto', 'Steamed vegetables for Roasted Zucchini applies without a question when both rows say it');
 });

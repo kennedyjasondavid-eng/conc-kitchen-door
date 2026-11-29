@@ -53,6 +53,25 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — Rex's week sheet: the vegan line keeps to the vegan rules; steamed veg applies only when the sheet agrees (D4, `v31-standard.164`)
+HOUSE walkthrough fix plan §11 row D4, with its review fold §11.1 ("D4 reads Rex's vegan words"). No menu data changes.
+- **The vegan line** (`doorPlanRexWeek`): each piece of Rex's Vegetarian row is read against the vegan line's rules: a
+  recipe it names exactly through `doorLineRefusal` (`ctx.refuse`), plain words through `doorRexVeganWordRefusal` (dairy
+  milk, cheese, yoghurt, cream, butter, egg, fish and shellfish words; never oat, soy, coconut or almond milk, a plant
+  butter, or anything named vegan). A refused piece keeps DOOR's vegan version (`plan.veganKept`), and the review says so
+  in one amber line (`doorRexVeganKeptWords`, `doorRexVeganKeptHTML`): "Rex's sheet gives vegans “Cereal and milk”; DOOR
+  keeps “Cereal and oat milk”, since “Cereal and milk” names milk". A refused piece with no DOOR version to keep is asked,
+  never applied or dropped. Shown in a question, a moved group's row and an applied change.
+- **Steamed veg** applies without a question only when the sheet's meal row and its Veg row agree (no conflict, and every
+  veg the meal row changes is one the Veg row names, or there is no Veg row). Sat dinner (Steamed vegetables over a Veg
+  row still saying Roasted Zucchini) is asked.
+- **The summary names only what Save writes:** a DOOR side that the kept vegan main box still names stays (`mainHolds` in
+  `doorRexAlignLine`), so Sat dinner no longer lists "− Butternut Squash"; the applied list reads `doorRexChangeList`.
+- **Gate:** `tests/rex_vegan_words_d4_gate.mjs` (7, red 6/7 on `main` `2dd2c51`; 5 was already right through D1's move),
+  on Rex's real Wk2 sheet against DOOR's Wk2 before the import: Wed breakfast keeps oat milk with no answer, Sat dinner is
+  asked, every meal's listed changes equal `doorRexBuildMeal`'s result, and the word cases. Re-pinned with a dated note:
+  `rex_wording_same_d2_gate` 5d (Sat dinner asked; the drift still applies when both rows agree).
+
 ## Recent (2026-11-29) — Rex's week sheet: "&" and "and" split only between whole dishes; a breakfast saves its boxes (D3, `v31-standard.163`)
 HOUSE walkthrough fix plan §11 row D3, with its review fold §11.1 (Jason, 2026-11-29: "add to plan, review proposed action,
 implement"). No menu data changes.

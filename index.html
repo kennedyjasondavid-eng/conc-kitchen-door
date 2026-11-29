@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.163';
+const DOOR_APP_VERSION = 'v31-standard.164';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -19353,6 +19353,36 @@ function doorRexPieces(text) {
   return out;
 }
 
+// D4 (HOUSE walkthrough fix plan 11, 11.1): the vegan words of the Rex sheet read against the vegan line rules. Plain words name no
+// recipe, so dairy milk, cheese, yoghurt, cream, butter, egg, fish and shellfish words are refused by word. A plant milk
+// ("oat milk", "soy milk", "coconut milk", "almond milk") and anything named vegan ("vegan cheese", "vegan yoghurt")
+// never are. Returns the family the words name (Milk, Eggs, Fish, Shellfish), or an empty string.
+function doorRexVeganWordRefusal(piece) {
+  let s = ' ' + String(piece || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’`]/g, '') + ' ';
+  if (/\b(vegan|plant[- ]based)\b/.test(s)) return '';
+  s = s.replace(/\b(oat|oats|soy|soya|coconut|almond|rice|cashew|hemp|pea|plant|dairy[- ]free|non[- ]dairy|lactose[- ]free)\s+(milk|cheese|yogh?urt|yogurt|cream|butter)\b/g, ' ')
+    .replace(/\b(peanut|almond|apple|cocoa|shea|cashew|sunflower)\s+butter\b/g, ' ');
+  if (!/\b(dairy[- ]free|non[- ]dairy)\b/.test(s) && /\b(milk|cheese|cheesy|yogh?urt|yogurt|cream|butter|ghee|paneer)\b/.test(s)) return 'Milk';
+  if (!/\b(egg[- ]?free|eggless)\b/.test(s) && /\b(eggs?|omelett?e?s?|frittatas?|mayo|mayonnaise|quiche)\b/.test(s)) return 'Eggs';
+  if (/\b(shrimps?|prawns?|crabs?|lobsters?|mussels?|clams?|scallops?|squid|calamari|shellfish)\b/.test(s) || /\boysters?\b(?! mushroom)/.test(s)) return 'Shellfish';
+  if (!/\bfishless\b/.test(s) && /\b(fish|tuna|salmon|tilapia|basa|cod|sardines?|anchov\w*|haddock|pollock|trout)\b/.test(s)) return 'Fish';
+  return '';
+}
+// The amber line the review shows for a vegan piece DOOR did not take from the Rex sheet.
+function doorRexVeganKeptWords(k) {
+  if (!k) return '';
+  if (!k.door) return 'Rex’s sheet gives vegans “' + k.rex + '”, which ' + k.why + '. DOOR has no vegan version of it to keep, so this is asked: pick Keep DOOR’s, or check with Rex.';
+  return 'Rex’s sheet gives vegans “' + k.rex + '”; DOOR keeps “' + k.door + '”, since “' + k.rex + '” ' + k.why + '.';
+}
+// D4: what the review lists as changing on a meal, one entry per dish (the regular and vegan lines), from the plan, so
+// it names only what doorRexBuildMeal writes.
+function doorRexChangeList(m) {
+  const seen = new Set();
+  return m.lines.reg.diffs.map(x => Object.assign({ line: 'reg' }, x)).concat(m.lines.veg.diffs.map(x => Object.assign({ line: 'veg' }, x)))
+    .filter(x => x.status !== 'same')
+    .filter(x => { const k = x.door + '→' + x.rex; if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
 // One line (regular, vegan, breakfast) of Rex's sheet against DOOR's. Returns { diffs, merged } where merged keeps
 // DOOR's order and words for the dishes that are the same and diffs lists every piece:
 //   { status: 'same'|'changed'|'added'|'removed', role: 'main'|'side', kind, rex, door, via }.
@@ -19425,7 +19455,12 @@ function doorRexAlignLine(rexText, doorText, vegRow, opts) {
   // A potato hash for a potato salad: two dishes a kitchen makes, of different kinds (never a plain veg).
   left.forEach(x => { if (x.done || doorRexKind(x.p) === 'veg') return; const d = leftD.find(d => !d.used && doorRexKind(d.p) !== 'veg'); if (d) pair(x, d); });
   left.forEach(x => { if (!x.done) diffs.push({ status: 'added', role: 'side', kind: doorRexKind(x.p), rex: x.p, door: '', via: x.via, wild: x.wild }); });
-  leftD.filter(d => !d.used).forEach(d => diffs.push({ status: 'removed', role: 'side', kind: doorRexKind(d.p), rex: '', door: d.p }));
+  // D4: a DOOR side the kept main slot still names (a vegan main box holding "BBQ Vegan Meatloaf, Roasted Zucchini,
+  // Butternut Squash") stays on the plate Save writes, so it is not listed as coming off.
+  leftD.filter(d => !d.used).forEach(d => {
+    if (mainSame && opts && opts.mainHolds && opts.mainHolds(d.p)) { d.used = true; diffs.push({ status: 'same', role: 'side', kind: doorRexKind(d.p), rex: '', door: d.p, via: 'main box' }); return; }
+    diffs.push({ status: 'removed', role: 'side', kind: doorRexKind(d.p), rex: '', door: d.p });
+  });
   // DOOR's order and words; Rex's words where the dish changed; added dishes after.
   const merged = [];
   dp.forEach(p => {
@@ -19567,9 +19602,48 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
       const key = week + '-' + day + '-' + period;
       const vegRow = period === 'breakfast' ? [] : R.vegRow;
       const reg = doorRexAlignLine(R.reg, D[period] || '', vegRow, { whole: wholeDish, dish: standsAsDish });
-      const veg = doorRexAlignLine(R.veg, D[period + '_veg'] || '', vegRow, { vegan: true, whole: wholeDish, dish: standsAsDish });
+      // D4: the vegan main box DOOR keeps can hold more dishes than its main; a side it still names stays.
+      const vSlot = ((D[period + '_slots'] && typeof D[period + '_slots'] === 'object') ? D[period + '_slots'] : {}).veganalt;
+      const vSlotText = vSlot ? String(vSlot.displayText || vSlot.manual || vSlot.recipeName || '') : '';
+      const vSlotSides = (vSlot && vSlot.recipeName && vSlotText.indexOf(',') >= 0) ? doorRexPieces(vSlotText).slice(1) : [];
+      const veg = doorRexAlignLine(R.veg, D[period + '_veg'] || '', vegRow, { vegan: true, whole: wholeDish, dish: standsAsDish,
+        mainHolds: p => vSlotSides.some(q => doorRexSameDish(q, p, 'veg')) });
       const plan = { key, week, day, period, lines: { reg, veg }, conflicts: [], newDishes: [], addFlags: [], removeFlags: [],
-        swapWith: null, notes: [] };
+        swapWith: null, notes: [], veganKept: [] };
+      // D4: the Rex vegan line against the vegan line rules (doorLineRefusal for a recipe the piece names exactly, and the
+      // vegan words). A refused piece keeps the DOOR vegan version and the review says so; with no DOOR version to keep,
+      // the meal is asked. A piece the DOOR line already names in its own words is left as DOOR has it.
+      {
+        const refuseRecipe = c.refuse || (typeof doorLineRefusal === 'function' ? r => doorLineRefusal('vegan', r) : null);
+        const veganWhy = (piece, role) => {
+          if (!piece) return '';
+          const w = doorRexVeganWordRefusal(piece);
+          if (w) return 'names ' + w.toLowerCase();
+          if (!refuseRecipe) return '';
+          const rr = doorRexRecipeFor(piece, c.recipes, c.accept ? r => c.accept(role, r) : null, c.known);
+          const why = rr.exact ? refuseRecipe(rr.exact) : '';
+          return why ? (why === 'not vegan' ? 'is not vegan (its recipe)' : 'is a recipe that ' + why) : '';
+        };
+        veg.diffs.forEach(x => {
+          if (!x.rex || doorRexWildcard(x.rex)) return;
+          const role = x.role === 'main' ? 'veganalt' : 'side';
+          const why = veganWhy(x.rex, role);
+          if (!why) return;
+          if (x.status === 'added') { plan.veganKept.push({ rex: x.rex, door: '', why, ask: true }); return; }
+          if (veganWhy(x.door, role)) return;
+          if (x.status === 'changed') {
+            const i = veg.merged.indexOf(x.rex);
+            if (i >= 0) veg.merged[i] = x.door;
+            x.status = 'same';
+            x.refused = why;
+            plan.veganKept.push({ rex: x.rex, door: x.door, why });
+          } else if (x.status === 'same' && x.rex.trim().toLowerCase() !== x.door.trim().toLowerCase()) {
+            x.refused = why;
+            plan.veganKept.push({ rex: x.rex, door: x.door, why });
+          }
+        });
+        veg.merged = veg.merged.filter((p, i) => veg.merged.indexOf(p) === i);
+      }
       if (c.datesFrom) {
         const d0 = new Date(c.datesFrom + 'T12:00:00'); d0.setDate(d0.getDate() + di);
         plan.date = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
@@ -19657,8 +19731,13 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
         if (vr && !plan.conflicts.some(cf => cf.rex === x.rex)) plan.conflicts.push({ rex: x.rex, door: x.door, vegRow: vr });
       }));
       // What kind of change: none, steamed veg only (no question), or a question.
-      const onlyVeg = all.length && all.every(x => x.role === 'side' && x.kind === 'veg') && !halal.changed && !halal.ask;
-      const breakfastSides = period === 'breakfast' && all.length && all.every(x => x.role === 'side');
+      // D4: only when the sheet agrees with itself: no conflict, and every veg its meal row changes is one its Veg row names
+      // (or it has no Veg row). Otherwise it is asked, as any other change.
+      const rowsAgree = !plan.conflicts.length && (!vegRow.length || reg.diffs.filter(x => (x.status === 'changed' || x.status === 'added') && x.role === 'side' && x.kind === 'veg' && x.via !== 'Veg row')
+        .every(x => vegRow.some(cl => doorRexPieces(cl).some(q => doorRexSameDish(q, x.rex, true)))));
+      const veganAsk = plan.veganKept.some(k => k.ask);
+      const onlyVeg = all.length && all.every(x => x.role === 'side' && x.kind === 'veg') && !halal.changed && !halal.ask && rowsAgree && !veganAsk;
+      const breakfastSides = period === 'breakfast' && all.length && all.every(x => x.role === 'side') && !veganAsk;
       plan.rexSig = [reg.merged.join(', '), veg.merged.join(', '), halal.result].map(t => doorRexTokens(t).join(' ')).join(' | ');
       const mem = c.remembered && c.remembered[key];
       if (!all.length && !halal.changed && !halal.ask) plan.status = 'same';
@@ -21697,6 +21776,7 @@ function triggerRexWeekUpload() {
 
 function doorRexWeekCtx(start) {
   return { recipes: isHubLoaded() ? DOOR_RECIPE_DATA : [], accept: doorRexAccept, toFlags: hubAllergenToFlags, known: doorRexKnownLinks(getMenuData() || {}),
+    refuse: r => doorLineRefusal('vegan', r),   // D4
     remembered: loadRexWeekAnswers(), datesFrom: start || '', today: doorDateKey(new Date()) };
 }
 function doorOpenRexWeekReview(rex, fileName, start) {
@@ -21904,6 +21984,7 @@ function doorRexQuestionHTML(m, idx, inGroup) {
       '<input class="form-input" data-rex-halal="' + _escAttr(m.key) + '" value="' + _escAttr(H.result || '') + '" placeholder="e.g. Halal chicken sausage" style="font-size:12px;padding:3px 6px;width:100%;margin-top:3px;"></label>' +
       '<div style="font-size:11px;color:var(--muted);">Left empty, Halal residents get the plating sheet’s "Halal alternative" line for the supervisor to fill in.</div></div>';
   }
+  notes += doorRexVeganKeptHTML(m);
   notes += doorRexPlateCheckHTML(m);
   const choiceLabel = {
     rotation: ['Every cycle', 'change Wk' + m.week + ' ' + dayLabel(m.day) + ' ' + m.period + ' in the rotation'],
@@ -21954,7 +22035,7 @@ function doorRexGroupHTML(g, idx) {
     return '<tr><td style="padding:3px 8px 3px 0;white-space:nowrap;vertical-align:top;">' + escapeHtml(dayLabel(m.day)) + '</td>' +
       '<td style="padding:3px 8px;vertical-align:top;">' + escapeHtml((m.doorNow || {}).text || '—') + '</td>' +
       '<td style="padding:3px 0 3px 8px;vertical-align:top;"><mark style="background:#fef08a;color:#1f2937;padding:0 2px;border-radius:2px;">' + escapeHtml(m.lines.reg.merged.join(', ')) + '</mark>' +
-      ' <span style="color:var(--muted);">(from ' + escapeHtml(dayLabel(m.moveFrom)) + (brings.length ? ', with its ' + escapeHtml(brings.join(', ')) : '') + ')</span>' + doorRexKeptSlot(m) + '</td></tr>';
+      ' <span style="color:var(--muted);">(from ' + escapeHtml(dayLabel(m.moveFrom)) + (brings.length ? ', with its ' + escapeHtml(brings.join(', ')) : '') + ')</span>' + (m.edited ? '' : doorRexVeganKeptHTML(m)) + doorRexKeptSlot(m) + '</td></tr>';
   }).join('');
   const choiceLabel = {
     rotation: ['Every cycle', 'move them in the rotation, each meal whole'],
@@ -21972,15 +22053,17 @@ function doorRexGroupHTML(g, idx) {
     (g.period === 'breakfast' ? '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Breakfast changes are every cycle: a one-week breakfast change prints nowhere yet.</div>' : '') +
     '<div style="margin-top:6px;">' + choices + '</div></div>';
 }
+// D4: the amber lines for vegan pieces DOOR did not take from the sheet (doorRexVeganKeptWords).
+function doorRexVeganKeptHTML(m) {
+  return (m.veganKept || []).map(k => '<div class="rex-note rex-vegan-kept" style="color:var(--amber-text, #92400e);">' + escapeHtml(doorRexVeganKeptWords(k)) + '</div>').join('');
+}
 function doorRexAutoHTML(m) {
-  const ch = m.lines.reg.diffs.concat(m.lines.veg.diffs).filter(x => x.status !== 'same');
-  const seen = new Set();
-  const what = ch.filter(x => { const k = x.door + '→' + x.rex; if (seen.has(k)) return false; seen.add(k); return true; })
+  const what = doorRexChangeList(m)
     .map(x => x.status === 'changed' ? escapeHtml(x.door) + ' → ' + escapeHtml(x.rex) : x.status === 'added' ? '+ ' + escapeHtml(x.rex) : '− ' + escapeHtml(x.door)).join('; ');
   return '<div class="rex-auto" data-rex-meal="' + _escAttr(m.key) + '" style="font-size:12px;padding:6px 0;border-top:1px solid var(--border);">' +
     '<strong>' + escapeHtml(doorRexMealTitle(m)) + ':</strong> ' + what +
     ' <label style="margin-left:8px;color:var(--muted);"><input type="checkbox" data-rex-auto-keep="' + _escAttr(m.key) + '"> keep DOOR’s</label>' +
-    doorRexKeptSlot(m) + doorRexAddsHTML(m) + doorRexRemovalsHTML(m) + '</div>';
+    doorRexVeganKeptHTML(m) + doorRexKeptSlot(m) + doorRexAddsHTML(m) + doorRexRemovalsHTML(m) + '</div>';
 }
 function doorRenderRexWeekReview() {
   const R = _rexReview;
