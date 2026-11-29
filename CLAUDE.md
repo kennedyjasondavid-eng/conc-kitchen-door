@@ -53,6 +53,37 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — every dish owns its allergens (A3a, `v31-standard.150`)
+HOUSE walkthrough fix plan §3 A3a, ruling W1; Jason, 2026-11-29: "Meal-level" (Spicy is a meal mark, like Carb-swap).
+- **The meal line is worked out on Save** from the regular plate dish boxes, the words DOOR reads, the box **On the plate
+  but no dish names it**, and the meal marks (Spicy, Carb-swap, Halal-certified meat, Processed Meat: `FLAG_DEFS`
+  `mealLevel`). The old meal grid is now that box plus the marks (`renderEditFlagGrid(flags, plateFlags)`): it holds only
+  what no dish names and never mirrors a dish tick (`updateSlotSummary` mirrors the marks only).
+- **Stored** as an additive `_slots.plate: { flags }` entry, only when it holds something (`_buildSlotSnapshot`,
+  `doorEditorPlateBoxFlags`). A meal saved before opens with the meal ticks no box holds (`doorPlateBoxFor`). EXPO
+  (review and planner read fixed slot ids), HUB (`menuLineFlags` reads named boxes) and CODEX (`_cxDoorMenu` keeps only
+  linked boxes) never read it; DOOR's generic slot loops need a name, which it has not.
+- **The main stops holding the whole meal ticks** (the `.29` rule, three branches of `openMenuEdit`). The meal used to
+  overwrite the box ticks on open, so a box drops an allergen the meal no longer carries (`doorMainKeepsMealTicks`).
+- **Writers:** the editor (`doorWriteEditorMeal` via the snapshot), the label repair (same snapshot) and Rex's import
+  (`doorRexBuildMeal`: the plate box from its flags, removed ticks off its boxes). Restore original and Make Permanent
+  write a stored copy whole; the workbook import writes no slots (the editor opens it with every tick in the plate box).
+- **The one-shot alt-flag sweep is retired** (`sweepAltFlagPollution`, `runAltFlagSweepOnce`, `concAltFlagSweepV1`): on a
+  fresh computer it would take off a tick a vegan or halal box holds and no main box holds, plate box ticks included.
+- `doorAllergenRemovals` stays the backstop: taking a tick out of the plate box asks, kept by default.
+- **Independent review (SHIP WITH FIXES), folded:** P2-1, a stale meal mark on a box (Wk1 TUE dinner's main holds
+  `halalCertifiedMeat`) reached the meal at Save with no question, so a box now drops a meal mark the meal does not carry
+  too; P2-2, a saved plate box out of step with the meal (A10 merges ticks one by one, boxes whole) hid a meal tick, so the
+  plate box opens with the saved box and every unheld meal tick. P3: the A10 clash banner names the box; a plate-only
+  snapshot restores no dishes; the census covers breakfasts.
+- **Gate:** browser `tests/browser/a3a_dish_owns_allergens.mjs` (11, in CI): on every published meal what Save would write
+  loses no allergen and adds none but older ones (Wk2 SUN's Turkey from its halal box, the Saturday breakfasts' Carb-swap);
+  a stale box mark stays off; a saved plate box out of step hides no tick; the plate box opens with exactly the unheld ticks; a plate tick round trip; a fresh computer loses
+  no tick. Re-pinned with dated notes (the sweep is gone): `corn_recipe_alignment_gate`, `menu_overlay_newest_wins_gate`,
+  `vegan_plate_dishes_gate`, `w1b_safe_side_ticks_gate`, `stale_flags_banner_retired_gate` 3–5, and browser
+  `what_changes_s5b` (its expected meal keeps a removal by default, as Save does). No published data moves. Node suite
+  1253 pass; browser gates 46/47 (`menu_flow_f6_delivery`, the known local timing flake).
+
 ## Recent (2026-11-29) — the five text-only halal plates name their dish (A5 data, publication 64, `v31-standard.149`)
 HOUSE walkthrough fix plan §3 A5, data part (Jason, 2026-11-29: "follow leans"). The five halal plates that read "Allergens
 not recorded" now hold a dish in the halal box, through Edit Menu's own Save and one publish (W6 method):

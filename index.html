@@ -965,8 +965,8 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.149';
-const DOOR_BUILD_DATE = '2026-11-28';
+const DOOR_APP_VERSION = 'v31-standard.150';
+const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
   menu_reno: 2,
@@ -16496,83 +16496,9 @@ function mergeDoorMenuDataWithOverlay(base, overlay) {
   return out;
 }
 
-// One-shot sweep: clean alt-slot allergen pollution from historical _flags.
-// Uses each meal's saved _slots snapshot to decide which flags came exclusively
-// from alt slots (mainalt/noporkalt/veganalt) and were never set on a main slot.
-// Manual-only flags (set on no slot) are left untouched.
-const ALT_FLAG_SWEEP_KEY = 'concAltFlagSweepV1';
-const MAIN_SLOT_IDS = ['main','starch','vegside','xtra','extras'];
-const ALT_SLOT_IDS  = ['mainalt','noporkalt','veganalt'];
-function sweepAltFlagPollution(opts) {
-  opts = opts || {};
-  const dryRun = !!opts.dryRun;
-  const overlay = loadMenuBaseOverlay();
-  const report = { mealsScanned:0, mealsCleaned:0, flagsDropped:0, details:[], stale:[] };
-  Object.keys(overlay).forEach(week => {
-    Object.keys(overlay[week] || {}).forEach(day => {
-      ['breakfast','lunch','dinner'].forEach(period => {
-        const node = overlay[week][day];
-        if (!node) return;
-        const flagsField = period + '_flags';
-        const slotsField = period + '_slots';
-        const flags = node[flagsField];
-        const slots = node[slotsField];
-        if (!flags) return;
-        if (!slots) {
-          // Pre-v30 meal: no per-slot snapshot, so we can't disambiguate
-          // alt-only pollution. Surface it for manual re-save.
-          report.stale.push({ week, day, period, name: node[period] || '' });
-          return;
-        }
-        report.mealsScanned++;
-        const mainUnion = {}, altUnion = {};
-        MAIN_SLOT_IDS.forEach(id => {
-          const sf = slots[id] && slots[id].flags;
-          if (sf) Object.keys(sf).forEach(k => { if (sf[k]) mainUnion[k] = true; });
-        });
-        ALT_SLOT_IDS.forEach(id => {
-          const sf = slots[id] && slots[id].flags;
-          if (sf) Object.keys(sf).forEach(k => { if (sf[k]) altUnion[k] = true; });
-        });
-        const dropped = [];
-        Object.keys(altUnion).forEach(k => {
-          if (!mainUnion[k] && flags[k]) {
-            dropped.push(k);
-            if (!dryRun) flags[k] = false;
-          }
-        });
-        if (dropped.length) {
-          report.mealsCleaned++;
-          report.flagsDropped += dropped.length;
-          report.details.push({ week, day, period, dropped });
-        }
-      });
-    });
-  });
-  if (!dryRun && report.flagsDropped > 0) saveMenuBaseOverlay(overlay, { noStamp: true });
-  return report;
-}
-// The stale-allergen-flags banner that used to list slot-less meals here is retired
-// (v31-standard.23): re-saving such a meal keeps every saved flag (the edit grid opens
-// with them checked and save ORs them in) and this cleanup never runs again, so the
-// "click each meal and save" instruction refreshed nothing. Leftover alt flags can only
-// OVER-flag, which the standard cutover's union-of-streams policy intends. A missing
-// snapshot's real cost — no recipe link — is shown per meal by doorLegacySlotNoticeHTML.
-function runAltFlagSweepOnce() {
-  try {
-    if (localStorage.getItem(ALT_FLAG_SWEEP_KEY) === 'done') return;
-    const report = sweepAltFlagPollution({ dryRun: false });
-    localStorage.setItem(ALT_FLAG_SWEEP_KEY, 'done');
-    if (report.flagsDropped > 0) {
-      console.log('[alt-flag sweep] cleaned ' + report.flagsDropped + ' polluted flag(s) across ' +
-        report.mealsCleaned + ' meal(s) of ' + report.mealsScanned + ' scanned.');
-      console.log('[alt-flag sweep] details:', report.details);
-    } else {
-      console.log('[alt-flag sweep] scanned ' + report.mealsScanned + ' meals, nothing to clean.');
-    }
-  } catch (e) { console.warn('[alt-flag sweep] failed:', e); }
-}
-window.sweepAltFlagPollution = sweepAltFlagPollution;
+// A3a (W1): the one-shot alt-flag sweep (concAltFlagSweepV1) is retired. It has run once on every existing computer, and
+// on a fresh one it would take off any tick a vegan or halal box holds and no main box holds, including a tick in the
+// plate box. The meal line is now worked out from its boxes on Save, so no copied tick needs a cleanup.
 function loadUploadedMenu() {
   if (typeof _doorPublishInputs !== 'undefined' && _doorPublishInputs) return _doorPublishInputs.uploaded;
   try { return JSON.parse(localStorage.getItem('concUploadedMenu') || 'null'); } catch(e) { return null; }
@@ -19268,6 +19194,12 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
   if (p !== 'breakfast') {
     fields[p + '_halal'] = halalText;
     fields[p + '_mainAlt'] = halalText ? ((!plan.halal.changed && !plan.halal.ask) ? (D[p + '_mainAlt'] || halalText) : halalText) : '';
+    // A3a: the meal ticks no box holds go in the plate box, so the next Save works the line out without losing them.
+    delete slots.plate;
+    Object.keys(slots).forEach(id => { if (slots[id] && typeof slots[id] === 'object') slots[id] = { ...slots[id] }; });
+    if (typeof doorMainKeepsMealTicks === 'function') doorMainKeepsMealTicks(slots, flags);
+    const _plate = typeof doorPlateBoxFor === 'function' ? doorPlateBoxFor(flags, slots) : null;
+    if (_plate) slots.plate = { flags: _plate };
     fields[p + '_slots'] = slots;
     if (plan.mainChanged) fields[p + '_noPorkAlt'] = '';
     // The kitchen's alternatives, as answered (the review shows them when the main changes).
@@ -22159,6 +22091,7 @@ const DOOR_PLATE_CARDS = [
 const DOOR_SLOT_KITCHEN_LABEL = {
   main: 'Main dish', starch: 'Side (starch)', vegside: 'Vegetable side', xtra: 'Also served', extras: 'Event name, if any',
   veganalt: 'Vegan main', vegextras: 'Only on the vegan plate', mainalt: 'Halal main', halalextras: 'Only on the halal plate', noporkalt: 'No-pork main',
+  plate: 'On the plate but no dish names it',   // A3a review fold (P3): the A10 clash banner names it
 };
 
 // Recipe-attach S1 (2026-08-18): the shown dish text for a slot. A slot may carry a
@@ -22543,12 +22476,51 @@ function _buildSlotSnapshot() {
       if (snap[d.id] && s.lines && DOOR_LINE_SIDE_IDS.indexOf(d.id) >= 0 && Object.keys(s.lines).length) snap[d.id].lines = JSON.parse(JSON.stringify(s.lines));
     }
   });
+  // A3a (W1): the allergen ticks on the plate that no dish names, from the box that replaced the meal grid (no key
+  // when it holds none, so most meals stay byte-identical).
+  const plate = typeof doorEditorPlateBoxFlags === 'function' ? doorEditorPlateBoxFlags() : null;
+  if (plate) snap.plate = { flags: plate };
   return snap;
+}
+// A3a (W1, HOUSE walkthrough fix plan §3): every dish owns its allergens. The meal line is worked out from the regular
+// plate dish boxes, the words DOOR reads, the box "On the plate but no dish names it" (_slots.plate) and the meal marks
+// (Spicy, Carb-swap, Halal-certified meat, Processed Meat: FLAG_DEFS mealLevel; Jason 2026-11-29: Spicy is meal-level).
+const DOOR_PLATE_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras'];
+// The ticks a meal holds that no regular-plate box holds: what the plate box starts with on a meal saved before it.
+function doorPlateBoxFor(flags, slots) {
+  const held = {};
+  DOOR_PLATE_BOX_IDS.forEach(id => { const f = slots && slots[id] && slots[id].flags; if (f) Object.keys(f).forEach(k => { if (f[k] === true) held[k] = true; }); });
+  const out = {};
+  (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(d => { if (!d.mealLevel && flags && flags[d.key] === true && !held[d.key]) out[d.key] = true; });
+  return Object.keys(out).length ? out : null;
+}
+// A3a: a regular-plate box drops an allergen tick the meal does not carry (the meal was the authority until now).
+function doorMainKeepsMealTicks(slots, mealFlags) {
+  const mf = mealFlags || {};
+  ['main'].concat(typeof DOOR_PLATE_BOX_IDS !== 'undefined' ? DOOR_PLATE_BOX_IDS.slice(1) : []).forEach(id => {
+    const s = slots && slots[id];
+    if (!s || !s.flags) return;
+    let copy = null;
+    // A3a review fold (P2-1): meal marks too. A stale Halal-certified mark on a box would otherwise mark the meal halal
+    // certified at Save with no question, and halal residents would lose their plate.
+    (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(d => {
+      if (s.flags[d.key] === true && mf[d.key] !== true) { copy = copy || { ...s.flags }; delete copy[d.key]; }
+    });
+    if (copy) s.flags = copy;
+  });
+  return slots;
+}
+// The plate box as the editor holds it: the ticked allergens of the old meal grid, now that grid.
+function doorEditorPlateBoxFlags() {
+  if (typeof document === 'undefined' || typeof FLAG_DEFS === 'undefined') return null;
+  const out = {};
+  FLAG_DEFS.forEach(d => { if (d.mealLevel) return; const cb = document.getElementById('mc-edit-flag-' + d.key); if (cb && cb.checked) out[d.key] = true; });
+  return Object.keys(out).length ? out : null;
 }
 
 function _restoreSlotSnapshot(slots) {
   if (!slots || typeof slots !== 'object') return false;
-  const keys = Object.keys(slots);
+  const keys = Object.keys(slots).filter(k => k !== 'plate');   // A3a review fold (P3): a plate box alone holds no dish
   if (!keys.length) return false;
   keys.forEach(id => {
     const val = slots[id];
@@ -22783,6 +22755,8 @@ function updateSlotSummary() {
   FLAG_DEFS.forEach(f => {
     const cb = document.getElementById(cbPrefix + f.key);
     if (!cb) return;
+    // A3a: the plate box holds only what no dish names, so it never mirrors a dish tick; meal marks still follow a box.
+    if (!f.mealLevel && typeof mcMenuEditKey !== 'undefined' && mcMenuEditKey) return;
     const wasOn = !!_LAST_SLOT_FLAGS[f.key];
     const isOn  = !!slotFlags[f.key];
     // 2026-11-12 (Week 4 setup log 14): a meal-level flag (Spicy, Carb-swap…) has no pill on a slot, so a slot that
@@ -22803,7 +22777,7 @@ function updateSlotSummary() {
   const flags = {};
   FLAG_DEFS.forEach(f => {
     const cb = document.getElementById(cbPrefix + f.key);
-    flags[f.key] = cb ? cb.checked : (slotFlags[f.key] || false);
+    flags[f.key] = !!((cb && cb.checked) || slotFlags[f.key]);   // A3a: the dishes, then the plate box and meal marks
   });
   // S2b (Edit Menu redesign): the plate facts come from the one function the plating sheet reads, on the meal as Save
   // would write it; the editor no longer works out its own egg and mustard check for the vegan plate.
@@ -23221,14 +23195,22 @@ function smSlotToggleFlag(slotId, key) {
   renderSmSlots(); updateSmSlotSummary();
 }
 
-function renderEditFlagGrid(currentFlags) {
+function renderEditFlagGrid(currentFlags, plateFlags) {
   const gridId = 'mc-edit-flag-grid';
   const cbPrefix = 'mc-edit-flag-';
   const carbHintId = 'mc-iscarb-hint';
   const grid = document.getElementById(gridId);
   if (!grid) return;
   const slotFlags = buildUnionFlags();
-  const cats = [
+  // A3a (W1): the grid is the meal marks and the box "On the plate but no dish names it". A dish box ticks its own
+  // allergens; this box holds only what no dish names (plateFlags), never a copy of the dishes.
+  const plateMode = plateFlags && typeof plateFlags === 'object';
+  const cats = plateMode ? [
+    {label:'Meal marks', keys:['isSpicy','isCarb','halalCertifiedMeat','hasProcessedMeat']},
+    {label:'On the plate but no dish names it', note:'Tick an allergen here only when no dish above holds it. Better: tick it on its dish.',
+      keys:['hasGluten','hasDairy','hasEgg','hasFish','hasPeanuts','hasSoy','hasTreeNuts','hasSesame','hasMustard','hasShellfish','hasSulphites',
+        'hasBeans','hasMushroom','hasCoconut','hasNightshades','hasBrassicas','hasCorn','hasPork','hasBeef','hasChicken','hasTurkey']}
+  ] : [
     {label:'Priority Allergens', keys:['hasGluten','hasDairy','hasEgg','hasFish','hasPeanuts','hasSoy','hasTreeNuts']},
     {label:'Proteins', keys:['hasPork','hasBeef','hasChicken','hasTurkey']},
     {label:'Other Allergens', keys:['hasSesame','hasMustard','hasShellfish','hasSulphites']},
@@ -23245,10 +23227,17 @@ function renderEditFlagGrid(currentFlags) {
     && (_cf.hasBeef || _cf.hasChicken || _cf.hasTurkey);
 
   cats.forEach(cat => {
-    h += '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:8px 0 3px;grid-column:1/-1;">' + cat.label + '</div>';
+    h += '<div class="' + (cat.note ? 'mc-plate-box-head' : '') + '" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:8px 0 3px;grid-column:1/-1;">' + cat.label + '</div>';
+    if (cat.note) h += '<div style="font-size:11px;color:var(--muted);margin:0 0 4px;grid-column:1/-1;">' + cat.note + '</div>';
     cat.keys.forEach(key => {
       const f = FLAG_DEFS.find(fd => fd.key === key);
       if (!f) return;
+      if (plateMode && !f.mealLevel) {
+        const on = plateFlags[key] === true ? 'checked' : '';
+        h += '<label title="'+f.tip+'" style="display:flex;align-items:center;gap:4px;padding:3px 8px;border:1px solid var(--border);border-radius:5px;font-size:11px;cursor:pointer;color:var(--ink);background:'+(on?f.color+'10':'var(--cream)')+';">'
+          + '<input type="checkbox" id="'+cbPrefix+f.key+'" '+on+' style="accent-color:'+f.color+';" onchange="updateSlotSummary()"> '+f.label+'</label>';
+        return;
+      }
       // Saved value wins over slot-recipe auto-fill: if currentFlags has an
       // explicit boolean (true OR false), use it. This lets the user override
       // a recipe-DB-derived flag (e.g. uncheck Dairy on Vegan Cheese Dogs)
@@ -24495,9 +24484,10 @@ function openMenuEdit(week, day, period) {
   if (_slotsBehind) console.warn('[DOOR] ' + week + ' ' + day + ' ' + period + ': saved slots are behind the menu text; reading the text');
   if (savedSlots && !_slotsBehind && _restoreSlotSnapshot(savedSlots)) {
     _mcSlotsBlockPresent = true;
-    // Slot snapshot restored — apply flags from snapshot
-    const rotFlags = dayData[period + '_flags'];
-    if (rotFlags && MEAL_SLOT_STATE['main']) MEAL_SLOT_STATE['main'].flags = {...(MEAL_SLOT_STATE['main'].flags || {}), ...rotFlags};
+    // A3a: the main keeps its own ticks; the meal ticks no box holds open in the plate box (renderEditFlagGrid). The meal
+    // used to overwrite the main box ticks on open, so a tick taken off the meal never came back from the main; the main
+    // and sides still drop an allergen the meal does not carry.
+    if (typeof doorMainKeepsMealTicks === 'function') doorMainKeepsMealTicks(MEAL_SLOT_STATE, dayData[period + '_flags']);
   } else if (existing && existing.linkedRecipes) {
     Object.entries(existing.linkedRecipes).forEach(([slotId, recipeName]) => {
       const recipe = isHubLoaded() && DOOR_RECIPE_DATA.find(r => r.recipeName === recipeName);
@@ -24508,12 +24498,9 @@ function openMenuEdit(week, day, period) {
   } else if (existing && existing.name) {
     parseMealNameIntoSlots(existing.name);
     if (existing.veg) splitVegAltIntoSlots(existing.veg);
-    if (existing.flags && MEAL_SLOT_STATE['main']) MEAL_SLOT_STATE['main'].flags = {...existing.flags};
   } else if (dayData[period]) {
     parseMealNameIntoSlots(dayData[period]);
     if (dayData[period + '_veg']) splitVegAltIntoSlots(dayData[period + '_veg']);
-    const rotFlags = dayData[period + '_flags'];
-    if (rotFlags && MEAL_SLOT_STATE['main']) MEAL_SLOT_STATE['main'].flags = {...rotFlags};
   }
   if (period !== 'breakfast') { try { doorReadInHalalMain(dayData, period); } catch (e) { console.warn('[A5] halal read-in:', e); } }
   if (period !== 'breakfast') { try { doorReadInLineVersions(dayData, period); } catch (e) { console.warn('[W3b] line read-in:', e); } }
@@ -24546,7 +24533,11 @@ function openMenuEdit(week, day, period) {
 
   // Populate allergen flag grid from saved flags or rotation defaults
   const initFlags = (existing && existing.flags) ? existing.flags : (dayData[period + '_flags'] || {});
-  renderEditFlagGrid(initFlags);
+  // A3a: a meal saved with a plate box opens with it; one saved before opens with the meal ticks no box holds.
+  const _plateSaved = _mcSlotsBlockPresent && savedSlots && savedSlots.plate && savedSlots.plate.flags ? savedSlots.plate.flags : null;
+  // Review fold (P2-2): with the meal ticks no box holds as well, so a saved plate box out of step with the meal (an A10
+  // merge takes ticks one by one and boxes whole) never hides a meal tick from Save.
+  renderEditFlagGrid(initFlags, Object.assign({}, _plateSaved || {}, (typeof doorPlateBoxFor === 'function' ? doorPlateBoxFor(initFlags, MEAL_SLOT_STATE) : null) || {}));
 
   // D1: one meal-level line in the header when the dishes came from the menu text.
   if (legacyEl) legacyEl.innerHTML = doorLegacySlotNoticeHTML(_mcSlotsBlockPresent);
@@ -29870,7 +29861,6 @@ function openDemoFile(filename, idx) {
 
 
 window.addEventListener('load', initSiteSelector);
-window.addEventListener('load', runAltFlagSweepOnce);
 </script>
 
 <!-- ===== LABELS PRINT VIEW ===== -->

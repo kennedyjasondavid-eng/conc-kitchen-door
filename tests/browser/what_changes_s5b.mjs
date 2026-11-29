@@ -64,6 +64,9 @@ const expectHelpers = () => {
     if (!ov[wk][day]) ov[wk][day] = {};
     const flags = {};
     FLAG_DEFS.forEach((f) => { const cb = document.getElementById('mc-edit-flag-' + f.key); if (cb && cb.checked) flags[f.key] = true; });
+    // Re-pinned 2026-11-29 (A3a): a meal with no dish boxes holds its ticks in the plate box, so the click can take one off;
+    // Save asks and keeps it by default (A2), as What changes draws it, so the expected meal keeps it too.
+    if (typeof doorAllergenRemovals === 'function') doorAllergenRemovals(mcMenuEditKey, doorEditorDraftFlags(flags)).forEach((k) => { flags[k] = true; });
     doorWriteEditorMeal(ov[wk][day], per, doorEditedMealName(), buildVegAlt(), doorEditorDraftFlags(flags));
     const was = getDoorPublishMenuOverlayOverride();
     let after;

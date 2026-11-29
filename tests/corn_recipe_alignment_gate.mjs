@@ -114,9 +114,10 @@ test('vegan-only Corn never becomes a regular meal tick; existing Corn and uncer
   for(const t of F.held)assert.equal(at(t)[t.period+'_flags'][t.flag],true,key(t)+' '+t.flag);
   assert.equal(menu['4'].THURSDAY.dinner_slots.veganalt.flags.hasSulphites,true,'existing tofu slot warning is not silently cleared');
 });
+// Re-pinned 2026-11-29 (A3a, HOUSE walkthrough fix plan §3): the one-shot alt-flag sweep is retired; a fresh computer runs no cleanup, so it takes no tick off.
 test('a fresh tablet sweep preserves every regular/shared/halal Corn tick',()=>{
-  const report=J(R.sweep(overlay));
-  assert.deepEqual(report.details.filter(r=>F.ticks.some(t=>t.wk===r.week&&t.day===r.day&&t.period===r.period)&&r.dropped.includes('hasCorn')),[]);
+  const src=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  assert.ok(!/function sweepAltFlagPollution\(|runAltFlagSweepOnce/.test(src),'no sweep left to take a Corn tick off');
 });
 
 test('normal overlay save and publish carry the nine flags and day stamps with unchanged generated allergen text',()=>{

@@ -113,6 +113,6 @@ test('real edits stamp; the automatic flag sweep never does', () => {
   const save = fnBlock('saveMenuBaseOverlay');
   assert.match(save, /doorStampOverlayEdits\(/, 'saveMenuBaseOverlay stamps edited days');
   assert.match(save, /noStamp/, 'saveMenuBaseOverlay has a no-stamp path');
-  const sweep = fnBlock('sweepAltFlagPollution');
-  assert.match(sweep, /saveMenuBaseOverlay\(overlay,\s*\{\s*noStamp:\s*true\s*\}\)/, 'the sweep saves without stamping');
+  // Re-pinned 2026-11-29 (A3a, HOUSE walkthrough fix plan §3): the one-shot alt-flag sweep is retired; a fresh computer runs no cleanup, so it takes no tick off.
+  assert.ok(!/function sweepAltFlagPollution\(/.test(html), 'no automatic sweep is left to save');
 });
