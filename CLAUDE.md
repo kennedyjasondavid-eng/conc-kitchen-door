@@ -91,6 +91,7 @@ HOUSE walkthrough fix plan §3 A8 (W5; log 39). The Special Meal editor was a se
   `recipe_binding_v7` and `recipe_search_s1` (and `doorRankedRecipeMatches` removed), `recipe_changed_badge`, `site_guard_g1` (and browser), `slot_editor_live_commit`,
   `slot_swap_whole_meal`, `special_meal_flags`, `swap_revert_reaches`, `w3c_edit_menu_import`, `w3e_slot_commit_ticks`,
   `yoghurt_swap`.
+- **Found in CI and fixed:** a removal (Undo Last, the banner's remove) is stamped at least 1 ms after the entry it removes (`doorRemovalTimeAfter`), so a computer clock that steps back or runs slow can't leave the special to come back at the next sync. Gate check 8b.
 
 ## Recent (2026-11-29) — "Just on <date>" checks EXPO's lead time (A7 DOOR half, `v31-standard.153`)
 HOUSE walkthrough fix plan §3 A7, W4. HUB's reader (conc-kitchen-hub #83) and EXPO's producer (conc-kitchen-expo #696,

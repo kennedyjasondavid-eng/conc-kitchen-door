@@ -18226,10 +18226,20 @@ async function removeSpecialMeal(key) {
     cancelLabel: 'Keep it', goLabel: 'Remove'
   }))) return;
   const meals = loadSpecialMeals();
+  const removedAt = typeof doorRemovalTimeAfter === 'function' ? doorRemovalTimeAfter(meals[key]) : undefined;
   delete meals[key];
   saveSpecialMeals(meals);
-  REMOVED_SPECIAL_KEYS.add(key); // 2026-10-18: the removal reaches every DOOR computer
+  REMOVED_SPECIAL_KEYS.add(key, removedAt); // 2026-10-18: the removal reaches every DOOR computer
   renderMenuConfig();
+}
+// A8 (CI found it, 2026-11-29): a removal must be later than the entry it removes, or doorSwapRevertedOver keeps the
+// entry and the next sync brings it back. A computer clock that steps back (or a slow clock against the computer that
+// saved it) can stamp the removal before the entry createdAt, so it is stamped at least 1 ms after that time.
+function doorRemovalTimeAfter(entry) {
+  const now = new Date();
+  const made = entry && entry.createdAt ? new Date(entry.createdAt) : null;
+  if (made && Number.isFinite(made.getTime()) && made.getTime() >= now.getTime()) return new Date(made.getTime() + 1).toISOString();
+  return now.toISOString();
 }
 
 function clearPastSpecials() {
@@ -25194,9 +25204,10 @@ async function revertLastChange() {
     // sync brings the special meal back from the kitchen copy.
     const smKey = last.date + '-' + last.period;
     const meals = loadSpecialMeals();
+    const removedAt = typeof doorRemovalTimeAfter === 'function' ? doorRemovalTimeAfter(meals[smKey]) : undefined;
     delete meals[smKey];
     saveSpecialMeals(meals);
-    REMOVED_SPECIAL_KEYS.add(smKey);
+    REMOVED_SPECIAL_KEYS.add(smKey, removedAt);
     publishAndSync('special meal undone');
   }
 

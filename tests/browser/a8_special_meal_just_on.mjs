@@ -201,6 +201,19 @@ try {
     return { had: !!entry, gone: !local[key], recorded: REMOVED_SPECIAL_KEYS.has(key), back: !!merged[key], made: entry && entry.createdAt, at: REMOVED_SPECIAL_KEYS.toPublished()[key], last: (loadChangeLog()[0] || {}).undid };
   });
   check('8 P2-3 Undo Last on a special meal records its removal; the next sync does not bring it back', r3.had && r3.gone && r3.recorded && !r3.back, r3);
+  // 8b (found in CI, 2026-11-29): a special saved by a computer whose clock runs ahead (createdAt an hour from now) is
+  // still removed for good: the removal is stamped after the entry, never before.
+  const r3b = await p.evaluate(async () => {
+    const key = '2026-12-31-dinner';
+    const ahead = new Date(Date.now() + 3600 * 1000).toISOString();
+    const entry = { specialName: 'QA New Year', veg: '', _flagsRaw: {}, createdAt: ahead, eventName: 'New Year' };
+    const meals = loadSpecialMeals(); meals[key] = entry; saveSpecialMeals(meals, true);
+    window.doorAsk = async () => true;
+    await removeSpecialMeal(key);
+    const merged = doorMergeSwapStores(loadSpecialMeals(), { [key]: entry }, REMOVED_SPECIAL_KEYS.toPublished(), '');
+    return { gone: !loadSpecialMeals()[key], at: REMOVED_SPECIAL_KEYS.toPublished()[key], made: ahead, back: !!merged[key] };
+  });
+  check('8b a removal is stamped after the entry it removes, even when that entry clock ran ahead', r3b.gone && !r3b.back && r3b.at > r3b.made, r3b);
   // 9 (review fold P3): the banner names the event, and a meal from Edit Menu is not "allergens unverified"
   const r4 = await p.evaluate(() => {
     const k = doorDateKey(nextDateForSlot(1, 'FRIDAY')) === '2026-12-25' ? '2026-12-25-dinner' : '2026-12-25-dinner';

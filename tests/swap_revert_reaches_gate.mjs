@@ -158,7 +158,8 @@ test('4c. review P2: a special meal removed on one computer is removed on every 
   assert.deepEqual(Object.keys(c.doorMergeSwapStores({}, { '2026-12-25-dinner': { ...sm, createdAt: '2026-10-19T10:00:00.000Z' } }, removed, '')), ['2026-12-25-dinner'], 'saved again since: kept');
   assert.deepEqual(Object.keys(c.doorMergeSwapStores({ '2026-01-01-dinner': sm }, {}, {}, '')), ['2026-01-01-dinner'], 'a past special meal stays until Clear expired');
   assert.match(html, /const REMOVED_SPECIAL_KEYS = doorMakeRevertList\('concRemovedSpecialKeys', 'special_meals_removed\.json'/);
-  assert.match(fnBlock('removeSpecialMeal'), /REMOVED_SPECIAL_KEYS\.add\(key\)/, 'Remove records it');
+  // Re-pinned 2026-11-29 (A8, found in CI): the removal is stamped after the entry it removes (doorRemovalTimeAfter).
+  assert.match(fnBlock('removeSpecialMeal'), /REMOVED_SPECIAL_KEYS\.add\(key(, removedAt)?\)/, 'Remove records it');
   // Re-pinned 2026-11-29 (A8): a special meal is saved from Edit Menu's Just on <date> (saveSpecialMeal is retired).
   assert.match(fnBlock('doorSaveJustOn'), /REMOVED_SPECIAL_KEYS\.delete\(key\)/, 'saving it again takes the removal off');
   const pull = fnBlock('pullSecondaryState');
