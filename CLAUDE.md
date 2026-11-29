@@ -53,6 +53,29 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — Sort the allergens, once (A4 screen, `v31-standard.151`)
+HOUSE walkthrough fix plan §3 A4, ruling W1. Until A3a the main box held the whole meal ticks, so a regular-plate box can
+hold an allergen its own recipe or words do not name. Menu Config lists each one (`#mc-sort-allergens`, `doorSortList`,
+`doorSortMeal`; what a box names is `doorSortBoxNames`: its words as DOOR reads a dish name, and its checked CODEX recipe),
+lunches and dinners only (breakfasts have no dish boxes). Meal marks are never asked about (Spicy is one, Jason 2026-11-29).
+- **Already on its dish** (the dish that names it holds it too): **Leave them on their dish** takes it off the main
+  (`doorSortTidy`); nothing on the plate changes.
+- **A dish names it:** **Move to <dish>** (`doorSortMove`), **Keep on <dish>** (`doorSortKeep`), or **Not on this plate**.
+- **No dish names it:** one question per dish, "Are these Jerk Chicken's: …?" **Yes, they are its** (`doorSortKeepAll`,
+  recorded as `_slots.<box>.confirmed`, additive), then "Is that everything it contains?" (**Yes, that is all** marks it
+  `declared`; **Not sure** leaves it open, so A3b keeps the floor). A linked dish: **Keep them (CODEX to check)**. Or sort
+  them one by one.
+- **On the plate, no dish holds it:** **Move to <dish>** or **Not on this plate**.
+- **Not on this plate** asks first, in red (`doorSortOff`); the allergen leaves the meal only when no other dish holds it.
+- **Who:** Jason or a named lead (`doorRulesWhoHere`, as for the allergen rules); anyone else sees the list read-only with
+  one line saying why. Each answer goes through one writer (`doorSortWrite`: the stored boxes, the meal ticks only when one
+  comes off, the kept original, the change log, then a send). The list goes once it is empty.
+- **On today's menu:** 205 to sort on 52 meals (22 already on their dish, 17 with a readable owner, 150 with none, 16 on
+  the plate). The sorting itself is a lead's work in the app; this change moves no data.
+- **Gate:** browser `tests/browser/a4_sort_allergens.mjs` (9, in CI): the list follows the rule and names no meal mark;
+  read-only without a lead; each answer on the published menu (the plates' allergens and seats stay, except Not on this
+  plate); an Edit Menu save keeps an answer (`_buildSlotSnapshot` carries `confirmed`); a sorted meal opens unchanged.
+
 ## Recent (2026-11-29) — every dish owns its allergens (A3a, `v31-standard.150`)
 HOUSE walkthrough fix plan §3 A3a, ruling W1; Jason, 2026-11-29: "Meal-level" (Spicy is a meal mark, like Carb-swap).
 - **The meal line is worked out on Save** from the regular plate dish boxes, the words DOOR reads, the box **On the plate
