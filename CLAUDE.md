@@ -53,6 +53,25 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — Rex's week sheet: only wording is the same dish (D2, `v31-standard.162`)
+HOUSE walkthrough fix plan §11 row D2, with its review fold §11.1 (Jason, 2026-11-29: "yes add to plan, review proposed
+action, implement"). No menu data changes.
+- **Same dish** (`doorRexSameDish`): accents don't count (`doorRexTokens` strips them: Sauteed = Sautéed); two words of
+  one name that are one word of the other are that word (`doorRexGlue`: Corn Bread = Cornbread); "mix" adds nothing to a
+  name that already says its kind (Tuna Salad Sandwich = Tuna Salad Sandwich Mix); on the vegan line "vegan" says
+  nothing new (side `'veg'`, `doorRexAlignLine(..., { vegan: true })`: Corn Bread = Vegan Cornbread).
+- **"A and B" / "A & B" is "A, B"** (`doorRexAlignLine`) when each part is a dish DOOR's line already has, so "Fruit and
+  chips" matches "Chips, Fruit"; a dish named with "and" stays one piece.
+- **Two cooking words are two dishes** (`REX_COOK_WORDS`, `doorRexCookWords`, in `doorRexSameDish` and
+  `doorRexRecipeFor`'s `same`): Sauteed Cabbage never takes Braised Cabbage's recipe or its Sulphites; it stays a
+  labelled suggestion.
+- **No Keep DOOR's default:** a meal with a real difference still starts on Every cycle; a wording-only meal is `same`.
+- **On Rex's real Wk2 sheet:** Sun, Wed and Fri lunch now raise no question and keep DOOR's words and links. Tue lunch's
+  main and soup match; it still asks because the sheet does not name Chips or Fruit Cup (a real difference, left for
+  Jason). Sun and Mon vegan breakfast still ask: ruling 3 (2026-10-29) keeps a vegan breakfast sausage apart from the
+  patty. Week 1, Week 4 and the D1 group plan as before.
+- **Gate:** `tests/rex_wording_same_d2_gate.mjs` (4, red 3/4 on `main` `7c31ceb`; 4 locks a dish named with "and").
+
 ## Recent (2026-11-29) — Rex's week sheet: meals that moved within the week travel whole (D1, `v31-standard.161`)
 HOUSE walkthrough fix plan §11 row D1, with its review fold §11.1 (Jason, 2026-11-29: "yes add to plan, review proposed
 action, implement"). On Nov 29 Rex's Week 2 sheet rotated the Tue, Wed and Thu breakfasts; the review asked about each on

@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.161';
+const DOOR_APP_VERSION = 'v31-standard.162';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -19277,7 +19277,8 @@ function doorRexToken(w) {
   return REX_SYN[w] || (typeof doorRulesRexSpelling === 'function' ? doorRulesRexSpelling(w) : '') || w;
 }
 function doorRexTokens(text) {
-  return String(text || '').toLowerCase().replace(/['’`]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ')
+  // D2 (2026-11-29): accents do not count (Sauteed = Sautéed).
+  return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’`]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ')
     .split(' ').filter(w => w && !REX_STOP.has(w)).map(doorRexToken)
     .filter((w, i, a) => a.indexOf(w) === i);
 }
@@ -19286,14 +19287,37 @@ const doorRexHas = (set, t) => set.some(x => doorRexTokEq(x, t));
 // Same dish: the same words, or one name inside the other. For a main the shorter name needs two words ("Chicken
 // Burger" = "Breaded Chicken Burgers"; "Jerk Tofu" ≠ "Jerk Cauliflower"); for a side the extra words may only say how
 // it is made ("Broccoli" = "Steamed Broccoli"; "Rice" ≠ "Rice and Beans").
+// D2 (HOUSE walkthrough fix plan 11.1, 2026-11-29): only wording is the same dish. Case, "and" / "," / "&", accents and
+// a space inside a word ("Corn Bread" = Cornbread) do not count; two different cooking words are two dishes ("Sauteed
+// Cabbage" is not "Braised Cabbage"). side 'veg' is a side on the vegan line, where "vegan" says nothing new
+// ("Corn Bread" = Vegan Cornbread). Another word stays another dish (ruling 3, 2026-10-29: a vegan breakfast
+// sausage is not the patty).
+const REX_COOK_WORDS = new Set(['sauteed','braised','roast','steamed','fried','grilled','baked','mashed','boiled','poached',
+  'smoked','blackened','glazed','stewed','toasted','scrambled','creamed','pureed','broiled','charred','pickled','jerk']);
+function doorRexCookWords(T) { return T.filter(t => REX_COOK_WORDS.has(t)).sort().join(' '); }
+// Two words of one name that are one word of the other ("corn bread" / "cornbread") become that one word.
+function doorRexGlue(A, B) {
+  const out = [];
+  for (let i = 0; i < A.length; i++) {
+    const j = A[i + 1] !== undefined ? A[i] + A[i + 1] : '';
+    if (j && !doorRexHas(A, j) && B.some(x => doorRexTokEq(x, j))) { out.push(j); i++; } else out.push(A[i]);
+  }
+  return out;
+}
 function doorRexSameDish(a, b, side) {
-  const A = doorRexTokens(a), B = doorRexTokens(b);
+  let A = doorRexTokens(a), B = doorRexTokens(b);
   if (!A.length || !B.length) return false;
+  A = doorRexGlue(A, B); B = doorRexGlue(B, A);
+  const ca = doorRexCookWords(A), cb = doorRexCookWords(B);
+  if (ca && cb && ca !== cb) return false;
   const [S, Lg] = A.length <= B.length ? [A, B] : [B, A];
   if (!S.every(t => doorRexHas(Lg, t))) return false;
   if (S.length === Lg.length) return true;
-  const extra = Lg.filter(t => !doorRexHas(S, t));
-  if (side && extra.every(t => REX_MODIFIERS.has(t) || /^\d+$/.test(t))) return true;
+  // A sandwich mix is the sandwich: "mix" adds nothing to a name that already says its kind of dish.
+  const sKind = S.some(t => REX_DISH_TYPES.has(t));
+  const extra = Lg.filter(t => !doorRexHas(S, t) && !(sKind && t === 'mix'));
+  if (!extra.length) return true;
+  if (side && extra.every(t => REX_MODIFIERS.has(t) || /^\d+$/.test(t) || (side === 'veg' && t === 'veg'))) return true;
   return S.length >= 2 && !extra.some(t => REX_DISH_TYPES.has(t));
 }
 // "Seasonal Vegetables", "Seasonal Side", "Vegetables": Rex's stand-in for the day's veg.
@@ -19331,8 +19355,21 @@ function doorRexPieces(text) {
 //   { status: 'same'|'changed'|'added'|'removed', role: 'main'|'side', kind, rex, door, via }.
 // vegRow: Rex's Veg lunch / Veg dinner cells for the meal. They name the "Seasonal" veg, and a DOOR side Rex's line
 // leaves out but the Veg row still lists stays.
-function doorRexAlignLine(rexText, doorText, vegRow) {
-  const rp = doorRexPieces(rexText), dp = doorRexPieces(doorText);
+function doorRexAlignLine(rexText, doorText, vegRow, opts) {
+  const SIDE = opts && opts.vegan ? 'veg' : true;
+  const dp = doorRexPieces(doorText);
+  // D2: "A and B" / "A & B" is "A, B" when each part is a dish DOOR's line already has (never a dish whose own name
+  // holds "and": that stays one piece unless DOOR names its parts as dishes).
+  const rp = [];
+  doorRexPieces(rexText).forEach(p => {
+    const i = rp.length;
+    const parts = /&|\band\b/i.test(p) ? p.split(/\s*(?:&|\band\b)\s*/i).map(q => q.trim()).filter(Boolean) : [];
+    const key = t => doorRexTokens(t).slice().sort().join(' ');
+    if (parts.length < 2 || dp.some(d => key(d) === key(p))) { rp.push(p); return; }
+    const used = new Set();
+    const ok = parts.every((q, j) => { const k = dp.findIndex((d, di) => !used.has(di) && doorRexSameDish(q, d, (i || j) ? SIDE : false)); if (k < 0) return false; used.add(k); return true; });
+    if (ok) parts.forEach(q => rp.push(q)); else rp.push(p);
+  });
   const vr = [];
   (vegRow || []).forEach(c => doorRexPieces(c).forEach(p => vr.push(p)));
   if (!rp.length) return { diffs: dp.map((p, i) => ({ status: 'same', role: i ? 'side' : 'main', kind: i ? doorRexKind(p) : 'main', rex: '', door: p, via: 'not on the sheet' })), merged: dp.slice(), empty: true };
@@ -19347,7 +19384,7 @@ function doorRexAlignLine(rexText, doorText, vegRow) {
   const rsx = rs.map(p => {
     const w = doorRexWildcard(p);
     if (!w) return { p, wild: null };
-    const onLine = q => rp.some(x => !doorRexWildcard(x) && doorRexSameDish(x, q, true));
+    const onLine = q => rp.some(x => !doorRexWildcard(x) && doorRexSameDish(x, q, SIDE));
     const pick = vr.findIndex((q, i) => !usedVr.has(i) && !onLine(q) && (w === 'veg' ? doorRexKind(q) === 'veg' : doorRexKind(q) !== 'starch'));
     if (pick >= 0) { usedVr.add(pick); return { p: vr[pick], wild: p, via: 'Veg row' }; }
     return { p: null, wild: p };
@@ -19356,7 +19393,7 @@ function doorRexAlignLine(rexText, doorText, vegRow) {
   const rest = [];
   rsx.forEach(x => {
     if (!x.p) { rest.push(x); return; }
-    const d = ds.find(d => !d.used && doorRexSameDish(x.p, d.p, true));
+    const d = ds.find(d => !d.used && doorRexSameDish(x.p, d.p, SIDE));
     if (d) { d.used = true; diffs.push({ status: 'same', role: 'side', kind: doorRexKind(d.p), rex: x.wild || x.p, door: d.p, via: x.via }); }
     else rest.push(x);
   });
@@ -19366,7 +19403,7 @@ function doorRexAlignLine(rexText, doorText, vegRow) {
     if (d.used) return;
     const k = doorRexKind(d.p);
     if (rest.some(x => x.p && !x.wild && (doorRexKind(x.p) === k || (k !== 'veg' && doorRexKind(x.p) !== 'veg')))) return;
-    if (vr.some(q => doorRexSameDish(q, d.p, true))) { d.used = true; diffs.push({ status: 'same', role: 'side', kind: k, rex: '', door: d.p, via: 'Veg row' }); }
+    if (vr.some(q => doorRexSameDish(q, d.p, SIDE))) { d.used = true; diffs.push({ status: 'same', role: 'side', kind: k, rex: '', door: d.p, via: 'Veg row' }); }
   });
   rest.filter(x => !x.p).forEach(x => {
     const d = ds.find(d => !d.used && doorRexKind(d.p) !== 'starch') || null;
@@ -19447,7 +19484,10 @@ function doorRexRecipeFor(piece, recipes, accept, known) {
   if (kn) { exact = list.find(r => r.recipeName === kn.recipeName) || null; if (exact) linkedAt = kn.where; }
   // The same dish under a longer recipe name: every word of the dish that says what it is is in the recipe's name
   // ("Teriyaki Chicken" → Teriyaki Chicken Legs; not "Roasted Sweet Potatoes" → Roasted Potatoes).
+  // D2: two different cooking words are two dishes (Sauteed Cabbage never takes Braised Cabbage and its Sulphites).
   const sameAs = r => { const R = doorRexTokens(r.recipeName); const core = T.filter(t => !REX_MODIFIERS.has(t));
+    const ct = doorRexCookWords(T), cr = doorRexCookWords(R);
+    if (ct && cr && ct !== cr) return false;
     return core.length > 0 && core.every(t => doorRexHas(R, t)) && !R.some(t => !doorRexHas(T, t) && REX_DISH_TYPES.has(t)); };
   const close = list.map(r => {
     const R = doorRexTokens(r.recipeName);
@@ -19507,7 +19547,7 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
       const key = week + '-' + day + '-' + period;
       const vegRow = period === 'breakfast' ? [] : R.vegRow;
       const reg = doorRexAlignLine(R.reg, D[period] || '', vegRow);
-      const veg = doorRexAlignLine(R.veg, D[period + '_veg'] || '', vegRow);
+      const veg = doorRexAlignLine(R.veg, D[period + '_veg'] || '', vegRow, { vegan: true });
       const plan = { key, week, day, period, lines: { reg, veg }, conflicts: [], newDishes: [], addFlags: [], removeFlags: [],
         swapWith: null, notes: [] };
       if (c.datesFrom) {
