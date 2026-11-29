@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.160';
+const DOOR_APP_VERSION = 'v31-standard.161';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -19501,10 +19501,9 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
   const week = rex && rex.week;
   const meals = [];
   if (!rex || !week) return { week, meals };
-  REX_DAYS.forEach((day, di) => {
-    ['breakfast', 'lunch', 'dinner'].forEach(period => {
+  // One meal of the sheet against one DOOR day (D1: a moved meal is planned again against the day it came from).
+  const planMeal = (day, di, period, D) => {
       const R = rex.days[day][period];
-      const D = (doorWeek && doorWeek[day]) || {};
       const key = week + '-' + day + '-' + period;
       const vegRow = period === 'breakfast' ? [] : R.vegRow;
       const reg = doorRexAlignLine(R.reg, D[period] || '', vegRow);
@@ -19533,6 +19532,19 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
       }
       plan.halal = halal;
       plan.pork = pork;
+      // D1 (HOUSE walkthrough fix plan 11.1): a main that changed with no moved meal behind it lists the kitchen plates
+      // the meal carries, to ask once whether each still fits. A plate whose words name a meat the new main does not
+      // starts on Clear (kitchen plates only: the halal and no-pork lines are never offered here).
+      plan.plateCheck = [];
+      if (plan.mainChanged) {
+        const newMeats = doorRexMeats(reg.merged[0] || '');
+        REX_PLATE_FIELDS.forEach(k => {
+          const t = String(D[period + '_' + k] || '').trim();
+          if (!t) return;
+          const odd = doorRexMeats(t).filter(f => newMeats.indexOf(f) < 0);
+          plan.plateCheck.push({ alt: k, text: t, clear: odd.length > 0, meats: odd });
+        });
+      }
       // Allergens: added from the new dishes, offered for removal when only a dish that left named them.
       const recipeOf = (piece, role) => doorRexRecipeFor(piece, c.recipes, c.accept ? r => c.accept(role, r) : null, c.known);
       const flagsOf = (piece, role) => { const rr = recipeOf(piece, role); return doorRexPieceFlags(piece, rr.exact || rr.same, c.toFlags); };
@@ -19595,18 +19607,80 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
       plan.choices = plan.status === 'ask' ? ['rotation'].concat(dated ? ['week'] : []).concat(['keep']) : [];
       plan.defaultChoice = plan.status === 'ask' ? 'rotation' : (plan.status === 'auto' ? 'rotation' : 'keep');
       plan.regText = regText;
-      meals.push(plan);
+      return plan;
+  };
+  REX_DAYS.forEach((day, di) => ['breakfast', 'lunch', 'dinner'].forEach(period => meals.push(planMeal(day, di, period, (doorWeek && doorWeek[day]) || {}))));
+  // D1 (HOUSE walkthrough fix plan 11, 11.1): meals that moved within the week. A move is a meal whose new main is the
+  // old main of exactly one other day in the same period (breakfast to breakfast, lunch to lunch), each move unique; a
+  // main that repeats in the week (on the sheet or in DOOR) is never a move. Moves that close into a cycle are one group
+  // (a pair, or the Wk2 Tue, Wed and Thu breakfasts). Each member is planned again against the day its meal came from,
+  // so the whole dish travels (its plates, halal and no-pork lines; Save copies it whole), and the group gets one answer,
+  // remembered as one. An older answer on one member never splits the group: it is asked again.
+  const mainPiece = (m, side) => { const x = m.lines.reg.diffs.find(d => d.role === 'main'); return x ? String(x[side] || '') : ''; };
+  const byKey = {};
+  meals.forEach(m => { byKey[m.key] = m; });
+  ['breakfast', 'lunch', 'dinner'].forEach(period => {
+    const ps = meals.filter(m => m.period === period);
+    const cand = ps.filter(m => m.mainChanged && m.status !== 'same');
+    const once = (txt, side) => txt && ps.filter(n => mainPiece(n, side) && doorRexSameDish(mainPiece(n, side), txt, false)).length === 1;
+    const next = {};
+    cand.forEach(m => {
+      const rm = mainPiece(m, 'rex');
+      if (!once(rm, 'rex')) return;
+      const src = ps.filter(n => n !== m && mainPiece(n, 'door') && doorRexSameDish(rm, mainPiece(n, 'door'), false));
+      if (src.length !== 1 || cand.indexOf(src[0]) < 0 || !once(mainPiece(src[0], 'door'), 'door')) return;
+      next[m.key] = src[0].key;
+    });
+    const into = {};
+    Object.keys(next).forEach(k => { into[next[k]] = (into[next[k]] || 0) + 1; });
+    Object.keys(next).forEach(k => { if (into[next[k]] > 1) delete next[k]; });
+    const seen = new Set();
+    Object.keys(next).forEach(start => {
+      if (seen.has(start)) return;
+      const cyc = [];
+      let k = start;
+      while (k && next[k] && cyc.indexOf(k) < 0) { cyc.push(k); k = next[k]; }
+      if (k !== start || cyc.length < 2) return;
+      cyc.forEach(x => seen.add(x));
+      const members = cyc.slice().sort((a, b) => REX_DAYS.indexOf(byKey[a].day) - REX_DAYS.indexOf(byKey[b].day));
+      const gkey = week + '-' + members.map(x => byKey[x].day).join('+') + '-' + period;
+      const re = members.map(x => {
+        const old = byKey[x], src = byKey[next[x]];
+        const np = planMeal(old.day, REX_DAYS.indexOf(old.day), period, (doorWeek && doorWeek[src.day]) || {});
+        np.moveFrom = src.day;
+        np.doorNow = { text: String((((doorWeek || {})[old.day]) || {})[period] || '') };   // what DOOR has on this day now
+        np.plateCheck = [];
+        return np;
+      });
+      const rexSig = re.map(m => m.rexSig).join(' || ');
+      const mem = c.remembered && c.remembered[gkey];
+      const kept = !!(mem && mem.answer === 'keep' && mem.rexSig === rexSig);
+      const dated = period !== 'breakfast' && re.every(m => m.date && (!c.today || m.date >= c.today));
+      const group = { key: gkey, members, period, rexSig };
+      re.forEach(np => {
+        np.group = group;
+        np.swapWith = members.length === 2 ? members.find(x => x !== np.key) : null;
+        np.status = kept ? 'kept' : 'ask';
+        if (kept) { np.keptAt = mem.at || ''; np.keptBy = mem.by || ''; } else { delete np.keptAt; delete np.keptBy; }
+        np.choices = kept ? [] : ['rotation'].concat(dated ? ['week'] : []).concat(['keep']);
+        np.defaultChoice = kept ? 'keep' : (dated ? 'week' : 'rotation');
+        meals[meals.indexOf(byKey[np.key])] = np;
+      });
     });
   });
-  // Two meals trading places: each one's new main is the other's old one. Kept to those dates by default.
-  meals.filter(m => m.status === 'ask' && m.mainChanged).forEach(m => {
-    const o = meals.find(n => n !== m && n.status === 'ask' && n.mainChanged && n.period !== 'breakfast' && m.period !== 'breakfast' &&
-      doorRexSameDish(m.lines.reg.diffs[0].rex, n.lines.reg.diffs[0].door, false) && doorRexSameDish(n.lines.reg.diffs[0].rex, m.lines.reg.diffs[0].door, false));
-    if (!o) return;
-    m.swapWith = o.key;
-    if (m.choices.indexOf('week') >= 0) m.defaultChoice = 'week';
-  });
   return { week, meals };
+}
+// D1: the kitchen plates the import asks about when a main changes (the meal's own, never the halal or no-pork lines).
+const REX_PLATE_FIELDS = ['gfAlt', 'softAlt', 'diabeticAlt', 'noDairyAlt', 'noEggAlt', 'blandAlt', 'anaphAlt', 'noProcessedAlt'];
+// The meats a dish's words name, by family. A plain sausage is pork unless another meat or a vegan word is named.
+const REX_MEAT_FAMILIES = [['chicken', /\bchicken\b|\bdrumsticks?\b|\bwings?\b/], ['beef', /\bbeef\b|\bsteak\b/], ['turkey', /\bturkey\b/],
+  ['pork', /\bpork\b|\bham\b|\bbacon\b|carnitas|al pastor/], ['fish', /\bfish\b|\bbasa\b|\btuna\b|\bsalmon\b|\btilapia\b|\bcod\b/],
+  ['lamb', /\blamb\b/], ['goat', /\bgoat\b/]];
+function doorRexMeats(text) {
+  const s = String(text || '').toLowerCase();
+  const out = REX_MEAT_FAMILIES.filter(f => f[1].test(s)).map(f => f[0]);
+  if (/\bsausages?\b/.test(s) && !out.length && !/\b(veg|vegan|vegetarian|tofu)\b/.test(s)) out.push('pork');
+  return out;
 }
 
 // The meal as it will be saved, for a plan and its answers: { fields, flags, slots, text, veg }. door: DOOR's day.
@@ -19736,13 +19810,13 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
     if (_plate) slots.plate = { flags: _plate };
     fields[p + '_slots'] = slots;
     if (plan.mainChanged) fields[p + '_noPorkAlt'] = '';
-    // The kitchen's alternatives, as answered (the review shows them when the main changes).
-    Object.keys(a.alts || {}).forEach(k => {
-      const v = String(a.alts[k] || '').trim();
-      if (k === 'softAlt') { fields[p + '_softAlt'] = v; fields[p + '_altMeals'] = v ? [{ text: v, type: 'soft', flags: {} }] : []; }
-      else fields[p + '_' + k] = v;
-    });
   }
+  // The kitchen's plates, as answered (the review asks about them when the main changes; D1: breakfast too).
+  Object.keys(a.alts || {}).forEach(k => {
+    const v = String(a.alts[k] || '').trim();
+    if (k === 'softAlt') { fields[p + '_softAlt'] = v; fields[p + '_altMeals'] = v ? [{ text: v, type: 'soft', flags: {} }] : []; }
+    else fields[p + '_' + k] = v;
+  });
   return { fields, flags, slots, text, veg: vegText, halal: halalText };
 }
 // "Keep DOOR's" answers across DOOR computers (2026-10-29, Jason: "make the Keep DOOR's answers sync across
@@ -19753,7 +19827,8 @@ function doorMergeRexAnswers(a, b) {
   const out = {};
   [a || {}, b || {}].forEach(src => Object.keys(src).forEach(k => {
     const v = src[k];
-    if (!/^[1-4]-(SUN|MON|TUES|WEDNES|THURS|FRI|SATUR)DAY-(breakfast|lunch|dinner)$/.test(k)) return;
+    // D1: a group of moved meals is remembered as one ("2-TUESDAY+WEDNESDAY+THURSDAY-breakfast").
+    if (!/^[1-4]-(SUN|MON|TUES|WEDNES|THURS|FRI|SATUR)DAY(\+(SUN|MON|TUES|WEDNES|THURS|FRI|SATUR)DAY)*-(breakfast|lunch|dinner)$/.test(k)) return;
     if (!v || typeof v !== 'object' || typeof v.at !== 'string' || (v.answer !== 'keep' && v.answer !== 'cleared')) return;
     if (!out[k] || v.at > out[k].at) out[k] = v;
   }));
@@ -21586,7 +21661,31 @@ function doorRexSlotWords(s) { return s ? String(s.displayText || s.manual || s.
 function doorRexKeptAnswers(m, root) {
   const read = root && typeof doorRexReadAnswers === 'function' ? doorRexReadAnswers(root) : null;
   if (read) return read[m.key] || { removeFlags: [], links: {}, ticks: {}, alts: {} };
-  return { removeFlags: m.removeDefault ? (m.removeFlags || []).slice() : [], links: {}, ticks: {}, alts: {} };
+  return { removeFlags: m.removeDefault ? (m.removeFlags || []).slice() : [], links: {}, ticks: {}, alts: doorRexPlateDefaults(m) };
+}
+// D1: the plates a changed main starts with: Keep writes the plate as it is, Clear writes it empty.
+function doorRexPlateDefaults(m) {
+  const out = {};
+  (m.plateCheck || []).forEach(pc => { out[pc.alt] = pc.clear ? '' : pc.text; });
+  return out;
+}
+// D1: what a cleared plate leaves its residents, in the plating sheet's words (DOOR_KITCHEN_ALT_NOT_MADE).
+function doorRexPlateFallback(alt) {
+  if (alt === 'softAlt') return 'Not named: soft residents eat the regular plate, noted “soft” (on a pork meal, the halal plate).';
+  return (typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[alt]) || 'Not named: its residents eat another plate.';
+}
+// D1: a moved meal as Save writes it: the whole dish copied from the day it came from (doorMealCopy), Rex's words and
+// the built ticks over it. Its plates, halal and no-pork lines are the copy's.
+function doorRexMovedMeal(copy, period, built) {
+  const whole = Object.assign({}, copy || {});
+  Object.keys((built && built.fields) || {}).forEach(k => { if (k.indexOf(period) === 0) whole[k.slice(period.length)] = built.fields[k]; });
+  whole._flags = built ? built.flags : whole._flags;
+  return whole;
+}
+// The day a meal is built from: its own, or for a moved meal (D1) the day it came from.
+function doorRexBuildDay(m, menu) {
+  const wk = ((menu || getMenuData() || {})[String(m.week)]) || {};
+  return (m.moveFrom ? wk[m.moveFrom] : wk[m.day]) || {};
 }
 function doorRexKeptModel(before, after, beforeFlags, afterFlags) {
   const lines = [];
@@ -21638,7 +21737,7 @@ function doorRexKeptFor(m, root, ctx) {
   try {
     const p = m.period, door = (((getMenuData() || {})[String(m.week)] || {})[m.day]) || {};
     const ans = doorRexKeptAnswers(m, root);
-    const built = doorRexBuildMeal(m, door, ans, ctx);
+    const built = doorRexBuildMeal(m, doorRexBuildDay(m), ans, ctx);
     const model = doorRexKeptModel(door[p + '_slots'] || {}, built.slots || {}, door[p + '_flags'] || {}, built.flags || {});
     return doorRexKeptReplacedHTML(model, ans.choice || (root ? null : m.defaultChoice));
   } catch (e) { console.warn('[DOOR] review summary', e); return ''; }
@@ -21721,16 +21820,7 @@ function doorRexQuestionHTML(m, idx) {
       '<input class="form-input" data-rex-halal="' + _escAttr(m.key) + '" value="' + _escAttr(H.result || '') + '" placeholder="e.g. Halal chicken sausage" style="font-size:12px;padding:3px 6px;width:100%;margin-top:3px;"></label>' +
       '<div style="font-size:11px;color:var(--muted);">Left empty, Halal residents get the plating sheet’s "Halal alternative" line for the supervisor to fill in.</div></div>';
   }
-  if (m.mainChanged && m.period !== 'breakfast') {
-    const day = ((getMenuData() || {})[String(m.week)] || {})[m.day] || {};
-    const alts = Object.assign({ gfAlt: day[m.period + '_gfAlt'] || '', softAlt: day[m.period + '_softAlt'] || '' }, doorKitchenAlternatives(day, m.period));
-    const labels = Object.assign({ softAlt: 'Soft' }, DOOR_KITCHEN_ALT_LABELS);
-    const keys = ['gfAlt', 'softAlt'].concat(DOOR_KITCHEN_ALT_FIELDS);
-    if (keys.some(k => alts[k])) {
-      notes += '<details class="rex-note" open><summary>The kitchen’s alternatives were written for “' + escapeHtml((L.reg.diffs[0] || {}).door || '') + '”. Change any that don’t fit the new dish (an empty box takes that plate off).</summary>' +
-        keys.map(k => '<label style="display:block;font-size:11px;margin-top:4px;">' + escapeHtml(labels[k] || k) + '<input class="form-input" data-rex-alt="' + _escAttr(m.key) + '" data-alt="' + _escAttr(k) + '" value="' + _escAttr(alts[k] || '') + '" style="font-size:12px;padding:3px 6px;width:100%;"></label>').join('') + '</details>';
-    }
-  }
+  notes += doorRexPlateCheckHTML(m);
   const choiceLabel = {
     rotation: ['Every cycle', 'change Wk' + m.week + ' ' + dayLabel(m.day) + ' ' + m.period + ' in the rotation'],
     week: ['This week only', m.date ? 'a swap on ' + formatShortDate(new Date(m.date + 'T12:00:00')) + '; the rotation stays' : 'a swap; the rotation stays'],
@@ -21741,6 +21831,57 @@ function doorRexQuestionHTML(m, idx) {
     '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">' + escapeHtml(doorRexMealTitle(m)) + '</div>' +
     '<div style="overflow-x:auto;"><table style="font-size:12px;border-collapse:collapse;width:100%;"><thead><tr><th></th><th style="text-align:left;padding:0 8px;color:var(--muted);font-weight:600;">Rex’s sheet</th><th style="text-align:left;padding:0 0 0 8px;color:var(--muted);font-weight:600;">DOOR now</th></tr></thead><tbody>' +
     row('Regular', L.reg) + row('Vegetarian', L.veg) + halalRow + '</tbody></table></div>' + doorRexKeptSlot(m) + notes + doorRexAddsHTML(m) + doorRexRemovalsHTML(m) +
+    '<div style="margin-top:6px;">' + choices + '</div></div>';
+}
+// D1: a changed main with no moved meal behind it asks once whether each kitchen plate still fits. A plate naming a meat
+// the new main does not starts on Clear, in red; each plate says what its residents get once cleared.
+function doorRexPlateCheckHTML(m) {
+  const pcs = m.plateCheck || [];
+  if (!pcs.length) return '';
+  const labels = Object.assign({ softAlt: 'Soft' }, typeof DOOR_KITCHEN_ALT_LABELS !== 'undefined' ? DOOR_KITCHEN_ALT_LABELS : {});
+  return '<div class="rex-note rex-plates" data-rex-plates="' + _escAttr(m.key) + '"><div>The kitchen’s plates were written for “' + escapeHtml((m.lines.reg.diffs[0] || {}).door || '') +
+    '”. Do they still fit “' + escapeHtml(m.lines.reg.merged[0] || '') + '”? A cleared plate can be named after Save, on the Menu page.</div>' +
+    pcs.map(pc => {
+      const nm = 'rex-pl-' + m.key + '-' + pc.alt;
+      const warn = pc.clear ? '<div style="color:var(--red-text, #b91c1c);font-weight:600;">Names ' + escapeHtml(pc.meats.join(', ')) + ', which the new main doesn’t.</div>' : '';
+      return '<div class="rex-plate" data-alt="' + _escAttr(pc.alt) + '" style="margin-top:6px;' + (pc.clear ? 'border-left:3px solid var(--red-text, #b91c1c);padding-left:6px;' : '') + '">' +
+        '<div><strong>' + escapeHtml(labels[pc.alt] || pc.alt) + ':</strong> ' + escapeHtml(pc.text) + '</div>' + warn +
+        '<label style="margin-right:12px;"><input type="radio" name="' + _escAttr(nm) + '" data-rex-plate="' + _escAttr(m.key) + '" data-alt="' + _escAttr(pc.alt) + '" data-text="' + _escAttr(pc.text) + '" value="keep"' + (pc.clear ? '' : ' checked') + '> Keep</label>' +
+        '<label><input type="radio" name="' + _escAttr(nm) + '" data-rex-plate="' + _escAttr(m.key) + '" data-alt="' + _escAttr(pc.alt) + '" data-text="' + _escAttr(pc.text) + '" value="clear"' + (pc.clear ? ' checked' : '') + '> Clear</label>' +
+        '<div style="font-size:11px;color:var(--muted);">Cleared: ' + escapeHtml(doorRexPlateFallback(pc.alt)) + '</div></div>';
+    }).join('') + '</div>';
+}
+// D1: meals that moved within the week, one item and one answer for the group. Each moved meal brings its whole dish.
+function doorRexGroupHTML(g, idx) {
+  const R = _rexReview;
+  const ms = g.members.map(k => R.plan.meals.find(n => n.key === k)).filter(Boolean);
+  const first = ms[0];
+  const days = ms.map(m => dayLabel(m.day)).join(', ');
+  const labels = Object.assign({ softAlt: 'Soft' }, typeof DOOR_KITCHEN_ALT_LABELS !== 'undefined' ? DOOR_KITCHEN_ALT_LABELS : {});
+  const wk = (getMenuData() || {})[String(first.week)] || {};
+  const rows = ms.map(m => {
+    const src = wk[m.moveFrom] || {};
+    const plates = REX_PLATE_FIELDS.filter(k => String(src[m.period + '_' + k] || '').trim()).map(k => labels[k] || k);
+    const lines = [src[m.period + '_halal'] ? 'halal line' : '', src[m.period + '_noPorkAlt'] ? 'no-pork line' : ''].filter(Boolean);
+    const brings = plates.concat(lines);
+    return '<tr><td style="padding:3px 8px 3px 0;white-space:nowrap;vertical-align:top;">' + escapeHtml(dayLabel(m.day)) + '</td>' +
+      '<td style="padding:3px 8px;vertical-align:top;">' + escapeHtml((m.doorNow || {}).text || '—') + '</td>' +
+      '<td style="padding:3px 0 3px 8px;vertical-align:top;"><mark style="background:#fef08a;color:#1f2937;padding:0 2px;border-radius:2px;">' + escapeHtml(m.lines.reg.merged.join(', ')) + '</mark>' +
+      ' <span style="color:var(--muted);">(from ' + escapeHtml(dayLabel(m.moveFrom)) + (brings.length ? ', with its ' + escapeHtml(brings.join(', ')) : '') + ')</span>' + doorRexKeptSlot(m) + '</td></tr>';
+  }).join('');
+  const choiceLabel = {
+    rotation: ['Every cycle', 'move them in the rotation, each meal whole'],
+    week: ['This week only', 'swaps on these dates; the rotation stays'],
+    keep: ['Keep DOOR’s', 'the sheet is out of date here; DOOR won’t ask again until these meals change on the sheet'],
+  };
+  const members = g.members.join(' ');
+  const choices = first.choices.map(c => '<label style="display:flex;gap:6px;align-items:baseline;font-size:12px;margin-top:3px;"><input type="radio" name="rex-gch-' + idx + '" data-rex-choice="' + _escAttr(g.key) + '" data-rex-members="' + _escAttr(members) + '" value="' + c + '"' + (c === first.defaultChoice ? ' checked' : '') + '><span><strong>' + choiceLabel[c][0] + '</strong> — ' + escapeHtml(choiceLabel[c][1]) + '</span></label>').join('');
+  return '<div class="rex-q rex-group" data-rex-group="' + _escAttr(g.key) + '" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px;">' +
+    '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">Wk' + first.week + ' ' + escapeHtml(g.period) + 's moved: ' + escapeHtml(days) + '</div>' +
+    '<div style="font-size:12px;margin-bottom:4px;">Rex’s sheet has these ' + (ms.length === 2 ? 'two meals trading days' : ms.length + ' meals in a new order') + '. Each moves with its plates, so no plate stays on a day whose main it no longer fits.</div>' +
+    '<div style="overflow-x:auto;"><table style="font-size:12px;border-collapse:collapse;width:100%;"><thead><tr><th></th><th style="text-align:left;padding:0 8px;color:var(--muted);font-weight:600;">DOOR now</th><th style="text-align:left;padding:0 0 0 8px;color:var(--muted);font-weight:600;">Rex’s sheet</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div>' +
+    (g.period === 'breakfast' ? '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Breakfast changes are every cycle: a one-week breakfast change prints nowhere yet.</div>' : '') +
     '<div style="margin-top:6px;">' + choices + '</div></div>';
 }
 function doorRexAutoHTML(m) {
@@ -21759,6 +21900,8 @@ function doorRenderRexWeekReview() {
   document.querySelectorAll('.rex-week-review').forEach(n => n.remove());
   const meals = R.plan.meals;
   const ask = meals.filter(m => m.status === 'ask'), auto = meals.filter(m => m.status === 'auto');
+  // D1: a group of moved meals is one item.
+  const askItems = ask.filter(m => !m.group || m.group.members[0] === m.key);
   const kept = meals.filter(m => m.status === 'kept'), same = meals.filter(m => m.status === 'same');
   const end = R.start ? new Date(R.start + 'T12:00:00') : null;
   if (end) end.setDate(end.getDate() + 6);
@@ -21777,10 +21920,10 @@ function doorRenderRexWeekReview() {
     R.cands.map(c => '<option value="' + c + '"' + (c === R.start ? ' selected' : '') + '>' + escapeHtml(formatShortDate(new Date(c + 'T12:00:00'))) + '</option>').join('') +
     '</select></label> <span style="color:var(--muted);">' + escapeHtml(dates) + (R.dateNote ? ' · ' + escapeHtml(R.dateNote) : '') + '</span></div>' +
     '<div style="font-size:12px;background:var(--warm);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:12px;">' +
-    '<strong>' + same.length + '</strong> meals match DOOR · <strong>' + auto.length + '</strong> veg change' + (auto.length === 1 ? '' : 's') + ' applied · <strong>' + ask.length + '</strong> to look at' +
+    '<strong>' + same.length + '</strong> meals match DOOR · <strong>' + auto.length + '</strong> veg change' + (auto.length === 1 ? '' : 's') + ' applied · <strong>' + askItems.length + '</strong> to look at' +
     (kept.length ? ' · <strong>' + kept.length + '</strong> kept as answered before' : '') +
     '<div style="color:var(--muted);margin-top:3px;">Rex’s allergen rows aren’t used: DOOR reads allergens from CODEX’s recipes and the dish names.</div></div>' +
-    (ask.length ? '<div style="font-size:13px;font-weight:700;margin:4px 0 8px;">To look at</div>' + ask.map((m, i) => doorRexQuestionHTML(m, i)).join('') : '') +
+    (ask.length ? '<div style="font-size:13px;font-weight:700;margin:4px 0 8px;">To look at</div>' + askItems.map((m, i) => m.group ? doorRexGroupHTML(m.group, i) : doorRexQuestionHTML(m, i)).join('') : '') +
     (auto.length ? '<div style="font-size:13px;font-weight:700;margin:12px 0 2px;">Steamed veg, applied without asking</div>' + auto.map(doorRexAutoHTML).join('') : '') +
     (kept.length ? '<div style="font-size:13px;font-weight:700;margin:12px 0 2px;">Kept DOOR’s, as answered before</div>' + kept.map(m => '<div style="font-size:12px;">' + escapeHtml(doorRexMealTitle(m)) +
       (m.keptAt ? ' <span style="color:var(--muted);">(' + escapeHtml(formatShortDate(new Date(m.keptAt))) + (m.keptBy ? ', ' + escapeHtml(m.keptBy) : '') + ')</span>' : '') + '</div>').join('') : '') +
@@ -21812,7 +21955,12 @@ function doorRenderRexWeekReview() {
 function doorRexReadAnswers(root) {
   const out = {};
   const get = k => (out[k] = out[k] || { removeFlags: [], links: {}, ticks: {}, alts: {} });
-  root.querySelectorAll('[data-rex-choice]:checked').forEach(el => { get(el.dataset.rexChoice).choice = el.value; });
+  root.querySelectorAll('[data-rex-choice]:checked').forEach(el => {
+    get(el.dataset.rexChoice).choice = el.value;
+    // D1: a group answer is each member's answer.
+    if (el.dataset.rexMembers) el.dataset.rexMembers.split(' ').filter(Boolean).forEach(k => { get(k).choice = el.value; });
+  });
+  root.querySelectorAll('[data-rex-plate]:checked').forEach(el => { get(el.dataset.rexPlate).alts[el.dataset.alt] = el.value === 'clear' ? '' : (el.dataset.text || ''); });
   root.querySelectorAll('[data-rex-auto-keep]').forEach(el => { get(el.dataset.rexAutoKeep).choice = el.checked ? 'keep' : 'rotation'; });
   root.querySelectorAll('[data-rex-remove]:checked').forEach(el => { get(el.dataset.rexRemove).removeFlags.push(el.value); });
   root.querySelectorAll('[data-rex-halal]').forEach(el => { get(el.dataset.rexHalal).halal = el.value; });
@@ -21842,18 +21990,25 @@ async function doorSaveRexWeek() {
   const remembered = loadRexWeekAnswers();
   const done = { rotation: [], week: [], keep: [] };
   let overlayChanged = false, swapsChanged = false;
+  // D1: a moved meal is copied whole from the day it came from, read before any meal of the week is written.
+  const moved = {};
+  R.plan.meals.forEach(m => { if (m.moveFrom) moved[m.key] = doorMealCopy(doorRexBuildDay(m, menu), m.period); });
   R.plan.meals.forEach(m => {
     if (m.status !== 'ask' && m.status !== 'auto') return;
     const a = answers[m.key] || { removeFlags: [], links: {}, ticks: {}, alts: {} };
     const choice = a.choice || m.defaultChoice;
+    const memKey = m.group ? m.group.key : m.key;   // D1: a group is remembered as one
+    const memSig = m.group ? m.group.rexSig : m.rexSig;
     if (choice === 'keep') {
-      remembered[m.key] = { rexSig: m.rexSig, answer: 'keep', at: new Date().toISOString(), by: getOperatorName() || '' };
+      remembered[memKey] = { rexSig: memSig, answer: 'keep', at: new Date().toISOString(), by: getOperatorName() || '' };
       done.keep.push(m);
       return;
     }
-    if (remembered[m.key] && remembered[m.key].answer === 'keep') remembered[m.key] = { answer: 'cleared', at: new Date().toISOString(), by: getOperatorName() || '' };
+    [memKey, m.key].forEach(k => { if (remembered[k] && remembered[k].answer === 'keep') remembered[k] = { answer: 'cleared', at: new Date().toISOString(), by: getOperatorName() || '' }; });
     const w = String(m.week), day = m.day, p = m.period;
-    const built = doorRexBuildMeal(m, (menu[w] || {})[day] || {}, a, ctx);
+    const built = doorRexBuildMeal(m, doorRexBuildDay(m, menu), a, ctx);
+    // The whole moved dish with Rex's words over it (its plates, halal and no-pork lines travel with it).
+    const whole = moved[m.key] ? doorRexMovedMeal(moved[m.key], p, built) : null;
     if (choice === 'week' && m.date && p !== 'breakfast') {
       const key = m.date + '-' + p;
       REVERTED_SWAP_KEYS.delete(key);
@@ -21864,6 +22019,7 @@ async function doorSaveRexWeek() {
         createdAt: new Date().toISOString(), site: getSelectedSite() || 'unknown',
         _flagsRaw: built.flags, _rotationSlot: m.week + '-' + day + '-' + p
       };
+      if (whole) swaps[key]._meal = whole;   // doorSwapWholeMeal reads it while its name is the swap's
       swapsChanged = true;
       done.week.push(m);
       return;
@@ -21872,8 +22028,11 @@ async function doorSaveRexWeek() {
     if (!overlay[w][day]) overlay[w][day] = {};
     const before = doorMealCopy(doorStoredMenuDay(overlay, w, day), p);
     const node = overlay[w][day];
-    Object.keys(built.fields).forEach(k => { node[k] = built.fields[k]; });
-    doorSetMealFlags(node, p, built.flags);
+    if (whole) doorWriteMealCopy(node, p, whole);
+    else {
+      Object.keys(built.fields).forEach(k => { node[k] = built.fields[k]; });
+      doorSetMealFlags(node, p, built.flags);
+    }
     const noted = doorNoteMealChange(overlay, w, day, p, before, 'Rex’s week sheet');
     // A rotation change replaces any upcoming swap of the slot, as Edit Menu's save does.
     doorSwapKeysForSlot(w, day, p, swaps).forEach(k => { delete swaps[k]; REVERTED_SWAP_KEYS.add(k); swapsChanged = true; });

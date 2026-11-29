@@ -51,7 +51,10 @@ test('U4-3 Keep DOOR’s says nothing changes; names are escaped', () => {
 });
 test('U4-4 it reads doorRexBuildMeal with the answers on screen, and redraws on every change', () => {
   const f = fn('doorRexKeptFor');
-  assert.match(f, /doorRexBuildMeal\(m, door, ans, ctx\)/);
+  // Re-pinned 2026-11-29 (D1, HOUSE walkthrough fix plan 11): a moved meal is built from the day it came from
+  // (doorRexBuildDay); the summary still compares with the meal as DOOR has it on its own day (door).
+  assert.match(f, /doorRexBuildMeal\(m, doorRexBuildDay\(m\), ans, ctx\)/);
+  assert.match(f, /doorRexKeptModel\(door\[p \+ '_slots'\]/);
   assert.match(fn('doorRexKeptAnswers'), /doorRexReadAnswers\(root\)/);
   assert.match(fn('doorRexKeptAnswers'), /m\.removeDefault \? \(m\.removeFlags \|\| \[\]\)\.slice\(\) : \[\]/, 'before the screen exists, the default ticks');
   const r = fn('doorRenderRexWeekReview');
