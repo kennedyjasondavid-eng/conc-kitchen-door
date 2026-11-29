@@ -53,6 +53,33 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — "Just on <date>" checks EXPO's lead time (A7 DOOR half, `v31-standard.153`)
+HOUSE walkthrough fix plan §3 A7, W4. HUB's reader (conc-kitchen-hub #83) and EXPO's producer (conc-kitchen-expo #696,
+`RECIPE_LEADS` and the Publish hold) come first. Within F1: DOOR warns and offers a date; how a dish is cooked stays EXPO's.
+- **The read** (`doorLoadHubLeads`): at Just on, EXPO's last published board (`hub_schedule.json` on HUB Pages,
+  anonymous, `doorDeliveryRead`, at most every 10 minutes): `RECIPE_LEADS { v: 1, leads: { recipeId: days } }`.
+  - A board without it reads "no cook times yet".
+  - A `v` other than 1 is refused out loud.
+  - An unreadable board says so.
+
+  In each of these cases the line is "EXPO plans it; if it is cooked ahead it may be too late", with no question asked.
+- **The check** (`doorLeadCheck`, pure): each box's dish (main, vegan, halal, sides, extras) by its `recipeId` only (a
+  wrong match is worse than none). A lead must be a whole number from 0 to 14. The first step is the date less the lead;
+  before today is late.
+- **The panel** (`doorLeadPanelHTML`, under the date choice) names the board's date and each dish:
+  - late: "starts 5 days ahead, on Fri, Nov 27, which has passed", with **Use the next turn (Wed, Dec 30)** (`doorJustOnNextTurn`,
+    `_doorJustOnLater`, 28 days on) and "or Save anyway: EXPO will hold it until it is planned";
+  - in time: "in time";
+  - no lead: the generic line.
+- **Save asks once** when a dish is late (`doorSaveJustOn`, now async): Save anyway / Use the next turn / Go back.
+- **Only what the change brings is checked:** a dish already in the every-week meal (by recipeId or words) is the
+  rotation chain, already started, and EXPO holds nothing for it (independent review P2-1). With nothing new the panel
+  says so. Save waits for a board still loading, and stops if another meal opened meanwhile (P2-2). Line versions and the
+  no-pork main are read; the Event Name is not a dish; the panel follows the boxes.
+- **Gate:** browser `tests/browser/a7_just_on_lead.mjs` (19, in CI), the walkthrough case (Butter Chicken Just on Wed Dec 2,
+  today Sat Nov 28, lead 5), and the review cases. Red on `main` (the functions are new). Coverage is about half the linked dishes until more
+  slots carry a `recipeId` (B7a).
+
 ## Recent (2026-11-29) — the copied floor comes off an answered plate (A3b, `v31-standard.152`)
 HOUSE walkthrough fix plan §3 A3b, ruling W1. The vegan and halal plates have always carried a floor copied from the
 regular meal's ticks (#63), so a vegan plate with egg-free dishes read EGGS from the chicken breading.

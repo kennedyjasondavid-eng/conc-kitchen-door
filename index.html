@@ -965,7 +965,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.152';
+const DOOR_APP_VERSION = 'v31-standard.153';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -5563,6 +5563,7 @@ function highlightHtml(value, query) {
 }
 
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
+  doorJustOnNextTurn: true,
   doorResolveHeldDay: true,
   slotKeepOldWords: true,
   slotLabelRead: true,
@@ -23092,6 +23093,8 @@ function stripDeclaredFreeAllergens(allergenStr, mealVeg) {
 
 let _LAST_SLOT_FLAGS = {};
 function updateSlotSummary() {
+  // A7 review fold P3: the lead panel follows the boxes while a date is chosen.
+  if (typeof _doorSaveWhen !== 'undefined' && _doorSaveWhen === 'date' && typeof doorRenderWhenChoice === 'function') { try { doorRenderWhenChoice(); } catch (e) {} }
   const slotFlags = buildUnionFlags();
   const cbPrefix = 'mc-edit-flag-';
   FLAG_DEFS.forEach(f => {
@@ -23737,6 +23740,8 @@ function doorJustOnTarget(editKey) {
   if (period !== 'lunch' && period !== 'dinner') return { refused: 'A one-date change is not available for breakfast.' };
   const d = typeof nextDateForSlot === 'function' ? nextDateForSlot(Number(week), day) : null;
   if (!d) return { refused: 'DOOR could not work out the next date of this meal.' };
+  // A7: the next turn (28 days on) when the cook for the next date cannot be ready.
+  if (typeof _doorJustOnLater !== 'undefined' && _doorJustOnLater) d.setDate(d.getDate() + _doorJustOnLater);
   const key = doorDateKey(d) + '-' + period;
   const label = d.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
   const sm = (typeof loadSpecialMeals === 'function' ? loadSpecialMeals() : {})[key];
@@ -23755,17 +23760,158 @@ function doorRenderWhenChoice() {
   el.innerHTML = '<div style="font-size:12px;color:var(--text-2, var(--muted));margin-bottom:4px;">This change is for:</div>'
     + btn('week', 'Every week', false) + btn('date', t.label ? 'Just on ' + t.label : 'Just on one date', !!t.refused)
     + (t.refused ? '<div class="door-when-refused" style="font-size:11px;color:var(--muted);margin-top:4px;">' + escapeHtml(t.refused) + '</div>'
-      : _doorSaveWhen === 'date' ? '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Only ' + escapeHtml(t.label) + ' changes. The every-week meal stays as it is.</div>' : '');
+      : _doorSaveWhen === 'date' ? '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Only ' + escapeHtml(t.label) + ' changes. The every-week meal stays as it is.</div>'
+        + (typeof doorLeadPanelHTML === 'function' ? doorLeadPanelHTML(t) : '') : '');
 }
 function doorSetSaveWhen(val) {
+  if (val !== 'date') _doorJustOnLater = 0;
   const t = doorJustOnTarget(mcMenuEditKey);
   _doorSaveWhen = val === 'date' && !t.refused ? 'date' : 'week';
+  if (_doorSaveWhen === 'date' && typeof doorLoadHubLeads === 'function') doorLoadHubLeads();
   doorRenderWhenChoice();
   if (typeof updateSlotSummary === 'function') updateSlotSummary();
 }
-function doorSaveJustOn(name, veg, flags) {
+// A7 (HOUSE walkthrough fix plan §3 A7, W4; 2026-11-29): lead time is checked where the change is made. At "Just on
+// <date>" DOOR reads the last board EXPO published (hub_schedule.json, HUB Pages, anonymous) for RECIPE_LEADS: the days
+// from the first prep or cook of each rotation chain to its service, keyed by recipeId. Each dish the change brings is
+// looked up by its box recipeId only (a wrong match is worse than none); a dish already in the meal is the rotation
+// chain, already started, and EXPO holds nothing for it, so it is not checked (review fold P2-1). A dish whose first
+// step day (the date less its lead) has passed offers the next turn, or Save anyway (EXPO holds it until it is planned).
+// A dish with no recipeId, or no lead, reads "EXPO plans it; if it is cooked ahead it may be too late". How and where it
+// is cooked stays with EXPO (F1). The panel names the board date: a stale board can be wrong, and the Publish hold in
+// EXPO is the backstop.
+var _doorJustOnLater = 0;
+var _doorHubLeads = { state: 'idle' };
+const DOOR_HUB_LEADS_TTL_MS = 10 * 60 * 1000;
+const DOOR_LEAD_SLOT_IDS = ['main', 'veganalt', 'mainalt', 'noporkalt', 'starch', 'vegside', 'xtra', 'vegextras', 'halalextras'];
+function doorLoadHubLeads(force) {
+  const h = _doorHubLeads;
+  if (!force && (h.state === 'loading' || (h.state !== 'idle' && h.at && Date.now() - h.at < DOOR_HUB_LEADS_TTL_MS))) return;
+  _doorHubLeads = { state: 'loading', at: Date.now() };
+  const done = (next) => { _doorHubLeads = Object.assign({ at: Date.now() }, next); try { doorRenderWhenChoice(); } catch (e) {} };
+  let url = null;
+  try { url = doorPagesUrl('kennedyjasondavid-eng/conc-kitchen-hub', 'hub_schedule.json'); } catch (e) {}
+  if (!url || typeof doorDeliveryRead !== 'function') { done({ state: 'unread' }); return; }
+  doorDeliveryRead(url).then(j => {
+    const rl = j && j.RECIPE_LEADS;
+    const board = j && typeof j._generated === 'string' ? j._generated : null;
+    if (!rl) return done({ state: 'none', board });
+    if (rl.v !== 1 || !rl.leads || typeof rl.leads !== 'object' || Array.isArray(rl.leads)) return done({ state: 'refused', board, v: rl.v });
+    done({ state: 'ok', board, leads: rl.leads });
+  }).catch(() => done({ state: 'unread' }));
+}
+// Pure: the dishes in the boxes against the leads. dateISO and todayISO are YYYY-MM-DD (noon-anchored arithmetic).
+// known: the dishes the meal already has (doorLeadKnownDishes of its every-week boxes), which are not checked.
+function doorLeadDishes(slots) {
+  const out = [];
+  DOOR_LEAD_SLOT_IDS.forEach(id => {
+    const s = slots && slots[id];
+    if (!s) return;
+    out.push(s);
+    // Review fold P3: a side line version (the vegan or halal plate gets another dish) carries its own recipe.
+    if (s.lines && typeof s.lines === 'object') ['vegan', 'halal'].forEach(l => { const v = s.lines[l]; if (v && v.mode === 'swap') out.push(v); });
+  });
+  return out.filter(s => String(s.displayText || s.recipeName || s.manual || '').trim());
+}
+function doorLeadDishKey(s) { return s.recipeId != null && String(s.recipeId) ? 'id:' + String(s.recipeId) : 'w:' + String(s.displayText || s.recipeName || s.manual || '').trim().toLowerCase(); }
+function doorLeadKnownDishes(slots) {
+  const k = new Set();
+  doorLeadDishes(slots).forEach(s => { k.add(doorLeadDishKey(s)); if (s.recipeName) k.add('n:' + String(s.recipeName).trim().toLowerCase()); });
+  return k;
+}
+function doorLeadCheck(slots, dateISO, todayISO, leads, known) {
+  const out = { late: [], inTime: [], unknown: [] };
+  const seen = new Set();
+  const at = (iso, days) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - days); return d; };
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  doorLeadDishes(slots).forEach(s => {
+    const dish = String(s.displayText || s.recipeName || s.manual).trim();
+    const key = doorLeadDishKey(s);
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (known && (known.has(key) || (s.recipeName && known.has('n:' + String(s.recipeName).trim().toLowerCase())))) return;
+    const rid = s.recipeId != null ? String(s.recipeId) : '';
+    const lead = rid && leads && Object.prototype.hasOwnProperty.call(leads, rid) && Number.isInteger(leads[rid]) && leads[rid] >= 0 && leads[rid] <= 14 ? leads[rid] : null;
+    if (lead == null) { out.unknown.push(dish); return; }
+    const first = at(dateISO, lead);
+    (iso(first) < todayISO ? out.late : out.inTime).push({ dish, lead, first: iso(first) });
+  });
+  return out;
+}
+function doorLeadDayLabel(isoDay) {
+  const d = new Date(isoDay + 'T12:00:00');
+  return d.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+function doorLeadToday() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function doorLeadState(t) {
+  const h = _doorHubLeads || { state: 'idle' };
+  if (!t || !t.key || h.state !== 'ok') return { h, check: null };
+  let known = null;
+  try { const [w, d, per] = String(mcMenuEditKey || '').split('-'); known = doorLeadKnownDishes(((getMenuData()[String(w)] || {})[d] || {})[per + '_slots'] || {}); } catch (e) { known = null; }
+  return { h, check: doorLeadCheck(typeof MEAL_SLOT_STATE !== 'undefined' ? MEAL_SLOT_STATE : {}, t.key.slice(0, 10), doorLeadToday(), h.leads, known) };
+}
+function doorLeadPanelHTML(t) {
+  const { h, check } = doorLeadState(t);
+  const box = (inner, red) => '<div class="door-lead-panel" style="font-size:11px;margin-top:6px;padding:6px 8px;border-radius:6px;border:1px solid '
+    + (red ? 'var(--red, #b91c1c)' : 'var(--border, #ccc)') + ';color:' + (red ? 'var(--red-text, #b91c1c)' : 'var(--text-2, var(--muted))') + ';">' + inner + '</div>';
+  const generic = 'EXPO plans it; if it is cooked ahead it may be too late.';
+  if (h.state === 'idle' || h.state === 'loading') return box('Checking EXPO’s board for cook times…');
+  if (h.state === 'unread') return box('EXPO’s board could not be read, so DOOR cannot say whether there is time. ' + generic);
+  if (h.state === 'none') return box('EXPO’s board carries no cook times yet. ' + generic);
+  if (h.state === 'refused') return box('EXPO’s board is a newer kind than this DOOR reads, so DOOR cannot check the cook times. ' + generic);
+  const when = h.board ? (() => { const d = new Date(h.board); return isNaN(d) ? '' : ' (published ' + d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString('en-CA', { hour: '2-digit', minute: '2-digit' }) + ')'; })() : '';
+  const lines = [];
+  if (!check.late.length && !check.inTime.length && !check.unknown.length) lines.push('<div>No new dish for this date: the meal keeps its usual cooks.</div>');
+  check.late.forEach(x => lines.push('<div><strong>' + escapeHtml(x.dish) + '</strong> starts ' + x.lead + ' day' + (x.lead === 1 ? '' : 's') + ' ahead, on ' + escapeHtml(doorLeadDayLabel(x.first)) + ', which has passed.</div>'));
+  check.inTime.forEach(x => lines.push('<div>' + escapeHtml(x.dish) + ': starts ' + escapeHtml(doorLeadDayLabel(x.first)) + ', in time.</div>'));
+  if (check.unknown.length) lines.push('<div>' + escapeHtml(check.unknown.join(', ')) + ': ' + generic + '</div>');
+  let actions = '';
+  if (check.late.length) {
+    const nt = doorLeadNextTurnLabel();
+    actions = '<div style="margin-top:6px;">' + (nt ? '<button type="button" class="btn btn-sm btn-primary" onclick="doorJustOnNextTurn()" style="margin-right:6px;">Use the next turn (' + escapeHtml(nt) + ')</button>' : '')
+      + '<span>or Save anyway: EXPO will hold it until it is planned.</span></div>';
+  }
+  return box('<div style="margin-bottom:2px;">EXPO’s board' + escapeHtml(when) + ':</div>' + lines.join('') + actions, check.late.length > 0);
+}
+function doorLeadNextTurnLabel() {
+  const keep = _doorJustOnLater;
+  try { _doorJustOnLater = keep + 28; const t = doorJustOnTarget(mcMenuEditKey); return t.refused ? '' : t.label; } catch (e) { return ''; } finally { _doorJustOnLater = keep; }
+}
+function doorJustOnNextTurn() {
+  const keep = _doorJustOnLater;
+  _doorJustOnLater = keep + 28;
   const t = doorJustOnTarget(mcMenuEditKey);
+  if (t.refused) { _doorJustOnLater = keep; showToast('Not changed: ' + t.refused, 'error'); }
+  doorRenderWhenChoice();
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+}
+async function doorSaveJustOn(name, veg, flags) {
+  let t = doorJustOnTarget(mcMenuEditKey);
   if (t.refused) { showToast('Not saved: ' + t.refused, 'error'); if (typeof doorSetSaveStatus === 'function') doorSetSaveStatus('Not saved: ' + t.refused, true); return false; }
+  // A7: a dish whose first step day has passed is asked about once: Save anyway, the next turn, or go back. A board
+  // still loading is waited for (review fold P3); the meal open now must be the one Save started on (P2-2).
+  const editKey = mcMenuEditKey;
+  const editSession = typeof _doorMenuDraftBaseline !== 'undefined' ? _doorMenuDraftBaseline : null;
+  const stillOpen = () => mcMenuEditKey === editKey && (!editSession || _doorMenuDraftBaseline === editSession);
+  if (typeof _doorHubLeads !== 'undefined' && (_doorHubLeads.state === 'loading' || _doorHubLeads.state === 'idle')) {
+    if (_doorHubLeads.state === 'idle' && typeof doorLoadHubLeads === 'function') doorLoadHubLeads();
+    for (let i = 0; i < 90 && (_doorHubLeads.state === 'loading' || _doorHubLeads.state === 'idle'); i++) await new Promise(r => setTimeout(r, 100));
+    if (!stillOpen()) return false;
+  }
+  const lc = typeof doorLeadState === 'function' ? doorLeadState(t).check : null;
+  if (lc && lc.late.length && typeof doorAsk === 'function') {
+    const nt = doorLeadNextTurnLabel();
+    const ans = await doorAsk({ title: 'Not enough time to cook it for ' + t.label + '?',
+      lines: lc.late.map(x => x.dish + ' starts ' + x.lead + ' day' + (x.lead === 1 ? '' : 's') + ' ahead, on ' + doorLeadDayLabel(x.first) + ', which has passed.')
+        .concat(['Saved anyway, EXPO holds it until it is planned, and HUB shows it as needing a plan.']),
+      cancelLabel: 'Go back', goLabel: 'Save anyway', altLabel: nt ? 'Use the next turn (' + nt + ')' : undefined });
+    if (!stillOpen()) return false;
+    if (ans === 'alt') {
+      _doorJustOnLater += 28;
+      t = doorJustOnTarget(mcMenuEditKey);
+      if (t.refused) { showToast('Not saved: ' + t.refused, 'error'); doorRenderWhenChoice(); return false; }
+    } else if (ans !== true) { doorRenderWhenChoice(); return false; }
+  }
   const { week, day, period, key, label } = t;
   const pnh = typeof doorPorkNeverHalal === 'function' ? doorPorkNeverHalal : (f => f);
   // The whole meal as the every-week Save would write it, read back through the menu reader (as doorDraftPlateFacts).
@@ -24903,6 +25049,7 @@ function openMenuEdit(week, day, period) {
     mainAlt: { text: String(dayData[period + '_mainAlt'] || ''), slots: doorLineWordMap('mainAlt') },
   };
   _doorSaveWhen = 'week';   // S6a: every meal opens on Every week
+  _doorJustOnLater = 0;   // A7: and on the next date
   if (typeof doorRenderWhenChoice === 'function') doorRenderWhenChoice();
   // S5c (D3): the meat each main box named and the dishes when the meal opened; Save asks about halal only when the meat changed.
   if (typeof _doorSaveAskAtOpen !== 'undefined') _doorSaveAskAtOpen = doorSaveAskSnapshot();
