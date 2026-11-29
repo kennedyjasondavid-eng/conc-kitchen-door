@@ -53,6 +53,59 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — C1 / C4 independent review (SHIP WITH FIXES), folded (DOOR #308)
+- **P2-1:** the Needs Review tag list no longer answers on its own (a key press or a mis-pick on a closed list did):
+  **Use this tag** answers, and "+ another tag" has its **Add**. A tag the change already has answers nothing ("already
+  on this change. Pick what the words mean"; `nrTagAlreadyThere`).
+- **P2-2:** Undo puts back the room's learned entry as it was before the answer (kept with the answer in `concNRApplied`
+  as `learnedBefore`), sends `learned_nr.json` and logs "Import answer undone"; "+ another tag" undoes quietly
+  (`nrUndoReview(room, { quiet })`) and answers again with `nrDoneReview(room, { learnedBefore, logOnly })`, so the
+  learned file is written and sent once and only the new tag is logged.
+- **P2-3:** a Menu Config card reads "soft plate set" when the soft plate is in the alternatives list (`_altMeals` type
+  soft), and shows no soft badge on a meal marked none needed (`doorSoftBadgeState`; 26 meals read "not named" before).
+- **P3:** labels for the routing-invalid, meal-unavailable and plating-unavailable skips (else "this computer didn't send
+  it"); a viewing key or another site says it once; the menu-changed advisory reads "Sent, confirmation pending";
+  a second import the same day starts its rooms fresh; "+ another tag" with no change queued says so and writes
+  nothing; a per-word Not applicable stays when a tag is added.
+- **Gates:** `c1_daily_update_words_gate` 12 (3b–3d new), browser `c1_daily_update` 21 (ArrowDown answers nothing; +
+  another tag then Undo leaves the learned entry as before), `c4_status_shape_gate` (the advisory's old words).
+
+## Recent (2026-11-29) — one status shape for sending (C4, `v31-standard.160`)
+HOUSE walkthrough fix plan §5 C4 (Jason, 2026-11-29: approved). A change reads **Saved on this computer** until it
+reaches the kitchen, then **In the kitchen hh:mm**, or **Not sent: why** (and, when it is still owed, "Saved on this
+computer."); a commit not yet seen reads **Sent, confirmation pending (hh:mm)**. DOOR keeps its own verbs (Save, Send to
+kitchen, Generate).
+- **One owner:** `doorStatusWords(state, { what, why, at, kept, next })` with its words in `doorStatusTable()` (a
+  function, so a line written while the page loads never meets it unset), inside the publish-validation core. Every
+  send status line reads it: the sync bar after a send, a skip, a failure or offline; the Save footer (B1); side sends
+  (`sidePublish`, `notePublishSkipped`); the publish status line (`_doPublishToGitHub`, the write guards); the delivery
+  line (`doorDeliveryRender`: "In the kitchen hh:mm", EXPO accepted); Generate without a key; the menu Save message;
+  the rules page's unsent changes. A blocked publish now reads "Not sent: a data check needs attention" (it said the
+  kitchen update was pending, though nothing went). The old forms ("Not sent to the kitchen —", "Committed — kitchen
+  delivery pending", "Available to the kitchen", "Saved on this computer only") are gone.
+- **Gate:** `tests/c4_status_shape_gate.mjs` (5, red 5/5 on `main` `fd2472f`): the shapes, no old form left, no status
+  phrase written outside the owner, the places that read it. Gates that run a send path in a narrow sandbox load the
+  owner through `tests/helpers/status_words_src.mjs`. Re-pinned with dated notes: `door-smoke` (the publish flow, the
+  publishAndSync and atomic harnesses, the plain-language list), `menu_save_message_gate`, and the sandboxes of
+  `delivery_strip_b1_gate`, `kitchen_reader_gate`, `make_permanent_whole_dish_gate`, `slot_swap_whole_meal_gate`.
+
+## Recent (2026-11-29) — the daily update answers on a pick; the import says what comes next (C1, `v31-standard.159`)
+HOUSE walkthrough fix plan §5 C1 (friction log 95–97, 5, 35).
+- **Needs Review answers on a pick** (`nrQuickAnswer`, `nrPickTag`): "It means:" a tag answers the item at once, and
+  so do **Keep as a service note** and **Not applicable** (it took Known tag, a tag, + Add and Done). An answered item
+  says **Undo** and offers "+ another tag" (`nrAddAnother`: the answer is put back and given again with both, so one
+  Undo takes both off). Through `nrDoneReview`, so A0 holds: the answer lands on the queued change, never the old
+  resident's record. Words read one by one ("Which did intake mean?") keep the Add / Done path. The unread list stays
+  until Generate clears it, so the last answer keeps its Undo and its words; counts read `doorNrUnansweredCount`.
+- **The import:** "You'll answer these on the next screen before the sheets are made" (it said "won't block you");
+  one continue button, "Add to the queue, then answer N words →" (the count chip beside it is gone); a room listed
+  twice in the same words is one row, not a question (`importRowWords`, `importDuplicateGroups`); a queued intake whose
+  meal list says anaphylactic reads "Anaphylactic? Generate asks" in red on Review, never "Auto".
+- **Menu Config:** a card names three or fewer allergens (more are counted); the soft badge reads "soft plate set" or
+  "soft plate not named". The Active swaps banner shows Revert first, Make Permanent no longer the loud one.
+- **Gates:** `tests/c1_daily_update_words_gate.mjs` (9, red 9/9 on `main` `fd2472f`) and browser
+  `tests/browser/c1_daily_update.mjs` (13 at 1280 and 390 px, in CI; stops at boot on `main`).
+
 ## Recent (2026-11-29) — B1–B4 independent review (SHIP WITH FIXES), folded (DOOR #307)
 - **P1-1:** a Save whose change A10 held (the publish merge kept the kitchen copy, the commit still landed) read "In the
   kitchen". The publish result now carries the held days (`_heldDays` from `inputs.overlayMerge.held`), and the footer reads

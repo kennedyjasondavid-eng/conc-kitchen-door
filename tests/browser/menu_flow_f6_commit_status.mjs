@@ -1,3 +1,4 @@
+// Re-pinned 2026-11-29 (C4, the one status shape): "Available to the kitchen" reads "In the kitchen hh:mm", "Committed … pending" reads "Sent, confirmation pending (hh:mm)".
 // A known Git success and an uncertain/lost PATCH response are distinct facts.
 import {harness,sourceHash} from './menu_flow_f6_harness.mjs';
 let pass=0,fail=0;
@@ -36,10 +37,10 @@ try {
   const landed=b.remote.head,ui=await b.ui(),state=await b.page.evaluate(()=>({outbox:doorOutboxRead(),overlay:JSON.parse(localStorage.getItem('concMenuBase')||'{}'),quota:window.__f6QuotaHits||0}));
   const known=mode!=='uncertain-patch';
   check('K1 '+mode+' actual commit lands with the intended acknowledgement distinction',b.remote.visibleWrites.length===1&&(known?patchResponses===1:patchResponses===0)&&(mode!=='ref-read'||failedReads>0)&&(mode!=='receipt-quota'||state.quota>0),{writes:b.remote.visibleWrites.length,patchResponses,failedReads,quota:state.quota});
-  const honestPending=text=>/Committed/i.test(text)&&/pending|receipt|confirmation/i.test(text)&&!/couldn[’']t send|not sent|Available to the kitchen|EXPO accepted|Sent to the kitchen/i.test(text);
+  const honestPending=text=>/Sent, confirmation pending/i.test(text)&&/pending|receipt|confirmation/i.test(text)&&!/couldn[’']t send|not sent|In the kitchen \d|EXPO accepted|Sent to the kitchen/i.test(text);
   check('K2 '+mode+' normal wrapper describes known commit or genuine uncertainty truthfully',known?
     honestPending(ui.status)&&honestPending(ui.sync):
-    !/Committed|Available to the kitchen|EXPO accepted this update|Sent to the kitchen/i.test(ui.status+' '+ui.sync),{status:ui.status,sync:ui.sync});
+    !/Sent, confirmation pending|In the kitchen \d|EXPO accepted this update|Sent to the kitchen/i.test(ui.status+' '+ui.sync),{status:ui.status,sync:ui.sync});
   check('K3 '+mode+' unacknowledged local intent and menu remain recoverable',state.overlay?.['2']?.FRIDAY?.dinner==='F6 commit-status '+mode&&JSON.stringify(state.outbox).includes('F6 commit-status '+mode),state);
   failRef=false;b.remote.afterPatch=null;
   if(mode==='receipt-quota')await b.page.evaluate(()=>window.__f6RestoreStorage());

@@ -1,3 +1,4 @@
+// Re-pinned 2026-11-29 (C4, the one status shape): "Available to the kitchen" reads "In the kitchen hh:mm", "Committed … pending" reads "Sent, confirmation pending (hh:mm)".
 // Delivery observation must not become a new delay in the actual save queue.
 import {harness,clone,sourceHash} from './menu_flow_f6_harness.mjs';
 let pass=0,fail=0;
@@ -27,7 +28,7 @@ try {
  check('Q2 A commit acknowledgement completes independently of anonymous delivery',firstDone,{firstDone});
  check('Q3 newer B commits and returns while A delivery remains unresolved',secondDone&&b.remote.visibleWrites.length===2&&headBeforeRelease!==headA&&whileHeld.now===clockAt,{secondDone,writes:b.remote.visibleWrites.length,headA,headBeforeRelease,now:whileHeld.now,clockAt});
  check('Q4 B durable receipt and local acknowledgement are current before any response',recordBefore?.committedSha===headBeforeRelease&&headBeforeRelease!==headA&&whileHeld.transaction?.head===headBeforeRelease&&whileHeld.outbox.length===0,{record:recordBefore?.committedSha,transaction:whileHeld.transaction,outbox:whileHeld.outbox});
- check('Q5 saved status is truthful pending while delivery is unavailable',/Committed/.test(ui.status+' '+ui.sync)&&/pending/.test(ui.status+' '+ui.sync)&&!/Available to the kitchen|EXPO accepted this update|Sent to the kitchen/.test(ui.status+' '+ui.sync),{status:ui.status,sync:ui.sync});
+ check('Q5 saved status is truthful pending while delivery is unavailable',/Sent, confirmation pending/.test(ui.status+' '+ui.sync)&&/pending/.test(ui.status+' '+ui.sync)&&!/In the kitchen \d|EXPO accepted this update|Sent to the kitchen/.test(ui.status+' '+ui.sync),{status:ui.status,sync:ui.sync});
  release();const results=await Promise.all([first,second]);await b.settle();
  const final=await b.record(),headB=b.remote.head;
  check('Q6 delayed A serving proof cannot certify the newer B record',results.every(r=>r.ok===true)&&headB!==headA&&final?.committedSha===headB&&final?.served===null&&final?.consumed===null,{results,headA,headB,record:final});

@@ -1,3 +1,4 @@
+// Re-pinned 2026-11-29 (C4, the one status shape): "Available to the kitchen" reads "In the kitchen hh:mm", "Committed … pending" reads "Sent, confirmation pending (hh:mm)".
 // Independent F6 release supplement: a known newer public occurrence never rewinds.
 import {harness,clone,sourceHash,FAMILIES} from './menu_flow_f6_harness.mjs';
 let pass=0,fail=0;
@@ -11,7 +12,7 @@ const edit=async(box,text)=>box.page.evaluate(text=>{
   localStorage.setItem('concMenuBase',JSON.stringify(overlay));doorOutboxAppend('F6 served ordering edit','pending');
 },text);
 const state=async box=>({record:await box.record(),view:await box.ui(),fresh:await box.page.evaluate(()=>doorDeliveryFresh(doorDeliveryCurrent()?.served))});
-const pending=s=>!s.fresh&&!/Available to the kitchen|EXPO accepted this update/i.test(s.view.status+' '+s.view.sync);
+const pending=s=>!s.fresh&&!/In the kitchen \d|EXPO accepted this update/i.test(s.view.status+' '+s.view.sync);
 const retains=(s,prior)=>same(s.record?.served?.publication,prior.served.publication)&&s.record?.served?.inputRevision===prior.served.inputRevision&&s.record?.served?.observedAt===prior.served.observedAt;
 console.log('F6 source '+sourceHash);const h=await harness();
 try {
@@ -55,7 +56,7 @@ try {
   const filesC=clone(b.remote.files),flowC=filesC['menu_current.json']._meta.flow;
   check('H12 real later revert C advances B and preserves actual publication semantics',b.remote.visibleWrites.length===2&&flowC.publication.epoch===flowB.publication.epoch&&flowC.publication.sequence>flowB.publication.sequence&&flowC.inputRevision!==flowB.inputRevision,{flowB,flowC,writes:b.remote.visibleWrites.length});
   a.delivery.files=clone(filesC);a.delivery.expo=proof(flowC);await a.recheck();const later=await state(a);
-  check('H13 a genuinely higher coherent C restores current serving and exact consumption',later.fresh&&same(later.record?.served?.publication,flowC.publication)&&same(later.record?.consumed?.publication,flowC.publication)&&/Available to the kitchen/.test(later.view.status),later);
+  check('H13 a genuinely higher coherent C restores current serving and exact consumption',later.fresh&&same(later.record?.served?.publication,flowC.publication)&&same(later.record?.consumed?.publication,flowC.publication)&&/In the kitchen \d/.test(later.view.status),later);
   check('H14 delivery checks and causal recovery never manufacture content commits',a.remote.visibleWrites.length===1&&b.remote.visibleWrites.length===2,{a:a.remote.visibleWrites.length,b:b.remote.visibleWrites.length});
   check('H15 all real-publisher ordering cases have no runtime errors or unsupported writes',[a,b].every(box=>box.errors.length===0&&box.illegal.length===0),[a,b].map(box=>({errors:box.errors,illegal:box.illegal})));
 } finally {await h.close();}

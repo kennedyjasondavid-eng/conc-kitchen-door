@@ -1,3 +1,4 @@
+// Re-pinned 2026-11-29 (C4, the one status shape): "Available to the kitchen" reads "In the kitchen hh:mm", "Committed … pending" reads "Sent, confirmation pending (hh:mm)".
 // Independent food/data supplement: observed authority precedes full serving proof.
 import {harness,clone,sourceHash} from './menu_flow_f6_harness.mjs';
 let pass=0,fail=0;
@@ -11,9 +12,9 @@ const edit=async(box,text)=>box.page.evaluate(text=>{
  localStorage.setItem('concMenuBase',JSON.stringify(overlay));doorOutboxAppend('F6 observed authority edit','pending');
 },text);
 const state=async box=>({record:await box.record(),view:await box.ui(),fresh:await box.page.evaluate(()=>doorDeliveryFresh(doorDeliveryCurrent()?.served))});
-const pending=s=>!s.fresh&&!/Available to the kitchen|EXPO accepted this update/i.test(s.view.status+' '+s.view.sync);
+const pending=s=>!s.fresh&&!/In the kitchen \d|EXPO accepted this update/i.test(s.view.status+' '+s.view.sync);
 const retained=(s,prior)=>same(s.record?.served?.publication,prior.served.publication)&&s.record?.served?.inputRevision===prior.served.inputRevision&&s.record?.served?.observedAt===prior.served.observedAt;
-const current=(s,flow)=>s.fresh&&same(s.record?.served?.publication,flow.publication)&&s.record?.served?.inputRevision===flow.inputRevision&&/Available to the kitchen/.test(s.view.status+' '+s.view.sync);
+const current=(s,flow)=>s.fresh&&same(s.record?.served?.publication,flow.publication)&&s.record?.served?.inputRevision===flow.inputRevision&&/In the kitchen \d/.test(s.view.status+' '+s.view.sync);
 console.log('F6 source '+sourceHash);const h=await harness();
 try {
  const a=await h.boot();await a.publish();const filesA=clone(a.remote.files),flowA=filesA['menu_current.json']._meta.flow;

@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { createSingleContextLockManager } from './helpers/single_context_lock_manager.mjs';
 import { fileURLToPath } from 'node:url';
+import { statusWordsSource } from './helpers/status_words_src.mjs';   // C4 (2026-11-29): send paths read the one status shape
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -503,7 +504,7 @@ function loadPublishAndSyncHarness(options = {}) {
   };
   vm.createContext(context);
   vm.runInContext(
-    'var _doorPublishInFlight = false;\nvar _doorConnectCardOpen = false;\n' +
+    statusWordsSource(html) + 'var _doorPublishInFlight = false;\nvar _doorConnectCardOpen = false;\n' +
       extractFunctionBlock(html, 'doorDeliveryFresh') + '\n' +
       extractFunctionBlock(html, 'doorDeliveryCanVerify') + '\n' +
       extractFunctionBlock(html, 'doorDeliveryRender') + '\n' + extractFunctionBlock(html, 'publishAndSync'),
@@ -1912,16 +1913,16 @@ test('publish flow shim reports committed pending until delivery is observed', a
   ]);
   assert.equal(result.ok, true);
   assert.equal(Object.prototype.hasOwnProperty.call(result, 'advisory'), false);
-  assert.match(harness.statusEl.textContent, /Committed — kitchen delivery pending/);
+  assert.match(harness.statusEl.textContent, /Sent, confirmation pending \(.+\): kitchen delivery not confirmed yet/);   // re-pinned 2026-11-29 (C4): the one status shape
   assert.equal(harness.statusEl.style.color, 'var(--muted)');
-  assert.match(lastSync.message, /Committed — kitchen delivery pending/);
+  assert.match(lastSync.message, /Sent, confirmation pending/);   // re-pinned 2026-11-29 (C4): the one status shape
   assert.equal(lastSync.color, 'var(--muted)');
   const receipt = harness.context.doorDeliveryCurrent();
   assert.equal(receipt.served, null, 'a successful Git commit is not delivery evidence');
   assert.ok(harness.deliveryReads.length > 0, 'the real verifier attempted public reads');
   harness.context.doorDeliverySave({ ...receipt, served: { observedAt: new Date().toISOString() } });
   harness.context.doorDeliveryRender();
-  assert.match(harness.statusEl.textContent, /Available to the kitchen/);
+  assert.match(harness.statusEl.textContent, /In the kitchen \d/);   // re-pinned 2026-11-29 (C4): the one status shape
   // Re-pinned 2026-11-13 (readable themes, v31-standard.72): the sync bar and publish status keep their meaning (green sent,
   // red not sent), named by the theme-aware colours: green var(--forest-text), red var(--danger-ink, #b91c1c).
   assert.equal(harness.statusEl.style.color, 'var(--forest-text)');
@@ -1961,9 +1962,9 @@ test('publish flow shim builds menu and routing from pre-merged cloud overlay', 
 
   assert.equal(result.ok, true);
   assert.equal(Object.prototype.hasOwnProperty.call(result, 'advisory'), false);
-  assert.match(harness.statusEl.textContent, /Committed — kitchen delivery pending/);
+  assert.match(harness.statusEl.textContent, /Sent, confirmation pending \(.+\): kitchen delivery not confirmed yet/);   // re-pinned 2026-11-29 (C4): the one status shape
   assert.equal(harness.statusEl.style.color, 'var(--muted)');
-  assert.match(lastSync.message, /Committed — kitchen delivery pending/);
+  assert.match(lastSync.message, /Sent, confirmation pending/);   // re-pinned 2026-11-29 (C4): the one status shape
   assert.equal(lastSync.color, 'var(--muted)');
   assert.equal(overlayPush.content['1'].TUESDAY.dinner, 'Cloud dinner');
   assert.equal(JSON.parse(harness.storage.concMenuBase)['1'].TUESDAY.dinner, 'Cloud dinner');
@@ -1994,9 +1995,9 @@ test('publish flow shim keeps a held transaction red when overlay days are merge
 
   assert.equal(result.skipped, true);
   assert.equal(result.reason, 'blocked');
-  assert.match(harness.statusEl.textContent, /kitchen update is pending/);
+  assert.match(harness.statusEl.textContent, /Not sent: a data check needs attention\. Saved on this computer/);   // re-pinned 2026-11-29 (C4)
   assert.equal(harness.statusEl.style.color, 'var(--danger-ink, #b91c1c)');
-  assert.match(lastSync.message, /kitchen update is pending/);
+  assert.match(lastSync.message, /Not sent: a data check needs attention/);   // re-pinned 2026-11-29 (C4)
   assert.equal(lastSync.color, 'var(--danger-ink, #b91c1c)');
   // L11104: a blocked publish must NOT persist the cloud-merged overlay locally,
   // so concMenuBase stays at the pre-publish value (not ahead of what published).
@@ -2110,7 +2111,7 @@ test('publishAndSync keeps a committed auto-publish pending until delivery is ob
   await new Promise((r) => setTimeout(r, 10));
   const last = h.syncBars.at(-1);
   assert.equal(last.color, 'var(--muted)');
-  assert.match(last.message, /Committed — kitchen delivery pending/);
+  assert.match(last.message, /Sent, confirmation pending/);   // re-pinned 2026-11-29 (C4): the one status shape
 });
 
 test('publishAndSync paints freshly observed delivery green', async () => {
@@ -2119,7 +2120,7 @@ test('publishAndSync paints freshly observed delivery green', async () => {
   } });
   await h.context.publishAndSync('generate');
   assert.equal(h.syncBars.at(-1).color, 'var(--forest-text)');
-  assert.match(h.syncBars.at(-1).message, /Available to the kitchen/);
+  assert.match(h.syncBars.at(-1).message, /In the kitchen \d/);   // re-pinned 2026-11-29 (C4): the one status shape
 });
 
 test('publishAndSync keeps the standing banner out of failure mode until the send finishes', async () => {
@@ -2136,7 +2137,7 @@ test('publishAndSync keeps the standing banner out of failure mode until the sen
   await operation;
   assert.equal(h.context._doorPublishInFlight, false, 'the in-progress marker clears after a terminal result');
   assert.equal(h.promptStates.at(-1), false, 'the banner rerenders after success can be verified');
-  assert.match(h.syncBars.at(-1).message, /Committed — kitchen delivery pending/);
+  assert.match(h.syncBars.at(-1).message, /Sent, confirmation pending/);   // re-pinned 2026-11-29 (C4): the one status shape
 });
 
 test('standing banner treats newer generated work as pending only after an active send ends', () => {
@@ -2211,9 +2212,9 @@ test('publish flow shim routes builder failures through visible publish failure 
     /builder exploded/
   );
 
-  assert.match(harness.statusEl.textContent, /Couldn.t send to the kitchen/);
+  assert.match(harness.statusEl.textContent, /Not sent: couldn.t reach the kitchen/);   // re-pinned 2026-11-29 (C4): the one status shape
   assert.equal(harness.statusEl.style.color, 'var(--danger-ink, #b91c1c)');
-  assert.ok(harness.toasts.some((message) => /Couldn.t send to the kitchen/i.test(message)));
+  assert.ok(harness.toasts.some((message) => /Not sent: couldn.t reach the kitchen/i.test(message)));   // re-pinned 2026-11-29 (C4): the one status shape
 });
 
 test('publish flow shim skips auto-publish from a stale tab (saved locally, not pushed)', async () => {
@@ -2263,7 +2264,7 @@ test('publish flow shim surfaces missing credentials before pushing', async () =
   assert.deepEqual(harness.pushed, []);
   assert.ok(harness.rememberedFailures.some((message) => /GitHub token/i.test(message)));
   assert.ok(harness.toasts.some((message) => /connected to the kitchen/i.test(message)));
-  assert.match(harness.statusEl.textContent, /Not sent — this computer isn.t connected/);
+  assert.match(harness.statusEl.textContent, /Not sent: this computer isn.t connected/);   // re-pinned 2026-11-29 (C4): the one status shape
   assert.equal(harness.statusEl.style.color, 'var(--danger-ink, #b91c1c)');
 });
 
@@ -2830,6 +2831,7 @@ function loadAtomicPublishHarness(options = {}) {
     'let _ghWriteQueue = Promise.resolve();'
   ].join('\n');
   vm.runInContext([
+    statusWordsSource(html),
     prelude,
     extractTestableCoreBlock(html, 'publish-transaction'),
     extractFunctionBlock(html, '_ghEvaluateWriteGuards'),
@@ -3034,14 +3036,14 @@ test('plain-language: staff-facing messages speak in kitchen terms, not app jarg
 
   // Plain forms staff should see (\\. stands in for a curly apostrophe — encoding-robust).
   const PRESENT = [
-    /Committed — kitchen delivery pending\./,          // commit acknowledged, delivery unobserved
-    /Available to the kitchen/,                       // delivery confirmed separately
+    /kitchen delivery not confirmed yet/,             // commit acknowledged, delivery unobserved (C4 2026-11-29: Sent, confirmation pending)
+    /kitchen: 'In the kitchen'/,                      // delivery confirmed separately (C4 2026-11-29: In the kitchen hh:mm)
     /Sending to the kitchen…/,                       // auto-send in-flight
     /Got the latest from the kitchen/,             // refresh success
     /Nothing to get yet — the kitchen has no saved list/,
     /Couldn.t find any residents in this file/,           // import error
     /this page is out of date/,                           // stale-page banner reason
-    /kitchen update is pending because a data check needs attention/, // held coherent send
+    /why: 'a data check needs attention'/,            // held coherent send (C4 2026-11-29: Sent, confirmation pending: …)
     /Today's meal list imported/,                         // green import box
     /Resident list loaded — /,                       // boot
     /This computer isn.t connected to the kitchen yet/,   // refresh w/o connection

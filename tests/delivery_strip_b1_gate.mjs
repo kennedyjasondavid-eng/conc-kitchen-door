@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { statusWordsSource } from './helpers/status_words_src.mjs';   // C4 (2026-11-29): send paths read the one status shape
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -119,7 +120,7 @@ test('B1-5: an offline Save sends nothing, keeps the save owed and says so (only
       publishToGitHub: () => { calls.push(['publish']); return Promise.resolve({ skipped: true, reason: 'missing_auth' }); },
       doorOutboxAppend: (c, r) => outbox.push([c, r]), doorResolveSaveStatus: (o) => resolved.push(o), showToast: () => {} };
     vm.createContext(sb);
-    vm.runInContext(constBlock('DOOR_OFFLINE_COPY') + '\n' + fnBlock('doorIsOffline') + '\nvar _doorPublishInFlight=false; var _doorSendSeq=0,_doorSendSeqAt=0,_doorSendsActive=0;\n' + src, sb);
+    vm.runInContext(statusWordsSource(html) + constBlock('DOOR_OFFLINE_COPY') + '\n' + fnBlock('doorIsOffline') + '\nvar _doorPublishInFlight=false; var _doorSendSeq=0,_doorSendSeqAt=0,_doorSendsActive=0;\n' + src, sb);
     const res = await vm.runInContext("publishAndSync('menu edit saved')", sb);
     return { res, calls, outbox, resolved, store, inflight: sb._doorPublishInFlight };
   };
@@ -155,7 +156,7 @@ test('B1-6: the Save footer resolves on its own send: In the kitchen, Sent pendi
     const sb = { console, Date, document: doc, navigator: { onLine: true }, mcMenuEditKey: '1-SATURDAY-lunch', _doorSendSeq: 5,
       doorLoadHeldDays: () => held || [] };
     vm.createContext(sb);
-    vm.runInContext(constBlock('DOOR_OFFLINE_COPY') + '\nvar _doorLastSendOutcome=null;\n' + fnBlock('doorSetSaveStatus') + '\n' + fnBlock('doorFooterMealHeld') + '\n' + fnBlock('doorResolveSaveStatus'), sb);
+    vm.runInContext(statusWordsSource(html) + constBlock('DOOR_OFFLINE_COPY') + '\nvar _doorLastSendOutcome=null;\n' + fnBlock('doorSetSaveStatus') + '\n' + fnBlock('doorFooterMealHeld') + '\n' + fnBlock('doorResolveSaveStatus'), sb);
     vm.runInContext("doorSetSaveStatus('Saved: Wk1 Sat lunch, every cycle. Sending to the kitchen\\u2026 · 12:30', false)", sb);
     return { sb, el };
   };
