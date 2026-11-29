@@ -53,6 +53,25 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — one status shape for sending (C4, `v31-standard.160`)
+HOUSE walkthrough fix plan §5 C4 (Jason, 2026-11-29: approved). A change reads **Saved on this computer** until it
+reaches the kitchen, then **In the kitchen hh:mm**, or **Not sent: why** (and, when it is still owed, "Saved on this
+computer."); a commit not yet seen reads **Sent, confirmation pending (hh:mm)**. DOOR keeps its own verbs (Save, Send to
+kitchen, Generate).
+- **One owner:** `doorStatusWords(state, { what, why, at, kept, next })` with its words in `doorStatusTable()` (a
+  function, so a line written while the page loads never meets it unset), inside the publish-validation core. Every
+  send status line reads it: the sync bar after a send, a skip, a failure or offline; the Save footer (B1); side sends
+  (`sidePublish`, `notePublishSkipped`); the publish status line (`_doPublishToGitHub`, the write guards); the delivery
+  line (`doorDeliveryRender`: "In the kitchen hh:mm", EXPO accepted); Generate without a key; the menu Save message;
+  the rules page's unsent changes. A blocked publish now reads "Not sent: a data check needs attention" (it said the
+  kitchen update was pending, though nothing went). The old forms ("Not sent to the kitchen —", "Committed — kitchen
+  delivery pending", "Available to the kitchen", "Saved on this computer only") are gone.
+- **Gate:** `tests/c4_status_shape_gate.mjs` (5, red 5/5 on `main` `fd2472f`): the shapes, no old form left, no status
+  phrase written outside the owner, the places that read it. Gates that run a send path in a narrow sandbox load the
+  owner through `tests/helpers/status_words_src.mjs`. Re-pinned with dated notes: `door-smoke` (the publish flow, the
+  publishAndSync and atomic harnesses, the plain-language list), `menu_save_message_gate`, and the sandboxes of
+  `delivery_strip_b1_gate`, `kitchen_reader_gate`, `make_permanent_whole_dish_gate`, `slot_swap_whole_meal_gate`.
+
 ## Recent (2026-11-29) — the daily update answers on a pick; the import says what comes next (C1, `v31-standard.159`)
 HOUSE walkthrough fix plan §5 C1 (friction log 95–97, 5, 35).
 - **Needs Review answers on a pick** (`nrQuickAnswer`, `nrPickTag`): "It means:" a tag answers the item at once, and

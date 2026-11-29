@@ -34,6 +34,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { twoComputers, out, R, intake } from './helpers/door_two_computers.mjs';
+import { statusWordsSource } from './helpers/status_words_src.mjs';   // C4 (2026-11-29): send paths read the one status shape
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(process.env.KITCHEN_READER_HTML || path.join(root, 'index.html'), 'utf8');
@@ -281,7 +282,7 @@ function authBox({ answer, meta, token = '' } = {}) {
     ghPushFile: async (creds, p) => { pushed.push(p); return {}; },
   };
   vm.createContext(ctx);
-  vm.runInContext([fnBlock('doorSanitizeConnectionKey'), fnBlock('doorConnectFailureCopy'), constLine('GH_CONNECTION_KEY'),
+  vm.runInContext([statusWordsSource(html), fnBlock('doorSanitizeConnectionKey'), fnBlock('doorConnectFailureCopy'), constLine('GH_CONNECTION_KEY'),
     constLine('DOOR_VIEWING_KEY_COPY'), between('const PublishAuth = {', '\nwindow.PublishAuth'), 'this.PA = PublishAuth;'].join('\n'), ctx);
   return { PA: ctx.PA, ctx, calls, pushed, els, store: st.s, bars };
 }
@@ -336,7 +337,7 @@ test('(e) viewing key: publish skips with viewing_key before any read or write; 
       localStorage: memStore().api,
     };
     vm.createContext(ctx);
-    vm.runInContext(constLine('DOOR_VIEWING_KEY_COPY') + fnBlock('_doPublishToGitHub'), ctx);
+    vm.runInContext(statusWordsSource(html) + constLine('DOOR_VIEWING_KEY_COPY') + fnBlock('_doPublishToGitHub'), ctx);
     const r = await ctx._doPublishToGitHub(manual);
     assert.equal(r.skipped, true); assert.equal(r.reason, 'viewing_key');
     assert.deepEqual([spy.preflight, spy.premerge, spy.atomic, spy.fetch], [0, 0, 0, 0], 'nothing read or written (manual ' + manual + ')');
@@ -394,7 +395,7 @@ function atomicBox({ failAt, failStatus = 403, failMessage = 'Resource not acces
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(['let _ghHydrated = true;', 'let _ghForceOverwrite = false;', "const ALLOW_SHRINK_PATHS = new Set(['meal_swaps.json']);",
+  vm.runInContext([statusWordsSource(html), 'let _ghHydrated = true;', 'let _ghForceOverwrite = false;', "const ALLOW_SHRINK_PATHS = new Set(['meal_swaps.json']);",
     between('/* DOOR_TESTABLE_CORE_START publish-transaction */', '/* DOOR_TESTABLE_CORE_END publish-transaction */'),
     'let _ghWriteQueue = Promise.resolve();', fnBlock('_ghEvaluateWriteGuards'), fnBlock('ghPushFilesAtomic'), fnBlock('_ghPushFilesAtomicNow'),
     fnBlock('ghPushFile'), fnBlock('_ghPushFileNow')].join('\n'), ctx);
@@ -431,7 +432,7 @@ test('(e) the second net: a write refused with 403 marks the key as viewing; a 4
     publishToGitHub: () => Promise.reject(new Error('GitHub API 403')), doorOutboxAppend: () => 1,
     PublishAuth: { getSavedToken: () => 'KEY', isViewingKey: () => true } };
   vm.createContext(ps);
-  vm.runInContext('let _doorPublishInFlight = false; let _doorConnectCardOpen = false;\n' + constLine('DOOR_VIEWING_KEY_COPY') + fnBlock('publishAndSync'), ps);
+  vm.runInContext(statusWordsSource(html) + 'let _doorPublishInFlight = false; let _doorConnectCardOpen = false;\n' + constLine('DOOR_VIEWING_KEY_COPY') + fnBlock('publishAndSync'), ps);
   await ps.publishAndSync('test');
   assert.equal(JSON.parse(st.s.concLastPublishSkip).reason, 'viewing_key');
 });

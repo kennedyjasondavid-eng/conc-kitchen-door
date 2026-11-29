@@ -29,6 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { statusWordsSource } from './helpers/status_words_src.mjs';   // C4 (2026-11-29): the Save message reads the one status shape
 
 const ROOT = process.env.MAKE_PERMANENT_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -84,7 +85,7 @@ function menuBox(store, soft = '') {
     _buildSlotSnapshot: () => out(NEW_SLOTS),
   };
   vm.createContext(box);
-  vm.runInContext([MENU_HELPERS, fn('makeSwapPermanentFromBanner'), fn('revertMenuEdit'), fn('doorWriteEditorMeal'),
+  vm.runInContext([statusWordsSource(html), MENU_HELPERS, fn('makeSwapPermanentFromBanner'), fn('revertMenuEdit'), fn('doorWriteEditorMeal'),
     fn('doorMenuSavedMessage'), fn('_finishMenuSave')].join('\n'), box,
     { filename: 'index.html#make-permanent', timeout: 5000 });
   box.__els = els;

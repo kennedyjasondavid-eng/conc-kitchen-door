@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.159';
+const DOOR_APP_VERSION = 'v31-standard.160';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -8679,11 +8679,11 @@ function doorResolveSaveStatus(outcome) {
   }
   if (outcome.ok) {
     const t = new Date(outcome.at || Date.now()).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
-    el.textContent = lead + (outcome.pending ? 'Sent, confirmation pending (' + t + ').' : 'In the kitchen ' + t + '.');
+    el.textContent = lead + doorStatusWords(outcome.pending ? 'pending' : 'kitchen', { at: outcome.at });
     el.style.color = outcome.pending ? 'var(--warn-ink, #92400e)' : 'var(--ok-ink, #065f46)';
     return true;
   }
-  el.textContent = lead + (outcome.offline ? DOOR_OFFLINE_COPY : 'Not sent' + (outcome.why ? ': ' + outcome.why : '') + '. ');
+  el.textContent = lead + (outcome.offline ? DOOR_OFFLINE_COPY : doorStatusWords('notSent', { why: outcome.why }) + ' ');
   el.style.color = 'var(--warn-ink, #92400e)';
   if (!outcome.offline && outcome.fix === 'retry') addBtn('Try again', 'doorRetrySend()');
   else if (!outcome.offline && outcome.fix === 'reload') addBtn('Reload', 'location.reload()');
@@ -9299,7 +9299,7 @@ function publishAndSync(context) {
     let prior = null; try { prior = JSON.parse(localStorage.getItem('concLastPublishSkip') || 'null'); } catch (e) { prior = null; }
     if (!prior || !prior.reason || prior.reason === 'offline' || prior.reason === 'error') _recordSkip('offline', 'offline');
     try { if (typeof doorOutboxAppend === 'function') doorOutboxAppend(context, 'offline'); } catch (e) {}
-    updateSyncBar('Saved on this computer · ' + timeStr + ' · ' + DOOR_OFFLINE_COPY, 'var(--warn-ink, #92400e)');
+    updateSyncBar(doorStatusTable().saved + ' · ' + timeStr + ' · ' + DOOR_OFFLINE_COPY, 'var(--warn-ink, #92400e)');
     _resolve({ ok: false, offline: true });
     if (typeof updateDailyImportPrompt === 'function') updateDailyImportPrompt();
     return Promise.resolve({ skipped: true, reason: 'offline' });
@@ -9317,9 +9317,10 @@ function publishAndSync(context) {
       if (result.reason === 'missing_auth') _doorConnectCardOpen = true;
       // 2026-11-01: a viewing key says so, in its own words (it isn't a failure to retry).
       const _skipWhy = result.reason === 'viewing_key' ? ' ' + DOOR_VIEWING_KEY_COPY : result.reason === 'other_site' ? ' ' + DOOR_SITE_GUARD_COPY : '';
-      updateSyncBar('Saved on this computer — not sent to the kitchen yet · ' + timeStr + _skipWhy, 'var(--danger-ink, #b91c1c)');
-      if (typeof showToast === 'function') showToast('Saved on this computer — not sent to the kitchen yet.' + _skipWhy);
-      _resolve({ ok: false, why: ((DOOR_PUBLISH_SKIP_REASONS_[result.reason] || {}).label) || 'not sent to the kitchen yet', fix: _fixFor(result.reason) });
+      const _skipLabel = ((DOOR_PUBLISH_SKIP_REASONS_[result.reason] || {}).label) || 'the kitchen did not take it';
+      updateSyncBar(doorStatusWords('notSent', { why: _skipLabel, kept: true, next: _skipWhy.trim() }) + ' · ' + timeStr, 'var(--danger-ink, #b91c1c)');
+      if (typeof showToast === 'function') showToast(doorStatusWords('notSent', { why: _skipLabel, kept: true, next: _skipWhy.trim() }));
+      _resolve({ ok: false, why: _skipLabel, fix: _fixFor(result.reason) });
       return;
     }
     if (result && result.degraded) {
@@ -9328,7 +9329,7 @@ function publishAndSync(context) {
       // onto the auto-publish path).
       const reason = result.message || 'published with preflight issues';
       console.warn('[DOOR auto-publish degraded]', reason);
-      const staffMsg = 'Committed — delivery pending; a data check flagged something on today’s list. Let Jason know so he can look.';
+      const staffMsg = doorStatusWords('pending', { why: 'a data check flagged something on today’s list', next: 'Let Jason know so he can look.' });
       updateSyncBar(staffMsg, 'var(--danger-ink, #b91c1c)');
       if (typeof showToast === 'function') showToast(staffMsg);
       _resolve({ ok: true, pending: true, at: Date.now(), held: result.held });   // review P3-3: as the strip says it
@@ -9341,7 +9342,7 @@ function publishAndSync(context) {
     if (err?.doorCommittedSha) {
       _recordSkip('receipt_pending',msg);
       if(typeof doorOutboxAppend==='function')doorOutboxAppend(context,'receipt_pending');
-      const staffMsg='Committed — confirmation on this computer is pending. Try Generate again to check.';
+      const staffMsg=doorStatusWords('pending', { next: 'Try Generate again to check.' });
       updateSyncBar(staffMsg,'var(--muted)');
       if(typeof showToast==='function')showToast(staffMsg);
       _resolve({ ok: true, pending: true, at: Date.now() });
@@ -9357,9 +9358,9 @@ function publishAndSync(context) {
     _recordSkip(_code, msg);
     if (typeof doorOutboxAppend === 'function') doorOutboxAppend(context, _code); // P3
     if (_code === 'missing_auth') _doorConnectCardOpen = true;
-    updateSyncBar('Saved on this computer — couldn’t send to the kitchen just now. Try Generate again; if it keeps happening, tell Jason.', 'var(--danger-ink, #b91c1c)');
+    updateSyncBar(doorStatusWords('notSent', { why: 'couldn’t reach the kitchen just now', kept: true, next: 'Try again; if it keeps happening, tell Jason.' }), 'var(--danger-ink, #b91c1c)');
     _resolve({ ok: false, why: 'couldn\u2019t reach the kitchen just now', fix: (_code === 'error' ? 'retry' : null) });
-    if (typeof showToast === 'function') showToast('Saved on this computer — couldn’t send to the kitchen just now. Try Generate again; if it keeps happening, tell Jason.');
+    if (typeof showToast === 'function') showToast(doorStatusWords('notSent', { why: 'couldn’t reach the kitchen just now', kept: true, next: 'Try again; if it keeps happening, tell Jason.' }));
   }).finally(() => {
     if (typeof _doorSendsActive !== 'undefined') _doorSendsActive = Math.max(0, _doorSendsActive - 1);
     _doorPublishInFlight = typeof _doorSendsActive !== 'undefined' ? _doorSendsActive > 0 : false;
@@ -9849,12 +9850,12 @@ async function generateFiles() {
     // Now only publishAndSync fires (single publish path).
     publishAndSync('resident changes saved');
   } else {
-    const who = 'Saved on this computer — ' + REGISTRY_LIST.length + ' residents. ';
+    const who = doorStatusWords('saved', { why: REGISTRY_LIST.length + ' residents' }) + ' ';
     const hint = _tokenExpired
-      ? 'Not sent to the kitchen: this computer’s connection key has expired. Use Connect to enter a new one, or ask Jason.'
+      ? doorStatusWords('notSent', { why: 'this computer’s connection key has expired', next: 'Use Connect to enter a new one, or ask Jason.' })
       : (!hasToken
-          ? 'Not sent to the kitchen: this computer isn’t connected yet. Use Connect, or ask Jason.'
-          : 'Not sent to the kitchen: this computer isn’t set to send changes on its own. Ask Jason to switch that on.');
+          ? doorStatusWords('notSent', { why: 'this computer isn’t connected yet', next: 'Use Connect, or ask Jason.' })
+          : doorStatusWords('notSent', { why: 'this computer isn’t set to send changes on its own', next: 'Ask Jason to switch that on.' }));
     updateSyncBar(who + hint, 'var(--forest-mid-text)');
   }
 }
@@ -11149,12 +11150,12 @@ const PublishAuth = {
     }
   },
   notePublishSkipped(context, visible) {
-    const msg = 'Saved on this computer — not sent to the kitchen (this computer isn’t connected). Use Connect, or ask Jason.';
+    const msg = doorStatusWords('notSent', { why: 'this computer isn’t connected', kept: true, next: 'Use Connect, or ask Jason.' });
     if (visible) {
       updateSyncBar(msg, 'var(--danger-ink, #b91c1c)');
       if (typeof showToast === 'function') showToast(msg);
     }
-    this.renderStatus('Not sent — this computer isn’t connected. Use Connect.', 'var(--danger-ink, #b91c1c)');
+    this.renderStatus(doorStatusWords('notSent', { why: 'this computer isn’t connected', next: 'Use Connect.' }), 'var(--danger-ink, #b91c1c)');
   },
   isExpired() {
     const days = this.daysUntil(this.getMeta().expiryDate);
@@ -11214,33 +11215,33 @@ const PublishAuth = {
       creds = this._getSavedCredentials();
     } catch(e) {
       const detail = (e && e.message) ? e.message : 'not connected';
-      const msg = 'Saved on this computer — not sent to the kitchen (this computer isn’t connected). Use Connect, or ask Jason.';
-      if (visible) this.renderStatus('Not sent — this computer isn’t connected. Use Connect.', 'var(--danger-ink, #b91c1c)');
+      const msg = doorStatusWords('notSent', { why: 'this computer isn’t connected', kept: true, next: 'Use Connect, or ask Jason.' });
+      if (visible) this.renderStatus(doorStatusWords('notSent', { why: 'this computer isn’t connected', next: 'Use Connect.' }), 'var(--danger-ink, #b91c1c)');
       this.showSidePublishResult(msg, 'var(--danger-ink, #b91c1c)', visible, 300);
       return Promise.resolve({ skipped:true, reason:'missing_auth', error:detail });
     }
     if (this.isViewingKey()) {
-      this.showSidePublishResult(label + ' — saved on this computer. ' + DOOR_VIEWING_KEY_COPY, 'var(--warn-ink, #92400e)', visible, 300);
+      this.showSidePublishResult(doorStatusWords('saved', { what: label, next: DOOR_VIEWING_KEY_COPY }), 'var(--warn-ink, #92400e)', visible, 300);
       return Promise.resolve({ skipped:true, reason:'viewing_key' });
     }
     if (typeof doorSiteEditable === 'function' && !doorSiteEditable()) {   // G1: another site picked; nothing is sent
-      this.showSidePublishResult(label + ' — not sent. ' + DOOR_SITE_GUARD_COPY, 'var(--warn-ink, #92400e)', visible, 300);
+      this.showSidePublishResult(doorStatusWords('notSent', { what: label, next: DOOR_SITE_GUARD_COPY }), 'var(--warn-ink, #92400e)', visible, 300);
       return Promise.resolve({ skipped:true, reason:'other_site' });
     }
     return ghPushFile(creds, path, content).then(result => {
       if (result && result.skipped) {
-        const msg = label + ' — saved on this computer, not sent to the kitchen.';
+        const msg = doorStatusWords('notSent', { what: label, kept: true });
         this.showSidePublishResult(msg, 'var(--danger-ink, #b91c1c)', visible);
         return result;
       }
       if (visible) {
-        const msg = label + " — sent to the kitchen";
+        const msg = doorStatusWords('kitchen', { what: label });
         this.showSidePublishResult(msg, 'var(--forest-text)', visible);
       }
       return result;
     }).catch(err => {
       const detail = (err && err.message) ? err.message : String(err || 'unknown error');
-      const msg = label + ' — saved on this computer, couldn’t send to the kitchen. Try again.';
+      const msg = doorStatusWords('notSent', { what: label, why: 'couldn’t reach the kitchen', kept: true, next: 'Try again.' });
       if (/token|github|access|refused|rejected/i.test(detail) && !this.isViewingKey()) this.rememberFailure(detail); // a 403 marked a viewing key (2026-11-01)
       this.showSidePublishResult(msg, 'var(--danger-ink, #b91c1c)', visible);
       console.warn(label + ' publish failed:', err);
@@ -11812,6 +11813,26 @@ function buildRoutingByMealJSON() {
 }
 
 /* DOOR_TESTABLE_CORE_START publish-validation */
+// C4 (HOUSE walkthrough fix plan §5 C4; Jason 2026-11-29): one status shape across HOUSE. A change reads "Saved on
+// this computer" until it reaches the kitchen, then "In the kitchen hh:mm", or "Not sent: why". DOOR keeps its own
+// verbs (Save, Send to kitchen, Generate). Every send status line reads its words here.
+// A function, not a const, so a status line written while the page is still loading never meets it unset.
+function doorStatusTable() { return { saved: 'Saved on this computer', kitchen: 'In the kitchen', pending: 'Sent, confirmation pending', notSent: 'Not sent' }; }
+function doorStatusClock(at) {
+  try { return new Date(at || Date.now()).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; }
+}
+// state: saved | kitchen | pending | notSent. opts: what (a label first), why, at, kept (adds "Saved on this computer."),
+// next (a sentence after: what to do).
+function doorStatusWords(state, opts) {
+  const o = opts || {}, W = doorStatusTable();
+  const lead = o.what ? o.what + ': ' : '';
+  const why = String(o.why || '').replace(/[.\s]+$/, '');
+  const next = o.next ? ' ' + o.next : '';
+  if (state === 'kitchen') return lead + W.kitchen + ' ' + doorStatusClock(o.at).replace(/\.$/, '') + '.' + next;
+  if (state === 'pending') return lead + W.pending + ' (' + doorStatusClock(o.at) + ')' + (why ? ': ' + why : '') + '.' + next;
+  if (state === 'notSent') return lead + W.notSent + (why ? ': ' + why : '') + '.' + (o.kept ? ' ' + W.saved + '.' : '') + next;
+  return lead + W.saved + (why ? ': ' + why : '') + '.' + next;
+}
 function doorPublishValidationIssue(level, code, artifact, message, details) {
   return {
     level: level,
@@ -12674,7 +12695,7 @@ function reportDoorPublishValidation(validation, manual) {
     : 'Publish preflight review warning (' + validation.counts.Review + ' Review)';
   console.warn('[DOOR publish preflight]', msg, validation.issues);
   const staffMsg = validation.counts.Stop
-    ? 'Not sent — a data check found a problem in today’s information. Fix it and try again, or ask Jason.'
+    ? doorStatusWords('notSent', { why: 'a data check found a problem in today’s information', next: 'Fix it and try again, or ask Jason.' })
     : 'Checking before sending — a data check flagged something on today’s list. Let Jason know so he can look.';
   updateSyncBar(staffMsg, validation.counts.Stop ? 'var(--danger-ink, #b91c1c)' : 'var(--warn-ink, #b45309)');
   if (manual && typeof showToast === 'function') showToast(staffMsg);
@@ -13413,10 +13434,11 @@ function doorDeliveryRender() {
   const record=doorDeliveryCurrent();
   if (!record) return;
   const served=doorDeliveryCanVerify()&&doorDeliveryFresh(record.served),pending=doorOutboxRead().length>0;
-  const text=pending ? 'Newer changes are saved on this computer — waiting to send.' : served ?
-    "Available to the kitchen"+(doorDeliveryFresh(record.consumed)?' · EXPO accepted this update.':'') :
-    !doorDeliveryCanVerify() ? 'Committed — delivery checks are unavailable in this browser.' :
-    record.served ? 'Previously verified — check delivery for current confirmation.' : 'Committed — kitchen delivery pending.';
+  // C4: the delivery line reads the one status shape (doorStatusWords): saved here, in the kitchen, or sent and waiting.
+  const text=pending ? doorStatusWords('saved', { why: 'newer changes', next: 'Waiting to send.' }) : served ?
+    doorStatusWords('kitchen', { at: (record.served && record.served.observedAt) || record.committedAt })+(doorDeliveryFresh(record.consumed)?' EXPO accepted this update.':'') :
+    !doorDeliveryCanVerify() ? doorStatusWords('pending', { at: record.committedAt, why: 'delivery checks are unavailable in this browser' }) :
+    record.served ? doorStatusWords('pending', { at: record.committedAt, why: 'checked before, check delivery for current confirmation' }) : doorStatusWords('pending', { at: record.committedAt, why: 'kitchen delivery not confirmed yet' });
   const color=served&&!pending?'var(--forest-text)':'var(--muted)';
   const status=document.getElementById('gh-status');
   // D2a (third review P3-c, fourth review P3-2): a refused or blocked kitchen rules file is named where the publish
@@ -13714,13 +13736,13 @@ async function _ghEvaluateWriteGuards(creds, path, content, revision) {
   const allowShrink = ALLOW_SHRINK_PATHS.has(path) || _ghForceOverwrite;
   if(isEmpty && remoteSize>10 && !allowShrink){
     console.warn('[GH] refuse '+path+' \u2014 local empty, remote='+remoteSize+'b');
-    updateSyncBar('Not sent to the kitchen \u2014 this computer\u2019s copy is out of date. Reload first so newer changes aren\u2019t overwritten.', 'var(--danger-ink, #b91c1c)');
+    updateSyncBar(doorStatusWords('notSent', { why: 'this computer\u2019s copy is older than the kitchen\u2019s', next: 'Reload first so newer changes aren\u2019t overwritten.' }), 'var(--danger-ink, #b91c1c)');
     return { sha, block:{ skipped:true, reason:'empty_clobber' } };
   }
   const localBytes = new TextEncoder().encode(content).length;
   if(remoteSize>1024 && localBytes < remoteSize*0.3 && !allowShrink){
     console.warn('[GH] refuse '+path+' \u2014 local '+localBytes+'b is <30% of remote '+remoteSize+'b');
-    updateSyncBar('Not sent to the kitchen \u2014 this computer\u2019s copy looks out of date. Reload first so newer changes aren\u2019t overwritten.', 'var(--danger-ink, #b91c1c)');
+    updateSyncBar(doorStatusWords('notSent', { why: 'this computer\u2019s copy looks older than the kitchen\u2019s', next: 'Reload first so newer changes aren\u2019t overwritten.' }), 'var(--danger-ink, #b91c1c)');
     return { sha, block:{ skipped:true, reason:'size_regression' } };
   }
   return { sha, block:null };
@@ -14169,7 +14191,7 @@ async function _doPublishToGitHub(manual) {
   }
   // G1: another site picked. Nothing is read or sent; the caller keeps the work in the outbox.
   if (typeof doorSiteEditable === 'function' && !doorSiteEditable()) {
-    if(statusEl){ statusEl.textContent='Not sent. ' + DOOR_SITE_GUARD_COPY; statusEl.style.color='var(--warn-ink, #92400e)'; }
+    if(statusEl){ statusEl.textContent=doorStatusWords('notSent', { next: DOOR_SITE_GUARD_COPY }); statusEl.style.color='var(--warn-ink, #92400e)'; }
     if(manual && typeof doorSiteGuard === 'function') doorSiteGuard();
     return { skipped:true, reason:'other_site', message:'another site is picked — ' + DOOR_SITE_GUARD_COPY };
   }
@@ -14196,7 +14218,7 @@ async function _doPublishToGitHub(manual) {
         })
       : true;
     if (!proceed) {
-      if(statusEl){ statusEl.textContent='Not sent — this page is out of date. Reload first.'; statusEl.style.color='var(--danger-ink, #b91c1c)'; }
+      if(statusEl){ statusEl.textContent=doorStatusWords('notSent', { why: 'this page is out of date', next: 'Reload first.' }); statusEl.style.color='var(--danger-ink, #b91c1c)'; }
       return { skipped:true, reason:'stale-tab-cancelled', message:'stale tab — publish cancelled' };
     }
     if (typeof _doorStaleOverride !== 'undefined') _doorStaleOverride = true;
@@ -14209,13 +14231,13 @@ async function _doPublishToGitHub(manual) {
   } catch(e) {
     PublishAuth.rememberFailure(e.message);
     console.warn('[DOOR publish] credentials:', e.message);
-    if(statusEl){ statusEl.textContent='Not sent — this computer isn’t connected. Use Connect, or ask Jason.'; statusEl.style.color='var(--danger-ink, #b91c1c)'; }
+    if(statusEl){ statusEl.textContent=doorStatusWords('notSent', { why: 'this computer isn’t connected', next: 'Use Connect, or ask Jason.' }); statusEl.style.color='var(--danger-ink, #b91c1c)'; }
     if(manual) showToast('This computer isn’t connected to the kitchen yet. Use Connect, or ask Jason.');
     throw e;
   }
   // 2026-11-01 (privacy plan phase 2): a viewing key reads but never writes. Skip before any read or write of the publish.
   if (typeof PublishAuth.isViewingKey === 'function' && PublishAuth.isViewingKey()) {
-    if(statusEl){ statusEl.textContent='Not sent — ' + DOOR_VIEWING_KEY_COPY; statusEl.style.color='var(--warn-ink, #92400e)'; }
+    if(statusEl){ statusEl.textContent=doorStatusWords('notSent', { next: DOOR_VIEWING_KEY_COPY }); statusEl.style.color='var(--warn-ink, #92400e)'; }
     if(manual) showToast(DOOR_VIEWING_KEY_COPY);
     return { skipped:true, reason:'viewing_key', message:'viewing key — this computer can view but not send' };
   }
@@ -14304,7 +14326,7 @@ async function _doPublishToGitHub(manual) {
     const _structuralStop = (_publishValidation && _publishValidation.counts && _publishValidation.counts.Stop) || 0;
     if (_structuralStop) {
       const _blockMsg = 'Blocked — ' + _structuralStop + ' structural defect' + (_structuralStop === 1 ? '' : 's') + ' (fix the data before publishing)';
-      const _blockStaffMsg = 'Not sent — a data check found a problem in today’s information. Fix it and try again, or ask Jason.';
+      const _blockStaffMsg = doorStatusWords('notSent', { why: 'a data check found a problem in today’s information', next: 'Fix it and try again, or ask Jason.' });
       if(statusEl){ statusEl.textContent=_blockStaffMsg; statusEl.style.color='var(--danger-ink, #b91c1c)'; }
       return { skipped:true, reason:'validation-stop', message:_blockMsg, validationStop:_structuralStop, issues:_publishValidation.stop };
     }
@@ -14372,7 +14394,7 @@ async function _doPublishToGitHub(manual) {
       const _names = _blocked.map(s=>s.path.replace('.json','')).join(', ');
       const msg = 'Publish held — '+_blocked.length+'/'+_pushes.length+' blocked ('+_names+')';
       console.warn('[DOOR publish]', msg);
-      const staffMsg = 'Saved on this computer — the kitchen update is pending because a data check needs attention.';
+      const staffMsg = doorStatusWords('notSent', { why: 'a data check needs attention', kept: true });   // held: nothing went
       if(statusEl){ statusEl.textContent=staffMsg; statusEl.style.color='var(--danger-ink, #b91c1c)'; }
       updateSyncBar(staffMsg, 'var(--danger-ink, #b91c1c)');
       if(manual) showToast(staffMsg);
@@ -14402,7 +14424,7 @@ async function _doPublishToGitHub(manual) {
         return { ok:true, advisory: overlayAdvisory, held: _heldDays };
       }
       doorDeliveryRender();
-      if(manual) showToast(statusEl?.textContent||'Committed — kitchen delivery pending.');
+      if(manual) showToast(statusEl?.textContent||doorStatusWords('pending', { why: 'kitchen delivery not confirmed yet' }));
       return { ok:true, unchanged:!!_atomic.unchanged, held: _heldDays };
     }
     }
@@ -14410,19 +14432,19 @@ async function _doPublishToGitHub(manual) {
     console.error('GitHub publish failed:',err);
     if (knownCommittedSha) {
       err.doorCommittedSha=knownCommittedSha;
-      const staffMsg='Committed — confirmation on this computer is pending. Try Generate again to check.';
+      const staffMsg=doorStatusWords('pending', { next: 'Try Generate again to check.' });
       if(statusEl){statusEl.textContent=staffMsg;statusEl.style.color='var(--muted)';}
       updateSyncBar(staffMsg,'var(--muted)');
       if(manual)showToast(staffMsg);
       throw err;
     }
     if (typeof PublishAuth.isViewingKey === 'function' && PublishAuth.isViewingKey()) { // a 403 just showed it (2026-11-01)
-      if(statusEl){ statusEl.textContent='Not sent \u2014 ' + DOOR_VIEWING_KEY_COPY; statusEl.style.color='var(--warn-ink, #92400e)'; }
+      if(statusEl){ statusEl.textContent=doorStatusWords('notSent', { next: DOOR_VIEWING_KEY_COPY }); statusEl.style.color='var(--warn-ink, #92400e)'; }
       if(manual) showToast(DOOR_VIEWING_KEY_COPY);
       throw err;
     }
-    if(statusEl){ statusEl.textContent='Couldn\u2019t send to the kitchen \u2014 try again.'; statusEl.style.color='var(--danger-ink, #b91c1c)'; }
-    if(manual) showToast('Couldn\u2019t send to the kitchen. Try again; if it keeps happening, tell Jason.');
+    if(statusEl){ statusEl.textContent=doorStatusWords('notSent', { why: 'couldn\u2019t reach the kitchen', next: 'Try again.' }); statusEl.style.color='var(--danger-ink, #b91c1c)'; }
+    if(manual) showToast(doorStatusWords('notSent', { why: 'couldn\u2019t reach the kitchen', next: 'Try again; if it keeps happening, tell Jason.' }));
     throw err;
   }
 }
@@ -21036,7 +21058,7 @@ function renderDoorRulesPage() {
   if (ks.reason === 'newer') line('door-rules-newer', 'The kitchen’s rules file is from a newer DOOR (version ' + ks.version + '). This computer keeps reading its own copy and sends nothing over it. Reload DOOR to update.');
   else if (ks.reason === 'unreadable') line('door-rules-blocked', 'The kitchen’s rules file can’t be read, so nothing from this computer is sent. Ask Jason.');
   else if (ks.reason === 'drops') line('door-rules-blocked', 'The kitchen’s rules file has words or leads this computer’s copy would drop (' + (ks.keys || []).join(', ') + '), so nothing from this computer is sent. Ask Jason.');
-  else if (doorRulesNotSent()) line('door-rules-pending', 'Not sent yet: ' + doorRulesUnsent().length + ' change' + (doorRulesUnsent().length === 1 ? '' : 's') + ' made on this computer. They go to the kitchen and the other DOOR computers with the next send.');
+  else if (doorRulesNotSent()) line('door-rules-pending', doorStatusWords('saved', { why: doorRulesUnsent().length + ' change' + (doorRulesUnsent().length === 1 ? '' : 's') + ', not sent yet', next: 'They go to the kitchen and the other DOOR computers with the next send.' }));
   const carried = doorRulesCarriedCount(rules);
   if (carried) line('door-rules-carried', carried + ' record' + (carried === 1 ? '' : 's') + ' this DOOR can’t read ' + (carried === 1 ? 'is' : 'are') + ' kept as ' + (carried === 1 ? 'it is' : 'they are') + ' (from a newer DOOR or a hand edit). They are not read here.');
   const skew = doorRulesSkewedCount(rules);
@@ -24779,12 +24801,12 @@ function doorMenuSavedMessage(week, day, period) {
   try { cap = (typeof doorDeviceCapability === 'function' && typeof doorDeviceCapabilityInput === 'function') ? doorDeviceCapability(doorDeviceCapabilityInput()) : null; } catch (e) { cap = null; }
   // B1: offline says so; otherwise the footer resolves to In the kitchen hh:mm or Not sent (doorResolveSaveStatus).
   const offlineOnly = cap && cap.reasons && cap.reasons.every(r => r.code === 'last-skip' && /offline/.test(r.label));
-  if (typeof doorIsOffline === 'function' && doorIsOffline() && cap && (cap.canPublish || offlineOnly)) return 'Saved on this computer: ' + meal + ', every cycle. ' + DOOR_OFFLINE_COPY;
+  if (typeof doorIsOffline === 'function' && doorIsOffline() && cap && (cap.canPublish || offlineOnly)) return doorStatusWords('saved', { why: meal + ', every cycle' }) + ' ' + DOOR_OFFLINE_COPY;
   // A failed last send does not stop this Save trying again, so it reads Sending too (review fold).
   const retryOnly = cap && cap.reasons && cap.reasons.length && cap.reasons.every(r => r.action === 'retry');
   if (cap && (cap.canPublish || retryOnly)) return 'Saved: ' + meal + ', every cycle. Sending to the kitchen\u2026';
   const why = cap && cap.reasons && cap.reasons[0] ? cap.reasons[0].label : 'this computer could not check its connection';
-  return 'Saved on this computer only: ' + meal + ', every cycle. Not sent to the kitchen: ' + why + '.';
+  return doorStatusWords('saved', { why: meal + ', every cycle' }) + ' ' + doorStatusWords('notSent', { why });
 }
 // The ticks the open editor holds, as Save reads them: every dish tick, and the tick grid.
 function doorEditorTickUnion() {

@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { statusWordsSource } from './helpers/status_words_src.mjs';   // C4 (2026-11-29): send paths read the one status shape
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 function fnBlock(name) {
@@ -16,7 +17,7 @@ function fnBlock(name) {
 }
 function message(cap, throws) {
   const c = { doorDeviceCapabilityInput: () => ({}), doorDeviceCapability: () => { if (throws) throw new Error('x'); return cap; } };
-  vm.createContext(c); vm.runInContext(fnBlock('doorMenuSavedMessage'), c);
+  vm.createContext(c); vm.runInContext(statusWordsSource(html) + fnBlock('doorMenuSavedMessage'), c);
   return c.doorMenuSavedMessage('2', 'TUESDAY', 'lunch');
 }
 
@@ -27,11 +28,12 @@ test('a connected computer says the meal and that it is sending', () => {
 });
 test('an unconnected computer says the change stayed here, and why', () => {
   const m = message({ canPublish: false, reasons: [{ label: 'this computer is not connected to the kitchen — no connection key' }] });
-  assert.match(m, /^Saved on this computer only: Wk2 Tue lunch/);
-  assert.match(m, /Not sent to the kitchen: this computer is not connected/);
+  // Re-pinned 2026-11-29 (C4): the one status shape, Saved on this computer then Not sent: why.
+  assert.match(m, /^Saved on this computer: Wk2 Tue lunch/);
+  assert.match(m, /Not sent: this computer is not connected/);
 });
 test('a failed capability check never claims it was sent', () => {
-  assert.match(message(null, true), /Saved on this computer only/);
+  assert.match(message(null, true), /^Saved on this computer: .*Not sent: /);   // re-pinned 2026-11-29 (C4)
 });
 test('Edit Menu save uses the line; the old wording is gone', () => {
   // Re-pinned 2026-11-19 (Edit Menu redesign S5a): the same message is the toast and the line under the meal, which stays open.

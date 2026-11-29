@@ -28,6 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { statusWordsSource } from './helpers/status_words_src.mjs';   // C4 (2026-11-29): the Save message reads the one status shape
 
 const ROOT = process.env.SLOT_SWAP_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/\r\n?/g, '\n');
@@ -81,7 +82,7 @@ function box(store, extra = {}) {
     mcMenuEditKey: null, getMenuEdit: () => null, closeMenuEdit() {}, _doorPlainChoiceTargets: new Map(),
   }, extra);
   vm.createContext(b);
-  vm.runInContext([HELPERS, fn('executeSlotSwap'), fn('makeSwapPermanentFromBanner'), fn('doorWriteEditorMeal'),
+  vm.runInContext([statusWordsSource(html), HELPERS, fn('executeSlotSwap'), fn('makeSwapPermanentFromBanner'), fn('doorWriteEditorMeal'),
     fn('doorMenuSavedMessage'), fn('_finishMenuSave')].join('\n'), b,
     { filename: 'index.html#slot-swap', timeout: 5000 });
   b.__els = els;
