@@ -110,7 +110,10 @@ test('2. each moved breakfast is written whole: its gluten-free plate moves with
   assert.ok(!/pork|sausage/i.test(thu.breakfast_gfAlt + ' ' + (thu.breakfast_noPorkAlt || '')), 'Thursday keeps no pork plate');
   assert.ok(!thu.breakfast_flags.hasPork, 'the frittata day is not a pork meal');
   assert.ok(tue.breakfast_flags.hasPork, 'the sausage day is');
-  assert.equal(JSON.stringify(tue.breakfast_slots || null), JSON.stringify(WK2.THURSDAY.breakfast_slots || null), 'its dish boxes travel');
+  // Re-pinned 2026-11-29 (D3, HOUSE walkthrough fix plan 11.1): a breakfast now saves its dishes as boxes, built
+  // against the day the meal came from (that day had none), one dish per box: the boxes name the moved meal.
+  const bx = (s) => ['main', 'starch', 'vegside', 'xtra'].map(k => s && s[k] && (s[k].displayText || s[k].recipeName || s[k].manual)).filter(Boolean).sort();
+  assert.deepEqual(bx(tue.breakfast_slots), WK2.THURSDAY.breakfast.split(',').map(x => x.trim()).sort(), 'its dish boxes travel');
 });
 
 test('3. a dish that repeats in the week is never a move', () => {

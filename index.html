@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.162';
+const DOOR_APP_VERSION = 'v31-standard.163';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -19372,7 +19372,10 @@ function doorRexAlignLine(rexText, doorText, vegRow, opts) {
     // opts.whole), and never "Rice and Peas" (cooked with kidney beans: a split would hide Beans).
     if (parts.length < 2 || dp.some(d => key(d) === key(p)) || /\brice\s*(?:and|&)\s*peas?\b/i.test(p) || (opts && opts.whole && opts.whole(p))) { rp.push(p); return; }
     const used = new Set();
-    const ok = parts.every((q, j) => { const k = dp.findIndex((d, di) => !used.has(di) && doorRexSameDish(q, d, (i || j) ? SIDE : false)); if (k < 0) return false; used.add(k); return true; });
+    // D3 (HOUSE walkthrough fix plan 11.1): a part also stands as a dish when DOOR knows it as one elsewhere (a recipe, or a
+    // piece of any line of the DOOR week: opts.dish), so "Tuna Salad Sandwich & Seasonal Soup" is two dishes even when this
+    // line lacks one. A one-word adjective ("Sweet", "Salt") is no dish, so "Sweet and Sour Pork" stays whole.
+    const ok = parts.every((q, j) => { const k = dp.findIndex((d, di) => !used.has(di) && doorRexSameDish(q, d, (i || j) ? SIDE : false)); if (k < 0) return !!(opts && opts.dish && opts.dish(q)); used.add(k); return true; });
     if (ok) parts.forEach(q => rp.push(q)); else rp.push(p);
   });
   const vr = [];
@@ -19553,13 +19556,18 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
   Object.keys(doorWeek || {}).forEach(dn => { const dd = doorWeek[dn] || {};
     Object.keys(dd).forEach(k => { if (/^(breakfast|lunch|dinner)(_veg|_halal|_sides|_mainItem)?$/.test(k) && typeof dd[k] === 'string') doorRexPieces(dd[k]).forEach(q => wholeKeys.add(wkey(q))); }); });
   const wholeDish = p => wholeKeys.has(wkey(p));
+  // D3: a part of "A and B" / "A & B" stands as a dish when it is one DOOR knows whole (a recipe, a piece of the DOOR week),
+  // any wording doorRexSameDish reads as the same (a single word must be that dish exactly).
+  const knownNames = [];
+  wholeKeys.forEach(k => knownNames.push(k));
+  const standsAsDish = q => wholeKeys.has(wkey(q)) || knownNames.some(n => doorRexSameDish(q, n, false));
   // One meal of the sheet against one DOOR day (D1: a moved meal is planned again against the day it came from).
   const planMeal = (day, di, period, D) => {
       const R = rex.days[day][period];
       const key = week + '-' + day + '-' + period;
       const vegRow = period === 'breakfast' ? [] : R.vegRow;
-      const reg = doorRexAlignLine(R.reg, D[period] || '', vegRow, { whole: wholeDish });
-      const veg = doorRexAlignLine(R.veg, D[period + '_veg'] || '', vegRow, { vegan: true, whole: wholeDish });
+      const reg = doorRexAlignLine(R.reg, D[period] || '', vegRow, { whole: wholeDish, dish: standsAsDish });
+      const veg = doorRexAlignLine(R.veg, D[period + '_veg'] || '', vegRow, { vegan: true, whole: wholeDish, dish: standsAsDish });
       const plan = { key, week, day, period, lines: { reg, veg }, conflicts: [], newDishes: [], addFlags: [], removeFlags: [],
         swapWith: null, notes: [] };
       if (c.datesFrom) {
@@ -19798,7 +19806,13 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
   const old = (D[p + '_slots'] && typeof D[p + '_slots'] === 'object') ? D[p + '_slots'] : {};
   const st = s => (s ? (s.displayText || s.recipeName || s.manual || '') : '');
   const newSlot = (ln, piece, role) => {
-    const r = linkFor(ln, piece, role);
+    let r = linkFor(ln, piece, role);
+    // D3: a breakfast box links only a recipe of the same words (or one picked in the review): breakfasts carried no
+    // links before, and "Ham" is not Glazed Ham with Pineapple.
+    if (r && p === 'breakfast' && !(a.links && Object.prototype.hasOwnProperty.call(a.links, ln + '|' + piece))) {
+      const rr = doorRexRecipeFor(piece, c.recipes, c.accept ? x => c.accept(role, x) : null, c.known);
+      if (rr.exact !== r) r = null;
+    }
     const f = pieceFlags(ln, piece, role);
     // 2026-11-12 (Week 4 setup log 11): the halal plate never inherits Pork from a dish name ("Halal chicken al pastor"
     // read as pork from "al pastor"); only a word that names pork itself keeps it, so a real mistake still shows.
@@ -19818,23 +19832,32 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
   };
   const slots = {};
   const regMain = reg.diffs[0], vegMain = veg.diffs[0];
-  if (reg.merged[0]) slots.main = (regMain && regMain.status === 'same' && old.main) ? old.main : newSlot('reg', reg.merged[0], 'main');
-  if (veg.merged[0]) slots.veganalt = (vegMain && vegMain.status === 'same' && old.veganalt) ? old.veganalt : newSlot('veg', veg.merged[0], 'veganalt');
+  // D3: a typed slot is kept only when it holds this one dish. A box holding a whole meal ("Scrambled eggs & sausage &
+  // fruit & yoghurt & roll", saved on Nov 29) names more dishes than the piece, so the piece gets its own box. A slot
+  // linked to a recipe is that recipe whatever words it shows, so it keeps its link.
+  const nDish = t => String(t || '').split(/\s*(?:,|&|\band\b)\s*/i).filter(x => x.trim()).length;
+  const holdsOnly = (s, piece) => !!(s && (s.recipeName || nDish(st(s)) <= nDish(piece)));
+  if (reg.merged[0]) slots.main = (regMain && regMain.status === 'same' && holdsOnly(old.main, reg.merged[0])) ? old.main : newSlot('reg', reg.merged[0], 'main');
+  if (veg.merged[0]) slots.veganalt = (vegMain && vegMain.status === 'same' && holdsOnly(old.veganalt, veg.merged[0])) ? old.veganalt : newSlot('veg', veg.merged[0], 'veganalt');
   const halalText = plan.halal.ask ? String(a.halal == null ? plan.halal.result : a.halal).trim() : plan.halal.result;
   if (halalText) slots.mainalt = (!plan.halal.changed && !plan.halal.ask && old.mainalt) ? old.mainalt : newSlot('halal', halalText, 'main');
   if (!plan.mainChanged && old.noporkalt) slots.noporkalt = old.noporkalt;
   if (old.extras) slots.extras = old.extras;
   const sideIds = { starch: 'starch', veg: 'vegside', other: 'xtra' };
+  // D3: one dish per box: the box for its kind, else the next free one; only past three sides does the last box list the rest
+  // (it dropped them before).
   reg.merged.slice(1).forEach(piece => {
     const id = sideIds[doorRexKind(piece)];
-    const prior = ['starch', 'vegside', 'xtra'].map(k => old[k]).find(s => s && doorRexSameDish(st(s), piece, true));
+    const prior = ['starch', 'vegside', 'xtra'].map(k => old[k]).find(s => s && doorRexSameDish(st(s), piece, true) && holdsOnly(s, piece));
     const slot = prior || newSlot('reg', piece, 'side');
-    if (!slots[id]) slots[id] = slot;
-    else if (!slots.xtra) slots.xtra = slot;
+    const free = [id, 'starch', 'vegside', 'xtra'].find(k => !slots[k]);
+    if (free) slots[free] = slot;
+    else slots.xtra = newSlot('reg', st(slots.xtra) + ', ' + piece, 'side');
   });
   // W3b: Rex's vegan line against the shared sides: a different side is that side's vegan version, one it leaves out
   // is "not served", and the rest are the vegan line's extras. A vegan line naming no sides keeps the shared ones.
-  if (p !== 'breakfast' && veg.merged.length > 1) {
+  // D3: breakfast too, now that a breakfast saves its dishes as boxes.
+  if (veg.merged.length > 1) {
     const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const shared = ['starch', 'vegside', 'xtra'].map(id => ({ id, text: st(slots[id]) })).filter(x => x.text);
     // A piece the vegan main's slot already names (an older slot holding "Wrap, 12\" Tortilla") isn't a side again.
@@ -19857,14 +19880,17 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
   if (p !== 'breakfast') {
     fields[p + '_halal'] = halalText;
     fields[p + '_mainAlt'] = halalText ? ((!plan.halal.changed && !plan.halal.ask) ? (D[p + '_mainAlt'] || halalText) : halalText) : '';
-    // A3a: the meal ticks no box holds go in the plate box, so the next Save works the line out without losing them.
+    if (plan.mainChanged) fields[p + '_noPorkAlt'] = '';
+  }
+  {
+    // D3: a breakfast saves its main as one dish and its sides as boxes, so a later edit of one plate asks nothing about
+    // the warnings of another dish (the editor read the whole meal into its main box). A3a: the meal ticks no box holds go in the plate box, so the next Save works the line out without losing them.
     delete slots.plate;
     Object.keys(slots).forEach(id => { if (slots[id] && typeof slots[id] === 'object') slots[id] = { ...slots[id] }; });
     if (typeof doorMainKeepsMealTicks === 'function') doorMainKeepsMealTicks(slots, flags);
     const _plate = typeof doorPlateBoxFor === 'function' ? doorPlateBoxFor(flags, slots) : null;
     if (_plate) slots.plate = { flags: _plate };
     fields[p + '_slots'] = slots;
-    if (plan.mainChanged) fields[p + '_noPorkAlt'] = '';
   }
   // The kitchen's plates, as answered (the review asks about them when the main changes; D1: breakfast too).
   Object.keys(a.alts || {}).forEach(k => {

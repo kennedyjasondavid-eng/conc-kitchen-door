@@ -53,6 +53,24 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — Rex's week sheet: "&" and "and" split only between whole dishes; a breakfast saves its boxes (D3, `v31-standard.163`)
+HOUSE walkthrough fix plan §11 row D3, with its review fold §11.1 (Jason, 2026-11-29: "add to plan, review proposed action,
+implement"). No menu data changes.
+- **The split** (`doorRexAlignLine` `opts.dish`, `standsAsDish` in `doorPlanRexWeek`): "A & B" / "A and B" splits when each
+  part is a dish on DOOR's line (D2) or one DOOR knows whole elsewhere (a recipe, a piece of any line of DOOR's week, as
+  `doorRexSameDish` reads it; a single word must be that dish exactly). So "Tuna Salad Sandwich & Seasonal Soup" is two
+  dishes even on a line without the soup, and Sweet and Sour Pork, Salt and Pepper Tofu, Rice and Peas, Peas & Carrots,
+  Mac & Cheese and Cereal and milk stay one (D2's `opts.whole` and the Rice and Peas rule first).
+- **A breakfast saves its dishes as boxes** (`doorRexBuildMeal`): the main box holds the main only, each side its own box,
+  plus the plate box (A3a) and the vegan line's versions (W3b). Nov 29's editor read Wk2 TUE breakfast whole into its main
+  box ("Scrambled eggs & sausage & fruit & yoghurt & roll"), so a gluten-free plate edit asked "Keep the meal's warnings?"
+  about the other dishes. A breakfast box links only a recipe of the same words (Ham is not Glazed Ham with Pineapple).
+- **Boxes:** a typed box holding more dishes than its piece is never kept (a linked one keeps its link); a side goes in
+  its kind's box, else the next free one; past three sides the last box lists the rest (they were dropped).
+- **Gate:** `tests/rex_split_whole_dishes_d3_gate.mjs` (4, red 2/4 on `main` `20f731d`; 3 and 4 lock the whole names and
+  every published meal's recipe links when its own words are re-read). Re-pinned with a dated note:
+  `rex_week_moves_d1_gate` 2 (a moved breakfast's boxes name its dishes; they were none).
+
 ## Recent (2026-11-29) — Rex's week sheet: only wording is the same dish (D2, `v31-standard.162`)
 HOUSE walkthrough fix plan §11 row D2, with its review fold §11.1 (Jason, 2026-11-29: "yes add to plan, review proposed
 action, implement"). No menu data changes.
