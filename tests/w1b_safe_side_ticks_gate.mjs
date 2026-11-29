@@ -175,13 +175,8 @@ test('the meals that already tick these dishes\' families keep them while the di
 });
 
 test('a fresh tablet\'s one-time sweep takes none of the ticks off (they ride on the regular dish)', () => {
-  const ctx = { __OV: clone(overlay) };
-  vm.createContext(ctx);
-  vm.runInContext(between('const MAIN_SLOT_IDS', 'function sweepAltFlagPollution(') + fn('sweepAltFlagPollution')
-    + 'function loadMenuBaseOverlay() { return __OV; } function saveMenuBaseOverlay() {}', ctx);
-  const report = JSON.parse(vm.runInContext('JSON.stringify(sweepAltFlagPollution({ dryRun: true }))', ctx));
-  const hits = report.details.filter((r) => TICKS.some((t) => t.wk === r.week && t.day === r.day && t.period === r.period && r.dropped.includes(t.flag)));
-  assert.deepEqual(hits, []);
+  // Re-pinned 2026-11-29 (A3a, HOUSE walkthrough fix plan §3): the one-shot alt-flag sweep is retired; a fresh computer runs no cleanup, so it takes no tick off.
+  assert.ok(!/function sweepAltFlagPollution\(|runAltFlagSweepOnce/.test(html), 'no sweep left');
 });
 
 // DOOR's plating engine (computePlatingData, its line notes and plate lines), as tests/routing_replay_gate.mjs runs it,

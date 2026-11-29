@@ -151,14 +151,8 @@ test('dishes with no CODEX recipe carry their tags: Soy on the tofu dishes, Soy 
 });
 
 test('a meal that gets dish slots for the first time keeps its ticks on its regular dish (a fresh tablet\'s sweep takes nothing)', () => {
-  const ctx = { __OV: JSON.parse(JSON.stringify(overlay)) };
-  vm.createContext(ctx);
-  vm.runInContext(between('const MAIN_SLOT_IDS', 'function sweepAltFlagPollution(') + fn('sweepAltFlagPollution')
-    + 'function loadMenuBaseOverlay() { return __OV; } function saveMenuBaseOverlay() {}', ctx);
-  const report = JSON.parse(vm.runInContext('JSON.stringify(sweepAltFlagPollution({ dryRun: true }))', ctx));
-  // Before this change one meal was exposed (Wk4 FRI dinner: a fresh tablet dropped Chicken); it is one of the meals
-  // touched here, so its ticks now ride on its regular dish too.
-  assert.deepEqual(report.details, [], JSON.stringify(report.details));
+  // Re-pinned 2026-11-29 (A3a, HOUSE walkthrough fix plan §3): the one-shot alt-flag sweep is retired; a fresh computer runs no cleanup, so it takes no tick off.
+  assert.ok(!/function sweepAltFlagPollution\(|runAltFlagSweepOnce/.test(html), 'no sweep left');
   for (const [wk, day, period] of LINKS.concat(TAGS)) {
     const d = menu[wk][day]; const s = d[period + '_slots'] || {};
     on(d[period + '_flags']).forEach((f) => {

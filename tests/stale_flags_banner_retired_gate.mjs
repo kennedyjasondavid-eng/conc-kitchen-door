@@ -55,53 +55,19 @@ test('2. saving the overlay no longer dry-runs the sweep to feed a banner', () =
   assert.ok(/sidePublish\('menu_overlay\.json'/.test(body), 'it still side-publishes the overlay');
 });
 
-test('3. the one-shot runner only cleans — it never dry-runs for a stale list', () => {
-  const body = fnBlock('runAltFlagSweepOnce');
-  assert.ok(!/dryRun:\s*true/.test(body), 'no dry-run once the sweep is done');
-  assert.ok(!/re-save/.test(body), 'no "manual re-save" instruction, even in the console');
+// Re-pinned 2026-11-29 (A3a, HOUSE walkthrough fix plan §3): the one-shot alt-flag sweep is retired; a fresh computer runs no cleanup, so it takes no tick off.
+// Tests 3 to 5 pinned the sweep itself; they now pin that it is gone and that Save still records the slot snapshot.
+test('3. the one-shot runner is gone', () => {
+  assert.ok(!/function runAltFlagSweepOnce\(/.test(html), 'no runner');
+  assert.ok(!/addEventListener\('load', runAltFlagSweepOnce\)/.test(html), 'nothing runs at load');
 });
 
-test('4. the one-shot cleanup itself is kept and still wired to load', () => {
-  assert.ok(/function sweepAltFlagPollution\(/.test(html), 'sweep still defined');
-  const body = fnBlock('runAltFlagSweepOnce');
-  assert.ok(/ALT_FLAG_SWEEP_KEY/.test(body), 'still gated one-shot on concAltFlagSweepV1');
-  assert.ok(/sweepAltFlagPollution\(\{\s*dryRun:\s*false\s*\}\)/.test(body), 'still runs the real cleanup once');
-  assert.ok(/addEventListener\('load', runAltFlagSweepOnce\)/.test(html), 'still runs at load');
-  // Edit Menu save still records the per-slot snapshot (the thing D1's notice keys on).
-  // Re-pinned 2026-11-19 (Edit Menu redesign S2b): what Save writes for the meal moved into doorWriteEditorMeal.
+test('4. the cleanup is gone; Save still records the per-slot snapshot', () => {
+  assert.ok(!/function sweepAltFlagPollution\(/.test(html), 'no sweep');
   assert.ok(/target\[period \+ '_slots'\] = _buildSlotSnapshot\(\)/.test(fnBlock('doorWriteEditorMeal')));
   assert.ok(/doorWriteEditorMeal\(overlay\[week\]\[day\], period, name, veg, flags\)/.test(fnBlock('_finishMenuSave')));
 });
 
-test('5. running the cleanup never touches a slot-less meal, and needs no banner element', () => {
-  const store = {
-    concMenuBase: JSON.stringify({
-      '1': { MONDAY: { lunch: 'Fish & Rice', lunch_flags: { hasFish: true, hasSoy: true } } },
-    }),
-  };
-  const saved = [];
-  const ctx = {
-    console: { log() {}, warn() {}, table() {} },
-    localStorage: {
-      getItem: k => (k in store ? store[k] : null),
-      setItem: (k, v) => { store[k] = String(v); },
-    },
-    document: { getElementById: () => { throw new Error('runner must not touch the DOM'); } },
-    loadMenuBaseOverlay: () => JSON.parse(store.concMenuBase),
-    saveMenuBaseOverlay: o => saved.push(o),
-  };
-  vm.createContext(ctx);
-  const src = [
-    "const ALT_FLAG_SWEEP_KEY = 'concAltFlagSweepV1';",
-    "const MAIN_SLOT_IDS = ['main','starch','vegside','xtra','extras'];",
-    "const ALT_SLOT_IDS  = ['mainalt','noporkalt','veganalt'];",
-    fnBlock('sweepAltFlagPollution'),
-    fnBlock('runAltFlagSweepOnce'),
-    'runAltFlagSweepOnce(); runAltFlagSweepOnce();',
-  ].join('\n');
-  vm.runInContext(src, ctx);
-  assert.equal(store.concAltFlagSweepV1, 'done', 'marks itself done');
-  assert.equal(saved.length, 0, 'nothing to clean → no overlay write');
-  const flags = JSON.parse(store.concMenuBase)['1'].MONDAY.lunch_flags;
-  assert.deepEqual(flags, { hasFish: true, hasSoy: true }, 'slot-less meal flags untouched');
+test('5. nothing at load writes the overlay for a slot-less meal', () => {
+  assert.ok(!/concAltFlagSweepV1/.test(html.replace(/\/\/[^\n]*/g, '')), 'the sweep key is read nowhere');
 });
