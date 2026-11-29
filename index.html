@@ -965,7 +965,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.151';
+const DOOR_APP_VERSION = 'v31-standard.152';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -22949,8 +22949,9 @@ function mergeVegAltAllergenFloor(lookupStr, fallbackStr) {
 // Like the name lookup this is a floor: computePlatingData merges it with mergeVegAltAllergenFloor(), so it only ever
 // adds, and a stored operator statement still wins outright.
 // ids: the slots of the plate being read — the vegan plate's by default; the halal plate reads its own dish and the
-// shared sides (2026-10-18).
-function getVegAltSlotAllergenStr(slots, ids) {
+// shared sides (2026-10-18). line: the plate whose side versions and extras are read (A3b review fold P1-3: the halal
+// plate read the vegan versions and the vegan extras).
+function getVegAltSlotAllergenStr(slots, ids, line) {
   if (!slots || typeof slots !== 'object') return '';
   const recipeData = (typeof DOOR_RECIPE_DATA !== 'undefined' && DOOR_RECIPE_DATA) || (typeof DOOR_RECIPE_DATA_FALLBACK !== 'undefined' && DOOR_RECIPE_DATA_FALLBACK) || [];
   const out = [];
@@ -22961,7 +22962,7 @@ function getVegAltSlotAllergenStr(slots, ids) {
   };
   // W3b: each side's vegan version (or none) and the vegan line's extras, as the vegan line is served.
   const _ids = ids || ['veganalt', 'starch', 'vegside', 'xtra'];
-  (typeof doorLinePieces === 'function' ? doorLinePieces(slots, 'vegan', _ids) : _ids.map(id => slots[id])).forEach(s => {
+  (typeof doorLinePieces === 'function' ? doorLinePieces(slots, line || 'vegan', _ids) : _ids.map(id => slots[id])).forEach(s => {
     if (!s) return;
     if (!s.recipeName && !s.manual) return;
     fromFlags(s.flags);
@@ -22974,6 +22975,107 @@ function getVegAltSlotAllergenStr(slots, ids) {
     }
   });
   return [...new Set(out)].join(', ');
+}
+
+// A3b (HOUSE walkthrough fix plan §3 A3b, ruling W1; 2026-11-29): the copied floor comes off a plate only when every dish
+// on it is answered, strictly. A plate is answered when:
+//   - the meal has dish boxes, and the box "On the plate but no dish names it" holds nothing (a tick no dish names may be
+//     on this plate too, so the floor stays);
+//   - every dish the plate gets (doorLinePieces) is answered: linked to exactly one recipe on the list today whose label is
+//     checked (not marked, not checked since and waiting for a save), or typed and marked declared ("Is that everything
+//     it contains? Yes, that is all") with no label mark. One allergen tick on a typed dish is not enough;
+//   - every dish the line words name is one of those dishes (a dish only in the words has no allergens recorded).
+// Anything else, or a check that cannot run, is not answered and the floor stays. Pure: reads the meal and the recipe list.
+function doorPlateAnswered(dayData, period, line) {
+  if (!dayData || !period) return false;
+  const slots = dayData[period + '_slots'];
+  if (!slots || typeof slots !== 'object' || typeof doorLinePieces !== 'function' || typeof doorWordPieces !== 'function'
+    || typeof DOOR_LINE_SIDE_IDS === 'undefined') return false;
+  // Review fold (P3): the built-in recipe list is a dated copy; a plate is never answered from it.
+  if (typeof _recipeDataSource !== 'undefined' && _recipeDataSource === 'fallback') return false;
+  const plate = slots.plate;
+  if (plate && plate.flags && Object.keys(plate.flags).some(k => plate.flags[k] === true)) return false;
+  const ids = line === 'halal' ? ['mainalt'].concat(DOOR_LINE_SIDE_IDS) : ['veganalt'].concat(DOOR_LINE_SIDE_IDS);
+  const pieces = doorLinePieces(slots, line, ids);
+  if (!pieces.length) return false;
+  if (line === 'halal' && !(slots.mainalt && (slots.mainalt.recipeName || slots.mainalt.manual))) return false;
+  if (line !== 'halal' && !(slots.veganalt && (slots.veganalt.recipeName || slots.veganalt.manual))) return false;
+  const norm = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const answered = (s) => {
+    if (!s) return false;
+    // Review fold (P1-1): a box whose shown words read as more than one dish ("Vegan Burger & Chipotle Sauce") is not one
+    // answered dish, whatever its recipe.
+    const shown = s.displayText || s.recipeName || s.manual;
+    if (doorWordPieces(shown).pieces.filter(x => norm(x)).length > 1
+      && doorWordPieces(shown).pieces.filter(x => norm(x)).length > doorWordPieces(s.recipeName || s.manual).pieces.filter(x => norm(x)).length) return false;
+    if (s.recipeName) {
+      if (s.labelUnchecked === true || typeof doorSlotRecipesToday !== 'function') return false;
+      const rs = doorSlotRecipesToday(s);
+      return rs.length === 1 && Array.isArray(rs[0].allergens) && rs[0].labelUnchecked !== true;
+    }
+    return !!s.manual && s.declared === true && s.labelUnchecked !== true;
+  };
+  if (!pieces.every(answered)) return false;
+  // Every dish the line words name is the whole shown words of one of its boxes.
+  const held = new Set(pieces.map(s => norm(s.displayText || s.recipeName || s.manual)));
+  const words = line === 'halal' ? (dayData[period + '_halal'] || dayData[period + '_mainAlt'] || '') : (dayData[period + '_veg'] || '');
+  const named = doorWordPieces(words).pieces.map(norm).filter(Boolean);
+  if (!named.length) return false;
+  return named.every(n => held.has(n));
+}
+// What stays of the copied floor on an answered plate. A copied allergen comes off only when it is plainly a regular dish
+// own: a regular box names it by its recipe or its words (doorSortBoxNames), and no regular box holds it beyond what it
+// names. Kept:
+//   - the meal marks the plate prints (FLAG_DEFS mealLevel: Spicy, Processed Meat), decided for the whole meal;
+//   - on the vegan plate, Egg and Mustard (review fold P1-2): they decide whether No Egg / Mustard residents join it, and a
+//     shared bun, sauce or condiment is often modelled on the regular dish only, so the routing stays as it was until the
+//     kitchen rules on it;
+//   - an allergen a regular recipe names for a part the plates may share (its detail names a bun, bread, sauce, topping
+//     and the like: "Gluten (Bun)"; a breading or batter is the dish own coating);
+//   - every allergen a box holds that its recipe and words do not name, sorted or not (a tortilla Gluten on "Pork Al
+//     Pastor" is the taco plate, and the vegan tacos may share the tortilla); every meal tick no box holds.
+// The plate also reads its own dishes: their words, as the regular dishes are read ("Vegetarian Tacos" names Gluten when
+// its linked recipe is only the filling), and the ticks each carries (review fold P1-3: a halal extra or side version).
+// baseFlags: the floor flags it starts from; line: 'vegan' or 'halal'.
+const DOOR_SHARED_PART_RE = /\b(buns?|bread|rolls?|tortillas?|wraps?|pitas?|naan|sauces?|dressings?|mayo|mayonnaise|aioli|gravy|toppings?|condiments?|cheese|glaze|dips?|relish|ketchup)\b/i;
+function doorAnsweredPlateFloor(dayData, period, baseFlags, line) {
+  const keep = {};
+  const base = baseFlags || {};
+  const slots = (dayData && dayData[period + '_slots']) || {};
+  const ids = (typeof DOOR_SORT_BOX_IDS !== 'undefined') ? DOOR_SORT_BOX_IDS : ['main', 'starch', 'vegside', 'xtra', 'extras'];
+  const regular = ids.map(id => slots[id]).filter(s => s && (s.recipeName || s.manual));
+  const boxes = regular.map(s => ({ flags: s.flags || {}, names: typeof doorSortBoxNames === 'function' ? (doorSortBoxNames(s) || {}) : {} }));
+  const marks = {};
+  (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(f => { if (f.mealLevel) marks[f.key] = true; });
+  marks.isSpicy = true;
+  const shared = {};
+  regular.forEach(s => {
+    if (!s.recipeName || typeof doorSlotRecipesToday !== 'function' || typeof hubAllergenToFlags !== 'function') return;
+    doorSlotRecipesToday(s).forEach(r => (Array.isArray(r.allergens) ? r.allergens : []).forEach(a => {
+      const m = String(a || '').match(/\(([^)]*)\)/);
+      if (m && DOOR_SHARED_PART_RE.test(m[1])) Object.entries(hubAllergenToFlags([a]) || {}).forEach(([k, v]) => { if (v) shared[k] = true; });
+    }));
+  });
+  Object.keys(base).forEach(k => {
+    if (base[k] !== true) return;
+    if (marks[k] || shared[k] || (line !== 'halal' && (k === 'hasEgg' || k === 'hasMustard'))) { keep[k] = true; return; }
+    const named = boxes.some(b => b.names[k]);
+    const beyond = boxes.some(b => b.flags[k] === true && !b.names[k]);
+    const held = boxes.some(b => b.flags[k] === true);
+    if (!named || beyond || !held) keep[k] = true;
+  });
+  const sideIds = (typeof DOOR_LINE_SIDE_IDS !== 'undefined') ? DOOR_LINE_SIDE_IDS : ['starch', 'vegside', 'xtra'];
+  const lineIds = line === 'halal' ? ['mainalt'].concat(sideIds) : ['veganalt'].concat(sideIds);
+  const MEAT = { hasPork: 1, hasBeef: 1, hasChicken: 1, hasTurkey: 1, hasFish: 1, hasShellfish: 1 };
+  if (typeof doorLinePieces === 'function' && typeof doorSortBoxNames === 'function') doorLinePieces(slots, line, lineIds).forEach(s => {
+    const nm = Object.assign({}, doorSortBoxNames(s) || {});
+    Object.keys(s.flags || {}).forEach(k => { if (s.flags[k] === true) nm[k] = true; });
+    Object.keys(nm).forEach(k => {
+      if (nm[k] !== true || k === 'hasPork' || k === 'isCarb' || k === 'halalCertifiedMeat' || (line !== 'halal' && MEAT[k])) return;
+      keep[k] = true;
+    });
+  });
+  return (typeof flagsToAllergenStr === 'function' ? flagsToAllergenStr(keep) : '').toUpperCase();
 }
 
 // A vegan line that names itself soy-free ("Soy-Free Mushroom Fried Rice") is soy-free on the plate
@@ -28480,6 +28582,11 @@ function doorPlateFacts(dayData, period, opts) {
   const _safeFlags = {...mealFlags};
   ['hasPork','hasBeef','hasChicken','hasTurkey','hasFish','hasShellfish'].forEach(k => { _safeFlags[k] = false; });
   vegAllergenFallback = stripDeclaredFreeAllergens(flagsToAllergenStr(_safeFlags).toUpperCase(), mealVeg);
+  // A3b: a vegan plate whose dishes are all answered reads its own dishes; of the copied floor only what no regular dish
+  // plainly owns stays (doorAnsweredPlateFloor).
+  // A swap or special meal on the date is not the rotation meal its slots describe, so its floor stays.
+  const vegPlateAnswered = !dated && typeof doorPlateAnswered === 'function' && doorPlateAnswered(dayData, period, 'vegan');
+  if (vegPlateAnswered) vegAllergenFallback = stripDeclaredFreeAllergens(doorAnsweredPlateFloor(dayData, period, _safeFlags, 'vegan'), mealVeg);
   // Issue #63: the feed lookup is a FLOOR over that fallback, never a
   // replacement — see mergeVegAltAllergenFloor(). A partial/fuzzy match used to
   // suppress the fallback outright and drop peanut/tree-nut/egg warnings. A
@@ -28526,8 +28633,11 @@ function doorPlateFacts(dayData, period, opts) {
     && !Object.keys(halalSlots.mainalt.flags || {}).some(k => halalSlots.mainalt.flags[k] === true
       && (typeof DOOR_NOT_AN_ANSWER !== 'undefined' ? !DOOR_NOT_AN_ANSWER[k] : (k !== 'isSpicy' && k !== 'isCarb')))));
   const halalAllergenStr = _halalUnanswered ? null : (halalSlots && halalSlots.mainalt && (halalSlots.mainalt.recipeName || halalSlots.mainalt.manual))
-    ? mergeVegAltAllergenFloor(getVegAltSlotAllergenStr(halalSlots, ['mainalt', 'starch', 'vegside', 'xtra']),
-        flagsToAllergenStr({ ...mealFlags, hasPork: false }).toUpperCase())
+    ? mergeVegAltAllergenFloor(getVegAltSlotAllergenStr(halalSlots, ['mainalt', 'starch', 'vegside', 'xtra'], 'halal'),
+        // A3b: an answered halal plate reads its own dishes; of the copied floor only what no regular dish plainly owns stays.
+        (!dated && typeof doorPlateAnswered === 'function' && doorPlateAnswered(dayData, period, 'halal'))
+          ? doorAnsweredPlateFloor(dayData, period, { ...mealFlags, hasPork: false }, 'halal')
+          : flagsToAllergenStr({ ...mealFlags, hasPork: false }).toUpperCase())
         // the halal plate has no pork, whatever a slot's copied ticks say (Wk4 FRI's "Tandoori Chicken" carries hasPork)
         .split(',').map(t => t.trim()).filter(t => t && t.toUpperCase() !== 'PORK').join(', ') || null
     : null;

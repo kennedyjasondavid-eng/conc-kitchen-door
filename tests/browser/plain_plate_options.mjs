@@ -81,6 +81,10 @@ try {
  // reads not recorded with a label check, which the baseline build does not know; halal_plate_a5 1b/1c and
  // label_unchecked_gate own it, so the mark is set aside for the identity checks here.
  await current.b.page.evaluate(()=>{window.doorBreakfastNoteText=()=>'';window.doorPlatingBreakfastNotes=()=>({});const pf=window.doorPlateFacts;window.doorPlateFacts=(...a)=>{if(a[0]&&a[1]){const sl=a[0][a[1]+'_slots'];if(sl&&Object.keys(sl).some(k=>sl[k]&&!sl[k].recipeName&&sl[k].labelUnchecked)){a[0]={...a[0]};const c={};Object.keys(sl).forEach(k=>{c[k]=sl[k]&&!sl[k].recipeName&&sl[k].labelUnchecked?(({labelUnchecked,...x})=>({...x,declared:true}))(sl[k]):sl[k];});a[0][a[1]+'_slots']=c;}}const f=pf(...a);if(f&&f.mealFlags)delete f.mealFlags._halalDishFlags;return f;};});
+  // 2026-11-29 (A3b review fold P1-3): the halal plate reads its own side versions and extras; on today's menu only the
+  // order of Wk4 SUN lunch's halal CONTAINS moves (the tzatziki Dairy now comes from its dish). a3b_answered_plate_floor
+  // 13/13b own it; the old reading is put back here, with A3b itself.
+  await current.b.page.evaluate(()=>{window.doorPlateAnswered=()=>false;const g=window.getVegAltSlotAllergenStr;window.getVegAltSlotAllergenStr=(s,i)=>g(s,i);});
  const withSwap=await snapshot(current.b);
  await current.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});
  const after=await snapshot(current.b);
