@@ -75,7 +75,9 @@ HOUSE walkthrough fix plan §3 A3a, ruling W1; Jason, 2026-11-29: "Meal-level" (
   Save would write loses no allergen and adds none but two older ones (Wk1 TUE's Halal-certified default, Wk2 SUN's Turkey
   from its halal box); the plate box opens with exactly the unheld ticks; a plate tick round trip; a fresh computer loses
   no tick. Re-pinned with dated notes (the sweep is gone): `corn_recipe_alignment_gate`, `menu_overlay_newest_wins_gate`,
-  `vegan_plate_dishes_gate`, `w1b_safe_side_ticks_gate`, `stale_flags_banner_retired_gate` 3–5. No published data moves.
+  `vegan_plate_dishes_gate`, `w1b_safe_side_ticks_gate`, `stale_flags_banner_retired_gate` 3–5, and browser
+  `what_changes_s5b` (its expected meal keeps a removal by default, as Save does). No published data moves. Node suite
+  1253 pass; browser gates 46/47 (`menu_flow_f6_delivery`, the known local timing flake).
 
 ## Recent (2026-11-29) — the five text-only halal plates name their dish (A5 data, publication 64, `v31-standard.149`)
 HOUSE walkthrough fix plan §3 A5, data part (Jason, 2026-11-29: "follow leans"). The five halal plates that read "Allergens
