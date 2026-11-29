@@ -19542,7 +19542,9 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
           const t = String(D[period + '_' + k] || '').trim();
           if (!t) return;
           const odd = doorRexMeats(t).filter(f => newMeats.indexOf(f) < 0);
-          plan.plateCheck.push({ alt: k, text: t, clear: odd.length > 0, meats: odd });
+          // Review fold (2026-11-29): the anaphylactic plate is made for its residents' allergens, not after the main, so it
+          // never starts on Clear; a meat it names that the new main does not is said in amber.
+          plan.plateCheck.push({ alt: k, text: t, clear: odd.length > 0 && k !== 'anaphAlt', meats: odd });
         });
       }
       // Allergens: added from the new dishes, offered for removal when only a dish that left named them.
@@ -19648,6 +19650,7 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
         const old = byKey[x], src = byKey[next[x]];
         const np = planMeal(old.day, REX_DAYS.indexOf(old.day), period, (doorWeek && doorWeek[src.day]) || {});
         np.moveFrom = src.day;
+        np.edited = np.status !== 'same';   // review fold: Rex also changed this moved meal (its questions show in the group)
         np.doorNow = { text: String((((doorWeek || {})[old.day]) || {})[period] || '') };   // what DOOR has on this day now
         np.plateCheck = [];
         return np;
@@ -19814,7 +19817,8 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
   // The kitchen's plates, as answered (the review asks about them when the main changes; D1: breakfast too).
   Object.keys(a.alts || {}).forEach(k => {
     const v = String(a.alts[k] || '').trim();
-    if (k === 'softAlt') { fields[p + '_softAlt'] = v; fields[p + '_altMeals'] = v ? [{ text: v, type: 'soft', flags: {} }] : []; }
+    // Review fold (2026-11-29): only a cleared soft plate is written; its plain entries stay as stored.
+    if (k === 'softAlt') { fields[p + '_softAlt'] = v; if (!v) fields[p + '_altMeals'] = (Array.isArray(D[p + '_altMeals']) ? D[p + '_altMeals'] : []).filter(x => !x || x.type !== 'soft'); }
     else fields[p + '_' + k] = v;
   });
   return { fields, flags, slots, text, veg: vegText, halal: halalText };
@@ -21666,12 +21670,14 @@ function doorRexKeptAnswers(m, root) {
 // D1: the plates a changed main starts with: Keep writes the plate as it is, Clear writes it empty.
 function doorRexPlateDefaults(m) {
   const out = {};
-  (m.plateCheck || []).forEach(pc => { out[pc.alt] = pc.clear ? '' : pc.text; });
+  (m.plateCheck || []).forEach(pc => { if (pc.clear) out[pc.alt] = ''; });   // Keep writes nothing: the plate stays as stored
   return out;
 }
 // D1: what a cleared plate leaves its residents, in the plating sheet's words (DOOR_KITCHEN_ALT_NOT_MADE).
 function doorRexPlateFallback(alt) {
-  if (alt === 'softAlt') return 'Not named: soft residents eat the regular plate, noted “soft” (on a pork meal, the halal plate).';
+  // Review fold (2026-11-29): what the plating sheet prints (doorAltMealText soft, computeSections): the soft section asks
+  // the supervisor; on a pork meal soft residents join the halal plate; marked "no soft plate needed", the regular plate.
+  if (alt === 'softAlt') return 'Not named: the plating sheet asks “[Supervisor: specify alternative meal]” for soft residents (on a pork meal they get the halal plate). Mark the meal “no soft plate needed” on the Menu page and they eat the regular plate, noted “soft”.';
   return (typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[alt]) || 'Not named: its residents eat another plate.';
 }
 // D1: a moved meal as Save writes it: the whole dish copied from the day it came from (doorMealCopy), Rex's words and
@@ -21780,7 +21786,7 @@ function doorRexAddsHTML(m) {
     return escapeHtml(doorRexFlagLabel(k)) + (n ? ' <span style="color:var(--muted);">(' + n + ' resident' + (n === 1 ? '' : 's') + ' avoid it)</span>' : '');
   }).join(', ') + '</div>';
 }
-function doorRexQuestionHTML(m, idx) {
+function doorRexQuestionHTML(m, idx, inGroup) {
   const L = m.lines;
   const row = (label, line) => line.empty ? '' : '<tr><td style="padding:3px 8px 3px 0;color:var(--muted);white-space:nowrap;vertical-align:top;">' + label + '</td>' +
     '<td style="padding:3px 8px;vertical-align:top;">' + doorRexMark(line, 'rex') + '</td><td style="padding:3px 0 3px 8px;vertical-align:top;">' + doorRexMark(line, 'door') + '</td></tr>';
@@ -21826,7 +21832,8 @@ function doorRexQuestionHTML(m, idx) {
     week: ['This week only', m.date ? 'a swap on ' + formatShortDate(new Date(m.date + 'T12:00:00')) + '; the rotation stays' : 'a swap; the rotation stays'],
     keep: ['Keep DOOR’s', 'the sheet is out of date here; DOOR won’t ask again until this meal changes on the sheet'],
   };
-  const choices = m.choices.map(c => '<label style="display:flex;gap:6px;align-items:baseline;font-size:12px;margin-top:3px;"><input type="radio" name="rex-ch-' + idx + '" data-rex-choice="' + _escAttr(m.key) + '" value="' + c + '"' + (c === m.defaultChoice ? ' checked' : '') + '><span><strong>' + choiceLabel[c][0] + '</strong> — ' + escapeHtml(choiceLabel[c][1]) + '</span></label>').join('');
+  // Review fold: a moved meal Rex also changed shows its questions inside the group; the group answer is its answer.
+  const choices = inGroup ? '' : m.choices.map(c => '<label style="display:flex;gap:6px;align-items:baseline;font-size:12px;margin-top:3px;"><input type="radio" name="rex-ch-' + idx + '" data-rex-choice="' + _escAttr(m.key) + '" value="' + c + '"' + (c === m.defaultChoice ? ' checked' : '') + '><span><strong>' + choiceLabel[c][0] + '</strong> — ' + escapeHtml(choiceLabel[c][1]) + '</span></label>').join('');
   return '<div class="rex-q" data-rex-meal="' + _escAttr(m.key) + '" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px;">' +
     '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">' + escapeHtml(doorRexMealTitle(m)) + '</div>' +
     '<div style="overflow-x:auto;"><table style="font-size:12px;border-collapse:collapse;width:100%;"><thead><tr><th></th><th style="text-align:left;padding:0 8px;color:var(--muted);font-weight:600;">Rex’s sheet</th><th style="text-align:left;padding:0 0 0 8px;color:var(--muted);font-weight:600;">DOOR now</th></tr></thead><tbody>' +
@@ -21840,10 +21847,12 @@ function doorRexPlateCheckHTML(m) {
   if (!pcs.length) return '';
   const labels = Object.assign({ softAlt: 'Soft' }, typeof DOOR_KITCHEN_ALT_LABELS !== 'undefined' ? DOOR_KITCHEN_ALT_LABELS : {});
   return '<div class="rex-note rex-plates" data-rex-plates="' + _escAttr(m.key) + '"><div>The kitchen’s plates were written for “' + escapeHtml((m.lines.reg.diffs[0] || {}).door || '') +
-    '”. Do they still fit “' + escapeHtml(m.lines.reg.merged[0] || '') + '”? A cleared plate can be named after Save, on the Menu page.</div>' +
+    '”. Do they still fit “' + escapeHtml(m.lines.reg.merged[0] || '') + '”? A cleared plate can be named after Save, on the Menu page.' +
+    ((m.choices || []).indexOf('week') >= 0 ? ' These answers apply to Every cycle: a This week only swap leaves the plates as they are.' : '') + '</div>' +
     pcs.map(pc => {
       const nm = 'rex-pl-' + m.key + '-' + pc.alt;
-      const warn = pc.clear ? '<div style="color:var(--red-text, #b91c1c);font-weight:600;">Names ' + escapeHtml(pc.meats.join(', ')) + ', which the new main doesn’t.</div>' : '';
+      const warn = pc.clear ? '<div style="color:var(--red-text, #b91c1c);font-weight:600;">Names ' + escapeHtml(pc.meats.join(', ')) + ', which the new main doesn’t.</div>'
+        : (pc.meats && pc.meats.length ? '<div class="rex-plate-amber" style="color:var(--amber-text, #92400e);font-weight:600;">Names ' + escapeHtml(pc.meats.join(', ')) + ', which the new main doesn’t. The anaphylactic plate is made for its residents’ allergens, so it is kept: check it.</div>' : '');
       return '<div class="rex-plate" data-alt="' + _escAttr(pc.alt) + '" style="margin-top:6px;' + (pc.clear ? 'border-left:3px solid var(--red-text, #b91c1c);padding-left:6px;' : '') + '">' +
         '<div><strong>' + escapeHtml(labels[pc.alt] || pc.alt) + ':</strong> ' + escapeHtml(pc.text) + '</div>' + warn +
         '<label style="margin-right:12px;"><input type="radio" name="' + _escAttr(nm) + '" data-rex-plate="' + _escAttr(m.key) + '" data-alt="' + _escAttr(pc.alt) + '" data-text="' + _escAttr(pc.text) + '" value="keep"' + (pc.clear ? '' : ' checked') + '> Keep</label>' +
@@ -21881,6 +21890,7 @@ function doorRexGroupHTML(g, idx) {
     '<div style="font-size:12px;margin-bottom:4px;">Rex’s sheet has these ' + (ms.length === 2 ? 'two meals trading days' : ms.length + ' meals in a new order') + '. Each moves with its plates, so no plate stays on a day whose main it no longer fits.</div>' +
     '<div style="overflow-x:auto;"><table style="font-size:12px;border-collapse:collapse;width:100%;"><thead><tr><th></th><th style="text-align:left;padding:0 8px;color:var(--muted);font-weight:600;">DOOR now</th><th style="text-align:left;padding:0 0 0 8px;color:var(--muted);font-weight:600;">Rex’s sheet</th></tr></thead><tbody>' +
     rows + '</tbody></table></div>' +
+    ms.filter(m => m.edited).map((m, j) => '<div class="rex-group-edit" style="margin-top:6px;"><div style="font-size:12px;">Rex also changed ' + escapeHtml(dayLabel(m.day)) + '’s meal:</div>' + doorRexQuestionHTML(m, 'g' + idx + '-' + j, true) + '</div>').join('') +
     (g.period === 'breakfast' ? '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Breakfast changes are every cycle: a one-week breakfast change prints nowhere yet.</div>' : '') +
     '<div style="margin-top:6px;">' + choices + '</div></div>';
 }
@@ -21960,7 +21970,7 @@ function doorRexReadAnswers(root) {
     // D1: a group answer is each member's answer.
     if (el.dataset.rexMembers) el.dataset.rexMembers.split(' ').filter(Boolean).forEach(k => { get(k).choice = el.value; });
   });
-  root.querySelectorAll('[data-rex-plate]:checked').forEach(el => { get(el.dataset.rexPlate).alts[el.dataset.alt] = el.value === 'clear' ? '' : (el.dataset.text || ''); });
+  root.querySelectorAll('[data-rex-plate]:checked').forEach(el => { if (el.value === 'clear') get(el.dataset.rexPlate).alts[el.dataset.alt] = ''; });
   root.querySelectorAll('[data-rex-auto-keep]').forEach(el => { get(el.dataset.rexAutoKeep).choice = el.checked ? 'keep' : 'rotation'; });
   root.querySelectorAll('[data-rex-remove]:checked').forEach(el => { get(el.dataset.rexRemove).removeFlags.push(el.value); });
   root.querySelectorAll('[data-rex-halal]').forEach(el => { get(el.dataset.rexHalal).halal = el.value; });
@@ -25485,6 +25495,23 @@ function doorRefreshSaveBar() {
   // S5c review fold: words held out of the last save keep its line (they make the draft differ until resolved).
   const heldNow = typeof SLOT_HELD !== 'undefined' && Object.keys(SLOT_HELD).some(id => SLOT_HELD[id]);
   if (ready && !heldNow) doorSetSaveStatus('');
+  if (typeof doorWatchFooterRoom === 'function') doorWatchFooterRoom();
+}
+// 2026-11-29 (D1 fold, found by CI on the D1 pull request): on a phone the footer is fixed and the meal leaves room for it. A footer that wraps to
+// more rows (the first-version menu beside Save at 320 px: 117 px against 112 of room) covered the end of the meal, so
+// the room follows the footer height whenever it changes.
+function doorWatchFooterRoom() {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const f = document.getElementById('mc-menu-edit-footer'), p = document.getElementById('mc-menu-edit-panel');
+  if (!f || !p || !p.style) return;
+  const set = () => {
+    const phone = window.matchMedia && window.matchMedia('(max-width: 768px)').matches && p.classList && p.classList.contains('mc-open');
+    const h = f.getBoundingClientRect().height;
+    if (phone && h + 16 > 112) p.style.setProperty('padding-bottom', Math.ceil(h + 16) + 'px', 'important');
+    else p.style.removeProperty('padding-bottom');
+  };
+  set();
+  if (!doorWatchFooterRoom._on && typeof ResizeObserver !== 'undefined') { doorWatchFooterRoom._on = true; new ResizeObserver(set).observe(f); }
 }
 // Review fold (P2-1): Save follows every keystroke and choice in the open meal, so the first click on Save is never lost
 // to a box that commits its words only when it loses focus.

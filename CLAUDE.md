@@ -89,6 +89,19 @@ frittata day kept "GF roll, scrambled eggs, pork sausage") until moved by hand. 
 - **Re-pinned (dated):** `tue_vegan_oat_milk_gate` (red on `main` since the Nov 29 publish) reads the day that serves
   the cereal breakfast (Wk2: Wednesday), not Tuesday by name. TO-2 and TO-6 keep publication 43's record on the weeks
   still on Tuesday, and TO-7 checks that Wk2's cereal moved whole with its gluten-free plate.
+- **Independent review (SHIP WITH FIXES), folded 2026-11-29:**
+  - P2: a cleared soft plate now says what the sheet prints: "[Supervisor: specify alternative meal]" (on a pork meal,
+    the halal plate), and "no soft plate needed" is the way to the regular plate, noted soft.
+  - P3: Keep leaves a plate as stored (it rewrote `_altMeals` as one soft entry with no flags); Clear on the soft plate
+    keeps the plain entries.
+  - P3: a moved meal Rex also changed (`edited`) shows its questions inside the group, with no answer of its own.
+  - P3: the anaphylactic plate never starts on Clear; a meat it names is shown in amber.
+  - P3: the plate question says a one-week swap leaves the plates as they are.
+  - Gate checks 8–12, red 5/5 on `91b9820` (gate 12 checks).
+- **Found by CI on #309:** browser `phones_tablets_s7` (320 px: the end of the meal under the footer) is red on `main`
+  too, since the Nov 29 publish gave Wk2's breakfasts a kept original. Their footer then shows the first-version menu
+  beside Save and wraps to 117 px, against 112 of room. On a phone the meal's bottom room now follows the footer height
+  (`doorWatchFooterRoom`, from `doorRefreshSaveBar`, a ResizeObserver); the check is unchanged and passes 22/22.
 
 ## Recent (2026-11-29) — C1 / C4 independent review (SHIP WITH FIXES), folded (DOOR #308)
 - **P2-1:** the Needs Review tag list no longer answers on its own (a key press or a mis-pick on a closed list did):

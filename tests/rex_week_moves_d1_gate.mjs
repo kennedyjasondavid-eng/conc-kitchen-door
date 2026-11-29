@@ -207,3 +207,50 @@ test('7. Rex’s real Week 2 sheet: the Tue, Wed and Thu breakfasts are one grou
   // No other meal of the real sheet is read as a move.
   assert.deepEqual(Object.values(m).filter(x => x.group).map(x => x.key).sort(), ['2-THURSDAY-breakfast', '2-TUESDAY-breakfast', '2-WEDNESDAY-breakfast']);
 });
+
+// Independent review of #309 (SHIP WITH FIXES), folded 2026-11-29. Each check below is red on 91b9820.
+const SRC = html;
+const body = (name) => { const m = SRC.match(new RegExp('\\nfunction ' + name + '\\(')); const s = m.index + 1; return SRC.slice(s, SRC.indexOf('\n}\n', s)); };
+test('8. P2: a cleared soft plate says what the plating sheet prints', () => {
+  const t = shell.doorRexPlateFallback('softAlt');
+  assert.match(t, /\[Supervisor: specify alternative meal\]/, 'the soft section prompt (doorAltMealText soft)');
+  assert.match(t, /halal plate/);
+  assert.match(t, /no soft plate needed/, 'the only path to "regular plate, noted soft"');
+  assert.match(SRC, /return '\[Supervisor: specify alternative meal\]';/, 'the sheet still prints that prompt');
+});
+test('9. P3: Keep leaves a plate as stored; Clear on the soft plate keeps its plain entries', () => {
+  const rows = out(W2);
+  const d = rows.findIndex(r => String(r[0]).trim().toUpperCase() === 'DINNER');
+  rows[d][5] = 'Chicken Stew, Roasted Potatoes, Gravy, Peas & Carrots';
+  const thu = byKey(plan(rows))['2-THURSDAY-dinner'];
+  const defs = out(shell.doorRexPlateDefaults(thu));
+  assert.deepEqual(defs, {}, 'Keep writes nothing');
+  const keep = out(api.doorRexBuildMeal(thu, WK2.THURSDAY, { alts: defs }, rexCtx(api)));
+  assert.ok(!('dinner_altMeals' in keep.fields) && !('dinner_softAlt' in keep.fields), 'the alternatives stay as stored');
+  const door = Object.assign(out(WK2.THURSDAY), { dinner_altMeals: [{ text: 'Plain chicken', type: 'plain', flags: { hasFish: true } }, { text: 'Soft chicken', type: 'soft', flags: {} }] });
+  const clr = out(api.doorRexBuildMeal(thu, door, { alts: { softAlt: '' } }, rexCtx(api)));
+  assert.deepEqual(clr.fields.dinner_altMeals, [{ text: 'Plain chicken', type: 'plain', flags: { hasFish: true } }]);
+});
+test('10. P3: a moved meal Rex also changed shows its questions inside the group', () => {
+  const rows = out(W2);
+  const s1 = rows.findIndex(r => String(r[0]).trim().toUpperCase() === 'BREAKFAST') + 3;
+  rows[s1][4] = 'toast';   // Wednesday's moved cereal gains a side on the sheet
+  const m = byKey(plan(rows));
+  assert.ok(m['2-WEDNESDAY-breakfast'].group, 'still in the group');
+  assert.equal(m['2-WEDNESDAY-breakfast'].edited, true);
+  assert.equal(m['2-TUESDAY-breakfast'].edited, false);
+  assert.match(body('doorRexGroupHTML'), /ms\.filter\(m => m\.edited\)[\s\S]*doorRexQuestionHTML\(m, [^)]*, true\)/);
+  assert.match(body('doorRexQuestionHTML'), /const choices = inGroup \? '' :/, 'the group answer is its answer');
+});
+test('11. P3: the anaphylactic plate never starts on Clear; a meat it names is said in amber', () => {
+  const rows = out(W2);
+  const d = rows.findIndex(r => String(r[0]).trim().toUpperCase() === 'DINNER');
+  rows[d][2] = 'Vegan Lentil Stew, Green Beans, Rice';   // Monday dinner (anaphylactic plate: plain chicken)
+  const mon = byKey(plan(rows))['2-MONDAY-dinner'];
+  const a = mon.plateCheck.find(x => x.alt === 'anaphAlt');
+  assert.ok(a && a.clear === false && a.meats.join() === 'chicken', JSON.stringify(mon.plateCheck));
+  assert.match(body('doorRexPlateCheckHTML'), /rex-plate-amber/);
+});
+test('12. P3: the plate question says a one-week swap leaves the plates as they are', () => {
+  assert.match(body('doorRexPlateCheckHTML'), /a This week only swap leaves the plates as they are/);
+});
