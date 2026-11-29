@@ -974,7 +974,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.157';
+const DOOR_APP_VERSION = 'v31-standard.158';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -23725,8 +23725,9 @@ function doorAsk(opts) {
       body.insertBefore(ul, body.children[1] || null);
     })();
     const row = document.createElement('div'); row.style.display = 'flex'; row.style.gap = '8px'; row.style.justifyContent = 'flex-end'; row.style.marginTop = '6px';
-    const back = document.createElement('button'); back.className = 'btn btn-ghost door-ask-cancel'; back.textContent = o.cancelLabel || 'Go back';
-    const go = document.createElement('button'); go.className = 'btn btn-primary door-ask-go'; go.textContent = o.goLabel || 'Save';
+    // B4 (2026-11-29): cancelPrimary makes going back the main button (the soft question with soft residents on the list).
+    const back = document.createElement('button'); back.className = (o.cancelPrimary ? 'btn btn-primary' : 'btn btn-ghost') + ' door-ask-cancel'; back.textContent = o.cancelLabel || 'Go back';
+    const go = document.createElement('button'); go.className = (o.cancelPrimary ? 'btn btn-ghost' : 'btn btn-primary') + ' door-ask-go'; go.textContent = o.goLabel || 'Save';
     row.appendChild(back);
     let alt = null;
     if (o.altLabel) { alt = document.createElement('button'); alt.className = 'btn btn-ghost door-ask-alt'; alt.textContent = o.altLabel; row.appendChild(alt); }
@@ -24299,6 +24300,23 @@ function doorSoftQuestionNeeded() {
   if (!list.length) return true;
   return list.some(r => (r.tags || []).includes('Soft Meals')) && doorDishesChangedSinceOpen();
 }
+// B4: how many residents on this computer list eat soft meals (the soft question names them by count).
+function doorSoftResidentCount() {
+  const list = typeof REGISTRY_LIST !== 'undefined' && Array.isArray(REGISTRY_LIST) ? REGISTRY_LIST : [];
+  return list.filter(r => (r.tags || []).includes('Soft Meals')).length;
+}
+// B4: opens the anaphylactic plate box at the bottom of the meal view and puts the cursor in it.
+function doorGoNameAnaphMeal() {
+  if (typeof doorAddPlateRow === 'function') doorAddPlateRow('anaphAlt');
+  const input = typeof document !== 'undefined' ? document.getElementById('mc-kalt-anaphAlt') : null;
+  if (input) {
+    if (input.scrollIntoView) input.scrollIntoView({ block: 'center' });
+    if (input.focus) input.focus();
+  }
+  const msg = 'Name the anaphylactic residents\u2019 meal here, then press Save.';
+  if (typeof doorSetSaveStatus === 'function') doorSetSaveStatus(msg, true);
+  return !!input;
+}
 // The red question for a new anaphylactic conflict: a room this save moves onto the anaphylactic plate, or a dish whose
 // label is not checked newly on a meal while anaphylactic residents are on the list. Null when there is none.
 function doorAnaphSaveQuestion(flags) {
@@ -24326,8 +24344,16 @@ function doorAnaphSaveQuestionInner(flags) {
   const lines = [];
   if (into.length) lines.push('This change puts an allergen they are anaphylactic to on this meal. The plating sheet moves them to the Anaphylactic Alternative:');
   if (label) lines.push('The label of ' + m.newUnchecked.join(', ') + ' is not checked, so its allergens are unknown. Check it before serving rooms ' + m.anaphRooms.join(', ') + '.');
-  return { title: 'Anaphylactic residents affected', danger: true, lines, items: into,
+  // B4 (HOUSE walkthrough fix plan, 2026-11-29; friction log 28): the sheet stays DRAFT until their meal is named, and the
+  // box for it sits at the bottom of the meal view, so the question offers to go there now. Going back stays the default.
+  const named = typeof document !== 'undefined' && document.getElementById('mc-kalt-anaphAlt') && document.getElementById('mc-kalt-anaphAlt').value.trim();
+  const q = { title: 'Anaphylactic residents affected', danger: true, lines, items: into,
     cancelLabel: 'Go back', goLabel: 'I understand, save' };
+  if (into.length && !named) {
+    lines.push('Their meal is not named yet, so the plating sheet stays a DRAFT until it is.');
+    q.altLabel = 'Name their meal now';
+  }
+  return q;
 }
 // W3e (2026-11-09): the Save question for a box whose words were not saved (see doorSlotHoldTyped). Going back is the
 // default; go takes the recipe (or shows the words on the menu with the recipe kept); alt keeps the words as typed.
@@ -24406,7 +24432,15 @@ async function saveMenuEdit() {
   // is specified, or the user has affirmatively marked "none required".
   const _alts = buildAltMeals();
   if (!_alts.length && !ALT_MEALS_NONE && doorSoftQuestionNeeded()) {
-    const ok = await doorAsk({
+    // B4 (2026-11-29, friction log 26): with soft residents on the list the question names how many and its main button
+    // goes back to add the plate; "none required" is the plain one. With no list it asks as before.
+    const _soft = typeof doorSoftResidentCount === 'function' ? doorSoftResidentCount() : 0;
+    const ok = await doorAsk(_soft ? {
+      title: 'No soft plate for ' + _soft + ' resident' + (_soft === 1 ? '' : 's') + '?',
+      lines: [_soft + ' resident' + (_soft === 1 ? ' eats' : 's eat') + ' soft meals, and no soft or plain plate is named for this meal.',
+        'Add one, or save with \u201Cnone required\u201D if the regular meal is soft enough for them.'],
+      cancelLabel: 'Go back and add one', goLabel: 'Save with \u201Cnone required\u201D', cancelPrimary: true
+    } : {
       title: 'No soft or plain alternative?',
       lines: ['No soft/plain alternative meals are specified.',
         'Confirm that no resident requires a soft or plain alternative for this meal — the standard meal already covers every dietary need.'],
@@ -24518,6 +24552,8 @@ async function saveMenuEdit() {
     const ok = await doorAsk(_anaphAsk);
     if (mcMenuEditKey !== editKey) return;
     if (editSession && _doorMenuDraftBaseline !== editSession) return;
+    // B4: Name their meal now saves nothing and opens the anaphylactic plate box; Save asks again once it is named.
+    if (ok === 'alt') { if (typeof doorGoNameAnaphMeal === 'function') doorGoNameAnaphMeal(); return; }
     if (!ok) return;
   }
   const _platesAsk = doorOtherPlatesQuestion();

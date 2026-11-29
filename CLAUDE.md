@@ -53,6 +53,19 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — the anaphylactic question offers Name their meal now; the soft question counts soft residents (B4, `v31-standard.158`)
+HOUSE walkthrough fix plan §4 B4 (friction log 26, 28).
+- **Name their meal now** (`doorAnaphSaveQuestion`, `doorGoNameAnaphMeal`): when a Save puts residents on the
+  Anaphylactic Alternative and the anaphylactic plate box is empty, the red question says the sheet stays a DRAFT until
+  their meal is named and offers **Name their meal now** (resolves `'alt'`): nothing is saved, the anaphylactic plate box
+  opens and takes the cursor, and the footer says to name it and press Save. Once named, the question asks without it.
+  **Go back** stays the focused default; **I understand, save** is unchanged.
+- **The soft question** (`doorSoftResidentCount`): with soft residents on the list it reads "No soft plate for 2
+  residents?", says how many eat soft, and **Go back and add one** is the main, focused button (Escape goes back);
+  **Save with "none required"** stays. `doorAsk` gains `cancelPrimary`. With no resident list it asks as before.
+- **Gate:** browser `tests/browser/save_asks_b4.mjs` (15 at 1280 and 390 px, in CI), red 8/15 on `main` `8f0e68f`.
+  Re-pinned with dated notes: browser `save_questions_s5c` (the soft question's count title).
+
 ## Recent (2026-11-29) — Undo my last save; ↩ Undo Last asks in DOOR's dialog (B3, `v31-standard.157`)
 HOUSE walkthrough fix plan §4 B3 (friction log 36, 37).
 - **Undo my last save** (`undoMyLastSave`, `doorLastSaveFor`; footer `#mc-menu-undo-save-btn`): puts back the meal as it was
