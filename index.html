@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.158';
+const DOOR_APP_VERSION = 'v31-standard.159';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -5523,6 +5523,9 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   nrAddPending: true,
   nrAddAmbiguous: true, // P6 — "Which did intake mean?" answers
   nrDoneReview: true,
+  nrQuickAnswer: true,
+  nrPickTag: true,
+  nrAddAnother: true,
   nrToggleTagSelect: true,
   makeSwapPermanentFromBanner: true,
   revertSwapFromBanner: true,
@@ -7486,8 +7489,8 @@ function nrDoneReview(room) {
   if (_applied.to === 'none') showToast('Room ' + room + ' isn’t on the list or in today’s changes any more. Import today’s meal list again to apply this answer.');
 
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
+  // C1: the list stays until Generate clears it, so the last answer keeps its Undo and the item its own words.
   const nrItems = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]');
-  if (nrItems.every(x => nrRes[x.room])) localStorage.removeItem('concUnresolvedNR');
 
   // Persist to learned store so future imports skip already-classified rooms
   let learned = {};
@@ -7568,6 +7571,50 @@ function nrUndoReview(room) {
     localStorage.setItem('concUnresolvedNR', JSON.stringify(existing));
   }
   buildReview();
+}
+
+// C1: the unread items not answered yet (the list itself stays until Generate clears it).
+function doorNrUnansweredCount() {
+  let items = [], answered = {};
+  try { items = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]'); } catch (e) {}
+  try { answered = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch (e) {}
+  return Array.isArray(items) ? items.filter(x => x && !answered[x.room]).length : 0;
+}
+// C1 (HOUSE walkthrough fix plan, log 95): picking what the words mean answers the item at once; Undo puts it back.
+// It took four actions before (Known tag, a tag, + Add, Done) and the counter stayed at 0 until Done.
+function nrQuickAnswer(room, decision) {
+  if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
+  const d = typeof decision === 'string' ? { action: decision, value: '' } : decision;
+  if (!d || !d.action || (d.action === 'map' && !d.value)) return false;
+  let nrRes = {};
+  try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch (e) {}
+  const key = '_pending_' + room;
+  const pending = nrRes[key] || [];
+  if (!pending.find(x => x.action === d.action && x.value === d.value)) pending.push({ action: d.action, value: d.value || '' });
+  nrRes[key] = pending;
+  localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
+  return nrDoneReview(room);
+}
+function nrPickTag(room, sid) {
+  const value = nrGetTag(sid);
+  if (!value) return false;
+  return nrQuickAnswer(room, { action: 'map', value });
+}
+// A second tag for an item already answered: the answer is put back, then given again with both tags, so Undo still
+// takes off exactly what was written (A0) and nothing lands twice.
+function nrAddAnother(room, sid) {
+  if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
+  const value = document.getElementById('nr-more-' + sid)?.value || '';
+  if (!value) return false;
+  let nrRes = {};
+  try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch (e) {}
+  const prev = Array.isArray(nrRes[room]) ? nrRes[room] : (nrRes[room] ? [nrRes[room]] : []);
+  if (prev.some(d => d.action === 'map' && d.value === value)) { buildReview(); return false; }
+  nrUndoReview(room);
+  try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch (e) { nrRes = {}; }
+  nrRes['_pending_' + room] = prev.filter(d => d.action !== 'skip').concat([{ action: 'map', value }]);
+  localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
+  return nrDoneReview(room);
 }
 
 // Show/hide tag select based on action choice
@@ -7683,8 +7730,8 @@ function buildReview() {
   document.getElementById('stat-total').textContent = net;
   document.getElementById('stat-intakes').textContent = intakes;
   document.getElementById('stat-discharges').textContent = totalDischarges;
-  const nrPendingRaw = localStorage.getItem('concUnresolvedNR');
-  const nrPendingCount = nrPendingRaw ? JSON.parse(nrPendingRaw).length : 0;
+  // C1: the list now stays until Generate, so only the items not answered yet are counted.
+  const nrPendingCount = doorNrUnansweredCount();
   document.getElementById('stat-flags').textContent = totalFlags + nrPendingCount;
 
   // Flags — queue-based anaphylactic + standing room-level info
@@ -7738,7 +7785,9 @@ function buildReview() {
           <div style="font-family:monospace;font-size:16px;font-weight:700;color:${allSkip?'var(--text-2, #475569)':'var(--ok-ink, #166534)'};min-width:48px;">${escapeHtml(r.room)}</div>
           <div style="flex:1;font-size:11px;color:var(--text-2, #475569);font-style:italic;">"${escapeHtml(r.text)}"</div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${badgesHtml}
-            <button onclick="${_escJsAttrCall('nrUndoReview', [r.room])}" style="font-size:10px;color:var(--text-2, #475569);background:none;border:none;cursor:pointer;padding:0;margin-left:4px;" title="Undo">${doorIcon("close")}</button>
+            ${allSkip ? '' : `<select id="nr-more-${_escAttr(sid)}" aria-label="${_escAttr('Another tag for room ' + r.room)}" onchange="${_escJsAttrCall('nrAddAnother', [r.room, sid])}"
+              style="font-size:10px;padding:1px 4px;border:1px solid #86efac;border-radius:4px;background:var(--surface-alt, #fff);color:var(--text-2, #475569);">${allTagOptions.replace('Choose a tag…', '+ another tag')}</select>`}
+            <button onclick="${_escJsAttrCall('nrUndoReview', [r.room])}" style="font-size:11px;color:var(--text-2, #475569);background:none;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;padding:1px 8px;margin-left:4px;" title="Put this back to answer again">Undo</button>
           </div>
         </div>`;
       }
@@ -7777,7 +7826,16 @@ function buildReview() {
             </div>`).join('')}
           </div>`;
         })()}
-        <div style="display:flex;gap:6px;align-items:center;padding-left:58px;flex-wrap:wrap;">
+        ${(!pending.length && !(r.ambiguous || []).length) ? `<div style="display:flex;gap:6px;align-items:center;padding-left:58px;flex-wrap:wrap;" data-nr-quick="1">
+          <span style="font-size:11px;color:var(--warn-ink, #92400e);font-weight:600;white-space:nowrap;">It means:</span>
+          <select id="nr-tag-${_escAttr(sid)}" aria-label="${_escAttr('What room ' + r.room + '’s words mean')}" onchange="${_escJsAttrCall('nrPickTag', [r.room, sid])}"
+            style="font-size:11px;padding:3px 6px;border:1px solid #fcd34d;border-radius:4px;background:var(--surface-alt, #fff);color:var(--text-1, #374151);">${allTagOptions}</select>
+          <span style="font-size:11px;color:var(--warn-ink, #92400e);">or</span>
+          <button onclick="${_escJsAttrCall('nrQuickAnswer', [r.room, 'note'])}"
+            style="font-size:11px;padding:3px 10px;background:var(--surface-alt, #fff);color:var(--text-1, #374151);border:1px solid #d1d5db;border-radius:4px;cursor:pointer;">Keep as a service note</button>
+          <button onclick="${_escJsAttrCall('nrQuickAnswer', [r.room, 'skip'])}"
+            style="font-size:11px;padding:3px 10px;background:var(--surface-alt, #fff);color:var(--text-1, #374151);border:1px solid #d1d5db;border-radius:4px;cursor:pointer;">Not applicable</button>
+        </div>` : `<div style="display:flex;gap:6px;align-items:center;padding-left:58px;flex-wrap:wrap;">
           <span style="font-size:11px;color:var(--warn-ink, #92400e);font-weight:600;white-space:nowrap;">${pending.length ? 'Add another:' : 'Classify as:'}</span>
           <select id="nr-action-${_escAttr(sid)}" onchange="${_escJsAttrCall('nrToggleTagSelect', [sid])}"
             style="font-size:11px;padding:3px 6px;border:1px solid #fcd34d;border-radius:4px;background:var(--surface-alt, #fff);color:var(--text-1, #374151);">
@@ -7791,7 +7849,7 @@ function buildReview() {
             style="font-size:11px;padding:3px 10px;background:#92400e;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;white-space:nowrap;">+ Add</button>
           ${pending.length ? `<button onclick="${_escJsAttrCall('nrDoneReview', [r.room])}"
             style="font-size:11px;padding:3px 12px;background:#166534;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;white-space:nowrap;">${doorIcon("check")} Done</button>` : ''}
-        </div>
+        </div>`}
       </div>`;
     }).join('');
 
@@ -7804,7 +7862,7 @@ function buildReview() {
         <span style="font-size:18px;">${allDone ? (doorIcon('check')) : (doorIcon('warning'))}</span>
         <div style="flex:1;">
           <strong style="color:var(--warn-ink, #78350f);font-size:13px;">${allDone ? 'All restrictions resolved — ready to generate.' : `${remaining.length} restriction${remaining.length!==1?'s':''} need a decision before generating`}</strong><br>
-          <span style="font-size:11px;color:var(--warn-ink, #92400e);">Each item below is a resident whose restriction text couldn't be matched automatically. Classify it, then generate.</span>
+          <span style="font-size:11px;color:var(--warn-ink, #92400e);">DOOR couldn’t read these words on the meal list. Pick what each one means: it is answered as you pick, and Undo puts it back.</span>
         </div>
         <span style="font-size:11px;background:#fde68a;color:#78350f;padding:2px 8px;border-radius:10px;font-weight:600;white-space:nowrap;">${doneCount}/${totalCount} done</span>
       </div>
@@ -7879,7 +7937,7 @@ function buildReview() {
         <td><span class="change-type-badge badge-${_escAttr(_typeClass)}">${escapeHtml((c.type || '').toUpperCase())}</span></td>
         <td>${c.type === 'discharge' ? '—' : (c.tagLabels.length ? c.tagLabels.map(t=>'<span class="tag '+_escAttr(getTagClass(t))+'">'+escapeHtml(t)+'</span>').join(' ') : '<span class="tag">Regular</span>')}</td>
         <td>${c.type === 'discharge' ? '<span style="color:var(--red-text)">Removed from all sheets</span>' + (doorDischargeAnaphRoom(c) ? (c.anaphCleared === true ? ' <span style="color:var(--red-text);font-weight:700">· comes off the anaphylactic list</span>' : c.anaphCleared === false ? ' <span style="color:var(--red-text);font-weight:700">· stays on the anaphylactic list</span>' : (' <span style="color:var(--red-text);font-weight:700">· ' + doorIcon('warning') + ' on the anaphylactic list — Generate asks</span>')) : '') : '<strong style="color:var(--forest-mid-text)">→ '+escapeHtml(c.route)+'</strong>'}</td>
-        <td>${c.isAnaph ? ('<span class="flag" title="Anaphylactic">' + doorIcon('warning') + ' Flag</span>') : ('<span style="color:var(--mint);font-size:12px;font-weight:700" title="Auto-routed">' + doorIcon('check') + ' Auto</span>')}</td>
+        <td>${c.isAnaph ? ('<span class="flag" title="Anaphylactic">' + doorIcon('warning') + ' Flag</span>') : (c.anaphCandidate && !c.anaphAsked) ? ('<span style="color:var(--red-text);font-size:12px;font-weight:700" title="The meal list says anaphylactic">' + doorIcon('warning') + ' Anaphylactic? Generate asks</span>') : ('<span style="color:var(--mint);font-size:12px;font-weight:700" title="Auto-routed">' + doorIcon('check') + ' Auto</span>')}</td>
       </tr>`;
         const histRow = _hist ? '<tr style="cursor:default;"><td colspan="5" style="padding:4px 12px 10px;background:var(--warm);border-bottom:1px solid var(--border);">' +
           '<div style="font-size:10px;text-transform:uppercase;letter-spacing:0.5px;font-weight:700;color:var(--violet-ink, #7c3aed);margin-bottom:4px;">Prior States</div>' +
@@ -9394,8 +9452,7 @@ function updateDailyImportPrompt() {
   const _deviceBanner = _firstRun ? '' : ((typeof _doorDeviceBannerHTML === 'function') ? _doorDeviceBannerHTML() : '');
   const lastImport = localStorage.getItem('concLastImportDate');
   const today = new Date().toDateString();
-  const nrPending = localStorage.getItem('concUnresolvedNR');
-  const nrCount = nrPending ? JSON.parse(nrPending).length : 0;
+  const nrCount = typeof doorNrUnansweredCount === 'function' ? doorNrUnansweredCount() : 0;
   const queueCount = changesQueue.length;
   const lastGen = localStorage.getItem('concLastGenerated');
   const genToday = lastGen && new Date(lastGen).toDateString() === today;
@@ -16420,7 +16477,9 @@ function renderMenuConfig() {
       const _rest = _allergenDefs.filter(f => !MC_CARD_NAMED.includes(f.key));
       let flagBadges = _named.map(f => _chip(f.label, f.label, '#b91c1c')).join('')
         + (activeFlags.hasPork ? _chip('Pork', 'Pork', '#7c3aed') : '')
-        + (_rest.length ? _chip((_named.length ? '+' : '') + _rest.length + (_rest.length === 1 ? ' allergen' : ' allergens'), _allergenDefs.map(f => f.label).join(', '), '#6b7280')
+        // C1 (log 5): three or fewer are named on the card; more are counted, with the list in the hover text.
+        + (_rest.length && _rest.length <= 3 ? _rest.map(f => _chip(f.label, f.label, '#6b7280')).join('')
+          : _rest.length ? _chip((_named.length ? '+' : '') + _rest.length + ' allergens', _allergenDefs.map(f => f.label).join(', '), '#6b7280')
           : (_named.length ? '' : _chip('No allergens', 'Nothing on the allergen list', '#6b7280')))
         + (activeFlags.isSpicy ? _chip('Spicy', 'Spicy', '#dc2626') : '');
 
@@ -16428,8 +16487,8 @@ function renderMenuConfig() {
       const editBadge = (!swap && menuEdit) ? ('<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:rgba(37,99,235,0.12);color:#60a5fa;margin:1px;">' + doorIcon('edit') + ' Edited</span>') : '';
       const hasSoftResidents = REGISTRY_LIST.some(r => (r.tags||[]).includes('Soft Meals'));
       const softAltBadge = mealCellSoftAlt
-        ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#0891b2').bg+';color:'+doorColourChip('#0891b2').ink+(';margin:1px;">' + doorIcon('circle') + ' soft</span>')
-        : (hasSoftResidents ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#d97706').bg+';color:'+doorColourChip('#d97706').ink+(';margin:1px;" title="Soft meal residents active — no description set">' + doorIcon('warning') + ' soft</span>') : '');
+        ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#0891b2').bg+';color:'+doorColourChip('#0891b2').ink+(';margin:1px;" title="Soft plate set for this meal">' + doorIcon('circle') + ' soft plate set</span>')
+        : (hasSoftResidents ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#d97706').bg+';color:'+doorColourChip('#d97706').ink+(';margin:1px;" title="Residents eat soft and this meal names no soft plate">' + doorIcon('warning') + ' soft plate not named</span>') : '');
       const specialBadge = nextSpecial ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#059669').bg+';color:'+doorColourChip('#059669').ink+';margin:1px;">&#x2605; ' + escapeHtml(nextSpecial.date) + '</span>' : '';
       const specialNote = nextSpecial ? '<div style="font-size:9px;color:var(--ok-ink, #065f46);margin-top:2px;">' + escapeHtml(nextSpecial.specialName) + (slotSpecials.length > 1 ? ' (+' + (slotSpecials.length-1) + ' more)' : '') + '</div>' : '';
 
@@ -18263,10 +18322,11 @@ function renderSwapsBanner() {
       : '';
     return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">` +
       `<span>${escapeHtml(label)} → <strong>${escapeHtml(sw.specialName)}</strong>${orphanMark}</span>` +
-      `<button class="btn btn-sm" style="padding:1px 8px;font-size:11px;background:#be185d;color:#fff;border-color:#be185d;" ` +
-        `onclick="${_escJsAttrCall('makeSwapPermanentFromBanner', [k])}" title="Make this a permanent rotation change">Make Permanent</button>` +
-      `<button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:11px;" ` +
+      // C1 (log 35): Revert first and the two buttons the same weight; making it every week is a choice, not the default.
+      `<button class="btn btn-ghost btn-sm" style="padding:1px 8px;font-size:11px;" ` +
         `onclick="${_escJsAttrCall('revertSwapFromBanner', [k])}">${doorIcon("close")} Revert</button>` +
+      `<button class="btn btn-ghost btn-sm" style="padding:1px 8px;font-size:11px;" ` +
+        `onclick="${_escJsAttrCall('makeSwapPermanentFromBanner', [k])}" title="Make this a permanent rotation change">Make Permanent</button>` +
       `</div>`;
   }).join('');
 }
@@ -27137,10 +27197,18 @@ function handleImportFile(file) {
 }
 
 // v31: group raw import rows by room; return only rooms appearing more than once.
+// C1 (log 97): rows that say the same thing are one row, not a question; only rows that differ are asked about,
+// each wording once.
+function importRowWords(e) {
+  return String((e && e.parsed && e.parsed.rawText) || '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
 function importDuplicateGroups(rawEntries) {
   const m = new Map();
   rawEntries.forEach(e => { const k = e.room.toLowerCase(); if (!m.has(k)) m.set(k, []); m.get(k).push(e); });
-  return [...m.values()].filter(a => a.length > 1).map(a => ({ room: a[0].room, options: a }));
+  return [...m.values()].map(a => {
+    const seen = new Set();
+    return a.filter(e => { const w = importRowWords(e); if (seen.has(w)) return false; seen.add(w); return true; });
+  }).filter(a => a.length > 1).map(a => ({ room: a[0].room, options: a }));
 }
 
 // v31: collapse rawEntries to one entry per room, honoring the per-duplicate choice
@@ -27158,7 +27226,8 @@ function importCollapseEntries() {
   IMPORT_STATE.rawEntries.forEach(e => {
     const k = e.room.toLowerCase();
     if (chosen.has(k)) { if (used.has(k)) return; used.add(k); out.push(chosen.get(k)); }
-    else out.push(e);
+    else if (used.has(k)) return;   // C1: a room listed again in the same words
+    else { used.add(k); out.push(e); }
   });
   return out;
 }
@@ -27444,7 +27513,7 @@ function renderNeedsReviewPane() {
     <div style="font-size:12px;border-radius:6px;padding:10px 14px;margin-bottom:12px;background:var(--info-faint, #f0f9ff);border:1px solid #bae6fd;color:var(--cyan-ink, #0c4a6e);">
       <strong>${rows.length} restriction${rows.length!==1?'s':''}</strong> contain text the parser couldn't classify automatically.
       These will carry forward to <strong>Review &amp; Generate</strong> where you can map them to categories, save as service notes, or mark as not applicable.
-      <div style="margin-top:6px;font-size:11px;color:var(--cyan-ink, #0369a1);">You can commit this import now — clean changes will apply immediately. Unresolved items won't block you.</div>
+      <div style="margin-top:6px;font-size:11px;color:var(--cyan-ink, #0369a1);">You’ll answer these on the next screen before the sheets are made. The other changes go to the queue now.</div>
     </div>
     ${cards}`;
 }
@@ -27634,21 +27703,17 @@ function updateImportFooterCount() {
   const commitBtn = document.getElementById('import-commit-btn');
   commitBtn.disabled = total === 0 && unresolvedNRCount === 0;
   // Update button label based on what's pending
+  // C1 (log 97): one continue button that says what comes next; the count no longer sits beside it in its own chip.
+  const _nrWords = unresolvedNRCount + ' word' + (unresolvedNRCount !== 1 ? 's' : '');
   if (total > 0) {
-    commitBtn.textContent = unresolvedNRCount > 0 ? 'Commit & continue →' : 'Add selected to queue';
+    commitBtn.textContent = unresolvedNRCount > 0 ? 'Add to the queue, then answer ' + _nrWords + ' →' : 'Add selected to queue';
   } else if (unresolvedNRCount > 0) {
-    commitBtn.textContent = 'Continue to Review & Generate →';
+    commitBtn.textContent = 'Continue: answer ' + _nrWords + ' →';
   } else {
     commitBtn.textContent = 'Add selected to queue';
   }
-  // Surface NR count on the button label so it's visible
   const nrWarnEl = document.getElementById('import-nr-warning');
-  if (nrWarnEl) {
-    nrWarnEl.style.display = unresolvedNRCount > 0 ? 'inline-block' : 'none';
-    nrWarnEl.textContent = unresolvedNRCount > 0
-      ? `${unresolvedNRCount} item${unresolvedNRCount!==1?'s':''} → Review & Generate`
-      : '';
-  }
+  if (nrWarnEl) { nrWarnEl.style.display = 'none'; nrWarnEl.textContent = ''; }
   commitBtn.title = unresolvedNRCount > 0 ? 'Unrecognised restrictions will carry forward to Review & Generate for classification.' : '';
   // Decrement Needs Review badge as tokens get resolved
   if (IMPORT_STATE && IMPORT_STATE.diff) {

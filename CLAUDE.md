@@ -53,6 +53,23 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — the daily update answers on a pick; the import says what comes next (C1, `v31-standard.159`)
+HOUSE walkthrough fix plan §5 C1 (friction log 95–97, 5, 35).
+- **Needs Review answers on a pick** (`nrQuickAnswer`, `nrPickTag`): "It means:" a tag answers the item at once, and
+  so do **Keep as a service note** and **Not applicable** (it took Known tag, a tag, + Add and Done). An answered item
+  says **Undo** and offers "+ another tag" (`nrAddAnother`: the answer is put back and given again with both, so one
+  Undo takes both off). Through `nrDoneReview`, so A0 holds: the answer lands on the queued change, never the old
+  resident's record. Words read one by one ("Which did intake mean?") keep the Add / Done path. The unread list stays
+  until Generate clears it, so the last answer keeps its Undo and its words; counts read `doorNrUnansweredCount`.
+- **The import:** "You'll answer these on the next screen before the sheets are made" (it said "won't block you");
+  one continue button, "Add to the queue, then answer N words →" (the count chip beside it is gone); a room listed
+  twice in the same words is one row, not a question (`importRowWords`, `importDuplicateGroups`); a queued intake whose
+  meal list says anaphylactic reads "Anaphylactic? Generate asks" in red on Review, never "Auto".
+- **Menu Config:** a card names three or fewer allergens (more are counted); the soft badge reads "soft plate set" or
+  "soft plate not named". The Active swaps banner shows Revert first, Make Permanent no longer the loud one.
+- **Gates:** `tests/c1_daily_update_words_gate.mjs` (9, red 9/9 on `main` `fd2472f`) and browser
+  `tests/browser/c1_daily_update.mjs` (13 at 1280 and 390 px, in CI; stops at boot on `main`).
+
 ## Recent (2026-11-29) — B1–B4 independent review (SHIP WITH FIXES), folded (DOOR #307)
 - **P1-1:** a Save whose change A10 held (the publish merge kept the kitchen copy, the commit still landed) read "In the
   kitchen". The publish result now carries the held days (`_heldDays` from `inputs.overlayMerge.held`), and the footer reads
