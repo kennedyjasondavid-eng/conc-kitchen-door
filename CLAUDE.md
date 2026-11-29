@@ -72,7 +72,12 @@ lunches and dinners only (breakfasts have no dish boxes). Meal marks are never a
   comes off, the kept original, the change log, then a send). The list goes once it is empty.
 - **On today's menu:** 205 to sort on 52 meals (22 already on their dish, 17 with a readable owner, 150 with none, 16 on
   the plate). The sorting itself is a lead's work in the app; this change moves no data.
-- **Gate:** browser `tests/browser/a4_sort_allergens.mjs` (9, in CI): the list follows the rule and names no meal mark;
+- **Independent review (FIX FIRST), folded:** P1, Not on this plate on a tick another dish names (Wk3 TUE dinner: Gluten
+  off the curry while Naan names it; 8 published meals) took it off the whole meal; now a dish that holds or names it takes
+  it and the plate keeps it, and only with no such dish does the red "off the whole plate?" question come. P2: Is that
+  everything is asked only when nothing else of that dish waits, naming every allergen it holds. P3: a dish said not to
+  have it (A2 `notIn`) is never its owner by its words; the lead is checked before any question.
+- **Gate:** browser `tests/browser/a4_sort_allergens.mjs` (10, in CI): the list follows the rule and names no meal mark;
   read-only without a lead; each answer on the published menu (the plates' allergens and seats stay, except Not on this
   plate); an Edit Menu save keeps an answer (`_buildSlotSnapshot` carries `confirmed`); a sorted meal opens unchanged.
 

@@ -10,6 +10,7 @@
 //   5  Yes, they are its: the ticks stay on the dish, it leaves the list, Yes, that is all marks it answered, and an Edit
 //      Menu save keeps the answer;
 //   6  Not on this plate asks first (Go back changes nothing); taken off, it leaves the meal when no other dish holds it;
+//   6b (review fold P1) Not on this plate on a tick another dish names moves it there; the meal keeps the allergen;
 //   7  a plate tick no dish holds moves to a dish;
 //   8  after a sort the meal opens and an unchanged Save writes nothing (the sort is what Edit Menu would save).
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
@@ -86,8 +87,9 @@ try {
     const a4 = meal(...mw);
     out.move = { off: a4.slots[mh.id].flags[mh.key] !== true, on: a4.slots[mh.to].flags[mh.key] === true, flags: JSON.stringify(a4.flags) === JSON.stringify(b4.flags), facts: JSON.stringify(facts(...mw)) === JSON.stringify(f4) };
     // 5. yes, they are its, then yes, that is all (a typed box)
-    const k = doorSortList().find((x) => x.held.some((h) => h.kind === 'none' && !h.linked));
-    const kw = [k.week, k.day, k.period], kh = k.held.find((h) => h.kind === 'none' && !h.linked);
+    // a typed dish with nothing else waiting in the sort (review fold P2: only then is Is that everything asked)
+    const k = doorSortList().find((x) => x.held.some((h) => h.kind === 'none' && !h.linked && !x.held.some((y) => y.id === h.id && y.kind !== 'none')));
+    const kw = [k.week, k.day, k.period], kh = k.held.find((h) => h.kind === 'none' && !h.linked && !k.held.some((y) => y.id === h.id && y.kind !== 'none'));
     answer = true;
     await doorSortKeepAll(...kw, kh.id);
     const a5 = meal(...kw);
@@ -105,6 +107,12 @@ try {
     answer = true; await doorSortOff(...ow, oh.id, oh.key);
     const a6 = meal(...ow);
     const otherHolds = ['main', 'starch', 'vegside', 'xtra', 'extras'].some((id) => a6.slots[id] && (a6.slots[id].flags || {})[oh.key] === true);
+    // review fold (P1): an owner row, then Not on this plate: the dish that names it takes it; the meal keeps the allergen
+    const w6 = doorSortList().find((x) => x.held.some((h) => h.kind === 'owner'));
+    if (w6) { const h6 = w6.held.find((h) => h.kind === 'owner'); const ww = [w6.week, w6.day, w6.period];
+      answer = true; await doorSortOff(...ww, h6.id, h6.key); const a6b = meal(...ww);
+      out.ownerOff = { kept: a6b.flags[h6.key] === true, moved: (a6b.slots[h6.to].flags || {})[h6.key] === true, off: (a6b.slots[h6.id].flags || {})[h6.key] !== true,
+        said: /has it, so the plate keeps/.test(((asked[asked.length - 1] || {}).lines || [''])[0]) }; } else out.ownerOff = { none: true };
     out.off = { back, danger: asked.some((q) => q.danger && /Take .* off/.test(q.title || '')), offBox: a6.slots[oh.id].flags[oh.key] !== true, mealOff: otherHolds ? true : a6.flags[oh.key] !== true };
     // 7. a plate tick moves to a dish
     const pl = doorSortList().find((x) => x.plate.length && x.boxes.length);
@@ -131,6 +139,7 @@ try {
   check('4 Move to: the tick moves to the dish that names it; the plate stays', Object.values(r3.move).every(Boolean), r3.move);
   check('5 Yes, they are its: kept on the dish, off the list; Yes, that is all marks it answered', Object.values(r3.keepAll).every(Boolean), r3.keepAll);
   check('6 Not on this plate asks first in red; Go back changes nothing; taken off, it leaves the meal', Object.values(r3.off).every(Boolean), r3.off);
+  check('6b Not on this plate on a tick another dish names: that dish takes it, and the plate keeps the allergen', r3.ownerOff.none || Object.values(r3.ownerOff).every(Boolean), r3.ownerOff);
   check('7 a plate tick no dish holds moves to a dish; the plate keeps it', r3.plate.none || Object.values(r3.plate).every(Boolean), r3.plate);
   check('8 a sorted meal opens unchanged and loses no tick; an unchanged Save writes nothing', r3.reopen.dirty === false && r3.reopen.lost.length === 0 && r3.reopen.same, r3.reopen);
   check('no uncaught browser errors', errors.length === 0, errors);
