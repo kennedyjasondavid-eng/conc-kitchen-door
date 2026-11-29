@@ -53,6 +53,24 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — B1–B4 independent review (SHIP WITH FIXES), folded (DOOR #307)
+- **P1-1:** a Save whose change A10 held (the publish merge kept the kitchen copy, the commit still landed) read "In the
+  kitchen". The publish result now carries the held days (`_heldDays` from `inputs.overlayMerge.held`), and the footer reads
+  "Held: another computer changed this meal — choose on the Menu page" in red when the open meal's day is held there or in
+  `doorLoadHeldDays()` (`doorFooterMealHeld`).
+- **P2-1:** the footer resolved on whichever send finished next. Each `publishAndSync` takes a number before it queues
+  (`_doorSendSeq`); `doorSetSaveStatus` records the Save's own (`awaitSeq`) and the meal; an earlier send is ignored. A
+  failed last send no longer makes the next Save read "this computer only" (it tries again, so it reads Sending).
+- **P3:** Try again only where sending again can work, Reload for an out-of-date page, no button for a viewing key or
+  another site; offline words only with a sending key, and a more specific recorded reason stays; committed but unconfirmed
+  (degraded, advisory, receipt pending) reads "Sent, confirmation pending"; Just on, special meals, the first version and
+  Undo the last save show Sending and resolve; Undo the last save names unsaved edits as lost and is renamed (it undoes
+  the newest save, whoever made it; the question names who); the side panel follows the header as the page scrolls; sends
+  in flight are counted (`_doorSendsActive`), so an offline Save never clears another send's flag. A one-date change undone
+  from Undo Last already sends through `saveMealSwaps` (a publish dependency), routing included.
+- **Gates:** `delivery_strip_b1_gate` B1-5 and B1-6 grow (seq, held, fixes, pending, the offline key rule); browser
+  `delivery_strip_b1` 21 (two Saves in flight, a held Save); browser `undo_last_save_b3` (unsaved edits named).
+
 ## Recent (2026-11-29) — the anaphylactic question offers Name their meal now; the soft question counts soft residents (B4, `v31-standard.158`)
 HOUSE walkthrough fix plan §4 B4 (friction log 26, 28).
 - **Name their meal now** (`doorAnaphSaveQuestion`, `doorGoNameAnaphMeal`): when a Save puts residents on the
@@ -66,9 +84,9 @@ HOUSE walkthrough fix plan §4 B4 (friction log 26, 28).
 - **Gate:** browser `tests/browser/save_asks_b4.mjs` (15 at 1280 and 390 px, in CI), red 8/15 on `main` `8f0e68f`.
   Re-pinned with dated notes: browser `save_questions_s5c` (the soft question's count title).
 
-## Recent (2026-11-29) — Undo my last save; ↩ Undo Last asks in DOOR's dialog (B3, `v31-standard.157`)
+## Recent (2026-11-29) — Undo the last save; ↩ Undo Last asks in DOOR's dialog (B3, `v31-standard.157`)
 HOUSE walkthrough fix plan §4 B3 (friction log 36, 37).
-- **Undo my last save** (`undoMyLastSave`, `doorLastSaveFor`; footer `#mc-menu-undo-save-btn`): puts back the meal as it was
+- **Undo the last save** (`undoLastSave`, `doorLastSaveFor`; footer `#mc-menu-undo-save-btn`): puts back the meal as it was
   before its last save, from the change log's `before` copy, not as it was before its first change (Put back the original
   lost Mat's changes too). Shown when the newest change to the meal kept a copy; refuses, saying why, when the meal has
   changed since (`afterSig`, as ↩ Undo Last does) or no copy is kept (DOOR keeps copies for the newest 10). The entry is
@@ -78,7 +96,7 @@ HOUSE walkthrough fix plan §4 B3 (friction log 36, 37).
 - **↩ Undo Last** (`revertLastChange`) uses DOOR's dialog for every answer (no browser alert), and a one-date change is undone
   there with **Undo it** (`revertSwapFromBanner`, the Active Swaps Revert).
 - **Gate:** browser `tests/browser/undo_last_save_b3.mjs` (16 at 1280 and 390 px, in CI); on `main` `8f0e68f` it stops at the
-  first check (no Undo my last save). Re-pinned with dated notes: `restore_original_gate` (the question and the button's
+  first check (no Undo the last save). Re-pinned with dated notes: `restore_original_gate` (the question and the button's
   condition), `save_in_view_s5a_gate` (the footer buttons), `daily_entry_ask_gate` (five doorAsk answers), browser
   `just_on_date_s6a` (Undo it, not a pointer to Revert).
 

@@ -91,6 +91,31 @@ try {
       return { text: el.textContent, btn: !!el.querySelector('button') };
     });
     check(w + ' after a Save that does not land, the footer says Not sent and offers Try again', /Not sent/.test(bad.text) && bad.btn, bad);
+    // 4b. Review P2-1: a quick success from the first Save never resolves the second Save, whose own send fails.
+    const order = await p.evaluate(async () => {
+      window.publishToGitHub = () => { const mode = window.__mode; return new Promise((r) => setTimeout(() => r(mode === 'ok' ? { ok: true } : { skipped: true, reason: 'error', message: 'x' }), mode === 'ok' ? 150 : 500)); };
+      window.__mode = 'ok'; slotSaveManual('xtra', 'Audit Order One'); MEAL_SLOT_STATE.xtra.declared = true;
+      const one = saveMenuEdit();
+      await new Promise((r) => setTimeout(r, 20));
+      window.__mode = 'fail'; slotSaveManual('xtra', 'Audit Order Two'); MEAL_SLOT_STATE.xtra.declared = true;
+      await one; await saveMenuEdit();
+      await new Promise((r) => setTimeout(r, 250));
+      const mid = document.getElementById('mc-footer-status').textContent;
+      await new Promise((r) => setTimeout(r, 600));
+      return { mid, end: document.getElementById('mc-footer-status').textContent };
+    });
+    check(w + ' an earlier send finishing does not resolve the next Save; its own failed send reads Not sent',
+      /Sending to the kitchen/.test(order.mid) && /Not sent/.test(order.end) && !/In the kitchen/.test(order.end), order);
+    // 4c. Review P1-1: a change A10 held is never In the kitchen.
+    const held = await p.evaluate(async () => {
+      window.publishToGitHub = async () => ({ ok: true, held: [{ week: '2', day: 'TUESDAY' }] });
+      slotSaveManual('xtra', 'Audit Held Cup'); MEAL_SLOT_STATE.xtra.declared = true;
+      await saveMenuEdit();
+      await new Promise((r) => setTimeout(r, 300));
+      const el = document.getElementById('mc-footer-status');
+      return { text: el.textContent, color: el.style.color };
+    });
+    check(w + ' a Save whose change was held (another computer changed the meal) reads Held, in red', /Held: another computer changed this meal/.test(held.text) && !/In the kitchen/.test(held.text) && /danger/.test(held.color), held);
     // 5. Offline: the Save says so and nothing is tried.
     await p.evaluate(() => { localStorage.removeItem('concPublishOutbox'); localStorage.removeItem('concLastPublishSkip'); });
     await ctx.setOffline(true);

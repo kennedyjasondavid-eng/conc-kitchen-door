@@ -1,5 +1,5 @@
 // B3 (HOUSE walkthrough fix plan 2026-11-28 §4 B3; friction log 36, 37), in the real page at 1280 and 390 px:
-// - Undo my last save puts back the meal as it was before its last save, not before its first change (Oct 30, by Jason);
+// - Undo the last save puts back the meal as it was before its last save, not before its first change (Oct 30, by Jason);
 //   it refuses when the meal has changed since, and the first-version restore lives under the ⋯ menu;
 // - ↩ Undo Last uses DOOR's own dialog (never a browser alert) and undoes a one-date change with Undo it.
 // Published menu, network blocked, sends stubbed.
@@ -63,15 +63,17 @@ try {
       moreShown: getComputedStyle(document.getElementById('mc-menu-more')).display !== 'none',
       firstInMore: !!document.querySelector('#mc-menu-more #mc-menu-revert-btn'),
       revertOutside: [...document.querySelectorAll('#mc-menu-edit-footer > button')].map((b) => b.textContent) }));
-    check(w + ' after two saves the footer offers Undo my last save; the first-version restore is under ⋯',
+    check(w + ' after two saves the footer offers Undo the last save; the first-version restore is under ⋯',
       /Audit Cup B/.test(before.words) && before.undoShown && before.moreShown && before.firstInMore && !before.revertOutside.includes('Put back the original'), before);
-    // Undo my last save: back to the meal after save A, not the first version.
-    const q = p.evaluate(() => undoMyLastSave());
+    // Undo the last save: back to the meal after save A, not the first version. An unsaved edit in the open meal is named
+    // as lost (review P3-5).
+    await p.evaluate(() => { slotSaveManual('starch', 'Audit Unsaved Rice'); updateSlotSummary(); });
+    const q = p.evaluate(() => undoLastSave());
     const asked = await answer(p, 'Undo it');
     await q;
     const after1 = await p.evaluate(() => ({ words: getMenuData()['2'].TUESDAY.dinner, status: document.getElementById('mc-footer-status').textContent, open: mcMenuEditKey }));
-    check(w + ' Undo my last save asks in DOOR’s dialog, naming the meal it goes back to and the newest-10 note',
-      asked.title === 'Undo my last save?' && /Audit Cup A/.test(asked.text) && /newest 10/.test(asked.text), asked);
+    check(w + ' Undo the last save asks in DOOR’s dialog, naming the meal it goes back to and the newest-10 note',
+      asked.title === 'Undo the last save?' && /Audit Cup A/.test(asked.text) && /newest 10/.test(asked.text) && /not saved yet will be lost/.test(asked.text), asked);
     check(w + ' it puts back the meal as it was before the last save (save A stays), and the meal stays open',
       /Audit Cup A/.test(after1.words) && !/Audit Cup B/.test(after1.words) && after1.open === '2-TUESDAY-dinner' && /Undid the last save/.test(after1.status), { after1, original });
     // A change since (another computer): it refuses, as Undo Last does.
@@ -79,7 +81,7 @@ try {
     await p.evaluate(() => {
       const o = loadMenuBaseOverlay(); o['2'].TUESDAY.dinner = 'Changed On Another Computer'; localStorage.setItem('concMenuBase', JSON.stringify(o));
     });
-    const q2 = p.evaluate(() => undoMyLastSave());
+    const q2 = p.evaluate(() => undoLastSave());
     const refused = await answer(p, 'OK');
     const r2 = await q2;
     const after2 = await p.evaluate(() => loadMenuBaseOverlay()['2'].TUESDAY.dinner);

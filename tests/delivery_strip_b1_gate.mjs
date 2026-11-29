@@ -107,63 +107,105 @@ test('B1-4: one Save reads as one Save; entries stay separate in storage (the pu
   assert.match(fnBlock('doorOutboxAppend'), /list\.push\(\{ operationId/);
 });
 
-test('B1-5: an offline Save sends nothing, keeps the save owed and says so', async () => {
+test('B1-5: an offline Save sends nothing, keeps the save owed and says so (only a computer that could send)', async () => {
   const src = fnBlock('publishAndSync');
   assert.match(src, /doorIsOffline\(\)[\s\S]*?doorOutboxAppend\(context, 'offline'\)/);
-  const calls = [], outbox = [], resolved = [];
-  const store = {};
-  const sb = { console, Date, JSON, Promise,
-    navigator: { onLine: false },
-    localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
-    getOperatorName: () => 'Joan', updateSyncBar: (m) => calls.push(['bar', m]), updateDailyImportPrompt: () => {},
-    publishToGitHub: () => { calls.push(['publish']); return Promise.resolve({}); },
-    doorOutboxAppend: (c, r) => outbox.push([c, r]), doorResolveSaveStatus: (o) => resolved.push(o), showToast: () => {} };
-  vm.createContext(sb);
-  vm.runInContext(constBlock('DOOR_OFFLINE_COPY') + '\n' + fnBlock('doorIsOffline') + '\nvar _doorPublishInFlight=false;\n' + src, sb);
-  const res = await vm.runInContext("publishAndSync('menu edit saved')", sb);
-  assert.equal(res.reason, 'offline');
-  assert.ok(!calls.some(c => c[0] === 'publish'), 'nothing is tried offline');
-  assert.deepEqual(outbox, [['menu edit saved', 'offline']]);
-  assert.ok(calls.some(c => c[0] === 'bar' && /Offline: it will send when the connection is back/.test(c[1])));
-  assert.equal(resolved[0].offline, true);
-  assert.equal(JSON.parse(store.concLastPublishSkip).reason, 'offline');
-  // Back online, the owed save is sent by itself.
+  const run = async (auth, priorSkip) => {
+    const calls = [], outbox = [], resolved = [];
+    const store = priorSkip ? { concLastPublishSkip: JSON.stringify(priorSkip) } : {};
+    const sb = { console, Date, JSON, Promise, navigator: { onLine: false }, PublishAuth: auth, DOOR_PUBLISH_SKIP_REASONS: {},
+      localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+      getOperatorName: () => 'Joan', updateSyncBar: (m) => calls.push(['bar', m]), updateDailyImportPrompt: () => {},
+      publishToGitHub: () => { calls.push(['publish']); return Promise.resolve({ skipped: true, reason: 'missing_auth' }); },
+      doorOutboxAppend: (c, r) => outbox.push([c, r]), doorResolveSaveStatus: (o) => resolved.push(o), showToast: () => {} };
+    vm.createContext(sb);
+    vm.runInContext(constBlock('DOOR_OFFLINE_COPY') + '\n' + fnBlock('doorIsOffline') + '\nvar _doorPublishInFlight=false; var _doorSendSeq=0,_doorSendSeqAt=0,_doorSendsActive=0;\n' + src, sb);
+    const res = await vm.runInContext("publishAndSync('menu edit saved')", sb);
+    return { res, calls, outbox, resolved, store, inflight: sb._doorPublishInFlight };
+  };
+  const sending = { getSavedToken: () => 'k', isExpired: () => false, isViewingKey: () => false };
+  const a = await run(sending);
+  assert.equal(a.res.reason, 'offline');
+  assert.ok(!a.calls.some(c => c[0] === 'publish'), 'nothing is tried offline');
+  assert.deepEqual(a.outbox, [['menu edit saved', 'offline']]);
+  assert.ok(a.calls.some(c => c[0] === 'bar' && /Offline: it will send when the connection is back/.test(c[1])));
+  assert.equal(a.resolved[0].offline, true);
+  assert.equal(a.resolved[0].seq, 1, 'the outcome carries its send number');
+  assert.equal(JSON.parse(a.store.concLastPublishSkip).reason, 'offline');
+  assert.equal(a.inflight, false, 'an offline Save never marks a send in flight');
+  // Review P3-2: a more specific reason already recorded stays.
+  const b = await run(sending, { reason: 'stale-tab', message: 'x' });
+  assert.equal(JSON.parse(b.store.concLastPublishSkip).reason, 'stale-tab');
+  // A viewing key or no key is not told it will send later: the usual path runs.
+  for (const auth of [{ getSavedToken: () => 'k', isExpired: () => false, isViewingKey: () => true }, { getSavedToken: () => '' }]) {
+    const c = await run(auth);
+    assert.ok(c.calls.some(x => x[0] === 'publish'), 'the usual send path runs');
+    assert.ok(!c.calls.some(x => x[0] === 'bar' && /Offline/.test(x[1])), 'no offline words');
+  }
+  // Back online, the owed Save is sent by itself.
   assert.match(html, /addEventListener\('online'[\s\S]{0,200}doorOutboxDrain\('back online'\)/);
 });
 
-test('B1-6: the Save footer resolves to In the kitchen hh:mm or Not sent with Try again', () => {
+test('B1-6: the Save footer resolves on its own send: In the kitchen, Sent pending, Held, or Not sent with the right fix', () => {
   assert.ok(!/the status bar says when it arrives/.test(html), 'the footer no longer points at a status bar');
-  const mk = () => {
+  const mk = (held) => {
     const kids = [];
     const el = { textContent: '', style: {}, dataset: {}, appendChild: c => kids.push(c), kids };
     const doc = { getElementById: id => id === 'mc-footer-status' ? el : null, createElement: () => ({ setAttribute(k, v) { this[k] = v; } }) };
-    const sb = { console, Date, document: doc, navigator: { onLine: true } };
+    const sb = { console, Date, document: doc, navigator: { onLine: true }, mcMenuEditKey: '1-SATURDAY-lunch', _doorSendSeq: 5,
+      doorLoadHeldDays: () => held || [] };
     vm.createContext(sb);
-    vm.runInContext(constBlock('DOOR_OFFLINE_COPY') + '\n' + fnBlock('doorSetSaveStatus') + '\nvar _doorLastSendOutcome=null;\n' + fnBlock('doorResolveSaveStatus'), sb);
+    vm.runInContext(constBlock('DOOR_OFFLINE_COPY') + '\nvar _doorLastSendOutcome=null;\n' + fnBlock('doorSetSaveStatus') + '\n' + fnBlock('doorFooterMealHeld') + '\n' + fnBlock('doorResolveSaveStatus'), sb);
+    vm.runInContext("doorSetSaveStatus('Saved: Wk1 Sat lunch, every cycle. Sending to the kitchen\\u2026 · 12:30', false)", sb);
     return { sb, el };
   };
   let { sb, el } = mk();
-  vm.runInContext("doorSetSaveStatus('Saved: Wk1 Sat lunch, every cycle. Sending to the kitchen\\u2026 · 12:30', false)", sb);
+  assert.equal(el.dataset.sending, '1'); assert.equal(el.dataset.awaitSeq, '5');
+  // Review P2-1: an earlier send (seq 4) finishing leaves the line waiting; its own send resolves it.
+  assert.equal(vm.runInContext('doorResolveSaveStatus({ ok: true, seq: 4 })', sb), false);
   assert.equal(el.dataset.sending, '1');
-  assert.equal(vm.runInContext('doorResolveSaveStatus({ ok: true, at: Date.UTC(2026,10,29,17,38) })', sb), true);
+  assert.equal(vm.runInContext('doorResolveSaveStatus({ ok: true, seq: 5, at: Date.UTC(2026,10,29,17,38) })', sb), true);
   assert.match(el.textContent, /^Saved: Wk1 Sat lunch, every cycle\. In the kitchen \d{1,2}:\d{2}/);
-  assert.ok(!/Sending/.test(el.textContent));
+  // A later failing send after a first good one: Not sent, Try again.
   ({ sb, el } = mk());
-  vm.runInContext("doorSetSaveStatus('Saved: Wk1 Sat lunch, every cycle. Sending to the kitchen\\u2026 · 12:30', false)", sb);
-  vm.runInContext("doorResolveSaveStatus({ ok: false, why: 'the last send didn\\u2019t go through' })", sb);
+  vm.runInContext("doorResolveSaveStatus({ ok: false, seq: 6, why: 'the last send didn\\u2019t go through', fix: 'retry' })", sb);
   assert.match(el.textContent, /Not sent: the last send didn’t go through/);
-  assert.equal(el.kids[0].textContent, 'Try again');
-  assert.equal(el.kids[0].onclick, 'doorRetrySend()');
-  // A footer that is not waiting on a send is left alone.
+  assert.equal(el.kids[0].textContent, 'Try again'); assert.equal(el.kids[0].onclick, 'doorRetrySend()');
+  // Review P3-1: an out-of-date page offers Reload; a viewing key offers nothing.
   ({ sb, el } = mk());
+  vm.runInContext("doorResolveSaveStatus({ ok: false, seq: 5, why: 'this page is out of date', fix: 'reload' })", sb);
+  assert.equal(el.kids[0].textContent, 'Reload');
+  ({ sb, el } = mk());
+  vm.runInContext("doorResolveSaveStatus({ ok: false, seq: 5, why: 'viewing key', fix: null })", sb);
+  assert.equal(el.kids.length, 0, 'no button the strip does not offer');
+  // Review P3-3: committed but unconfirmed reads Sent, confirmation pending.
+  ({ sb, el } = mk());
+  vm.runInContext('doorResolveSaveStatus({ ok: true, pending: true, seq: 5 })', sb);
+  assert.match(el.textContent, /Sent, confirmation pending/); assert.ok(!/In the kitchen/.test(el.textContent));
+  // Review P1-1: a change A10 held reads Held in red, from the send result or the held store, never In the kitchen.
+  ({ sb, el } = mk());
+  vm.runInContext("doorResolveSaveStatus({ ok: true, seq: 5, held: [{ week: '1', day: 'SATURDAY' }] })", sb);
+  assert.match(el.textContent, /Held: another computer changed this meal — choose on the Menu page/);
+  assert.match(el.style.color, /danger/);
+  ({ sb, el } = mk([{ week: 1, day: 'SATURDAY' }]));
+  vm.runInContext('doorResolveSaveStatus({ ok: true, seq: 5 })', sb);
+  assert.match(el.textContent, /^Saved: Wk1 Sat lunch, every cycle\. Held:/);
+  ({ sb, el } = mk([{ week: 2, day: 'SATURDAY' }]));
+  vm.runInContext('doorResolveSaveStatus({ ok: true, seq: 5 })', sb);
+  assert.match(el.textContent, /In the kitchen/, 'another day held is not this meal');
+  // A footer that is not waiting on a send is left alone.
   vm.runInContext("doorSetSaveStatus('Saved on this computer only: Wk1 Sat lunch. Not sent to the kitchen: x.', true)", sb);
-  assert.equal(vm.runInContext('doorResolveSaveStatus({ ok: true })', sb), false);
-  // The outcomes reach the footer from every end of publishAndSync.
+  assert.equal(vm.runInContext('doorResolveSaveStatus({ ok: true, seq: 9 })', sb), false);
+  // The outcomes reach the footer from every end of publishAndSync, with the send held days and a fix.
   const src = fnBlock('publishAndSync');
-  assert.ok((src.match(/_resolve\(\{ ok: true/g) || []).length >= 2, 'success resolves the footer');
+  assert.ok((src.match(/_resolve\(\{ ok: true/g) || []).length >= 3, 'success and pending resolve the footer');
   assert.ok((src.match(/_resolve\(\{ ok: false/g) || []).length >= 3, 'skip, error and offline resolve the footer');
+  assert.match(src, /held: result && result\.held/);
+  assert.match(html, /return \{ ok:true, unchanged:!!_atomic\.unchanged, held: _heldDays \};/);
+  assert.match(html, /const _heldDays = \(\(inputs\.overlayMerge && inputs\.overlayMerge\.held\) \|\| \[\]\)/);
   assert.match(fnBlock('doorMenuSavedMessage'), /Sending to the kitchen\\u2026/);
-  assert.match(fnBlock('doorMenuSavedMessage'), /DOOR_OFFLINE_COPY/);
+  // Review P3-4: every save that started a send says Sending, and resolves.
+  assert.match(fnBlock('doorStayOnSavedMeal'), /_doorSendSeqAt[\s\S]*?Sending to the kitchen/);
 });
 
 test('B1-7: one strip on every screen but Enter Changes; it follows each outcome and screen', () => {

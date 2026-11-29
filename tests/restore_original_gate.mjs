@@ -231,7 +231,7 @@ test('3. the banner, Edit Menu and Edit Flags keep the copy; a later change keep
   await makeBox(S).revertMenuEdit();
   const q = S.asked.at(-1);
   // Re-pinned 2026-11-29 (B3): the restore to before the first change moved under the more menu as Put back the first
-  // version; the footer button is now Undo my last save (the last save only).
+  // version; the footer button is now Undo the last save (the last save only).
   assert.equal(q.title, 'Put back the first version?');
   assert.match(q.lines[0], /^“Beef Burger, Side Salad” goes back to “Caribbean Chicken Curry, Naan”, as it was before it was changed/, q.lines[0]);
   assert.equal(reads(mealOf(S)), reads(ORIGINAL), 'Reset puts the whole meal back');
