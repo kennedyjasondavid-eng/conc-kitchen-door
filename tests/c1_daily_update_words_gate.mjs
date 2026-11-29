@@ -37,15 +37,16 @@ function reviewBox({ registry = [], queue = [], nrItems = [] } = {}) {
   const box = { console, REGISTRY_LIST, REGISTRY_MAP, anaphRooms: [], changesQueue: out(queue), RECENT_LOG: [],
     localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
     document: { getElementById: (id) => els[id] || null, querySelectorAll: () => [] },
-    showToast() {}, buildReview() {}, saveRecentLog() {}, renderRecentLog() {}, renderQueue() {},
-    PublishAuth: { sidePublish: async () => {} }, doorApplyDocTags() {}, doorTodayMealFlags: () => ({}),
+    showToast(m) { box.__toasts.push(m); }, buildReview() {}, saveRecentLog() {}, renderRecentLog() {}, renderQueue() {},
+    PublishAuth: { sidePublish: async (p, c) => { box.__sent.push(p); } }, doorApplyDocTags() {}, doorTodayMealFlags: () => ({}),
+    __toasts: [], __sent: [],
     routeResident: (tags) => (tags.halal ? 'Halal' : tags.noSpicy ? 'Bland / No Spicy' : 'Regular'),
   };
   vm.createContext(box);
   const src = [bracedConst('TAG_LABELS_MAP'), TAGSETS(), fn('importTagLabels'), between('const SYSTEM_NOTE_PATTERNS = [', '\nfunction isSystemNote('),
     fn('isSystemNote'), fn('filterServiceNote'), fn('dedupeServiceNote'), fn('nrGetAction'), fn('nrGetTag'),
     between('function doorNrQueuedChange(', '\nfunction nrDoneReview('), fn('nrDoneReview'), fn('nrUndoReview'),
-    fn('nrQuickAnswer'), fn('nrPickTag'), fn('nrAddAnother'), fn('doorRegistryQueueTransition')];
+    fn('nrQuickAnswer'), fn('nrTagAlreadyThere'), fn('nrPickTag'), fn('nrAddAnother'), fn('doorRegistryQueueTransition')];
   vm.runInContext(src.join('\n'), box, { filename: 'index.html#review', timeout: 5000 });
   box.__store = store; box.__els = els;
   return box;
@@ -107,12 +108,78 @@ test('3. a service note or Not applicable answers at once; the row offers them w
   assert.deepEqual(out(res(box)['3905']), [{ action: 'skip', value: '' }]);
   const rows = between('const cardsHtml = nrItems.map(r => {', 'const doneCount = resolved.length;');
   assert.match(rows, /data-nr-quick="1"/, 'a row with nothing pending shows the quick answers');
-  assert.match(rows, /onchange="\$\{_escJsAttrCall\('nrPickTag'/, 'the tag list answers on change');
+  // Review fold 2026-11-29 (P2-1): the list never answers on change; "Use this tag" does.
+  assert.ok(!/onchange="\$\{_escJsAttrCall\('nrPickTag'/.test(rows) && !/onchange="\$\{_escJsAttrCall\('nrAddAnother'/.test(rows), 'no list answers on its own');
+  assert.match(rows, /_escJsAttrCall\('nrPickTag', \[r\.room, sid\]\)\}"[\s\S]{0,200}>Use this tag<\/button>/, 'Use this tag answers');
   assert.match(rows, /nrQuickAnswer', \[r\.room, 'note'\]/); assert.match(rows, /nrQuickAnswer', \[r\.room, 'skip'\]/);
   assert.match(rows, /!pending\.length && !\(r\.ambiguous \|\| \[\]\)\.length/, 'nouns still asked one by one keep Done');
   assert.match(rows, />Undo<\/button>/, 'an answered item says Undo');
   for (const h of ['nrQuickAnswer', 'nrPickTag', 'nrAddAnother']) assert.match(bracedConst('DOOR_INLINE_HANDLER_ALLOWLIST'), new RegExp('\\b' + h + ': true'));
   for (const h of ['nrQuickAnswer', 'nrAddAnother']) assert.match(fn(h), /doorSiteGuard\(\)/, h + ' is refused on another site');
+});
+
+test('3b. review fold: a tag already on the change answers nothing; Undo puts the learned entry back; + another writes once', () => {
+  const box = reviewBox({
+    queue: [{ room: '3931', type: 'intake', tags: { halal: true }, tagLabels: ['Halal'], route: 'Halal', isAnaph: false }],
+    nrItems: [{ room: '3931', text: 'halal no spicey no sesmae' }, { room: '3932', text: 'small portions' }],
+  });
+  box.__store.concLearnedNR = JSON.stringify({ '3931': { _resolved_text: 'older words', _tags: ['noFish'] } });
+  pick(box, 'nr-tag-', '3931', 'a', 'halal');
+  assert.equal(res(box)['3931'], undefined, 'a tag the change already has answers nothing');
+  assert.match(box.__toasts.at(-1) || '', /already on this change\. Pick what the words mean/);
+  pick(box, 'nr-tag-', '3931', 'a', 'noSpicy');
+  const learnedAfter = JSON.parse(box.__store.concLearnedNR)['3931'];
+  assert.deepEqual(learnedAfter._tags, ['noSpicy'], 'the answer is learned');
+  const logBefore = box.RECENT_LOG.length, sentBefore = box.__sent.length;
+  pick(box, 'nr-more-', '3931', 'a', 'noSesame');
+  assert.deepEqual(JSON.parse(box.__store.concLearnedNR)['3931']._tags.sort(), ['noSesame', 'noSpicy'], 'both tags learned');
+  assert.equal(box.RECENT_LOG.length - logBefore, 1, '+ another tag logs only the new tag');
+  assert.equal(box.__sent.length - sentBefore, 1, '+ another tag sends the learned file once');
+  assert.equal(box.RECENT_LOG.filter((e) => /classified as No Spicy/.test(e.desc)).length, 1, 'the first tag is logged once');
+  vm.runInContext("nrUndoReview('3931')", box);
+  assert.deepEqual(JSON.parse(box.__store.concLearnedNR)['3931'], { _resolved_text: 'older words', _tags: ['noFish'] }, 'Undo puts the learned entry back as before the answer');
+  assert.match(box.RECENT_LOG[0].desc, /answer undone/i, 'the log says the answer was undone');
+  assert.equal(box.__sent.at(-1), 'learned_nr.json', 'and the learned file is sent');
+  // No change queued (the answer went onto the resident): + another tag says so and writes nothing.
+  const box2 = reviewBox({ registry: [{ room: '3933', tags: ['Vegan'], section: 'Vegan' }], nrItems: [{ room: '3933', text: 'vegan, no gluten pls' }] });
+  pick(box2, 'nr-tag-', '3933', 'b', 'glutenFree');
+  const tagsBefore = JSON.stringify(box2.REGISTRY_LIST[0].tags);
+  pick(box2, 'nr-more-', '3933', 'b', 'noSoy');
+  assert.match(box2.__toasts.at(-1) || '', /no change in today’s queue/);
+  assert.equal(JSON.stringify(box2.REGISTRY_LIST[0].tags), tagsBefore, 'the record is not written');
+  // A per-word Not applicable stays when a tag is added.
+  const box3 = reviewBox({ queue: [{ room: '3934', type: 'update', tags: {}, tagLabels: [], route: 'Regular', isAnaph: false }], nrItems: [{ room: '3934', text: 'beans? x' }] });
+  const r3 = res(box3); r3['_pending_3934'] = [{ action: 'skip', value: '', noun: 'beans' }, { action: 'map', value: 'noSpicy' }];
+  box3.__store.concNRResolutions = JSON.stringify(r3); vm.runInContext("nrDoneReview('3934')", box3);
+  pick(box3, 'nr-more-', '3934', 'c', 'noSoy');
+  assert.ok(out(res(box3)['3934']).some((d) => d.action === 'skip' && d.noun === 'beans'), 'the per-word Not applicable is kept');
+});
+
+test('3c. review fold: a soft plate set in the alternatives list counts as set; none needed shows no badge', () => {
+  const box = { console };
+  vm.createContext(box);
+  vm.runInContext(fn('doorSoftBadgeState'), box);
+  const menu = JSON.parse(fs.readFileSync(new URL('../menu_current.json', import.meta.url), 'utf8')).menu;
+  let falseMissing = 0, counted = 0;
+  for (const wk of Object.keys(menu)) for (const day of Object.keys(menu[wk] || {})) for (const p of ['breakfast', 'lunch', 'dinner']) {
+    const d = menu[wk][day] || {};
+    const alts = (d[p + '_altMeals'] || []).filter((a) => a && a.type === 'soft');
+    if (!d[p + '_softAlt'] && (alts.length || d[p + '_altMealsNone'])) {
+      counted++;
+      if (vm.runInContext('doorSoftBadgeState(' + JSON.stringify(d) + ',' + JSON.stringify(p) + ', true)', box) === 'missing') falseMissing++;
+    }
+  }
+  assert.ok(counted >= 20, 'today’s menu has meals whose soft plate is set only in the alternatives list or marked none needed (' + counted + ')');
+  assert.equal(falseMissing, 0, 'none of them reads "soft plate not named"');
+  assert.equal(vm.runInContext('doorSoftBadgeState({ lunch_altMealsNone: true }, "lunch", true)', box), 'none');
+  assert.equal(vm.runInContext('doorSoftBadgeState({}, "lunch", true)', box), 'missing');
+  assert.equal(vm.runInContext('doorSoftBadgeState({}, "lunch", false)', box), '');
+  assert.match(html, /const _softState = doorSoftBadgeState\(dayData, period, hasSoftResidents\);/);
+});
+
+test('3d. review fold: the import starts its rooms fresh; stopped sends say why', () => {
+  assert.match(html, /unresolved\.forEach\(r => \{ delete res\[r\.room\]; delete res\['_pending_' \+ r\.room\]; delete ap\[r\.room\]; \}\)/);
+  for (const k of ['routing-invalid', 'meal-unavailable', 'plating-unavailable']) assert.match(bracedConst('DOOR_PUBLISH_SKIP_REASONS'), new RegExp("'" + k + "':\\s+\\{ label: '[^']+didn’t send it'"));
 });
 
 test('4. the import says the words are answered next, and has one continue button', () => {

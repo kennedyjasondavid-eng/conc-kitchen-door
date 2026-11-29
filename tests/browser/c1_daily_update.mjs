@@ -48,11 +48,29 @@ try {
     const { p, ctx } = await boot(w, h);
     let s = await state(p);
     check(w + ' two items to answer, Generate waits, nothing scrolls sideways', /0\/2 done/.test(s.text) && s.gen === true && !s.sideScroll, s);
-    // Pick a tag: answered at once.
+    // Review fold (P2-1): a key press on the closed list answers nothing; "Use this tag" answers.
+    await p.focus('#nr-tag-rvw_3921'); await p.keyboard.press('ArrowDown');
+    s = await state(p);
+    check(w + ' ArrowDown on the tag list answers nothing', /0\/2 done/.test(s.text) && !(s.q && s.q.tags.noSpicy), s.text.slice(0, 200));
     await p.selectOption('#nr-tag-rvw_3921', 'noSpicy');
+    s = await state(p);
+    check(w + ' choosing a tag alone answers nothing', /0\/2 done/.test(s.text), s.text.slice(0, 200));
+    const learned0 = await p.evaluate(() => JSON.stringify((JSON.parse(localStorage.getItem('concLearnedNR') || '{}'))['3921'] || null));
+    await p.click('#nr-row-rvw_3921 button:has-text("Use this tag")');
     s = await state(p);
     check(w + ' one pick answers the item: 1/2 done, it shows No Spicy and Undo', /1\/2 done/.test(s.text) && /No Spicy/.test(s.text) && /Undo/.test(s.text), s.text.slice(0, 400));
     check(w + ' the answer lands on the queued intake (A0)', s.q && s.q.tags.noSpicy === true, s.q);
+    // + another tag, then Undo: the learned entry is as it was before the answer.
+    await p.selectOption('#nr-more-rvw_3921', 'noSesame');
+    await p.click('#nr-block-banner button:has-text("Add")');
+    s = await state(p);
+    check(w + ' + another tag gives both tags on the change', s.q && s.q.tags.noSpicy && s.q.tags.noSesame, s.q);
+    await p.click('#nr-block-banner button:has-text("Undo") >> nth=0');
+    const after = await p.evaluate(() => ({ learned: JSON.stringify((JSON.parse(localStorage.getItem('concLearnedNR') || '{}'))['3921'] || null), log: RECENT_LOG[0] && RECENT_LOG[0].desc }));
+    s = await state(p);
+    check(w + ' Undo puts the learned entry back and the log says so', after.learned === learned0 && /answer undone/i.test(after.log || '') && s.q && !s.q.tags.noSesame && !s.q.tags.noSpicy, after);
+    await p.selectOption('#nr-tag-rvw_3921', 'noSpicy');
+    await p.click('#nr-row-rvw_3921 button:has-text("Use this tag")');
     // Not applicable answers the other at once; Generate is ready.
     await p.click('#nr-row-rvw_3922 button:has-text("Not applicable")');
     s = await state(p);

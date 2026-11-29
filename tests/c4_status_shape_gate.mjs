@@ -37,7 +37,7 @@ test('2. none of the old ways of saying it is left in the page', () => {
   for (const old of ['Not sent to the kitchen', "'Not sent — ", "'Not sent \\u2014 ", "'Not sent. '", 'saved on this computer, not sent to the kitchen',
     '— sent to the kitchen', 'Committed — kitchen delivery pending', 'Committed — delivery pending', 'Committed — confirmation on this computer',
     'Available to the kitchen', 'couldn’t send to the kitchen just now', 'Saved on this computer only', 'not sent to the kitchen yet',
-    'Saved on this computer — ', 'Couldn\\u2019t send to the kitchen']) {
+    'Saved on this computer — ', 'Couldn\\u2019t send to the kitchen', 'Committed — but the menu changed']) {   // the last added in the review fold, 2026-11-29
     assert.ok(!html.includes(old), 'still in the page: ' + old);
   }
 });

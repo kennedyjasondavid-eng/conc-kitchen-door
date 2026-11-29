@@ -7466,8 +7466,9 @@ function doorNrRoute(tags, room, isAnaph) {
   try { return routeResident(tags, doorTodayMealFlags('lunch'), room, !!isAnaph); } catch (e) { return null; }
 }
 
-function nrDoneReview(room) {
+function nrDoneReview(room, opts) {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
+  const _o = opts || {};   // C1 review: { learnedBefore, logOnly } when + another tag answers again
   let nrRes = {};
   try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch(e) {}
   const pending = nrRes['_pending_' + room] || [];
@@ -7496,6 +7497,12 @@ function nrDoneReview(room) {
   let learned = {};
   try { learned = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch(err) {}
   const roomKey = room.toLowerCase();
+  // C1 review P2-2: the room learned entry before this answer travels with the answer, so Undo can put it back.
+  const _learnedBefore = ('learnedBefore' in _o) ? _o.learnedBefore : (learned[roomKey] ? JSON.parse(JSON.stringify(learned[roomKey])) : null);
+  try {
+    const _ap = JSON.parse(localStorage.getItem('concNRApplied') || '{}');
+    if (_ap[room]) { _ap[room].learnedBefore = _learnedBefore; localStorage.setItem('concNRApplied', JSON.stringify(_ap)); }
+  } catch (e) {}
   if (!learned[roomKey]) learned[roomKey] = {};
   const nrItem2 = nrItems.find(x => x.room === room);
   if (nrItem2) {
@@ -7525,7 +7532,7 @@ function nrDoneReview(room) {
   const nrItem = nrItems.find(x => x.room === room);
   const rawText = nrItem ? nrItem.text : room;
   const dateStr = new Date().toLocaleDateString('en-CA', { month:'short', day:'numeric' });
-  pending.forEach(d => {
+  (Array.isArray(_o.logOnly) ? _o.logOnly : pending).forEach(d => {
     let desc;
     if (d.action === 'skip') {
       desc = `Import text reviewed — marked not applicable: "${rawText.slice(0,60)}${rawText.length>60?'…':''}"`;
@@ -7547,8 +7554,9 @@ function nrApplyReview(room, sid) {
   // Don't auto-close — user clicks Done when finished
 }
 
-function nrUndoReview(room) {
+function nrUndoReview(room, opts) {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
+  const _quiet = !!(opts && opts.quiet);   // C1 review: + another tag puts the answer back and gives it again, quietly
   let nrRes = {};
   try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch(e) {}
   delete nrRes[room];
@@ -7556,12 +7564,32 @@ function nrUndoReview(room) {
   // A0: put back what the answer wrote, on the queued change or the resident (it was left in place before).
   let _appliedAll = {};
   try { _appliedAll = JSON.parse(localStorage.getItem('concNRApplied') || '{}'); } catch (e) {}
+  const _undone = _appliedAll[room] || null;
   if (_appliedAll[room]) {
     doorNrUndoAnswer(_appliedAll[room], { queue: changesQueue, registryMap: REGISTRY_MAP, route: doorNrRoute });
     delete _appliedAll[room];
     try { localStorage.setItem('concNRApplied', JSON.stringify(_appliedAll)); } catch (e) {}
     if (typeof renderQueue === 'function') renderQueue();
   }
+  // C1 review P2-2: the learned entry the answer wrote is put back (and sent), so the next import asks again instead of
+  // quietly giving the undone tag; the log says the answer was undone.
+  if (!_quiet && _undone && ('learnedBefore' in _undone)) {
+    let learned = {};
+    try { learned = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch (e) {}
+    const k = String(room).toLowerCase();
+    if (_undone.learnedBefore) learned[k] = _undone.learnedBefore; else delete learned[k];
+    localStorage.setItem('concLearnedNR', JSON.stringify(learned));
+    if (typeof PublishAuth !== 'undefined' && PublishAuth.sidePublish) {
+      PublishAuth.sidePublish('learned_nr.json', JSON.stringify(learned, null, 2), 'Learned review rule', true).catch(e => console.warn('learned_nr push:', e));
+    }
+    if (typeof RECENT_LOG !== 'undefined') {
+      RECENT_LOG.unshift({ ts: new Date().toISOString(), date: new Date().toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }), room,
+        type: 'import_review', desc: 'Import answer undone for room ' + room + '; it will be asked again', color: '#6b7280', _real: true });
+      if (typeof saveRecentLog === 'function') saveRecentLog();
+      if (typeof renderRecentLog === 'function') renderRecentLog();
+    }
+  }
+  if (_quiet) return _undone;
   // Restore to unresolved
   const existing = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]');
   if (!existing.find(x => x.room === room)) {
@@ -7574,6 +7602,16 @@ function nrUndoReview(room) {
 }
 
 // C1: the unread items not answered yet (the list itself stays until Generate clears it).
+// C1 review P2-3: what a Menu Config card says about the soft plate: 'set' (a soft plate named, as the soft text or as
+// a soft entry in the alternatives list), 'none' (the meal is marked as needing none), 'missing' (residents eat soft
+// and the meal names none), or '' (nobody eats soft).
+function doorSoftBadgeState(dayData, period, hasSoftResidents) {
+  const d = dayData || {};
+  const alts = Array.isArray(d[period + '_altMeals']) ? d[period + '_altMeals'] : [];
+  if (String(d[period + '_softAlt'] || '').trim() || alts.some(a => a && a.type === 'soft')) return 'set';
+  if (d[period + '_altMealsNone']) return 'none';
+  return hasSoftResidents ? 'missing' : '';
+}
 function doorNrUnansweredCount() {
   let items = [], answered = {};
   try { items = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]'); } catch (e) {}
@@ -7586,6 +7624,11 @@ function nrQuickAnswer(room, decision) {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   const d = typeof decision === 'string' ? { action: decision, value: '' } : decision;
   if (!d || !d.action || (d.action === 'map' && !d.value)) return false;
+  // Review P2-1: a tag the change (or, with none queued, the resident) already has answers nothing; say so.
+  if (d.action === 'map' && nrTagAlreadyThere(room, d.value)) {
+    showToast((TAG_LABELS_MAP[d.value] || d.value) + ' is already on this change. Pick what the words mean.');
+    return false;
+  }
   let nrRes = {};
   try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch (e) {}
   const key = '_pending_' + room;
@@ -7595,26 +7638,45 @@ function nrQuickAnswer(room, decision) {
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
   return nrDoneReview(room);
 }
+function nrTagAlreadyThere(room, tag) {
+  const c = typeof doorNrQueuedChange === 'function' ? doorNrQueuedChange(changesQueue, room) : null;
+  if (c) return !!(c.tags && c.tags[tag]);
+  const r = REGISTRY_MAP[String(room).toLowerCase()];
+  return !!(r && (r.tags || []).includes(TAG_LABELS_MAP[tag]));
+}
+// Review P2-1: the tag list never answers on its own (a key press or a mis-pick on a closed list would); "Use this tag" does.
 function nrPickTag(room, sid) {
   const value = nrGetTag(sid);
-  if (!value) return false;
+  if (!value) { showToast('Choose a tag first.'); return false; }
   return nrQuickAnswer(room, { action: 'map', value });
 }
-// A second tag for an item already answered: the answer is put back, then given again with both tags, so Undo still
-// takes off exactly what was written (A0) and nothing lands twice.
+// A second tag for an item already answered: the answer is put back quietly and given again with both, so Undo still
+// takes off exactly what was written (A0), and the learned entry, the send and the log are written once.
 function nrAddAnother(room, sid) {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   const value = document.getElementById('nr-more-' + sid)?.value || '';
-  if (!value) return false;
-  let nrRes = {};
+  if (!value) { showToast('Choose a tag first.'); return false; }
+  let nrRes = {}, applied = {};
   try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch (e) {}
+  try { applied = JSON.parse(localStorage.getItem('concNRApplied') || '{}'); } catch (e) {}
   const prev = Array.isArray(nrRes[room]) ? nrRes[room] : (nrRes[room] ? [nrRes[room]] : []);
-  if (prev.some(d => d.action === 'map' && d.value === value)) { buildReview(); return false; }
-  nrUndoReview(room);
+  if (prev.some(d => d.action === 'map' && d.value === value) || nrTagAlreadyThere(room, value)) {
+    showToast((TAG_LABELS_MAP[value] || value) + ' is already on this change.');
+    return false;
+  }
+  // Review P3: with no change queued for the room the answer went onto the resident; another tag is added there in the editor.
+  if (!applied[room] || applied[room].to !== 'queue') {
+    showToast('Room ' + room + ' has no change in today’s queue. Add another tag in the resident’s record.');
+    return false;
+  }
+  const undone = nrUndoReview(room, { quiet: true });
+  const learnedBefore = undone && ('learnedBefore' in undone) ? undone.learnedBefore : undefined;
   try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch (e) { nrRes = {}; }
-  nrRes['_pending_' + room] = prev.filter(d => d.action !== 'skip').concat([{ action: 'map', value }]);
+  const added = { action: 'map', value };
+  // Review P3: a per-word Not applicable stays; only a whole-item Not applicable gives way to the tag.
+  nrRes['_pending_' + room] = prev.filter(d => d.action !== 'skip' || d.noun).concat([added]);
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
-  return nrDoneReview(room);
+  return nrDoneReview(room, learnedBefore === undefined ? { logOnly: [added] } : { learnedBefore, logOnly: [added] });
 }
 
 // Show/hide tag select based on action choice
@@ -7785,8 +7847,9 @@ function buildReview() {
           <div style="font-family:monospace;font-size:16px;font-weight:700;color:${allSkip?'var(--text-2, #475569)':'var(--ok-ink, #166534)'};min-width:48px;">${escapeHtml(r.room)}</div>
           <div style="flex:1;font-size:11px;color:var(--text-2, #475569);font-style:italic;">"${escapeHtml(r.text)}"</div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${badgesHtml}
-            ${allSkip ? '' : `<select id="nr-more-${_escAttr(sid)}" aria-label="${_escAttr('Another tag for room ' + r.room)}" onchange="${_escJsAttrCall('nrAddAnother', [r.room, sid])}"
-              style="font-size:10px;padding:1px 4px;border:1px solid #86efac;border-radius:4px;background:var(--surface-alt, #fff);color:var(--text-2, #475569);">${allTagOptions.replace('Choose a tag…', '+ another tag')}</select>`}
+            ${allSkip ? '' : `<select id="nr-more-${_escAttr(sid)}" aria-label="${_escAttr('Another tag for room ' + r.room)}"
+              style="font-size:10px;padding:1px 4px;border:1px solid #86efac;border-radius:4px;background:var(--surface-alt, #fff);color:var(--text-2, #475569);">${allTagOptions.replace('Choose a tag…', '+ another tag')}</select>
+            <button onclick="${_escJsAttrCall('nrAddAnother', [r.room, sid])}" style="font-size:10px;color:var(--ok-ink, #166534);background:none;border:1px solid #86efac;border-radius:4px;cursor:pointer;padding:1px 8px;">Add</button>`}
             <button onclick="${_escJsAttrCall('nrUndoReview', [r.room])}" style="font-size:11px;color:var(--text-2, #475569);background:none;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;padding:1px 8px;margin-left:4px;" title="Put this back to answer again">Undo</button>
           </div>
         </div>`;
@@ -7828,8 +7891,10 @@ function buildReview() {
         })()}
         ${(!pending.length && !(r.ambiguous || []).length) ? `<div style="display:flex;gap:6px;align-items:center;padding-left:58px;flex-wrap:wrap;" data-nr-quick="1">
           <span style="font-size:11px;color:var(--warn-ink, #92400e);font-weight:600;white-space:nowrap;">It means:</span>
-          <select id="nr-tag-${_escAttr(sid)}" aria-label="${_escAttr('What room ' + r.room + '’s words mean')}" onchange="${_escJsAttrCall('nrPickTag', [r.room, sid])}"
+          <select id="nr-tag-${_escAttr(sid)}" aria-label="${_escAttr('What room ' + r.room + '’s words mean')}"
             style="font-size:11px;padding:3px 6px;border:1px solid #fcd34d;border-radius:4px;background:var(--surface-alt, #fff);color:var(--text-1, #374151);">${allTagOptions}</select>
+          <button onclick="${_escJsAttrCall('nrPickTag', [r.room, sid])}"
+            style="font-size:11px;padding:3px 10px;background:#166534;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;white-space:nowrap;">Use this tag</button>
           <span style="font-size:11px;color:var(--warn-ink, #92400e);">or</span>
           <button onclick="${_escJsAttrCall('nrQuickAnswer', [r.room, 'note'])}"
             style="font-size:11px;padding:3px 10px;background:var(--surface-alt, #fff);color:var(--text-1, #374151);border:1px solid #d1d5db;border-radius:4px;cursor:pointer;">Keep as a service note</button>
@@ -8447,7 +8512,11 @@ const DOOR_PUBLISH_SKIP_REASONS = Object.freeze({
   'validation-stop-cancelled': { label: 'the last send was cancelled at a data check', action: 'settings' },
   'registry-cancelled':        { label: 'the last send was cancelled at the resident-list question', action: 'settings' },
   offline:                     { label: 'offline: it will send when the connection is back', action: 'retry' }, // B1 (2026-11-29)
-  error:                       { label: 'the last send didn’t go through', action: 'connect' }
+  error:                       { label: 'the last send didn’t go through', action: 'connect' },
+  // C1/C4 review P3: the checks that stop a send before it starts say what stopped it.
+  'routing-invalid':           { label: 'the routing counts didn’t check out, so this computer didn’t send it', action: 'settings' },
+  'meal-unavailable':          { label: 'a meal couldn’t be read, so this computer didn’t send it', action: 'settings' },
+  'plating-unavailable':       { label: 'the plating sheets couldn’t be worked out, so this computer didn’t send it', action: 'settings' }
 });
 
 // Pure. inp = { hasToken, tokenExpired, operatorName, autoPublishOn, tabStale, sendInFlight,
@@ -9317,9 +9386,11 @@ function publishAndSync(context) {
       if (result.reason === 'missing_auth') _doorConnectCardOpen = true;
       // 2026-11-01: a viewing key says so, in its own words (it isn't a failure to retry).
       const _skipWhy = result.reason === 'viewing_key' ? ' ' + DOOR_VIEWING_KEY_COPY : result.reason === 'other_site' ? ' ' + DOOR_SITE_GUARD_COPY : '';
-      const _skipLabel = ((DOOR_PUBLISH_SKIP_REASONS_[result.reason] || {}).label) || 'the kitchen did not take it';
-      updateSyncBar(doorStatusWords('notSent', { why: _skipLabel, kept: true, next: _skipWhy.trim() }) + ' · ' + timeStr, 'var(--danger-ink, #b91c1c)');
-      if (typeof showToast === 'function') showToast(doorStatusWords('notSent', { why: _skipLabel, kept: true, next: _skipWhy.trim() }));
+      const _skipLabel = ((DOOR_PUBLISH_SKIP_REASONS_[result.reason] || {}).label) || 'this computer didn’t send it';
+      // Review P3: a viewing key or another site says it once (its label already says what the copy says).
+      const _skipNext = (result.reason === 'viewing_key' || result.reason === 'other_site') ? '' : _skipWhy.trim();
+      updateSyncBar(doorStatusWords('notSent', { why: _skipLabel, kept: true, next: _skipNext }) + ' · ' + timeStr, 'var(--danger-ink, #b91c1c)');
+      if (typeof showToast === 'function') showToast(doorStatusWords('notSent', { why: _skipLabel, kept: true, next: _skipNext }));
       _resolve({ ok: false, why: _skipLabel, fix: _fixFor(result.reason) });
       return;
     }
@@ -14417,7 +14488,7 @@ async function _doPublishToGitHub(manual) {
         const msg = 'Published with advisory — reload and republish menu/routing · ' + timeStr;
         console.warn('[DOOR publish]', msg);
         const _rulesLine = typeof doorRulesBlockedLine === 'function' ? doorRulesBlockedLine() : '';
-        const staffMsg = 'Committed — but the menu changed after today’s sheets were made. Reload this page and Generate again so the kitchen has the current version.' + (_rulesLine ? ' ' + _rulesLine : '');
+        const staffMsg = doorStatusWords('pending', { why: 'the menu changed after today’s sheets were made', next: 'Reload this page and Generate again so the kitchen has the current version.' }) + (_rulesLine ? ' ' + _rulesLine : '');
         if(statusEl){ statusEl.textContent=staffMsg; statusEl.style.color='var(--warn-ink, #b45309)'; }
         updateSyncBar(staffMsg, 'var(--warn-ink, #b45309)');
         if(manual) showToast(staffMsg);
@@ -16508,7 +16579,9 @@ function renderMenuConfig() {
       const swapBadge = swap ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#d97706').bg+';color:'+doorColourChip('#d97706').ink+(';margin:1px;">' + doorIcon('swap') + ' Swapped</span>') : '';
       const editBadge = (!swap && menuEdit) ? ('<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:rgba(37,99,235,0.12);color:#60a5fa;margin:1px;">' + doorIcon('edit') + ' Edited</span>') : '';
       const hasSoftResidents = REGISTRY_LIST.some(r => (r.tags||[]).includes('Soft Meals'));
-      const softAltBadge = mealCellSoftAlt
+      // C1 review P2-3: a soft plate set in the alternatives list counts as set, and "none needed" shows no badge.
+      const _softState = doorSoftBadgeState(dayData, period, hasSoftResidents);
+      const softAltBadge = _softState === 'none' ? '' : _softState === 'set'
         ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#0891b2').bg+';color:'+doorColourChip('#0891b2').ink+(';margin:1px;" title="Soft plate set for this meal">' + doorIcon('circle') + ' soft plate set</span>')
         : (hasSoftResidents ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#d97706').bg+';color:'+doorColourChip('#d97706').ink+(';margin:1px;" title="Residents eat soft and this meal names no soft plate">' + doorIcon('warning') + ' soft plate not named</span>') : '');
       const specialBadge = nextSpecial ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#059669').bg+';color:'+doorColourChip('#059669').ink+';margin:1px;">&#x2605; ' + escapeHtml(nextSpecial.date) + '</span>' : '';
@@ -27949,6 +28022,13 @@ function commitImportToQueue() {
       localStorage.setItem('concUnresolvedNR', JSON.stringify(
         unresolved.map(r => ({ room: r.room, text: r.rawText || r.unmatched.join(', '), isAnaphCandidate: r.isAnaphCandidate || false, ambiguous: r.ambiguous || [] }))
       ));
+      // C1 review P3: a second import the same day starts its rooms fresh: an earlier answer (and its Undo record) for a
+      // room this list asks about again belongs to the earlier list.
+      try {
+        const res = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'), ap = JSON.parse(localStorage.getItem('concNRApplied') || '{}');
+        unresolved.forEach(r => { delete res[r.room]; delete res['_pending_' + r.room]; delete ap[r.room]; });
+        localStorage.setItem('concNRResolutions', JSON.stringify(res)); localStorage.setItem('concNRApplied', JSON.stringify(ap));
+      } catch (e) {}
     } else {
       localStorage.removeItem('concUnresolvedNR');
     }

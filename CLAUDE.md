@@ -53,6 +53,23 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — C1 / C4 independent review (SHIP WITH FIXES), folded (DOOR #308)
+- **P2-1:** the Needs Review tag list no longer answers on its own (a key press or a mis-pick on a closed list did):
+  **Use this tag** answers, and "+ another tag" has its **Add**. A tag the change already has answers nothing ("already
+  on this change. Pick what the words mean"; `nrTagAlreadyThere`).
+- **P2-2:** Undo puts back the room's learned entry as it was before the answer (kept with the answer in `concNRApplied`
+  as `learnedBefore`), sends `learned_nr.json` and logs "Import answer undone"; "+ another tag" undoes quietly
+  (`nrUndoReview(room, { quiet })`) and answers again with `nrDoneReview(room, { learnedBefore, logOnly })`, so the
+  learned file is written and sent once and only the new tag is logged.
+- **P2-3:** a Menu Config card reads "soft plate set" when the soft plate is in the alternatives list (`_altMeals` type
+  soft), and shows no soft badge on a meal marked none needed (`doorSoftBadgeState`; 26 meals read "not named" before).
+- **P3:** labels for the routing-invalid, meal-unavailable and plating-unavailable skips (else "this computer didn't send
+  it"); a viewing key or another site says it once; the menu-changed advisory reads "Sent, confirmation pending";
+  a second import the same day starts its rooms fresh; "+ another tag" with no change queued says so and writes
+  nothing; a per-word Not applicable stays when a tag is added.
+- **Gates:** `c1_daily_update_words_gate` 12 (3b–3d new), browser `c1_daily_update` 21 (ArrowDown answers nothing; +
+  another tag then Undo leaves the learned entry as before), `c4_status_shape_gate` (the advisory's old words).
+
 ## Recent (2026-11-29) — one status shape for sending (C4, `v31-standard.160`)
 HOUSE walkthrough fix plan §5 C4 (Jason, 2026-11-29: approved). A change reads **Saved on this computer** until it
 reaches the kitchen, then **In the kitchen hh:mm**, or **Not sent: why** (and, when it is still owed, "Saved on this
