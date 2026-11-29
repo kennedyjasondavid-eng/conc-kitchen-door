@@ -53,6 +53,21 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — the five text-only halal plates name their dish (A5 data, publication 64, `v31-standard.149`)
+HOUSE walkthrough fix plan §3 A5, data part (Jason, 2026-11-29: "follow leans"). The five halal plates that read "Allergens
+not recorded" now hold a dish in the halal box, through Edit Menu's own Save and one publish (W6 method):
+- **Linked:** Wk1 FRI dinner → CODEX's new Halal Chicken Adobo (the adobo split, conc-recipe-hub `2026-11-29-adobo-split`);
+  Wk2 TUE dinner → Vindaloo Sauce; Wk4 SUN lunch → Chicken Souvlaki. Each keeps the halal line words as what it shows.
+- **Typed:** Wk3 MON lunch → Pulled Chicken Sandwich, Gluten (salt, garlic, onion, pepper, smoked); Wk2 THU dinner →
+  Halal beef sausages, Beef and Processed Meat, label not checked: it alone still reads not recorded, and allergic residents
+  get "check label: Halal beef sausages".
+- **Code:** a typed dish can carry C2's `labelUnchecked` mark (`doorSlotLabelState`, `_buildSlotSnapshot`, `doorPlateFacts`);
+  Edit Menu shows the tag with **Label read** (`slotLabelRead`), which takes the mark off and keeps the ticks.
+- Routing counts unchanged. The meal ticks gain the halal dish's meat (W1b), Wk2 THU gains Carb-swap.
+- **Gates:** `tests/a5_halal_dishes_data_gate.mjs` (4, red 4/4 on `main` `b6e0a87`). Re-pinned with dated notes: browser
+  `halal_plate_a5` (13; one not-recorded plate, Label read) and `label_unchecked_gate` (one mark today). Receipt
+  `docs/receipts/door_a5_halal_dishes_2026-11-29.md`. After merge: republish EXPO once.
+
 ## Recent (2026-11-28) — the halal plate is a dish (A5 code, `v31-standard.148`)
 HOUSE walkthrough fix plan §3 A5 (log 12, 20, 33). On a pork night whose halal plate was named only in words (Wk2 TUE
 dinner "Chicken Vindaloo") the halal box was empty and the plate printed no CONTAINS line; a new main asked nothing

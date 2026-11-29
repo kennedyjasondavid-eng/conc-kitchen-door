@@ -6,6 +6,9 @@
 //   2  the halal line is read into the halal main box when a meal opens, and opening changes nothing;
 //   3  Wk2 SAT lunch: a new main asks about the vegan and halal dishes;
 //   4  a one-date chicken change on a meal with no halal dish asks what halal residents get, and the sheet invents no dish.
+// Re-pinned 2026-11-29 (A5 data, publication 64): four of the five text-only halal lines now name their dish; the fifth,
+// Wk2 THU dinner, holds Halal beef sausages with its label not checked, so it alone reads not recorded (1b) and lists the
+// dish for a label check (1c). 2d strips that box back to the words in the page first, to keep testing a read-in box.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
@@ -47,7 +50,9 @@ try {
     return out;
   });
   check('1a every served vegan and halal plate prints a line (' + census.served + ' plates)', census.served > 20 && census.missing.length === 0, census.missing);
-  check('1b only the plates with nothing recorded read "not recorded" (the five text-only halal lines)', census.unknown.length === 5 && census.unknown.every((k) => /halal_alt/.test(k)), census.unknown);
+  check('1b only the plate with nothing recorded reads "not recorded" (Wk2 THU dinner, its label not checked)', census.unknown.length === 1 && census.unknown[0] === '2 THU dinner halal_alt', census.unknown);
+  const lbl = await p.evaluate(() => { const d = getMenuData()['2'].THURSDAY; const pl = doorPlatesLabelUnchecked(d, 'dinner', null, null); return pl && pl.halal ? pl.halal.map((x) => x.dish) : null; });
+  check('1c the halal plate lists Halal beef sausages for a label check', Array.isArray(lbl) && lbl.indexOf('Halal beef sausages') >= 0, lbl);
   const r = await p.evaluate(async () => {
     window.publishAndSync = () => {}; window.showToast = () => {};
     const asked = []; window.doorAsk = async (q) => { asked.push(q); return true; };
@@ -64,6 +69,11 @@ try {
     // 2d (review fold P1, P2): an unrelated Save on Wk2 THU dinner (a Mushroom tick) leaves the read-in halal dish
     // unsaved: the halal plate still reads not recorded, and the regular meal gains no Beef.
     new MutationObserver(() => { const y = document.getElementById('_halal-yes'); if (y) y.click(); }).observe(document.body, { childList: true, subtree: true });
+    { // the box back to the words only (as published before 2026-11-29), in this page only
+      const strip = (d) => { if (!d) return; if (d.dinner_slots) delete d.dinner_slots.mainalt; d.dinner_mainAlt = ''; if (d.dinner_flags) d.dinner_flags.hasBeef = false; };
+      const o = loadMenuBaseOverlay(); strip((o['2'] || {}).THURSDAY); localStorage.setItem('concMenuBase', JSON.stringify(o));
+      const u = JSON.parse(localStorage.getItem('concUploadedMenu')); strip((u['2'] || {}).THURSDAY); localStorage.setItem('concUploadedMenu', JSON.stringify(u));
+    }
     openMenuEdit(2, 'THURSDAY', 'dinner');
     const box = document.getElementById('mc-edit-flag-hasMushroom');
     if (box && !box.checked) box.click();
@@ -74,6 +84,17 @@ try {
     const hT = pdT.sections.find((s) => s.rule.altType === 'halal_alt' && s.residents.length);
     out.unrelated = { mushroom: !!(thu.dinner_flags || {}).hasMushroom, beef: !!(thu.dinner_flags || {}).hasBeef,
       mainalt: !!((thu.dinner_slots || {}).mainalt), halal: hT ? doorSectionAllergenStr(hT, pdT) : null };
+    // 5 (A5 data, 2026-11-29): a typed bought dish with its label not checked shows the mark and Label read; Label read takes
+    // the mark off and keeps the ticks as the answer (in the editor; nothing saved here).
+    { const o = JSON.parse(localStorage.getItem('concMenuBase')); const d = o['2'].THURSDAY;
+      d.dinner_slots = d.dinner_slots || {}; d.dinner_slots.mainalt = { manual: 'Halal beef sausages', flags: { hasBeef: true, hasProcessedMeat: true }, labelUnchecked: true };
+      localStorage.setItem('concMenuBase', JSON.stringify(o)); }
+    openMenuEdit(2, 'THURSDAY', 'dinner');
+    const btn = document.querySelector('.slot-label-read');
+    out.labelRead = { tag: /label not checked/.test(document.getElementById('mc-menu-edit-panel') ? document.getElementById('mc-menu-edit-panel').textContent : document.body.textContent), btn: !!btn };
+    if (btn) btn.click();
+    out.labelRead.after = { mark: MEAL_SLOT_STATE.mainalt.labelUnchecked === true, declared: MEAL_SLOT_STATE.mainalt.declared === true, beef: !!MEAL_SLOT_STATE.mainalt.flags.hasBeef, btn: !!document.querySelector('.slot-label-read') };
+    closeMenuEdit(true);
     // 3. Wk2 SAT lunch: a new main asks about the vegan and halal dishes
     openMenuEdit(2, 'SATURDAY', 'lunch');
     MEAL_SLOT_STATE.main = { manual: 'Fish Tacos', flags: { hasFish: true }, declared: true };
@@ -88,6 +109,8 @@ try {
   check('2c Wk2 TUE dinner’s halal plate prints a line', !!r.halalStr, r.halalStr);
   check('2d an unrelated Save keeps the read-in halal dish unsaved: the plate still reads not recorded, no Beef on the meal',
     r.unrelated.mushroom && !r.unrelated.beef && !r.unrelated.mainalt && /NOT RECORDED/.test(r.unrelated.halal || ''), r.unrelated);
+  check('5 a typed dish with its label not checked shows Label read, which takes the mark off and keeps the ticks',
+    r.labelRead.tag && r.labelRead.btn && !r.labelRead.after.mark && r.labelRead.after.declared && r.labelRead.after.beef && !r.labelRead.after.btn, r.labelRead);
   check('3 a new main on Wk2 SAT lunch asks about the vegan and halal dishes', r.platesAsk && r.platesAsk.items.some((i) => /^Halal plate: Halal breaded chicken burgers/i.test(i)), r.platesAsk);
   // 4. a one-date chicken change on a meal with no halal dish (a fresh page, no auto-yes)
   const p2 = await browser.newPage({ viewport: { width: 1280, height: 900 } });
