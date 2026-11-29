@@ -198,7 +198,7 @@ try {
     await revertLastChange();
     const local = loadSpecialMeals();
     const merged = doorMergeSwapStores(local, { [key]: entry }, REMOVED_SPECIAL_KEYS.toPublished(), '');
-    return { had: !!entry, gone: !local[key], recorded: REMOVED_SPECIAL_KEYS.has(key), back: !!merged[key] };
+    return { had: !!entry, gone: !local[key], recorded: REMOVED_SPECIAL_KEYS.has(key), back: !!merged[key], made: entry && entry.createdAt, at: REMOVED_SPECIAL_KEYS.toPublished()[key], last: (loadChangeLog()[0] || {}).undid };
   });
   check('8 P2-3 Undo Last on a special meal records its removal; the next sync does not bring it back', r3.had && r3.gone && r3.recorded && !r3.back, r3);
   // 9 (review fold P3): the banner names the event, and a meal from Edit Menu is not "allergens unverified"
