@@ -105,7 +105,9 @@ try {
     check(width + ' a typed main reads unanswered though the meal ticks sit on it', /slot-typed-old/.test(main.main), main);
     check(width + ' a renamed dish keeps the old ticks but asks again', main.keptGluten && main.declared !== true && main.renamed, main);
     // 5. Menu Config lists the typed dishes not answered, with links.
-    const list = await p.evaluate(() => { renderTypedUnansweredList(); const el = document.getElementById('mc-typed-unanswered');
+    // Re-pinned 2026-11-29 (D5, HOUSE walkthrough fix plan 11): the list sits inside the one quiet allergen to-do line
+    // (#mc-allergen-todo), so it is opened first, as a person does; the list and its checks are unchanged.
+    const list = await p.evaluate(() => { renderTypedUnansweredList(); const box = document.getElementById('mc-allergen-todo'); if (box) box.open = true; const el = document.getElementById('mc-typed-unanswered');
       return { shown: el && el.style.display !== 'none', text: el ? el.innerText : '', links: el ? el.querySelectorAll('a[href^="#menu-config/edit/"]').length : 0 }; });
     check(width + ' Menu Config lists the typed dishes not answered, each meal linked', list.shown && /Typed dishes with allergens not answered yet/.test(list.text) && list.links > 10, list);
     await p.close();

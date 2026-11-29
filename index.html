@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.164';
+const DOOR_APP_VERSION = 'v31-standard.165';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2185,8 +2185,15 @@ function updateCODEXBadge() {
     <div id="mc-menu-source-banner" style="display:none;background:var(--danger-faint, #fee2e2);border:1.5px solid #dc2626;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;"></div>
     <div id="mc-two-computers-banner" role="alert" style="display:none;background:var(--danger-faint, #fee2e2);border:1.5px solid #dc2626;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;"></div>
     <div id="mc-overlay-diff-banner" role="status" style="display:none;background:var(--card,#fff);border:1px solid var(--border,#d1d5db);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px;"></div>
-    <div id="mc-typed-unanswered" style="display:none;font-size:12px;margin-bottom:12px;"></div>
-    <div id="mc-sort-allergens" style="display:none;font-size:12px;margin-bottom:12px;"></div>
+    <!-- D5 (HOUSE walkthrough fix plan 11): the two allergen to-do lists fold into one quiet line with a count; each list
+         stays inside it, as before. -->
+    <details id="mc-allergen-todo" style="display:none;font-size:12px;margin-bottom:12px;">
+      <summary id="mc-allergen-todo-summary" style="cursor:pointer;color:var(--muted);"></summary>
+      <div style="margin:6px 0 0 12px;">
+        <div id="mc-typed-unanswered" style="display:none;font-size:12px;margin-bottom:8px;"></div>
+        <div id="mc-sort-allergens" style="display:none;font-size:12px;margin-bottom:8px;"></div>
+      </div>
+    </details>
     <div id="mc-label-resave-banner" role="status" style="display:none;background:var(--amber-pale);border:1.5px solid #f59e0b;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;"></div>
     <div id="mc-unmapped-allergen-banner" style="display:none;background:var(--danger-faint, #fee2e2);border:1.5px solid #dc2626;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;"></div>
 
@@ -16256,7 +16263,7 @@ function doorRenderAltEditorFeedback(flags) {
     if ((o.target === 'anaphAlt' && o.text) || !(typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target])) h += ' ' + escapeHtml(o.explanation || '');
     if (o.text) {
       if (doorTurnkeyPlateParts(o.text)) h += '<div><strong>Plate: '+escapeHtml(o.text)+'</strong></div>';
-      h += '<br>'+ (o.facts.known ? 'Contains: '+escapeHtml(flagsToAllergenStr(o.facts.flags) || 'nothing on the allergen list')+'.' : 'Allergens to check: '+escapeHtml(o.facts.missing.join('; '))+'.');
+      h += '<br>'+ (o.facts.known ? 'Contains: '+escapeHtml(doorEditorAllergenWords(flagsToAllergenStr(o.facts.flags)) || 'nothing on the allergen list')+'.' : 'Allergens to check: '+escapeHtml(o.facts.missing.join('; '))+'.');
       h += ' Check the labels and each resident’s instructions.';
     }
     for (const c of o.conflicts) h += '<div style="color:var(--danger-ink, #b91c1c);font-weight:600;">Check room '+escapeHtml(c.room)+': '+escapeHtml(c.reasons.join(', '))+'.</div>';
@@ -17595,14 +17602,33 @@ function renderTypedUnansweredList() {
   const el = document.getElementById('mc-typed-unanswered');
   if (!el) return;
   const list = doorMealsTypedUnanswered();
-  if (!list.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  if (!list.length) { el.style.display = 'none'; el.innerHTML = ''; el.dataset.n = '0'; doorSyncAllergenTodo(); return; }
   const n = list.reduce((t, x) => t + x.dishes.length, 0);
+  el.dataset.n = String(n);
+  el.dataset.meals = list.map(x => x.week + '|' + x.day + '|' + x.period).join(' ');
   el.innerHTML = '<details><summary style="cursor:pointer;color:var(--muted);">Typed dishes with allergens not answered yet: ' + n
     + ' on ' + list.length + ' meals. Open each meal and say what each one contains (or Nothing to declare).</summary>'
     + '<ul style="margin:6px 0 0 18px;padding:0;">' + list.map(x => '<li><a style="color:var(--info-ink, #1d4ed8);" href="#menu-config/edit/' + encodeURIComponent(x.week) + '/'
       + encodeURIComponent(x.day) + '/' + encodeURIComponent(x.period) + '">' + escapeHtml('Wk' + x.week + ' ' + x.day.slice(0, 3) + ' ' + x.period)
       + '</a>: ' + escapeHtml(x.dishes.join(', ')) + '</li>').join('') + '</ul></details>';
   el.style.display = 'block';
+  doorSyncAllergenTodo();
+}
+// D5: the one quiet line over both allergen to-do lists: how many there are, and on how many meals.
+function doorSyncAllergenTodo() {
+  if (typeof document === 'undefined') return;
+  const box = document.getElementById('mc-allergen-todo'), sum = document.getElementById('mc-allergen-todo-summary');
+  if (!box || !sum) return;
+  const parts = [['mc-typed-unanswered', 'typed dishes to answer'], ['mc-sort-allergens', 'to sort']].map(([id, what]) => {
+    const el = document.getElementById(id);
+    const n = el && el.style.display !== 'none' ? Number(el.dataset.n || 0) : 0;
+    return { n, what, meals: n && el.dataset.meals ? el.dataset.meals.split(' ') : [] };
+  });
+  const total = parts.reduce((t, x) => t + x.n, 0);
+  if (!total) { box.style.display = 'none'; sum.textContent = ''; return; }
+  const meals = new Set(parts.flatMap(x => x.meals)).size;
+  sum.textContent = 'Allergen to-dos: ' + total + (meals ? ' on ' + meals + ' meal' + (meals === 1 ? '' : 's') : '') + ' (' + parts.filter(x => x.n).map(x => x.n + ' ' + x.what).join(', ') + ')';
+  box.style.display = 'block';
 }
 // A4 (HOUSE walkthrough fix plan §3 A4, ruling W1; 2026-11-29): the one-time sort. Until A3a the main box held the whole
 // meal ticks, so a regular-plate box can hold an allergen its own recipe or words do not name. The list names each one,
@@ -17792,7 +17818,7 @@ function renderSortAllergens() {
   const el = typeof document !== 'undefined' ? document.getElementById('mc-sort-allergens') : null;
   if (!el) return;
   const list = doorSortList();
-  if (!list.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  if (!list.length) { el.style.display = 'none'; el.innerHTML = ''; el.dataset.n = '0'; doorSyncAllergenTodo(); return; }
   const who = typeof doorRulesWhoHere === 'function' ? doorRulesWhoHere() : { canEdit: false, why: '' };
   const n = list.reduce((t, x) => t + x.held.length + x.plate.length, 0);
   const btn = (fn, args, label, main) => who.canEdit
@@ -17833,7 +17859,10 @@ function renderSortAllergens() {
     + ' meals sit on a dish that does not name them. Once each, then this list goes.</summary>'
     + (who.canEdit ? '' : '<div style="margin:6px 0;color:var(--muted);">' + escapeHtml(who.why || 'Only Jason or a named lead sorts the allergens.') + '</div>')
     + list.map(meal).join('') + '</details>';
+  el.dataset.n = String(n);
+  el.dataset.meals = list.map(x => x.week + '|' + x.day + '|' + x.period).join(' ');
   el.style.display = 'block';
+  doorSyncAllergenTodo();
 }
 // The typed dishes a meal had when it was opened: one of those not answered reads quietly (it was saved before S3); a dish
 // typed now reads amber until someone answers.
@@ -18638,11 +18667,35 @@ function clearPastSpecials() {
 const MC_CARD_NAMED = ['hasPeanuts', 'hasTreeNuts', 'hasSesame', 'hasFish', 'hasShellfish'];
 const MC_CARD_NOT_ALLERGEN = { isSpicy: 1, isCarb: 1, halalCertifiedMeat: 1, hasProcessedMeat: 1, hasPork: 1, hasBeef: 1, hasChicken: 1, hasTurkey: 1 };
 // S6c: the More menu closes after a choice, a click outside it, or Escape (focus goes back to More).
+// D5 (HOUSE walkthrough fix plan 11): More opens on the press, not the click. The delivery strip at the top of the page
+// shows and goes as a send runs (a Rex week Save sends at once), which moves More between the press and the release; the
+// release then lands off it, no click is made, and More took a second click. A press on More opens or closes it, and the
+// click that follows is not counted again. A press outside closes it. Keyboard (Enter, Space) still toggles on the click.
+var _mcMorePressed = null;
 if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const sm = e.target && e.target.closest ? e.target.closest('details.mc-more > summary') : null;
+    document.querySelectorAll('details.mc-more[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+    if (!sm) return;
+    const d = sm.parentElement;
+    d.open = !d.open;
+    _mcMorePressed = d;
+  }, true);
+  document.addEventListener('pointercancel', () => { _mcMorePressed = null; }, true);
   document.addEventListener('click', e => {
+    // The click that ends a press on More: already counted (on More, its own toggle is held back; off More, after the
+    // page moved under the pointer, it closes nothing).
+    if (_mcMorePressed) {
+      const sm = e.target && e.target.closest ? e.target.closest('details.mc-more > summary') : null;
+      if (sm && sm.parentElement === _mcMorePressed) e.preventDefault();
+      _mcMorePressed = null;
+      return;
+    }
     document.querySelectorAll('details.mc-more[open]').forEach(d => { if (!d.contains(e.target) || (e.target.closest && e.target.closest('.mc-more-item'))) d.removeAttribute('open'); });
   });
   document.addEventListener('keydown', e => {
+    _mcMorePressed = null;
     if (e.key !== 'Escape') return;
     document.querySelectorAll('details.mc-more[open]').forEach(d => { d.removeAttribute('open'); const sm = d.querySelector('summary'); if (sm) sm.focus(); });
   });
@@ -19712,7 +19765,7 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
       // is a plain staple or steamed veg). A new dish with no recipe yet can carry what the old one did (Wk4: Beef
       // lasagna kept Dairy, tortilla tacos kept Gluten), so then nothing starts ticked and the review says why.
       plan.unlinkedNew = reg.diffs.filter(x => (x.status === 'changed' || x.status === 'added') &&
-        !(x.role === 'side' && (x.kind === 'veg' || doorRexIsStaple(x.rex)))).some(x => { const rr = recipeOf(x.rex, x.role === 'main' ? 'main' : 'side'); return !(rr.exact || rr.same); });
+        !(x.role === 'side' && (x.kind === 'veg' || doorRexIsStaple(x.rex)))).some(x => { const rr = recipeOf(x.rex, x.role === 'main' ? 'main' : 'side'); return !(rr.exact || (rr.same && doorRexSameDish(x.rex, rr.same.recipeName, true))); });
       plan.removeDefault = !!mainGone && !plan.unlinkedNew;
       plan.beforeFlags = Object.keys(oldFlags).filter(k => oldFlags[k] === true && k !== 'isCarb' && k !== 'halalCertifiedMeat').sort();
       // A dish that has no CODEX recipe: the review offers the closest ones, or ticks by hand.
@@ -19720,7 +19773,10 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
         if ((x.status !== 'changed' && x.status !== 'added') || (x.role === 'side' && (x.kind === 'veg' || doorRexIsStaple(x.rex)))) return;
         const role = x.role === 'main' ? mainRole : 'side';
         const rr = recipeOf(x.rex, role);
-        if (!rr.exact) plan.newDishes.push({ line: ln, piece: x.rex, role, suggest: (rr.same ? [rr.same] : []).concat(rr.close.filter(r => r !== rr.same)).slice(0, 5).map(r => r.recipeName), lean: rr.same ? rr.same.recipeName : '' });
+        // D5: the picker starts on its best match only when that is plainly the same dish (doorRexSameDish); otherwise on
+        // no recipe yet, with the match still offered first.
+        const plain = rr.same && doorRexSameDish(x.rex, rr.same.recipeName, ln === 'veg' ? 'veg' : true) ? rr.same : null;
+        if (!rr.exact) plan.newDishes.push({ line: ln, piece: x.rex, role, suggest: (rr.same ? [rr.same] : []).concat(rr.close.filter(r => r !== rr.same)).slice(0, 5).map(r => r.recipeName), lean: plain ? plain.recipeName : '' });
         // Linked before on DOOR's menu: no question, but the review says which recipe and where, and it can be changed.
         else if (rr.linkedAt) plan.newDishes.push({ line: ln, piece: x.rex, role, suggest: [rr.exact.recipeName].concat(rr.close.map(r => r.recipeName)).slice(0, 5), lean: rr.exact.recipeName, linkedAt: rr.linkedAt });
       }));
@@ -19858,7 +19914,8 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
     const k = ln + '|' + piece;
     if (a.links && Object.prototype.hasOwnProperty.call(a.links, k)) return a.links[k] ? recipesByName[a.links[k]] || null : null;
     const rr = doorRexRecipeFor(piece, c.recipes, c.accept ? r => c.accept(role, r) : null, c.known);
-    return rr.exact || rr.same || null;
+    // D5: as the review picker starts: a longer recipe name is linked only when it is plainly the same dish.
+    return rr.exact || (rr.same && doorRexSameDish(piece, rr.same.recipeName, ln === 'veg' ? 'veg' : true) ? rr.same : null);
   };
   const pieceFlags = (ln, piece, role) => {
     const r = linkFor(ln, piece, role);
@@ -21815,9 +21872,9 @@ function doorRexFlagsList(keys) { return keys.map(doorRexFlagLabel).join(', '); 
 // and allergens. Review fold: it reads the slots and ticks doorRexBuildMeal builds from the answers on screen (what Save
 // writes), compares them with the meal as DOOR has it, plate by plate, and is drawn again whenever an answer changes.
 const DOOR_REX_KEPT_LINES = [
-  ['Regular plate', ['extras', 'main', 'starch', 'vegside', 'xtra']],
-  ['Vegan plate', ['veganalt', 'vegextras']],
-  ['Halal plate', ['mainalt', 'noporkalt', 'halalextras']],
+  ['Regular plate', ['extras', 'main', 'starch', 'vegside', 'xtra'], 'reg'],
+  ['Vegan plate', ['veganalt', 'vegextras'], 'veg'],
+  ['Halal plate', ['mainalt', 'noporkalt', 'halalextras'], ''],
 ];
 function doorRexSlotWords(s) { return s ? String(s.displayText || s.manual || s.recipeName || '').trim() : ''; }
 function doorRexKeptAnswers(m, root) {
@@ -21851,10 +21908,30 @@ function doorRexBuildDay(m, menu) {
   const wk = ((menu || getMenuData() || {})[String(m.week)]) || {};
   return (m.moveFrom ? wk[m.moveFrom] : wk[m.day]) || {};
 }
-function doorRexKeptModel(before, after, beforeFlags, afterFlags) {
+// D5 (HOUSE walkthrough fix plan 11, row D5): a meal DOOR keeps no dish boxes for (most breakfasts) is compared by its
+// words, line by line (texts: { before: { reg, veg }, after: { reg, veg } }), so the plan lists what leaves as well as what
+// comes. With boxes on the DOOR side the boxes are compared, as before.
+function doorRexKeptByWords(beforeText, afterText, after) {
+  const key = w => doorRexTokens(w).join(' ');
+  const B = doorRexPieces(beforeText), A = doorRexPieces(afterText);
+  const linkOf = w => { const s = Object.values(after || {}).find(x => x && x.recipeName && key(doorRexSlotWords(x)) === key(w)); return s ? s.recipeName : ''; };
+  const rows = [];
+  B.forEach(w => { if (!A.some(a => key(a) === key(w))) rows.push({ kind: 'removed', was: w, wasLink: '' }); });
+  A.forEach(w => { const l = linkOf(w); rows.push(B.some(b => key(b) === key(w)) ? { kind: 'kept', now: w, nowLink: l } : { kind: 'added', now: w, nowLink: l }); });
+  return rows;
+}
+function doorRexKeptModel(before, after, beforeFlags, afterFlags, texts) {
   const lines = [];
-  for (const [label, ids] of DOOR_REX_KEPT_LINES) {
+  const T = texts || {};
+  for (const [label, ids, ln] of DOOR_REX_KEPT_LINES) {
     const rows = [];
+    const boxed = ids.some(id => doorRexSlotWords(before ? before[id] : null));
+    const bt = ln && T.before ? T.before[ln] : '', at = ln && T.after ? T.after[ln] : '';
+    if (!boxed && (bt || at)) {
+      const wr = doorRexKeptByWords(bt, at, after);
+      if (wr.length) lines.push({ label, rows: wr });
+      continue;
+    }
     for (const id of ids) {
       const o = before ? before[id] : null, n = after ? after[id] : null;
       const ow = doorRexSlotWords(o), nw = doorRexSlotWords(n);
@@ -21902,7 +21979,9 @@ function doorRexKeptFor(m, root, ctx) {
     const p = m.period, door = (((getMenuData() || {})[String(m.week)] || {})[m.day]) || {};
     const ans = doorRexKeptAnswers(m, root);
     const built = doorRexBuildMeal(m, doorRexBuildDay(m), ans, ctx);
-    const model = doorRexKeptModel(door[p + '_slots'] || {}, built.slots || {}, door[p + '_flags'] || {}, built.flags || {});
+    const bf = built.fields || {};
+    const texts = { before: { reg: door[p] || '', veg: door[p + '_veg'] || '' }, after: { reg: bf[p] != null ? bf[p] : (door[p] || ''), veg: bf[p + '_veg'] != null ? bf[p + '_veg'] : (door[p + '_veg'] || '') } };
+    const model = doorRexKeptModel(door[p + '_slots'] || {}, built.slots || {}, door[p + '_flags'] || {}, built.flags || {}, texts);
     return doorRexKeptReplacedHTML(model, ans.choice || (root ? null : m.defaultChoice));
   } catch (e) { console.warn('[DOOR] review summary', e); return ''; }
 }
@@ -21992,11 +22071,12 @@ function doorRexQuestionHTML(m, idx, inGroup) {
     keep: ['Keep DOOR’s', 'the sheet is out of date here; DOOR won’t ask again until this meal changes on the sheet'],
   };
   // Review fold: a moved meal Rex also changed shows its questions inside the group; the group answer is its answer.
-  const choices = inGroup ? '' : m.choices.map(c => '<label style="display:flex;gap:6px;align-items:baseline;font-size:12px;margin-top:3px;"><input type="radio" name="rex-ch-' + idx + '" data-rex-choice="' + _escAttr(m.key) + '" value="' + c + '"' + (c === m.defaultChoice ? ' checked' : '') + '><span><strong>' + choiceLabel[c][0] + '</strong> — ' + escapeHtml(choiceLabel[c][1]) + '</span></label>').join('');
+  const choices = inGroup ? '' : m.choices.filter(c => !(m.period === 'breakfast' && c === 'week')).map(c => '<label style="display:flex;gap:6px;align-items:baseline;font-size:12px;margin-top:3px;"><input type="radio" name="rex-ch-' + idx + '" data-rex-choice="' + _escAttr(m.key) + '" value="' + c + '"' + (c === m.defaultChoice ? ' checked' : '') + '><span><strong>' + choiceLabel[c][0] + '</strong> — ' + escapeHtml(choiceLabel[c][1]) + '</span></label>').join('');
   return '<div class="rex-q" data-rex-meal="' + _escAttr(m.key) + '" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px;">' +
     '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">' + escapeHtml(doorRexMealTitle(m)) + '</div>' +
     '<div style="overflow-x:auto;"><table style="font-size:12px;border-collapse:collapse;width:100%;"><thead><tr><th></th><th style="text-align:left;padding:0 8px;color:var(--muted);font-weight:600;">Rex’s sheet</th><th style="text-align:left;padding:0 0 0 8px;color:var(--muted);font-weight:600;">DOOR now</th></tr></thead><tbody>' +
     row('Regular', L.reg) + row('Vegetarian', L.veg) + halalRow + '</tbody></table></div>' + doorRexKeptSlot(m) + notes + doorRexAddsHTML(m) + doorRexRemovalsHTML(m) +
+    (m.period === 'breakfast' && !inGroup ? DOOR_REX_BREAKFAST_LINE : '') +
     '<div style="margin-top:6px;">' + choices + '</div></div>';
 }
 // D1: a changed main with no moved meal behind it asks once whether each kitchen plate still fits. A plate naming a meat
@@ -22019,6 +22099,8 @@ function doorRexPlateCheckHTML(m) {
         '<div style="font-size:11px;color:var(--muted);">Cleared: ' + escapeHtml(doorRexPlateFallback(pc.alt)) + '</div></div>';
     }).join('') + '</div>';
 }
+// D5 (and the D1 group): breakfast offers no This week only, on every breakfast item, and one line says why.
+const DOOR_REX_BREAKFAST_LINE = '<div class="rex-breakfast-cycle" style="font-size:12px;color:var(--muted);margin-top:4px;">Breakfast changes are every cycle: a one-week breakfast change prints nowhere yet.</div>';
 // D1: meals that moved within the week, one item and one answer for the group. Each moved meal brings its whole dish.
 function doorRexGroupHTML(g, idx) {
   const R = _rexReview;
@@ -22050,7 +22132,7 @@ function doorRexGroupHTML(g, idx) {
     '<div style="overflow-x:auto;"><table style="font-size:12px;border-collapse:collapse;width:100%;"><thead><tr><th></th><th style="text-align:left;padding:0 8px;color:var(--muted);font-weight:600;">DOOR now</th><th style="text-align:left;padding:0 0 0 8px;color:var(--muted);font-weight:600;">Rex’s sheet</th></tr></thead><tbody>' +
     rows + '</tbody></table></div>' +
     ms.filter(m => m.edited).map((m, j) => '<div class="rex-group-edit" style="margin-top:6px;"><div style="font-size:12px;">Rex also changed ' + escapeHtml(dayLabel(m.day)) + '’s meal:</div>' + doorRexQuestionHTML(m, 'g' + idx + '-' + j, true) + '</div>').join('') +
-    (g.period === 'breakfast' ? '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Breakfast changes are every cycle: a one-week breakfast change prints nowhere yet.</div>' : '') +
+    (g.period === 'breakfast' ? DOOR_REX_BREAKFAST_LINE : '') +
     '<div style="margin-top:6px;">' + choices + '</div></div>';
 }
 // D4: the amber lines for vegan pieces DOOR did not take from the sheet (doorRexVeganKeptWords).
@@ -22063,7 +22145,12 @@ function doorRexAutoHTML(m) {
   return '<div class="rex-auto" data-rex-meal="' + _escAttr(m.key) + '" style="font-size:12px;padding:6px 0;border-top:1px solid var(--border);">' +
     '<strong>' + escapeHtml(doorRexMealTitle(m)) + ':</strong> ' + what +
     ' <label style="margin-left:8px;color:var(--muted);"><input type="checkbox" data-rex-auto-keep="' + _escAttr(m.key) + '"> keep DOOR’s</label>' +
-    doorRexVeganKeptHTML(m) + doorRexKeptSlot(m) + doorRexAddsHTML(m) + doorRexRemovalsHTML(m) + '</div>';
+    doorRexVeganKeptHTML(m) + doorRexKeptSlot(m) + doorRexAddsHTML(m) + doorRexRemovalsHTML(m) + (m.period === 'breakfast' ? DOOR_REX_BREAKFAST_LINE : '') + '</div>';
+}
+// D5: the review count of items still to look at.
+function doorRexToLookWords(total, answered) {
+  const left = Math.max(0, total - answered);
+  return total && !left ? '<strong>all ' + total + '</strong> answered' : '<strong>' + left + '</strong> to look at' + (answered ? ' (' + answered + ' answered)' : '');
 }
 function doorRenderRexWeekReview() {
   const R = _rexReview;
@@ -22091,7 +22178,7 @@ function doorRenderRexWeekReview() {
     R.cands.map(c => '<option value="' + c + '"' + (c === R.start ? ' selected' : '') + '>' + escapeHtml(formatShortDate(new Date(c + 'T12:00:00'))) + '</option>').join('') +
     '</select></label> <span style="color:var(--muted);">' + escapeHtml(dates) + (R.dateNote ? ' · ' + escapeHtml(R.dateNote) : '') + '</span></div>' +
     '<div style="font-size:12px;background:var(--warm);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:12px;">' +
-    '<strong>' + same.length + '</strong> meals match DOOR · <strong>' + auto.length + '</strong> veg change' + (auto.length === 1 ? '' : 's') + ' applied · <strong>' + askItems.length + '</strong> to look at' +
+    '<strong>' + same.length + '</strong> meals match DOOR · <strong>' + auto.length + '</strong> veg change' + (auto.length === 1 ? '' : 's') + ' applied · <span id="rex-to-look" data-total="' + askItems.length + '">' + doorRexToLookWords(askItems.length, 0) + '</span>' +
     (kept.length ? ' · <strong>' + kept.length + '</strong> kept as answered before' : '') +
     '<div style="color:var(--muted);margin-top:3px;">Rex’s allergen rows aren’t used: DOOR reads allergens from CODEX’s recipes and the dish names.</div></div>' +
     (ask.length ? '<div style="font-size:13px;font-weight:700;margin:4px 0 8px;">To look at</div>' + askItems.map((m, i) => m.group ? doorRexGroupHTML(m.group, i) : doorRexQuestionHTML(m, i)).join('') : '') +
@@ -22115,6 +22202,15 @@ function doorRenderRexWeekReview() {
   overlay.querySelector('#rex-week-start').onchange = ev => { close(); doorOpenRexWeekReview(R.rex, R.fileName, ev.target.value); };
   overlay.querySelectorAll('select[data-rex-link]').forEach(sel => {
     sel.onchange = () => { const t = overlay.querySelector('[data-rex-ticks="' + sel.id + '"]'); if (t) t.style.display = sel.value ? 'none' : ''; };
+  });
+  // D5: "N to look at" counts down as each item is answered (its answer picked, the one it started on included).
+  const answered = new Set();
+  overlay.addEventListener('click', ev => {
+    const el = ev.target && ev.target.closest ? ev.target.closest('input[data-rex-choice]') : null;
+    if (!el) return;
+    answered.add(el.dataset.rexChoice);
+    const c = overlay.querySelector('#rex-to-look');
+    if (c) c.innerHTML = doorRexToLookWords(Number(c.dataset.total || 0), answered.size);
   });
   // U4 review fold: each meal summary follows the answers on screen.
   overlay.addEventListener('change', () => doorRexRefreshKept(overlay));
@@ -23417,6 +23513,16 @@ function doorLegacySlotNoticeHTML(slotsBlockPresent) {
 const CARB_KEYWORDS = /\b(rice|pasta|noodles?|potato|potatoes|mac|macaroni|bread|roti|couscous|pita|naan|spaghetti|linguine|fettuccine|orzo|gnocchi|polenta|quinoa|farro|bulgur|barley|pilaf|biryani|fried rice|congee|porridge|oat|oatmeal|pancake|waffle|bagel|biscuit|wrap|tortilla|dumpling|pierogi|lasagna|grits)\b/i;
 function detectIsCarb(mealName) { return CARB_KEYWORDS.test(mealName || ''); }
 
+// D5 (HOUSE walkthrough fix plan 11, row D5): the editor names the gluten flag Gluten, as its tick does. The plating
+// sheet keeps its own word (flagsToAllergenStr), which doorAllergenStrFlags reads back.
+function doorEditorAllergenWords(list) {
+  const seen = new Set(), out = [];
+  (Array.isArray(list) ? list : String(list || '').split(',')).map(t => String(t).trim()).filter(Boolean).forEach(t => {
+    const w = /^(wheat|gluten)$/i.test(t) ? 'Gluten' : t.charAt(0) + t.slice(1).toLowerCase();
+    if (!seen.has(w.toLowerCase())) { seen.add(w.toLowerCase()); out.push(w); }
+  });
+  return out.join(', ');
+}
 function flagsToAllergenStr(flags) {
   const MAP = {
     // Priority allergens
@@ -25400,7 +25506,7 @@ const DOOR_SUMMARY_SKIP = { isSpicy: 1, isCarb: 1, halalCertifiedMeat: 1, hasPro
 // pork in red; and the allergen ticks no dish explains, as "added by hand".
 function doorPlateSummaryHTML(facts, handKeys) {
   if (!facts) return '';
-  const words = s => String(s || '').split(',').map(t => t.trim()).filter(Boolean).map(t => t.charAt(0) + t.slice(1).toLowerCase()).join(', ');
+  const words = s => doorEditorAllergenWords(s);
   const line = (label, str) => '<div style="font-size:12px;margin-top:2px;"><b>' + escapeHtml(label) + ' plate contains:</b> '
     + (str ? escapeHtml(words(str)) : '<span style="color:var(--muted);">nothing on the allergen list</span>') + '</div>';
   const lab = facts.plateLabels || {};
@@ -29399,7 +29505,7 @@ function doorWhatChanges(beforeFacts, afterFacts, registry, rooms, swaps) {
 }
 function doorWhatChangesHTML(m) {
   if (!m) return '';
-  const words = a => a.map(t => t.charAt(0) + t.slice(1).toLowerCase()).join(', ');
+  const words = a => doorEditorAllergenWords(a);
   const row = (html, style) => '<div style="font-size:12px;margin-top:3px;' + (style || '') + '">' + html + '</div>';
   let h = '<div class="door-what-changes" style="margin:0 0 10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--paper);">'
     + '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);">What changes (' + escapeHtml(m.whenLabel || 'every week') + ')</div>';
