@@ -95,3 +95,33 @@ test('4. "and" splits only into dishes DOOR’s line already has', () => {
   const c = out(api.doorRexAlignLine('Sweet and Sour Pork', 'Pork Tacos, Rice', []));
   assert.equal(c.diffs[0].rex, 'Sweet and Sour Pork', 'not split: DOOR has no such dishes');
 });
+
+// Independent review of #310 (SHIP WITH FIXES), folded 2026-11-29. 5a–5c are red on 3bc59fd; 5d is a lock.
+test('5a. P2: on the vegan line only the word "vegan" is dropped', () => {
+  assert.ok(api.doorRexSameDish('Corn Bread', 'Vegan Cornbread', 'veg'));
+  assert.ok(!api.doorRexSameDish('Rice', 'Vegetable Rice', 'veg'), 'Rice ≠ Vegetable Rice');
+  assert.ok(!api.doorRexSameDish('Soup', 'Vegetable Soup', 'veg'), 'Soup ≠ Vegetable Soup');
+  assert.ok(!api.doorRexSameDish('Rice', 'Veggie Rice', 'veg'));
+});
+test('5b. P3: "mix" is wording only on a name of two words or more', () => {
+  assert.ok(api.doorRexSameDish('Tuna Salad', 'Tuna Salad Mix', false));
+  assert.ok(!api.doorRexSameDish('Cake', 'Cake Mix', false), 'Cake ≠ Cake Mix');
+  assert.ok(!api.doorRexSameDish('Salad', 'Salad Mix', true), 'Salad ≠ Salad Mix');
+});
+test('5c. P3: "Rice and Peas", and a dish DOOR knows whole, never split', () => {
+  const a = out(api.doorRexAlignLine('Jerk Chicken, Rice and Peas', 'Jerk Chicken, Rice, Peas', []));
+  assert.ok(a.diffs.some(x => x.rex === 'Rice and Peas'), JSON.stringify(a.diffs));
+  const b = out(api.doorRexAlignLine('Fish, Chips and Salsa', 'Fish, Chips, Salsa', [], { whole: (p) => /chips and salsa/i.test(p) }));
+  assert.ok(b.diffs.some(x => x.rex === 'Chips and Salsa'), 'a dish known whole stays whole');
+  // In a plan: a piece on another DOOR day is known whole.
+  const rows = out(REAL);
+  rows[7][1] = 'Philly Cheese Melt, Fruit and Chips';
+  const wk = out(WK2); wk.MONDAY.lunch = wk.MONDAY.lunch + ', Fruit and Chips';
+  const sun = byKey(out(api.doorPlanRexWeek(api.doorReadRexWeekRows(rows), wk, rexCtx(api, { datesFrom: '2026-11-29', today: '2026-11-29', recipes: RECIPES }))))['2-SUNDAY-lunch'];
+  assert.ok(sun.lines.reg.diffs.some(x => x.rex === 'Fruit and Chips'), 'known whole on Monday: not split');
+});
+test('5d. P3 lock: steamed veg drift still needs no question', () => {
+  assert.deepEqual(out(api.doorRexAlignLine('Chicken, Broccoli', 'Chicken, Steamed Broccoli', [])).diffs.map(x => x.status), ['same', 'same']);
+  assert.deepEqual(out(api.doorRexAlignLine('Chicken, Steamed Broccoli', 'Chicken, Broccoli', [])).diffs.map(x => x.status), ['same', 'same']);
+  assert.equal(byKey(plan())['2-SATURDAY-dinner'].status, 'auto', 'Steamed vegetables for Roasted Zucchini applies without a question');
+});

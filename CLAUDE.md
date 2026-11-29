@@ -71,6 +71,11 @@ action, implement"). No menu data changes.
   Jason). Sun and Mon vegan breakfast still ask: ruling 3 (2026-10-29) keeps a vegan breakfast sausage apart from the
   patty. Week 1, Week 4 and the D1 group plan as before.
 - **Gate:** `tests/rex_wording_same_d2_gate.mjs` (4, red 3/4 on `main` `7c31ceb`; 4 locks a dish named with "and").
+- **Independent review (SHIP WITH FIXES), folded 2026-11-29:** on the vegan line only the word "vegan" is dropped,
+  before REX_SYN (so "Rice" is not "Vegetable Rice"); "mix" is wording only on a name of two words or more (Cake is not
+  Cake Mix); "Rice and Peas" (kidney beans) and any name that is a recipe or a dish on any line of DOOR's week
+  (`opts.whole`) never split; steamed-veg drift still applies without a question (locked). Gate checks 5a–5d (5a–5c red
+  on `3bc59fd`).
 
 ## Recent (2026-11-29) — Rex's week sheet: meals that moved within the week travel whole (D1, `v31-standard.161`)
 HOUSE walkthrough fix plan §11 row D1, with its review fold §11.1 (Jason, 2026-11-29: "yes add to plan, review proposed

@@ -19305,6 +19305,9 @@ function doorRexGlue(A, B) {
   return out;
 }
 function doorRexSameDish(a, b, side) {
+  // Review fold (2026-11-29): on the vegan line only the word "vegan" itself is dropped, before REX_SYN reads it, so
+  // "Rice" is still not "Vegetable Rice".
+  if (side === 'veg') { a = String(a || '').replace(/\bvegan\b/gi, ' '); b = String(b || '').replace(/\bvegan\b/gi, ' '); }
   let A = doorRexTokens(a), B = doorRexTokens(b);
   if (!A.length || !B.length) return false;
   A = doorRexGlue(A, B); B = doorRexGlue(B, A);
@@ -19314,10 +19317,10 @@ function doorRexSameDish(a, b, side) {
   if (!S.every(t => doorRexHas(Lg, t))) return false;
   if (S.length === Lg.length) return true;
   // A sandwich mix is the sandwich: "mix" adds nothing to a name that already says its kind of dish.
-  const sKind = S.some(t => REX_DISH_TYPES.has(t));
+  const sKind = S.length >= 2 && S.some(t => REX_DISH_TYPES.has(t));   // review fold: never Cake = Cake Mix
   const extra = Lg.filter(t => !doorRexHas(S, t) && !(sKind && t === 'mix'));
   if (!extra.length) return true;
-  if (side && extra.every(t => REX_MODIFIERS.has(t) || /^\d+$/.test(t) || (side === 'veg' && t === 'veg'))) return true;
+  if (side && extra.every(t => REX_MODIFIERS.has(t) || /^\d+$/.test(t) )) return true;
   return S.length >= 2 && !extra.some(t => REX_DISH_TYPES.has(t));
 }
 // "Seasonal Vegetables", "Seasonal Side", "Vegetables": Rex's stand-in for the day's veg.
@@ -19365,7 +19368,9 @@ function doorRexAlignLine(rexText, doorText, vegRow, opts) {
     const i = rp.length;
     const parts = /&|\band\b/i.test(p) ? p.split(/\s*(?:&|\band\b)\s*/i).map(q => q.trim()).filter(Boolean) : [];
     const key = t => doorRexTokens(t).slice().sort().join(' ');
-    if (parts.length < 2 || dp.some(d => key(d) === key(p))) { rp.push(p); return; }
+    // Review fold (2026-11-29): never split a name that is a dish whole (a recipe, or a dish on any line of DOOR's week:
+    // opts.whole), and never "Rice and Peas" (cooked with kidney beans: a split would hide Beans).
+    if (parts.length < 2 || dp.some(d => key(d) === key(p)) || /\brice\s*(?:and|&)\s*peas?\b/i.test(p) || (opts && opts.whole && opts.whole(p))) { rp.push(p); return; }
     const used = new Set();
     const ok = parts.every((q, j) => { const k = dp.findIndex((d, di) => !used.has(di) && doorRexSameDish(q, d, (i || j) ? SIDE : false)); if (k < 0) return false; used.add(k); return true; });
     if (ok) parts.forEach(q => rp.push(q)); else rp.push(p);
@@ -19541,13 +19546,20 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
   const week = rex && rex.week;
   const meals = [];
   if (!rex || !week) return { week, meals };
+  // D2 review fold: the dishes known whole (a recipe name, or a piece of any line of DOOR's week), never split on "and".
+  const wkey = t => doorRexTokens(t).slice().sort().join(' ');
+  const wholeKeys = new Set();
+  (c.recipes || []).forEach(r => { if (r && r.recipeName) wholeKeys.add(wkey(r.recipeName)); });
+  Object.keys(doorWeek || {}).forEach(dn => { const dd = doorWeek[dn] || {};
+    Object.keys(dd).forEach(k => { if (/^(breakfast|lunch|dinner)(_veg|_halal|_sides|_mainItem)?$/.test(k) && typeof dd[k] === 'string') doorRexPieces(dd[k]).forEach(q => wholeKeys.add(wkey(q))); }); });
+  const wholeDish = p => wholeKeys.has(wkey(p));
   // One meal of the sheet against one DOOR day (D1: a moved meal is planned again against the day it came from).
   const planMeal = (day, di, period, D) => {
       const R = rex.days[day][period];
       const key = week + '-' + day + '-' + period;
       const vegRow = period === 'breakfast' ? [] : R.vegRow;
-      const reg = doorRexAlignLine(R.reg, D[period] || '', vegRow);
-      const veg = doorRexAlignLine(R.veg, D[period + '_veg'] || '', vegRow, { vegan: true });
+      const reg = doorRexAlignLine(R.reg, D[period] || '', vegRow, { whole: wholeDish });
+      const veg = doorRexAlignLine(R.veg, D[period + '_veg'] || '', vegRow, { vegan: true, whole: wholeDish });
       const plan = { key, week, day, period, lines: { reg, veg }, conflicts: [], newDishes: [], addFlags: [], removeFlags: [],
         swapWith: null, notes: [] };
       if (c.datesFrom) {
