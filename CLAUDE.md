@@ -53,6 +53,31 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — Rex's week sheet and Menu Config polish (D5, `v31-standard.165`)
+HOUSE walkthrough fix plan §11 row D5, with its review fold §11.1 ("No breakfast This week only" overrides the row's first
+clause). No menu data changes.
+- **Breakfast:** no item offers This week only (the plan never did; the question now filters it too), and every breakfast
+  item (a question, a moved group, one applied without a question) carries one line, `DOOR_REX_BREAKFAST_LINE`: breakfast
+  changes are every cycle, since a one-week breakfast change prints nowhere.
+- **What leaves:** a meal DOOR keeps no dish boxes for (most breakfasts) is compared by its words, line by line
+  (`doorRexKeptByWords`, `doorRexKeptModel`'s `texts`), so Sun breakfast reads "− Vegan Breakfast Patty Sandwich; + Vegan
+  Breakfast Sausage Sandwich" and keeps the regular dishes (it listed every dish as "+"). Meals with boxes compare boxes.
+- **The picker:** a new dish starts on its best match only when `doorRexSameDish` reads it as plainly the same dish (on
+  the vegan line "vegan" says nothing new); otherwise on "no recipe yet", the match still offered first. Save with no
+  answer read, and the removals default (`unlinkedNew`), follow the same rule.
+- **"N to look at" counts down** (`#rex-to-look`, `doorRexToLookWords`): each item counts once its answer is picked (the
+  one it started on included), then "all N answered".
+- **More opens on the press** (`_mcMorePressed`): the delivery strip shows and goes as a send runs, moving More between
+  press and release, so the click was lost and More took two. A press toggles it and the click after is not counted again;
+  a press outside closes it; Enter, Space and Escape as before.
+- **One quiet allergen line:** `#mc-allergen-todo` ("Allergen to-dos: N on M meals (… typed dishes to answer, … to sort)",
+  `doorSyncAllergenTodo`) holds `#mc-typed-unanswered` and `#mc-sort-allergens`, each as it was.
+- **Gluten, not Wheat** in the editor (`doorEditorAllergenWords`: the plate summary, What changes, Other plates). The
+  plating sheet keeps its word (`flagsToAllergenStr`, read back by `doorAllergenStrFlags`).
+- **Gates:** `tests/rex_import_polish_d5_gate.mjs` (7, red 7/7 on `main` `6e72643`) and browser
+  `tests/browser/rex_import_polish_d5.mjs` (22 at 1280 and 390 px, in CI; red 16/22 on `main`), on Rex's real Wk2 sheet
+  against DOOR's Wk2 before the import. Re-pinned with a dated note: browser `typed_dish_s3` (opens the fold first).
+
 ## Recent (2026-11-29) — Rex's week sheet: the vegan line keeps to the vegan rules; steamed veg applies only when the sheet agrees (D4, `v31-standard.164`)
 HOUSE walkthrough fix plan §11 row D4, with its review fold §11.1 ("D4 reads Rex's vegan words"). No menu data changes.
 - **The vegan line** (`doorPlanRexWeek`): each piece of Rex's Vegetarian row is read against the vegan line's rules: a
