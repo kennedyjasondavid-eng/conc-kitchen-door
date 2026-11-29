@@ -53,6 +53,56 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — Rex's week sheet: meals that moved within the week travel whole (D1, `v31-standard.161`)
+HOUSE walkthrough fix plan §11 row D1, with its review fold §11.1 (Jason, 2026-11-29: "yes add to plan, review proposed
+action, implement"). On Nov 29 Rex's Week 2 sheet rotated the Tue, Wed and Thu breakfasts; the review asked about each on
+its own, every answer on Every cycle, and moved only the words, so each gluten-free plate stayed behind (Thursday's
+frittata day kept "GF roll, scrambled eggs, pork sausage") until moved by hand. No menu data changes.
+- **Groups** (`doorPlanRexWeek`): a move is a meal whose new main is the old main of exactly one other day in the same
+  period (breakfast included), each move unique; a main that repeats in the week, on the sheet or in DOOR, is never a move.
+  Moves that close into a cycle are one group (`plan.group {key, members, rexSig}`; a pair keeps `swapWith`). Each member
+  is planned again against the day its meal came from (`moveFrom`, `doorNow`), so nothing else reads as changed.
+- **One item, one answer** (`doorRexGroupHTML`): DOOR now → Rex's sheet per day, "from Thursday, with its Gluten free";
+  Every cycle / This week only (lunch and dinner only, as before) / Keep DOOR's. Breakfast says its changes are every
+  cycle. Remembered as one (`concRexWeekAnswers` key `2-TUESDAY+WEDNESDAY+THURSDAY-breakfast`; `doorMergeRexAnswers` reads
+  it; an older build drops it and asks again); an older answer on one member asks again.
+- **The whole dish travels** (`doorRexMovedMeal`, `doorRexBuildDay`): Save writes the source day's `doorMealCopy` with
+  Rex's words and the built ticks over it (`doorWriteMealCopy`), so `gfAlt`, `softAlt`, `_altMeals`, `_altMealsNone`, the
+  kitchen plates and the halal and no-pork lines move with their main; a lunch or dinner group's "This week only" swap
+  carries it as `_meal` (`.50`). Every source is copied before any meal is written.
+- **A changed main with no group** (`plan.plateCheck`, `doorRexPlateCheckHTML`, breakfast too): the meal's kitchen plates
+  (`REX_PLATE_FIELDS`: gluten-free, soft and the six kitchen plates; never the halal or no-pork lines) with Keep / Clear.
+  A plate whose words name a meat the new main does not (`doorRexMeats`: a plain sausage is pork) starts on Clear, in red.
+  Each says what its residents get once cleared, in the plating sheet's words (`doorRexPlateFallback`, from
+  `DOOR_KITCHEN_ALT_NOT_MADE`). It replaces the editable alternatives box; a cleared plate is named after Save on the Menu
+  page (S8's lines). `doorRexBuildMeal` writes answered plates for breakfast too.
+- **Gates:** `tests/rex_week_moves_d1_gate.mjs` (7, red 6/7 on `main` `6990d24`; 3 locks a repeat) and browser
+  `tests/browser/rex_week_moves_d1.mjs` (26 at 1280 and 390 px, in CI; stops before its first check on `main`). Frozen made-up
+  sheet `tests/fixtures/rex_week/Week 2 made-up D1 rotation.rows.json` against DOOR's Wk2 before the import
+  (`door_wk2_before_2026-11-29.json`, `menu_current.json` at `dd5a1b4^`); Rex's real file comes later as a receipt. Week 1
+  and Week 4 plan exactly as before (frozen from `main`). Re-pinned with a dated note: `import_review_kept_u4_gate` U4-4
+  (built from `doorRexBuildDay`); `tests/helpers/rex_week_box.mjs` exports `doorRexMeats`.
+- **Rex's real Week 2 sheet** (`tests/fixtures/rex_week/Week 2 - Menu Nov 29- Dec 05.xlsx` and its `.rows.json`, read with
+  SheetJS `header:1, defval:''` as the app reads it): gate check 7 runs it against the same DOOR Wk2. The three breakfasts
+  are the only group, each plate moves, Thursday keeps no pork plate, and Wednesday's vegan cereal keeps its oat milk.
+  The made-up sheet stays for the repeat, a changed main with no group, and the remembered group.
+- **Re-pinned (dated):** `tue_vegan_oat_milk_gate` (red on `main` since the Nov 29 publish) reads the day that serves
+  the cereal breakfast (Wk2: Wednesday), not Tuesday by name. TO-2 and TO-6 keep publication 43's record on the weeks
+  still on Tuesday, and TO-7 checks that Wk2's cereal moved whole with its gluten-free plate.
+- **Independent review (SHIP WITH FIXES), folded 2026-11-29:**
+  - P2: a cleared soft plate now says what the sheet prints: "[Supervisor: specify alternative meal]" (on a pork meal,
+    the halal plate), and "no soft plate needed" is the way to the regular plate, noted soft.
+  - P3: Keep leaves a plate as stored (it rewrote `_altMeals` as one soft entry with no flags); Clear on the soft plate
+    keeps the plain entries.
+  - P3: a moved meal Rex also changed (`edited`) shows its questions inside the group, with no answer of its own.
+  - P3: the anaphylactic plate never starts on Clear; a meat it names is shown in amber.
+  - P3: the plate question says a one-week swap leaves the plates as they are.
+  - Gate checks 8–12, red 5/5 on `91b9820` (gate 12 checks).
+- **Found by CI on #309:** browser `phones_tablets_s7` (320 px: the end of the meal under the footer) is red on `main`
+  too, since the Nov 29 publish gave Wk2's breakfasts a kept original. Their footer then shows the first-version menu
+  beside Save and wraps to 117 px, against 112 of room. On a phone the meal's bottom room now follows the footer height
+  (`doorWatchFooterRoom`, from `doorRefreshSaveBar`, a ResizeObserver); the check is unchanged and passes 22/22.
+
 ## Recent (2026-11-29) — C1 / C4 independent review (SHIP WITH FIXES), folded (DOOR #308)
 - **P2-1:** the Needs Review tag list no longer answers on its own (a key press or a mis-pick on a closed list did):
   **Use this tag** answers, and "+ another tag" has its **Add**. A tag the change already has answers nothing ("already
