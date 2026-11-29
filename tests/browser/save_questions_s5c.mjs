@@ -202,7 +202,8 @@ try {
       closeMenuEdit(true);
       return r;
     }, soft ? soft.meal.split(' ') : ['1', 'SUNDAY']);
-    check('the soft plate is asked with ' + label, r.asked === 'No soft or plain alternative?' && !r.wrote, r);
+    // Re-pinned 2026-11-29 (B4): with soft residents on the list the question names how many ("No soft plate for 1 resident?").
+    check('the soft plate is asked with ' + label, (list.length ? r.asked === 'No soft plate for 1 resident?' : r.asked === 'No soft or plain alternative?') && !r.wrote, r);
     await q.close();
   }
   // U1 review (2026-11-19): splitting a box changes no dish, so a soft resident on the list brings no soft-plate question.
@@ -220,7 +221,8 @@ try {
       closeMenuEdit(true);
       return r;
     });
-    check('splitting a side box (the same dishes on every plate) does not ask the soft-plate question', !(r.seen || []).includes('No soft or plain alternative?'), r);
+    // Re-pinned 2026-11-29 (B4): the soft question has two titles now; neither is asked.
+    check('splitting a side box (the same dishes on every plate) does not ask the soft-plate question', !(r.seen || []).some((t) => /^No soft/.test(t)), r);
     await q.close();
   }
   check('no page errors', errors.length === 0, errors.slice(0, 3));

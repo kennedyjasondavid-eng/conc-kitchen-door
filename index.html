@@ -232,6 +232,16 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 
   /* MAIN */
   .main { margin-left: var(--sidebar-w); flex: 1; min-height: 100vh; }
+  /* B1: the delivery strip, one line at the top of every screen but Enter Changes. Not sticky: the screens' own top bars
+     stick to the top, and a sticky strip covered their buttons (More, Send) once the page scrolled. */
+  #door-delivery-strip { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; font-size: 13px; background: var(--surface-alt, var(--cream)); border-bottom: 1px solid var(--border); color: var(--text-1, var(--ink)); }
+  #door-delivery-strip[hidden] { display: none; }
+  #door-delivery-strip.is-red { background: var(--danger-faint, #fee2e2); border-bottom-color: #dc2626; color: var(--danger-ink, #7f1d1d); }
+  #door-delivery-strip.is-amber { background: var(--warn-faint, #fef3c7); border-bottom-color: #f59e0b; color: var(--warn-ink, #78350f); }
+  #door-delivery-strip .door-strip-text { flex: 1 1 240px; min-width: 0; }
+  #door-delivery-strip .door-strip-btn { font-size: 12px; padding: 4px 12px; min-height: 32px; background: var(--forest); color: #fff; }
+  #door-delivery-strip.is-red .door-strip-btn { background: #b91c1c; }
+  #door-delivery-strip.is-amber .door-strip-btn { background: #b45309; }
   .topbar { background: var(--paper); border-bottom: 1px solid var(--border); padding: 14px 28px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 5; }
   .topbar-title { font-size: 18px; font-weight: 700; }
   .topbar-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
@@ -965,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.154';
+const DOOR_APP_VERSION = 'v31-standard.158';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -1303,6 +1313,7 @@ function updateCODEXBadge() {
 </aside>
 
 <main class="main">
+<div id="door-delivery-strip" role="status" aria-live="polite" hidden></div>
 <div id="door-site-guard-banner" role="status" style="display:none;margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--surface-alt, var(--cream));border:1px solid var(--border);color:var(--text-1, var(--ink));font-size:13px;"></div>
 
 <!-- ===== ENTER CHANGES ===== -->
@@ -2260,7 +2271,15 @@ function updateCODEXBadge() {
           <div id="mc-footer-summary" style="color:var(--text-2, var(--muted));"></div>
           <div id="mc-footer-status" role="status" style="font-weight:600;"></div>
         </div>
-        <button class="btn btn-ghost btn-sm" onclick="revertMenuEdit()" id="mc-menu-revert-btn" style="display:none;">Put back the original</button>
+        <!-- B3 (HOUSE walkthrough fix plan, 2026-11-29): Undo the last save puts back the meal as it was before the last save
+             of it; the first-version restore lives under the more menu. -->
+        <button class="btn btn-ghost btn-sm" onclick="undoLastSave()" id="mc-menu-undo-save-btn" style="display:none;">Undo the last save</button>
+        <details id="mc-menu-more" class="mc-menu-more" style="display:none;position:relative;">
+          <summary class="btn btn-ghost btn-sm" aria-label="More choices for this meal" title="More" style="list-style:none;cursor:pointer;">&#x22EF;</summary>
+          <div style="position:absolute;right:0;bottom:calc(100% + 6px);z-index:60;background:var(--paper);border:1px solid var(--border);border-radius:8px;padding:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);min-width:220px;">
+            <button class="btn btn-ghost btn-sm" onclick="this.closest('details').open=false;revertMenuEdit()" id="mc-menu-revert-btn" style="width:100%;justify-content:flex-start;">Put back the first version</button>
+          </div>
+        </details>
         <button class="btn btn-primary btn-sm" id="mc-menu-save-btn" onclick="saveMenuEdit()">Save</button>
       </div>
       <style>
@@ -8369,6 +8388,7 @@ const DOOR_PUBLISH_SKIP_REASONS = Object.freeze({
   'validation-stop':           { label: 'the last send was stopped by a data check', action: 'settings' },
   'validation-stop-cancelled': { label: 'the last send was cancelled at a data check', action: 'settings' },
   'registry-cancelled':        { label: 'the last send was cancelled at the resident-list question', action: 'settings' },
+  offline:                     { label: 'offline: it will send when the connection is back', action: 'retry' }, // B1 (2026-11-29)
   error:                       { label: 'the last send didn’t go through', action: 'connect' }
 });
 
@@ -8399,7 +8419,11 @@ function doorDeviceCapability(inp) {
   if (inp.lastSkip && inp.lastSkip.reason) {
     // Historical builds stored raw provider errors here. Never echo that saved
     // diagnostic into the standing staff banner.
-    const m = DOOR_PUBLISH_SKIP_REASONS[inp.lastSkip.reason] || { label: 'the last send didn’t go through — try again, or ask Jason', action: 'settings' };
+    let m = DOOR_PUBLISH_SKIP_REASONS[inp.lastSkip.reason] || { label: 'the last send didn’t go through — try again, or ask Jason', action: 'settings' };
+    // B1 (HOUSE walkthrough fix plan, 2026-11-29): Connect only when this computer is not connected. A connected
+    // computer whose last send failed (or was skipped before its key was saved) is offered Try again.
+    const connectedNow = !!inp.hasToken && !inp.tokenExpired && !viewing;
+    if (connectedNow && m.action === 'connect' && inp.lastSkip.reason !== 'viewing_key') m = { label: 'the last send didn’t go through', action: 'retry' };
     // don't double-report a cause already listed live (e.g. missing key AND missing_auth skip)
     const dup = (m.action === 'connect' && reasons.some(r => r.action === 'connect')) ||
                 (inp.lastSkip.reason === 'stale-tab' && inp.tabStale) ||
@@ -8425,7 +8449,8 @@ function doorDeviceCapability(inp) {
   const sendInFlight = !!inp.sendInFlight;
   const reconnectAfterUpdate = reasons.some(r => r.code === 'reconnect-after-update');
   const level = sendInFlight ? 'none' : ((pending || listUnreadable || reconnectAfterUpdate) ? 'red' : (reasons.length ? 'amber' : 'none'));
-  return { canPublish, reasons, unpublished: { pending, count: outbox.length, since }, sendInFlight, level, viewing, listUnreadable, reconnectAfterUpdate };
+  const saves = typeof doorOutboxSaveCount === 'function' ? doorOutboxSaveCount(outbox) : outbox.length;   // B1
+  return { canPublish, reasons, unpublished: { pending, count: outbox.length, saves, since }, sendInFlight, level, viewing, listUnreadable, reconnectAfterUpdate };
 }
 
 // Live reader for the pure function. Everything is read at call time — no cached fossil.
@@ -8468,11 +8493,11 @@ function _doorDeviceBannerHTML(capOpt) {
   // Readable themes (2026-11-13): the banner panel and words follow the theme; the buttons are fills white reads on.
   const bg = red ? 'var(--danger-faint, #fee2e2)' : 'var(--warn-faint, #fef3c7)', bd = red ? '#dc2626' : '#f59e0b', ti = red ? 'var(--danger-ink, #991b1b)' : 'var(--warn-ink, #92400e)', tx = red ? 'var(--danger-ink, #7f1d1d)' : 'var(--warn-ink, #78350f)';
   const btnBg = red ? '#b91c1c' : '#b45309';
-  const BTN = { connect: 'Connect', name: 'Set name', settings: 'Open settings', reload: 'Reload' };
+  const BTN = { connect: 'Connect', name: 'Set name', settings: 'Open settings', reload: 'Reload', retry: 'Try again' };
   let head;
   if (c.unpublished.pending) {
     const since = c.unpublished.since ? new Date(c.unpublished.since).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-    const n = c.unpublished.count || 0;
+    const n = c.unpublished.saves || c.unpublished.count || 0;   // B1: Saves, not requests
     head = '&#x26A0; ' + (n > 1 ? n + ' sets of changes' : 'Changes') + ' on this computer have NOT reached the kitchen' + (since ? ' (' + (n ? 'oldest ' : 'generated ') + escapeHtml(since) + ')' : '');
   } else if (c.listUnreadable) {
     head = '&#x26A0; This computer can’t get the kitchen’s resident list'; // 2026-11-01
@@ -8486,7 +8511,9 @@ function _doorDeviceBannerHTML(capOpt) {
       '<span style="flex:1;">&mdash; ' + escapeHtml(r.label) + '</span>' +
       '<button class="btn btn-sm" style="font-size:11px;padding:3px 10px;background:' + btnBg + ';color:#fff;flex-shrink:0;" onclick="doorDeviceBannerFix(' + _escAttr(JSON.stringify(r.action)) + ')">' + BTN[r.action] + '</button>' +
     '</div>').join('');
-  const tail = c.reasons.length ? '' : '<div style="margin-top:6px;">&mdash; the last send didn’t go through. Generate again.</div>';
+  // B1: nothing to fix on this computer, so the one action is to send again (not Generate again).
+  const tail = c.reasons.length ? '' : '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;"><span style="flex:1;">&mdash; the last send didn’t go through.</span>' +
+    '<button class="btn btn-sm" style="font-size:11px;padding:3px 10px;background:' + btnBg + ';color:#fff;flex-shrink:0;" onclick="doorDeviceBannerFix(&quot;retry&quot;)">Try again</button></div>';
   return '<div style="padding:12px 14px;background:' + bg + ';border:1px solid ' + bd + ';border-radius:8px;font-size:13px;margin-bottom:10px;color:' + tx + ';">' +
     '<div style="font-weight:700;color:' + ti + ';">' + head + '</div>' + rows + tail + cardHtml + '</div>';
 }
@@ -8495,6 +8522,7 @@ function _doorDeviceBannerHTML(capOpt) {
 // card (P2) right inside the banner; 'settings' is the remaining Settings hop.
 function doorDeviceBannerFix(action) {
   if (action === 'reload') { location.reload(); return; }
+  if (action === 'retry') { doorRetrySend(); return; }
   if (action === 'connect') {
     _doorConnectCardOpen = true;
     updateDailyImportPrompt();
@@ -8505,6 +8533,108 @@ function doorDeviceBannerFix(action) {
   const nav = document.querySelector('[data-screen="settings"]');
   if (typeof showScreen === 'function') showScreen('settings', nav);
 }
+
+// B1 (HOUSE walkthrough fix plan, 2026-11-29; friction log 29, 30, 108): one delivery strip on every screen, Try
+// again on a connected computer, an offline Save says so, and the Save footer says how its send ended.
+function doorIsOffline() {
+  return typeof navigator !== 'undefined' && navigator && navigator.onLine === false;
+}
+const DOOR_OFFLINE_COPY = 'Offline: it will send when the connection is back.';
+function doorRetrySend() {
+  if (doorIsOffline()) { if (typeof showToast === 'function') showToast('Still offline. ' + DOOR_OFFLINE_COPY); return 0; }
+  const n = (typeof doorOutboxDrain === 'function') ? doorOutboxDrain('try again') : 0;
+  if (!n && typeof publishAndSync === 'function') publishAndSync('try again');
+  return n || 1;
+}
+// The strip: the device banner in one line, shown on every screen except Enter Changes, which carries the full
+// banner (and its connection card). Hidden when nothing is owed and nothing is wrong.
+function doorDeliveryStripHTML(capOpt) {
+  const c = capOpt || doorDeviceCapability(doorDeviceCapabilityInput());
+  if (!c) return '';
+  if (c.sendInFlight) return '<span class="door-strip-text">Sending to the kitchen\u2026</span>';
+  if (c.level === 'none') return '';
+  const red = c.level === 'red';
+  let head;
+  if (c.unpublished && c.unpublished.pending) {
+    const n = c.unpublished.saves || c.unpublished.count || 0;
+    head = (n > 1 ? n + ' saves' : 'A save') + ' on this computer ' + (n > 1 ? 'have' : 'has') + ' not reached the kitchen';
+  } else if (c.listUnreadable) head = 'This computer can\u2019t get the kitchen\u2019s resident list';
+  else if (c.reconnectAfterUpdate) head = 'This computer stopped sending to the kitchen after an update';
+  else head = 'This computer can\u2019t send changes to the kitchen yet';
+  const r = (c.reasons || [])[0] || (c.unpublished && c.unpublished.pending ? { label: 'the last send didn\u2019t go through', action: 'retry' } : null);
+  const BTN = { connect: 'Connect', name: 'Set name', settings: 'Open settings', reload: 'Reload', retry: 'Try again' };
+  const btn = r && BTN[r.action] ? '<button type="button" class="btn btn-sm door-strip-btn" onclick="doorDeliveryStripFix(' + _escAttr(JSON.stringify(r.action)) + ')">' + BTN[r.action] + '</button>' : '';
+  return '<span class="door-strip-text door-strip-' + (red ? 'red' : 'amber') + '">\u26A0 ' + escapeHtml(head) + (r ? ': ' + escapeHtml(r.label) : '') + '</span>' + btn;
+}
+function doorRenderDeliveryStrip() {
+  const el = typeof document !== 'undefined' ? document.getElementById('door-delivery-strip') : null;
+  if (!el) return;
+  const enter = document.getElementById('screen-enter');
+  const onEnter = !!(enter && enter.classList && enter.classList.contains('active'));
+  let html = '';
+  try { html = onEnter ? '' : doorDeliveryStripHTML(); } catch (e) { html = ''; }
+  if (el.innerHTML !== html) el.innerHTML = html;
+  el.hidden = !html;
+  el.className = html ? (/door-strip-red/.test(html) ? 'door-strip is-red' : /door-strip-amber/.test(html) ? 'door-strip is-amber' : 'door-strip') : '';
+}
+function doorDeliveryStripFix(action) {
+  if (action === 'connect' || action === 'name') {
+    const nav = document.querySelector('[data-screen="enter"]');
+    if (typeof showScreen === 'function') showScreen('enter', nav);
+  }
+  doorDeviceBannerFix(action);
+}
+// The Save footer resolves: it said Sending to the kitchen; it now says whether the send arrived. Review folds:
+// P1-1 a change A10 held (another computer changed the meal) never reads In the kitchen; P2-1 only the Save own send or a
+// later one resolves it (seq); P3-1 the button fits the skip (Try again, Reload, or none); P3-3 committed but unconfirmed
+// reads Sent, confirmation pending.
+var _doorLastSendOutcome = null;
+function doorFooterMealHeld(el, outcome) {
+  const key = String((el && el.dataset && el.dataset.meal) || '');
+  const parts = key.split('-');
+  if (parts.length !== 3) return false;
+  const [week, day] = parts;
+  const hit = (list) => Array.isArray(list) && list.some(h => h && String(h.week) === String(week) && h.day === day);
+  if (outcome && hit(outcome.held)) return true;
+  try { if (typeof doorLoadHeldDays === 'function' && hit(doorLoadHeldDays())) return true; } catch (e) {}
+  return false;
+}
+function doorResolveSaveStatus(outcome) {
+  if (outcome) _doorLastSendOutcome = Object.assign({ seenAt: Date.now() }, outcome);
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-footer-status') : null;
+  if (!el || !el.dataset || el.dataset.sending !== '1' || !outcome) return false;
+  const want = Number(el.dataset.awaitSeq || 0);
+  if (Number.isFinite(outcome.seq) && outcome.seq < want) return false;   // an earlier send finished: keep waiting
+  el.dataset.sending = '';
+  const base = String(el.dataset.saved || '').replace(/\s*Sending to the kitchen[\s\S]*$/, '').trim();
+  const lead = base ? base + ' ' : '';
+  const addBtn = (label, handler) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn btn-sm'; b.textContent = label;
+    b.setAttribute('onclick', handler);
+    el.appendChild(b);
+  };
+  if (doorFooterMealHeld(el, outcome)) {
+    el.textContent = lead + 'Held: another computer changed this meal \u2014 choose on the Menu page.';
+    el.style.color = 'var(--danger-ink, #b91c1c)';
+    return true;
+  }
+  if (outcome.ok) {
+    const t = new Date(outcome.at || Date.now()).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
+    el.textContent = lead + (outcome.pending ? 'Sent, confirmation pending (' + t + ').' : 'In the kitchen ' + t + '.');
+    el.style.color = outcome.pending ? 'var(--warn-ink, #92400e)' : 'var(--ok-ink, #065f46)';
+    return true;
+  }
+  el.textContent = lead + (outcome.offline ? DOOR_OFFLINE_COPY : 'Not sent' + (outcome.why ? ': ' + outcome.why : '') + '. ');
+  el.style.color = 'var(--warn-ink, #92400e)';
+  if (!outcome.offline && outcome.fix === 'retry') addBtn('Try again', 'doorRetrySend()');
+  else if (!outcome.offline && outcome.fix === 'reload') addBtn('Reload', 'location.reload()');
+  return true;
+}
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('online', () => {
+  try { if (typeof doorOutboxDrain === 'function') doorOutboxDrain('back online'); } catch (e) {}
+  try { doorRenderDeliveryStrip(); } catch (e) {}
+});
 
 // P2 (publish-resilience plan, 2026-09-11): connect at the moment of need.
 // When a publish is skipped for want of a connection key, or staff press the banner's
@@ -8611,6 +8741,18 @@ async function doorConnectCardSubmit() {
 // never listed. Still full: loud on the console, return false, nothing else removed.
 const DOOR_PUBLISH_OUTBOX_KEY = 'concPublishOutbox';
 const DOOR_OUTBOX_MAX = 50;
+const DOOR_OUTBOX_SAVE_GAP_MS = 10000; // B1: owed entries this close together are one Save to the person who saved
+// B1 (2026-11-29, friction log 30): a Save sends its overlay and its meal in two requests moments apart, and each
+// owed request is its own entry (the publisher acknowledges entries one by one, so they are never merged in storage).
+// What staff are told counts Saves: entries within DOOR_OUTBOX_SAVE_GAP_MS of the first of a run are one Save.
+function doorOutboxSaveCount(list) {
+  let n = 0, runStart = NaN;
+  (Array.isArray(list) ? list : []).forEach(e => {
+    const t = Date.parse(e && e.ts);
+    if (!Number.isFinite(t) || !Number.isFinite(runStart) || t - runStart > DOOR_OUTBOX_SAVE_GAP_MS || t < runStart) { n++; runStart = t; }
+  });
+  return n;
+}
 const DOOR_EXPENDABLE_KEYS = [
   'door_recipe_data_cache',
   'door_house_sites_cache',
@@ -9067,19 +9209,47 @@ function updateSyncBar(msg, color) {
 
 // v25: Unified publish + sync bar update helper
 let _doorPublishInFlight = false;
+// B1 review (P2-1, P3-9): each send has a number taken before it waits in the queue, so a Save footer resolves only on
+// its own send or a later one; sends in flight are counted, so an offline Save never clears another send flag.
+var _doorSendSeq = 0, _doorSendSeqAt = 0, _doorSendsActive = 0;
 
 function publishAndSync(context) {
   const timeStr = new Date().toLocaleTimeString('en-CA', { hour:'2-digit', minute:'2-digit' });
   const op = getOperatorName();
-  _doorPublishInFlight = true;
-  updateSyncBar('Sending to the kitchen…', 'var(--forest-mid-text)');
-  if (typeof updateDailyImportPrompt === 'function') updateDailyImportPrompt();
+  let seq = 0;   // typeof guards: gates run this function in a sandbox without the counters
+  if (typeof _doorSendSeq !== 'undefined') { seq = ++_doorSendSeq; _doorSendSeqAt = Date.now(); }
   // P1: every skipped/failed auto-publish is RECORDED (concLastPublishSkip) so the
   // standing device banner can name it and its fix; a successful publish clears it
   // (in _doPublishToGitHub). The banner re-renders on every outcome.
   const _recordSkip = (reason, message) => {
     try { localStorage.setItem('concLastPublishSkip', JSON.stringify({ reason: reason || 'skipped', message: message || '', at: new Date().toISOString() })); } catch(e) {}
   };
+  const _resolve = (o) => { try { if (typeof doorResolveSaveStatus === 'function') doorResolveSaveStatus(Object.assign({ seq }, o)); } catch (e) {} };
+  const DOOR_PUBLISH_SKIP_REASONS_ = typeof DOOR_PUBLISH_SKIP_REASONS !== 'undefined' ? DOOR_PUBLISH_SKIP_REASONS : {};
+  // The footer fix for a skip: Try again only where sending again can work; Reload for an out-of-date page; none where
+  // the strip already says what to do (a viewing key, another site, no key).
+  const _fixFor = (reason) => {
+    const m = DOOR_PUBLISH_SKIP_REASONS_[reason] || {};
+    if (m.action === 'reload') return 'reload';
+    return ['error', 'offline', 'registry-cancelled', 'validation-stop-cancelled', 'receipt_pending'].includes(reason) ? 'retry' : null;
+  };
+  // B1 (2026-11-29, friction log 108): offline, nothing is tried; the save is owed and sends when the connection is back.
+  // Review P3-2: only a computer that could send says it will send later, and a more specific reason already recorded stays.
+  const _sendingKey = typeof PublishAuth !== 'undefined' && PublishAuth.getSavedToken && PublishAuth.getSavedToken() &&
+    !(PublishAuth.isExpired && PublishAuth.isExpired()) && !(PublishAuth.isViewingKey && PublishAuth.isViewingKey());
+  if (_sendingKey && typeof doorIsOffline === 'function' && doorIsOffline()) {
+    let prior = null; try { prior = JSON.parse(localStorage.getItem('concLastPublishSkip') || 'null'); } catch (e) { prior = null; }
+    if (!prior || !prior.reason || prior.reason === 'offline' || prior.reason === 'error') _recordSkip('offline', 'offline');
+    try { if (typeof doorOutboxAppend === 'function') doorOutboxAppend(context, 'offline'); } catch (e) {}
+    updateSyncBar('Saved on this computer · ' + timeStr + ' · ' + DOOR_OFFLINE_COPY, 'var(--warn-ink, #92400e)');
+    _resolve({ ok: false, offline: true });
+    if (typeof updateDailyImportPrompt === 'function') updateDailyImportPrompt();
+    return Promise.resolve({ skipped: true, reason: 'offline' });
+  }
+  if (typeof _doorSendsActive !== 'undefined') _doorSendsActive++;
+  _doorPublishInFlight = true;
+  updateSyncBar('Sending to the kitchen…', 'var(--forest-mid-text)');
+  if (typeof updateDailyImportPrompt === 'function') updateDailyImportPrompt();
   return publishToGitHub(false).then((result) => {
     if (result && result.skipped) {
       const reason = result.message || 'publish skipped';
@@ -9091,6 +9261,7 @@ function publishAndSync(context) {
       const _skipWhy = result.reason === 'viewing_key' ? ' ' + DOOR_VIEWING_KEY_COPY : result.reason === 'other_site' ? ' ' + DOOR_SITE_GUARD_COPY : '';
       updateSyncBar('Saved on this computer — not sent to the kitchen yet · ' + timeStr + _skipWhy, 'var(--danger-ink, #b91c1c)');
       if (typeof showToast === 'function') showToast('Saved on this computer — not sent to the kitchen yet.' + _skipWhy);
+      _resolve({ ok: false, why: ((DOOR_PUBLISH_SKIP_REASONS_[result.reason] || {}).label) || 'not sent to the kitchen yet', fix: _fixFor(result.reason) });
       return;
     }
     if (result && result.degraded) {
@@ -9102,9 +9273,11 @@ function publishAndSync(context) {
       const staffMsg = 'Committed — delivery pending; a data check flagged something on today’s list. Let Jason know so he can look.';
       updateSyncBar(staffMsg, 'var(--danger-ink, #b91c1c)');
       if (typeof showToast === 'function') showToast(staffMsg);
+      _resolve({ ok: true, pending: true, at: Date.now(), held: result.held });   // review P3-3: as the strip says it
       return;
     }
     doorDeliveryRender();
+    _resolve({ ok: true, pending: !!(result && result.advisory), at: Date.now(), held: result && result.held });
   }).catch((err) => {
     const msg = (err && err.message) ? err.message : 'sync failed';
     if (err?.doorCommittedSha) {
@@ -9113,6 +9286,7 @@ function publishAndSync(context) {
       const staffMsg='Committed — confirmation on this computer is pending. Try Generate again to check.';
       updateSyncBar(staffMsg,'var(--muted)');
       if(typeof showToast==='function')showToast(staffMsg);
+      _resolve({ ok: true, pending: true, at: Date.now() });
       return;
     }
     // P3 (found by the e2e): with NO key at all, _doPublishToGitHub THROWS from the
@@ -9126,9 +9300,11 @@ function publishAndSync(context) {
     if (typeof doorOutboxAppend === 'function') doorOutboxAppend(context, _code); // P3
     if (_code === 'missing_auth') _doorConnectCardOpen = true;
     updateSyncBar('Saved on this computer — couldn’t send to the kitchen just now. Try Generate again; if it keeps happening, tell Jason.', 'var(--danger-ink, #b91c1c)');
+    _resolve({ ok: false, why: 'couldn\u2019t reach the kitchen just now', fix: (_code === 'error' ? 'retry' : null) });
     if (typeof showToast === 'function') showToast('Saved on this computer — couldn’t send to the kitchen just now. Try Generate again; if it keeps happening, tell Jason.');
   }).finally(() => {
-    _doorPublishInFlight = false;
+    if (typeof _doorSendsActive !== 'undefined') _doorSendsActive = Math.max(0, _doorSendsActive - 1);
+    _doorPublishInFlight = typeof _doorSendsActive !== 'undefined' ? _doorSendsActive > 0 : false;
     if (typeof updateDailyImportPrompt === 'function') updateDailyImportPrompt();
   });
 }
@@ -9258,6 +9434,7 @@ function updateDailyImportPrompt() {
       `<div class="daily-update-sub" style="font-size:11px;margin-top:8px;">Import today's meal list to add changes automatically, or enter changes below.</div>` +
       `</div>`;
   }
+  if (typeof doorRenderDeliveryStrip === 'function') { try { doorRenderDeliveryStrip(); } catch (e) {} }   // B1
 }
 
 function updateGeneratedIndicator() {
@@ -10786,6 +10963,7 @@ function showScreen(name, navEl) {
   if (name === 'custom-reports') initCustomReports();
   if (name === 'leftover') { buildLogDateOptions(); }
   if (name === 'menu-config') renderMenuConfig();
+  if (typeof doorRenderDeliveryStrip === 'function') doorRenderDeliveryStrip();   // B1: the strip shows on every screen but Enter Changes
   closeMobileNav();
 }
 
@@ -14011,6 +14189,9 @@ async function _doPublishToGitHub(manual) {
     _rulesSentAt = null;
     const _rulesMerged = typeof doorPublishMergeRules === 'function' ? await doorPublishMergeRules(creds, revision) : false;
     const inputs = doorPublishCapture(revision);
+    // B1 review (P1-1): the days A10 held (the kitchen copy kept, this computer change waiting for a choice) travel back
+    // with the result, so a Save footer never says In the kitchen for a change that was not sent.
+    const _heldDays = ((inputs.overlayMerge && inputs.overlayMerge.held) || []).map(h => ({ week: String(h.week), day: h.day }));
     _registryPreflight = await doorPublishSelectRegistry(inputs, manual);
     if (_registryPreflight.cancelled) return {skipped:true,reason:'registry-cancelled',message:'Publish cancelled; local work is retained.'};
     if (Object.entries(inputs.before).some(([key,value]) => localStorage.getItem(key) !== value)) {
@@ -14161,11 +14342,11 @@ async function _doPublishToGitHub(manual) {
         if(statusEl){ statusEl.textContent=staffMsg; statusEl.style.color='var(--warn-ink, #b45309)'; }
         updateSyncBar(staffMsg, 'var(--warn-ink, #b45309)');
         if(manual) showToast(staffMsg);
-        return { ok:true, advisory: overlayAdvisory };
+        return { ok:true, advisory: overlayAdvisory, held: _heldDays };
       }
       doorDeliveryRender();
       if(manual) showToast(statusEl?.textContent||'Committed — kitchen delivery pending.');
-      return { ok:true, unchanged:!!_atomic.unchanged };
+      return { ok:true, unchanged:!!_atomic.unchanged, held: _heldDays };
     }
     }
   } catch(err) {
@@ -15179,18 +15360,7 @@ function initDynamic() {
   // Sidebar date
   const sdv = document.getElementById('sidebar-date-val');
   if (sdv) sdv.textContent = dateStr;
-  const sm = document.getElementById('sidebar-meal');
-  if (sm) sm.innerHTML = `
-    <a class="sidebar-meal-item sidebar-meal-link" href="https://kennedyjasondavid-eng.github.io/conc-kitchen-hub/" target="_blank" title="Open HUB">
-      <div class="sidebar-meal-period">Lunch &nbsp;·&nbsp; Wk ${Number(MEAL_DATA.week)}</div>
-      <div class="sidebar-meal-name" id="sidebar-lunch-name">${escapeHtml(MEAL_DATA.lunch.name)}</div>
-      <div class="sidebar-meal-hub-hint">${doorIcon("external")} HUB</div>
-    </a>
-    <a class="sidebar-meal-item sidebar-meal-link" href="https://kennedyjasondavid-eng.github.io/conc-kitchen-hub/" target="_blank" title="Open HUB">
-      <div class="sidebar-meal-period">Dinner &nbsp;·&nbsp; Wk ${Number(MEAL_DATA.week)}</div>
-      <div class="sidebar-meal-name" id="sidebar-dinner-name">${escapeHtml(MEAL_DATA.dinner.name)}</div>
-      <div class="sidebar-meal-hub-hint">${doorIcon("external")} HUB</div>
-    </a>`;
+  doorRenderSidebarMeal();   // B2: drawn again after the boot menu sync
 
   // Form date
   const fd = document.getElementById('form-date');
@@ -15206,6 +15376,21 @@ function initDynamic() {
 // Re-renders the "Today's Meal Context" card on the Enter Changes screen.
 // Called from initDynamic() at startup and after any swap/override action
 // so the card reflects the current state of MENU_DATA + menuEdits + specialMeals.
+// B2: the sidebar Today lunch and dinner, drawn at load and again after the boot menu sync (doorRefreshAfterBootSync).
+function doorRenderSidebarMeal() {
+  const sm = document.getElementById('sidebar-meal');
+  if (sm) sm.innerHTML = `
+    <a class="sidebar-meal-item sidebar-meal-link" href="https://kennedyjasondavid-eng.github.io/conc-kitchen-hub/" target="_blank" title="Open HUB">
+      <div class="sidebar-meal-period">Lunch &nbsp;·&nbsp; Wk ${Number(MEAL_DATA.week)}</div>
+      <div class="sidebar-meal-name" id="sidebar-lunch-name">${escapeHtml(MEAL_DATA.lunch.name)}</div>
+      <div class="sidebar-meal-hub-hint">${doorIcon("external")} HUB</div>
+    </a>
+    <a class="sidebar-meal-item sidebar-meal-link" href="https://kennedyjasondavid-eng.github.io/conc-kitchen-hub/" target="_blank" title="Open HUB">
+      <div class="sidebar-meal-period">Dinner &nbsp;·&nbsp; Wk ${Number(MEAL_DATA.week)}</div>
+      <div class="sidebar-meal-name" id="sidebar-dinner-name">${escapeHtml(MEAL_DATA.dinner.name)}</div>
+      <div class="sidebar-meal-hub-hint">${doorIcon("external")} HUB</div>
+    </a>`;
+}
 function renderTodayMealContext() {
   const today = getMealForDate(new Date());
   const dateStr = doorDateKey(new Date());
@@ -16289,10 +16474,17 @@ function renderMenuSourceBanner() {
   const el = document.getElementById('mc-menu-source-banner');
   if (!el) return;
   if (!_doorMenuUsedBakedFallback) { el.style.display = 'none'; return; }
+  // B2 (HOUSE walkthrough fix plan, 2026-11-29; friction log 2): while the kitchen menu is still on its way the banner
+  // waits quietly, and once it has been looked for it never tells a novice to replace the menu from a file first.
+  if (typeof _doorBootMenuSyncDone !== 'undefined' && !_doorBootMenuSyncDone) {
+    el.innerHTML = '<span style="color:var(--muted);">Getting the kitchen\u2019s menu\u2026</span>';
+    el.style.display = 'block';
+    return;
+  }
   el.innerHTML =
     ('<strong style="color:var(--danger-ink, #991b1b);">' + doorIcon('warning') + ' Menu source: built-in fallback</strong> ') +
-    '<span style="color:var(--muted);">This device has no uploaded menu, so DOOR is showing the built-in constant — not the current standard menu. ' +
-    'Import the current menu workbook before sending; otherwise EXPO and HUB could receive the older built-in menu.</span>';
+    '<span style="color:var(--muted);">DOOR couldn\u2019t get the kitchen\u2019s menu, so it is showing an older built-in menu. ' +
+    'Check this computer\u2019s connection and reload. If it stays, ask Jason before sending: EXPO and HUB could receive the older built-in menu.</span>';
   el.style.display = 'block';
 }
 
@@ -16644,6 +16836,36 @@ const TODAY = new Date();
 const MEAL_DATA = getMealForDate(TODAY);
 const MEAL = MEAL_DATA; // routing engine uses MEAL.lunch
 mcWeek = MEAL_DATA.week; // now safe to set
+
+// B2 (HOUSE walkthrough fix plan, 2026-11-29; friction log 1, 2): MEAL_DATA is worked out at load from this computer copy
+// of the menu, before the boot sync brings the kitchen copy, so a fresh computer showed an older lunch in the sidebar and
+// today routing preview until a reload. After the sync, today meals are worked out again (in place: MEAL is the same
+// object) and every first-paint view is drawn again. A meal open in Edit Menu is left alone.
+var _doorBootMenuSyncDone = false;
+function doorRefreshTodayMeal() {
+  const fresh = getMealForDate(TODAY);
+  if (!fresh) return false;
+  const before = JSON.stringify(MEAL_DATA);
+  Object.keys(MEAL_DATA).forEach(k => { delete MEAL_DATA[k]; });
+  Object.assign(MEAL_DATA, fresh);
+  if (typeof _doorTodayFlagsMemo !== 'undefined') _doorTodayFlagsMemo = null;
+  return JSON.stringify(MEAL_DATA) !== before;
+}
+function doorRefreshAfterBootSync() {
+  _doorBootMenuSyncDone = true;
+  const changed = doorRefreshTodayMeal();
+  if (changed && typeof doorRefreshBaseSections === 'function') { try { doorRefreshBaseSections(); } catch (e) {} }
+  if (typeof doorRenderSidebarMeal === 'function') doorRenderSidebarMeal();
+  if (typeof renderTodayMealContext === 'function') { try { renderTodayMealContext(); } catch (e) {} }
+  const mc = document.getElementById('screen-menu-config');
+  if (mc && mc.classList.contains('active') && !mcMenuEditKey && typeof renderMenuConfig === 'function') renderMenuConfig();
+  else if (typeof renderMenuSourceBanner === 'function') renderMenuSourceBanner();
+  const pl = document.getElementById('screen-plating');
+  if (changed && pl && pl.classList.contains('active') && typeof initPlatingPreview === 'function') { try { initPlatingPreview(); } catch (e) {} }
+  return changed;
+}
+// A boot that never reaches the sync (it threw before it began) still stops saying it is getting the menu.
+if (typeof setTimeout === 'function') setTimeout(() => { if (!_doorBootMenuSyncDone) { try { doorRefreshAfterBootSync(); } catch (e) {} } }, 12000);
 
 // Override BASE_SECTIONS with computed real data
 const BASE_SECTIONS = computeBaseSections();
@@ -18303,10 +18525,13 @@ function doorPlaceMealPanel() {
   const top = document.querySelector('#screen-menu-config .topbar');
   if (window.matchMedia('(max-width: 768px)').matches) panel.style.top = (bar ? bar.offsetHeight : 0) + 'px';
   // 2026-11-20 review fold: under the wide-screen zoom offsetHeight rounds below the header edge; take the exact height.
-  else if (window.matchMedia('(min-width: 1500px)').matches) panel.style.top = (top ? Math.ceil(top.getBoundingClientRect().height / doorScreenScale()) : 0) + 'px';
+  // B1 (2026-11-29): the header's bottom edge, not its height: the delivery strip can sit above it.
+  else if (window.matchMedia('(min-width: 1500px)').matches) panel.style.top = (top ? Math.ceil(Math.max(0, top.getBoundingClientRect().bottom) / doorScreenScale()) : 0) + 'px';
   else panel.style.top = '';
 }
 if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { if (typeof doorPlaceMealPanel === 'function') doorPlaceMealPanel(); });
+// B1 review (P3-8): the header's bottom edge moves as the page scrolls past the delivery strip; the panel follows it.
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('scroll', () => { if (typeof doorPlaceMealPanel === 'function') doorPlaceMealPanel(); }, { passive: true });
 // S7: the day a phone shows on the Menu page.
 var mcPhoneDay = null, mcPhoneDayWeek = null;
 function mcSetPhoneDay(i) { mcPhoneDay = i; mcPhoneDayWeek = mcWeek; renderMenuConfig(); }
@@ -23548,8 +23773,9 @@ function doorAsk(opts) {
       body.insertBefore(ul, body.children[1] || null);
     })();
     const row = document.createElement('div'); row.style.display = 'flex'; row.style.gap = '8px'; row.style.justifyContent = 'flex-end'; row.style.marginTop = '6px';
-    const back = document.createElement('button'); back.className = 'btn btn-ghost door-ask-cancel'; back.textContent = o.cancelLabel || 'Go back';
-    const go = document.createElement('button'); go.className = 'btn btn-primary door-ask-go'; go.textContent = o.goLabel || 'Save';
+    // B4 (2026-11-29): cancelPrimary makes going back the main button (the soft question with soft residents on the list).
+    const back = document.createElement('button'); back.className = (o.cancelPrimary ? 'btn btn-primary' : 'btn btn-ghost') + ' door-ask-cancel'; back.textContent = o.cancelLabel || 'Go back';
+    const go = document.createElement('button'); go.className = (o.cancelPrimary ? 'btn btn-ghost' : 'btn btn-primary') + ' door-ask-go'; go.textContent = o.goLabel || 'Save';
     row.appendChild(back);
     let alt = null;
     if (o.altLabel) { alt = document.createElement('button'); alt.className = 'btn btn-ghost door-ask-alt'; alt.textContent = o.altLabel; row.appendChild(alt); }
@@ -24122,6 +24348,23 @@ function doorSoftQuestionNeeded() {
   if (!list.length) return true;
   return list.some(r => (r.tags || []).includes('Soft Meals')) && doorDishesChangedSinceOpen();
 }
+// B4: how many residents on this computer list eat soft meals (the soft question names them by count).
+function doorSoftResidentCount() {
+  const list = typeof REGISTRY_LIST !== 'undefined' && Array.isArray(REGISTRY_LIST) ? REGISTRY_LIST : [];
+  return list.filter(r => (r.tags || []).includes('Soft Meals')).length;
+}
+// B4: opens the anaphylactic plate box at the bottom of the meal view and puts the cursor in it.
+function doorGoNameAnaphMeal() {
+  if (typeof doorAddPlateRow === 'function') doorAddPlateRow('anaphAlt');
+  const input = typeof document !== 'undefined' ? document.getElementById('mc-kalt-anaphAlt') : null;
+  if (input) {
+    if (input.scrollIntoView) input.scrollIntoView({ block: 'center' });
+    if (input.focus) input.focus();
+  }
+  const msg = 'Name the anaphylactic residents\u2019 meal here, then press Save.';
+  if (typeof doorSetSaveStatus === 'function') doorSetSaveStatus(msg, true);
+  return !!input;
+}
 // The red question for a new anaphylactic conflict: a room this save moves onto the anaphylactic plate, or a dish whose
 // label is not checked newly on a meal while anaphylactic residents are on the list. Null when there is none.
 function doorAnaphSaveQuestion(flags) {
@@ -24149,8 +24392,16 @@ function doorAnaphSaveQuestionInner(flags) {
   const lines = [];
   if (into.length) lines.push('This change puts an allergen they are anaphylactic to on this meal. The plating sheet moves them to the Anaphylactic Alternative:');
   if (label) lines.push('The label of ' + m.newUnchecked.join(', ') + ' is not checked, so its allergens are unknown. Check it before serving rooms ' + m.anaphRooms.join(', ') + '.');
-  return { title: 'Anaphylactic residents affected', danger: true, lines, items: into,
+  // B4 (HOUSE walkthrough fix plan, 2026-11-29; friction log 28): the sheet stays DRAFT until their meal is named, and the
+  // box for it sits at the bottom of the meal view, so the question offers to go there now. Going back stays the default.
+  const named = typeof document !== 'undefined' && document.getElementById('mc-kalt-anaphAlt') && document.getElementById('mc-kalt-anaphAlt').value.trim();
+  const q = { title: 'Anaphylactic residents affected', danger: true, lines, items: into,
     cancelLabel: 'Go back', goLabel: 'I understand, save' };
+  if (into.length && !named) {
+    lines.push('Their meal is not named yet, so the plating sheet stays a DRAFT until it is.');
+    q.altLabel = 'Name their meal now';
+  }
+  return q;
 }
 // W3e (2026-11-09): the Save question for a box whose words were not saved (see doorSlotHoldTyped). Going back is the
 // default; go takes the recipe (or shows the words on the menu with the recipe kept); alt keeps the words as typed.
@@ -24229,7 +24480,15 @@ async function saveMenuEdit() {
   // is specified, or the user has affirmatively marked "none required".
   const _alts = buildAltMeals();
   if (!_alts.length && !ALT_MEALS_NONE && doorSoftQuestionNeeded()) {
-    const ok = await doorAsk({
+    // B4 (2026-11-29, friction log 26): with soft residents on the list the question names how many and its main button
+    // goes back to add the plate; "none required" is the plain one. With no list it asks as before.
+    const _soft = typeof doorSoftResidentCount === 'function' ? doorSoftResidentCount() : 0;
+    const ok = await doorAsk(_soft ? {
+      title: 'No soft plate for ' + _soft + ' resident' + (_soft === 1 ? '' : 's') + '?',
+      lines: [_soft + ' resident' + (_soft === 1 ? ' eats' : 's eat') + ' soft meals, and no soft or plain plate is named for this meal.',
+        'Add one, or save with \u201Cnone required\u201D if the regular meal is soft enough for them.'],
+      cancelLabel: 'Go back and add one', goLabel: 'Save with \u201Cnone required\u201D', cancelPrimary: true
+    } : {
       title: 'No soft or plain alternative?',
       lines: ['No soft/plain alternative meals are specified.',
         'Confirm that no resident requires a soft or plain alternative for this meal — the standard meal already covers every dietary need.'],
@@ -24341,6 +24600,8 @@ async function saveMenuEdit() {
     const ok = await doorAsk(_anaphAsk);
     if (mcMenuEditKey !== editKey) return;
     if (editSession && _doorMenuDraftBaseline !== editSession) return;
+    // B4: Name their meal now saves nothing and opens the anaphylactic plate box; Save asks again once it is named.
+    if (ok === 'alt') { if (typeof doorGoNameAnaphMeal === 'function') doorGoNameAnaphMeal(); return; }
     if (!ok) return;
   }
   const _platesAsk = doorOtherPlatesQuestion();
@@ -24456,7 +24717,12 @@ function doorMenuSavedMessage(week, day, period) {
   const d = String(day || ''), meal = 'Wk' + week + ' ' + d.charAt(0) + d.slice(1, 3).toLowerCase() + ' ' + String(period || '');
   let cap = null;
   try { cap = (typeof doorDeviceCapability === 'function' && typeof doorDeviceCapabilityInput === 'function') ? doorDeviceCapability(doorDeviceCapabilityInput()) : null; } catch (e) { cap = null; }
-  if (cap && cap.canPublish) return 'Saved: ' + meal + ', every cycle. Sending to the kitchen; the status bar says when it arrives.';
+  // B1: offline says so; otherwise the footer resolves to In the kitchen hh:mm or Not sent (doorResolveSaveStatus).
+  const offlineOnly = cap && cap.reasons && cap.reasons.every(r => r.code === 'last-skip' && /offline/.test(r.label));
+  if (typeof doorIsOffline === 'function' && doorIsOffline() && cap && (cap.canPublish || offlineOnly)) return 'Saved on this computer: ' + meal + ', every cycle. ' + DOOR_OFFLINE_COPY;
+  // A failed last send does not stop this Save trying again, so it reads Sending too (review fold).
+  const retryOnly = cap && cap.reasons && cap.reasons.length && cap.reasons.every(r => r.action === 'retry');
+  if (cap && (cap.canPublish || retryOnly)) return 'Saved: ' + meal + ', every cycle. Sending to the kitchen\u2026';
   const why = cap && cap.reasons && cap.reasons[0] ? cap.reasons[0].label : 'this computer could not check its connection';
   return 'Saved on this computer only: ' + meal + ', every cycle. Not sent to the kitchen: ' + why + '.';
 }
@@ -24742,7 +25008,7 @@ async function revertMenuEdit() {
   const currentName = (existing && existing.name) || dayData[period] || '—';
   const origName = kept ? (kept.meal[''] || '—') : (dayData[period] || '—');
   const ok = await doorAsk({
-    title: 'Put back the original?',
+    title: 'Put back the first version?',
     lines: ['“' + currentName + '” goes back to “' + origName + '”' + (kept ? ', ' + doorSavedOriginalWhen(kept) : '') + '.'],
     cancelLabel: 'Keep it', goLabel: 'Put it back'
   });
@@ -24763,7 +25029,80 @@ async function revertMenuEdit() {
   closeMenuEdit(true);
   renderMenuConfig();
   if (done) publishAndSync('menu meal reset');
-  if (done && typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(week, day, period, 'Put back the original: “' + (done.kept.meal[''] || origName) + '”.');   // S5a review fold P3-1
+  if (done && typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(week, day, period, 'Put back the first version: “' + (done.kept.meal[''] || origName) + '”.');   // S5a review fold P3-1
+}
+// B3 (HOUSE walkthrough fix plan, 2026-11-29; friction log 37): Undo the last save. Put back the original restored the
+// meal as it was before its FIRST change (Oct 30, by Jason), losing every later save too. This puts back the meal as it
+// was before the last save of it, from the copy the change log keeps (before, afterSig), and refuses as Undo Last does
+// when the meal has changed since. The newest DOOR_CHANGE_LOG_COPIES entries keep their copies.
+function doorLastSaveFor(week, day, period) {
+  let log = [];
+  try { log = loadChangeLog(); } catch (e) { return null; }
+  for (let i = 0; i < log.length; i++) {
+    const e = log[i];
+    if (!e || String(e.week) !== String(week) || e.day !== day || e.period !== period) continue;
+    if ((e.type === 'permanent_edit' || e.type === 'revert') && e.before && e.afterSig) return { entry: e, index: i };
+    return null;   // the newest change to this meal kept no copy
+  }
+  return null;
+}
+async function undoLastSave() {
+  if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
+  if (!mcMenuEditKey) return false;
+  const editKey = mcMenuEditKey;
+  const [week, day, period] = editKey.split('-');
+  const mealLabel = 'Wk' + week + ' ' + dayLabel(day) + ' ' + period;
+  const found = doorLastSaveFor(week, day, period);
+  if (!found) {
+    await doorAsk({ title: 'Can\u2019t undo the last save', lines: ['DOOR has no copy of ' + mealLabel + ' from before its last save. DOOR keeps copies for the newest ' + DOOR_CHANGE_LOG_COPIES + ' changes only.'],
+      cancelLabel: 'Close', goLabel: 'OK' });
+    return false;
+  }
+  const e = found.entry;
+  const now = doorMealCopy(doorStoredMenuDay(loadMenuBaseOverlay(), week, day), period);
+  if (doorMealSig(now) !== e.afterSig) {
+    await doorAsk({ title: 'Can\u2019t undo the last save', lines: [mealLabel + ' has changed since its last save (on another computer, or by another change), so DOOR won\u2019t undo it. Change it here, or put back the first version from the \u22EF menu.'],
+      cancelLabel: 'Close', goLabel: 'OK' });
+    return false;
+  }
+  const at = e.timestamp ? new Date(e.timestamp) : null;
+  const whenWords = at && !isNaN(at) ? ' at ' + at.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }) + (formatShortDate(at) !== formatShortDate(new Date()) ? ' on ' + formatShortDate(at) : '') : '';
+  // Review P3-5: unsaved edits in the open meal are lost when it goes back; the question says so.
+  const dirty = typeof doorMenuDraftIsDirty === 'function' && doorMenuDraftIsDirty();
+  const ok = await doorAsk({ title: 'Undo the last save?',
+    lines: [mealLabel + ' goes back to \u201C' + (e.before[''] || '\u2014') + '\u201D, as it was before the save' + whenWords + (e.by ? ' by ' + e.by : '') + '.']
+      .concat(dirty ? ['Your changes to this meal that are not saved yet will be lost.'] : [])
+      .concat(['Earlier saves stay. DOOR keeps copies for the newest ' + DOOR_CHANGE_LOG_COPIES + ' changes.']),
+    goLabel: 'Undo it', cancelLabel: 'Keep it' });
+  if (!ok || mcMenuEditKey !== editKey) return false;
+  // Read again: the question waited for an answer and a menu sync may have written meanwhile.
+  const overlay = loadMenuBaseOverlay();
+  if (doorMealSig(doorMealCopy(doorStoredMenuDay(overlay, week, day), period)) !== e.afterSig) {
+    if (typeof showToast === 'function') showToast(mealLabel + ' changed while you were deciding. Nothing was undone.');
+    return false;
+  }
+  const wk = String(week);
+  if (!overlay[wk]) overlay[wk] = {};
+  if (!overlay[wk][day]) overlay[wk][day] = {};
+  const node = overlay[wk][day];
+  doorWriteMealCopy(node, period, e.before);
+  if (e.type === 'revert' && e.original) node[period + '_original'] = e.original;   // a put-back undone keeps its copy again
+  else {
+    const kept = doorSavedOriginal(overlay, wk, day, period);
+    if (kept && doorMealSig(kept.meal) === doorMealSig(e.before)) delete node[period + '_original'];   // back to the original
+  }
+  saveMenuBaseOverlay(overlay);
+  const log = loadChangeLog();
+  const idx = log.findIndex(x => x && x.id === e.id && x.timestamp === e.timestamp);
+  if (idx >= 0) log.splice(idx, 1);   // undone once only
+  log.unshift({ id: Date.now(), timestamp: new Date().toISOString(), site: getSelectedSite(), type: 'undo', undid: e.type,
+    description: 'last save of ' + mealLabel, by: (typeof getOperatorName === 'function') ? getOperatorName() : '' });
+  saveChangeLog(log);
+  closeMenuEdit(true);
+  renderMenuConfig();
+  publishAndSync('menu change undone');
+  if (typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(week, day, period, 'Undid the last save: \u201C' + (e.before[''] || '\u2014') + '\u201D.');
+  return true;
 }
 // Draft protection belongs to the editor, not the saved menu or publication state.
 var _doorMenuDraftBaseline = null;
@@ -24844,6 +25183,16 @@ function doorSetSaveStatus(text, refused) {
   if (!el) return;
   el.textContent = text || '';
   el.style.color = refused ? 'var(--warn-ink, #92400e)' : 'var(--ok-ink, #065f46)';
+  // B1: a line that says it is sending waits for its own send, or a later one, to end (doorResolveSaveStatus).
+  if (el.dataset) {
+    const sending = /Sending to the kitchen/.test(text || '');
+    el.dataset.sending = sending ? '1' : ''; el.dataset.saved = text || '';
+    el.dataset.awaitSeq = String(typeof _doorSendSeq !== 'undefined' ? _doorSendSeq : 0);
+    el.dataset.meal = (typeof mcMenuEditKey !== 'undefined' && mcMenuEditKey) || '';
+    // A send that already ended (it was quick) resolves the line at once.
+    const last = typeof _doorLastSendOutcome !== 'undefined' ? _doorLastSendOutcome : null;
+    if (sending && last && Number.isFinite(last.seq) && last.seq >= Number(el.dataset.awaitSeq) && typeof doorResolveSaveStatus === 'function') doorResolveSaveStatus(last);
+  }
 }
 // S5a: after a save the meal stays open; the line says when it was saved and whether it was sent.
 var _doorReopenAfterSave = false;
@@ -24858,8 +25207,12 @@ function doorStayOnSavedMeal(week, day, period, message) {
     renderSlots(); updateSlotSummary();
   }
   if (message && typeof showToast === 'function') showToast(message);   // re-review P3: placed above the footer, now on screen
+  // B1 review (P3-4): every save that started a send (Just on, a special meal, the first version, Undo the last save)
+  // shows Sending, and the line resolves when the send ends.
+  if (message && !/Sending to the kitchen|this computer only|Not sent|Offline/.test(message) &&
+      typeof _doorSendSeqAt !== 'undefined' && _doorSendSeqAt && Date.now() - _doorSendSeqAt < 3000) message = message + ' Sending to the kitchen\u2026';
   const t = new Date().toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
-  doorSetSaveStatus((message || 'Saved.') + ' · ' + t, /this computer only|Not sent/.test(message || ''));
+  doorSetSaveStatus((message || 'Saved.') + ' · ' + t, /this computer only|Not sent|Offline/.test(message || ''));
 }
 function closeMenuEdit(savedOrDiscarded) {
   if (!savedOrDiscarded && doorMenuDraftIsDirty()) { doorMenuDraftLeave(() => closeMenuEdit(true)); return; }
@@ -24951,7 +25304,13 @@ function openMenuEdit(week, day, period) {
   // Reset to Original is offered when there is something to put back: the meal's saved copy (2026-10-19) or a legacy edit.
   const savedOriginal = dayData[period + '_original'];
   const revertBtn = document.getElementById('mc-menu-revert-btn');
-  if (revertBtn) revertBtn.style.display = (existing || (savedOriginal && typeof savedOriginal === 'object')) ? 'inline-flex' : 'none';
+  // B3: the first-version restore sits under the more menu; Undo the last save is offered when this meal has a saved change.
+  const moreEl = document.getElementById('mc-menu-more');
+  const hasFirst = !!(existing || (savedOriginal && typeof savedOriginal === 'object'));
+  if (revertBtn) revertBtn.style.display = hasFirst ? 'inline-flex' : 'none';
+  if (moreEl) { moreEl.style.display = hasFirst ? 'inline-block' : 'none'; moreEl.open = false; }
+  const undoSaveBtn = document.getElementById('mc-menu-undo-save-btn');
+  if (undoSaveBtn) undoSaveBtn.style.display = (typeof doorLastSaveFor === 'function' && doorLastSaveFor(week, day, period)) ? 'inline-flex' : 'none';
 
   // Initialise slots
   initSlotState();
@@ -25140,7 +25499,8 @@ function appendChangeLog(entry, opts) {
 async function revertLastChange() {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   const log = loadChangeLog();
-  if (!log.length) { alert('No changes to undo.'); return; }
+  // B3 (2026-11-29, friction log 36): DOOR's own dialog, never a browser alert.
+  if (!log.length) { await doorAsk({ title: 'Nothing to undo', lines: ['There are no menu changes on this computer to undo.'], cancelLabel: 'Close', goLabel: 'OK' }); return; }
 
   const last = log[0];
   let description = '';
@@ -25152,9 +25512,23 @@ async function revertLastChange() {
   } else if (last.type === 'special_meal') {
     description = `special meal "${last.specialName}" on ${last.date} ${last.period}`;
   } else if (last.type === 'one_date') {
-    alert('The last change is a one-date change for ' + (last.date || 'one date') + '. Take it back with Revert on the Active Swaps banner.'); return;
+    // B3: a one-date change is undone here too, by the same Revert the Active Swaps banner uses.
+    const swapKey = (last.date || '') + '-' + (last.period || '');
+    const d = last.date ? new Date(last.date + 'T12:00:00') : null;
+    const when = d && !isNaN(d) ? formatShortDate(d) : (last.date || 'one date');
+    const exists = !!loadMealSwaps()[swapKey];
+    if (!exists) { await doorAsk({ title: 'Already taken back', lines: ['The one-date change for ' + when + ' (' + (last.period || '') + ') is no longer on the menu.'], cancelLabel: 'Close', goLabel: 'OK' }); return; }
+    if (!(await doorAsk({ title: 'Undo last change', lines: ['The last change is a one-date change for ' + when + ' (' + (last.period || '') + '): \u201C' + (last.newName || '\u2014') + '\u201D.', 'Undo it? The every-week meal is served that day.'],
+        goLabel: 'Undo it', cancelLabel: 'Go back' }))) return;
+    if (!loadMealSwaps()[swapKey]) return;   // read again: the question waited for an answer
+    revertSwapFromBanner(swapKey);
+    log.shift();
+    log.unshift({ id: Date.now(), timestamp: new Date().toISOString(), site: getSelectedSite(), type: 'undo', undid: 'one_date', description: 'one-date change for ' + when });
+    saveChangeLog(log);
+    renderMenuConfig();
+    return;
   } else {
-    alert('Cannot undo this type of entry.'); return;
+    await doorAsk({ title: 'Can\u2019t undo this change', lines: ['DOOR can\u2019t undo this kind of change from here.'], cancelLabel: 'Close', goLabel: 'OK' }); return;
   }
 
   // A meal change goes back to the meal as it was before that change, from the copy the change log keeps with it
@@ -27739,6 +28113,8 @@ initDynamic();
 
     // A deep link into the menu editor waits for these two (applyHashRoute).
     _doorBootMenuSync = Promise.allSettled([_overlaySync, _currentSync]);
+    // B2: what was drawn at load from this computer copy is drawn again from the menu the sync brought.
+    _doorBootMenuSync.then(() => { try { doorRefreshAfterBootSync(); } catch (e) { console.warn('[DOOR] refresh after the boot menu sync:', e); } });
 
     // Hydration gate: arm _ghHydrated after boot fetches have had time to settle, or 5s fallback.
     Promise.allSettled([

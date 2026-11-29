@@ -91,10 +91,12 @@ try {
     renderMenuConfig();
     if (typeof renderSwapsBanner === 'function') renderSwapsBanner();
     const list = (document.getElementById('mc-swaps-list') || {}).innerHTML || '';
+    // Re-pinned 2026-11-29 (B3): Undo Last asks in DOOR's dialog and undoes a one-date change with Undo it (it pointed
+    // to Revert in a browser alert). Going back here keeps the change, so the checks after this one still see it.
     let alerted = '';
-    const was = window.alert; window.alert = (m) => { alerted = m; };
+    const was = window.doorAsk; window.doorAsk = async (o) => { alerted = (o.lines || []).join(' ') + ' [' + o.goLabel + ']'; return false; };
     await revertLastChange();
-    window.alert = was;
+    window.doorAsk = was;
     renderChangeLog();
     const log = (document.getElementById('mc-log-entries') || {}).textContent || '';
     return { oneDate: entry && entry._oneDate, sameName: entry && entry.specialName === getMenuData()['3'].MONDAY.dinner,
@@ -102,7 +104,7 @@ try {
   });
   check('a one-date change that keeps the meal name is listed in Active Swaps with its Revert', tick.oneDate === true && tick.sameName && tick.listed, tick);
   check('a one-date change is never reported as an unpaired swap', !tick.unpaired, tick);
-  check('Undo Last points to Revert for a one-date change, and the change log names it', /Revert on the Active Swaps banner/.test(tick.alerted) && /One-date change/.test(tick.log), tick);
+  check('Undo Last offers Undo it for a one-date change, and the change log names it', /one-date change/.test(tick.alerted) && /\[Undo it\]/.test(tick.alerted) && /One-date change/.test(tick.log), tick);
   check('the saved line for a one-date change is not shown as a warning', !tick.amber, tick);
 
   // 3. Refused: breakfast; a date with a special meal; a date with a swap.

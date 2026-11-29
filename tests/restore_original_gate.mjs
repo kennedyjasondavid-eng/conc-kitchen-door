@@ -230,7 +230,9 @@ test('3. the banner, Edit Menu and Edit Flags keep the copy; a later change keep
   load(S, publish(S));
   await makeBox(S).revertMenuEdit();
   const q = S.asked.at(-1);
-  assert.equal(q.title, 'Put back the original?');   // re-pinned 2026-11-19 (Edit Menu redesign S5a): the button and its question say Put back the original
+  // Re-pinned 2026-11-29 (B3): the restore to before the first change moved under the more menu as Put back the first
+  // version; the footer button is now Undo the last save (the last save only).
+  assert.equal(q.title, 'Put back the first version?');
   assert.match(q.lines[0], /^“Beef Burger, Side Salad” goes back to “Caribbean Chicken Curry, Naan”, as it was before it was changed/, q.lines[0]);
   assert.equal(reads(mealOf(S)), reads(ORIGINAL), 'Reset puts the whole meal back');
   assert.ok(S.published.includes('menu meal reset'), 'and sends it');
@@ -246,7 +248,8 @@ test('3. the banner, Edit Menu and Edit Flags keep the copy; a later change keep
   editFlags(F, ticksOn(ORIGINAL));
   assert.equal(F.overlay[W][D][P + '_original'], undefined, 'back to the original by hand: no copy left');
   // Reset to Original is offered when the meal has a copy.
-  assert.match(fn('openMenuEdit'), /const savedOriginal = dayData\[period \+ '_original'\];[\s\S]{0,200}revertBtn\.style\.display = \(existing \|\| \(savedOriginal && typeof savedOriginal === 'object'\)\)/);
+  // Re-pinned 2026-11-29 (B3): the first-version button (under the more menu) shows on the same condition, through hasFirst.
+  assert.match(fn('openMenuEdit'), /const savedOriginal = dayData\[period \+ '_original'\];[\s\S]{0,400}const hasFirst = !!\(existing \|\| \(savedOriginal && typeof savedOriginal === 'object'\)\);\n  if \(revertBtn\) revertBtn\.style\.display = hasFirst/);
 });
 
 test('4. ↩ Undo Last undoes only the latest change, from the copy saved with it', async () => {

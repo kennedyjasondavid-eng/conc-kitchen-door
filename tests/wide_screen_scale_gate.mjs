@@ -45,5 +45,6 @@ test('WS-4 review fold: chart events are divided by the zoom, and the chart area
   assert.equal((html.match(/doorNewChart\(ctx, \{/g) || []).length, 6);
 });
 test('WS-5 review fold: the side panel starts at the header edge under the zoom', () => {
-  assert.match(html, /Math\.ceil\(top\.getBoundingClientRect\(\)\.height \/ doorScreenScale\(\)\)/);
+  // Re-pinned 2026-11-29 (B1): the header's bottom edge (the delivery strip can sit above it), still exact under the zoom.
+  assert.match(html, /Math\.ceil\(Math\.max\(0, top\.getBoundingClientRect\(\)\.bottom\) \/ doorScreenScale\(\)\)/);
 });

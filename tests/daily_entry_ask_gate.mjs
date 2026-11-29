@@ -43,7 +43,7 @@ const ASKS = {
   // batchResolveCompliance retired 2026-11-22 (compliance C1): it wrote what batchConfirmCompliance writes; one batch action.
   reopenComplianceItem: 1,
   goHome: 1,   // re-pinned 2026-11-19 (S6c): the Leave Edit Menu question went with Edit mode
-  revertLastChange: 1,
+  revertLastChange: 5,   // re-pinned 2026-11-29 (B3): its browser alerts became doorAsk answers (nothing to undo, a one-date change, …)
   commitIntakeQueue: 1,
   saveDirectFromForm: 2,
 };
