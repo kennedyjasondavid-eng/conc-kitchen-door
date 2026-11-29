@@ -974,7 +974,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.156';
+const DOOR_APP_VERSION = 'v31-standard.157';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2270,7 +2270,15 @@ function updateCODEXBadge() {
           <div id="mc-footer-summary" style="color:var(--text-2, var(--muted));"></div>
           <div id="mc-footer-status" role="status" style="font-weight:600;"></div>
         </div>
-        <button class="btn btn-ghost btn-sm" onclick="revertMenuEdit()" id="mc-menu-revert-btn" style="display:none;">Put back the original</button>
+        <!-- B3 (HOUSE walkthrough fix plan, 2026-11-29): Undo my last save puts back the meal as it was before the last save
+             of it; the first-version restore lives under the more menu. -->
+        <button class="btn btn-ghost btn-sm" onclick="undoMyLastSave()" id="mc-menu-undo-save-btn" style="display:none;">Undo my last save</button>
+        <details id="mc-menu-more" class="mc-menu-more" style="display:none;position:relative;">
+          <summary class="btn btn-ghost btn-sm" aria-label="More choices for this meal" title="More" style="list-style:none;cursor:pointer;">&#x22EF;</summary>
+          <div style="position:absolute;right:0;bottom:calc(100% + 6px);z-index:60;background:var(--paper);border:1px solid var(--border);border-radius:8px;padding:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);min-width:220px;">
+            <button class="btn btn-ghost btn-sm" onclick="this.closest('details').open=false;revertMenuEdit()" id="mc-menu-revert-btn" style="width:100%;justify-content:flex-start;">Put back the first version</button>
+          </div>
+        </details>
         <button class="btn btn-primary btn-sm" id="mc-menu-save-btn" onclick="saveMenuEdit()">Save</button>
       </div>
       <style>
@@ -24914,7 +24922,7 @@ async function revertMenuEdit() {
   const currentName = (existing && existing.name) || dayData[period] || '—';
   const origName = kept ? (kept.meal[''] || '—') : (dayData[period] || '—');
   const ok = await doorAsk({
-    title: 'Put back the original?',
+    title: 'Put back the first version?',
     lines: ['“' + currentName + '” goes back to “' + origName + '”' + (kept ? ', ' + doorSavedOriginalWhen(kept) : '') + '.'],
     cancelLabel: 'Keep it', goLabel: 'Put it back'
   });
@@ -24936,6 +24944,76 @@ async function revertMenuEdit() {
   renderMenuConfig();
   if (done) publishAndSync('menu meal reset');
   if (done && typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(week, day, period, 'Put back the original: “' + (done.kept.meal[''] || origName) + '”.');   // S5a review fold P3-1
+}
+// B3 (HOUSE walkthrough fix plan, 2026-11-29; friction log 37): Undo my last save. Put back the original restored the
+// meal as it was before its FIRST change (Oct 30, by Jason), losing every later save too. This puts back the meal as it
+// was before the last save of it, from the copy the change log keeps (before, afterSig), and refuses as Undo Last does
+// when the meal has changed since. The newest DOOR_CHANGE_LOG_COPIES entries keep their copies.
+function doorLastSaveFor(week, day, period) {
+  let log = [];
+  try { log = loadChangeLog(); } catch (e) { return null; }
+  for (let i = 0; i < log.length; i++) {
+    const e = log[i];
+    if (!e || String(e.week) !== String(week) || e.day !== day || e.period !== period) continue;
+    if ((e.type === 'permanent_edit' || e.type === 'revert') && e.before && e.afterSig) return { entry: e, index: i };
+    return null;   // the newest change to this meal kept no copy
+  }
+  return null;
+}
+async function undoMyLastSave() {
+  if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
+  if (!mcMenuEditKey) return false;
+  const editKey = mcMenuEditKey;
+  const [week, day, period] = editKey.split('-');
+  const mealLabel = 'Wk' + week + ' ' + dayLabel(day) + ' ' + period;
+  const found = doorLastSaveFor(week, day, period);
+  if (!found) {
+    await doorAsk({ title: 'Can\u2019t undo the last save', lines: ['DOOR has no copy of ' + mealLabel + ' from before its last save. DOOR keeps copies for the newest ' + DOOR_CHANGE_LOG_COPIES + ' changes only.'],
+      cancelLabel: 'Close', goLabel: 'OK' });
+    return false;
+  }
+  const e = found.entry;
+  const now = doorMealCopy(doorStoredMenuDay(loadMenuBaseOverlay(), week, day), period);
+  if (doorMealSig(now) !== e.afterSig) {
+    await doorAsk({ title: 'Can\u2019t undo the last save', lines: [mealLabel + ' has changed since its last save (on another computer, or by another change), so DOOR won\u2019t undo it. Change it here, or put back the first version from the \u22EF menu.'],
+      cancelLabel: 'Close', goLabel: 'OK' });
+    return false;
+  }
+  const at = e.timestamp ? new Date(e.timestamp) : null;
+  const whenWords = at && !isNaN(at) ? ' at ' + at.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }) + (formatShortDate(at) !== formatShortDate(new Date()) ? ' on ' + formatShortDate(at) : '') : '';
+  const ok = await doorAsk({ title: 'Undo my last save?',
+    lines: [mealLabel + ' goes back to \u201C' + (e.before[''] || '\u2014') + '\u201D, as it was before the save' + whenWords + (e.by ? ' by ' + e.by : '') + '.',
+      'Earlier saves stay. DOOR keeps copies for the newest ' + DOOR_CHANGE_LOG_COPIES + ' changes.'],
+    goLabel: 'Undo it', cancelLabel: 'Keep it' });
+  if (!ok || mcMenuEditKey !== editKey) return false;
+  // Read again: the question waited for an answer and a menu sync may have written meanwhile.
+  const overlay = loadMenuBaseOverlay();
+  if (doorMealSig(doorMealCopy(doorStoredMenuDay(overlay, week, day), period)) !== e.afterSig) {
+    if (typeof showToast === 'function') showToast(mealLabel + ' changed while you were deciding. Nothing was undone.');
+    return false;
+  }
+  const wk = String(week);
+  if (!overlay[wk]) overlay[wk] = {};
+  if (!overlay[wk][day]) overlay[wk][day] = {};
+  const node = overlay[wk][day];
+  doorWriteMealCopy(node, period, e.before);
+  if (e.type === 'revert' && e.original) node[period + '_original'] = e.original;   // a put-back undone keeps its copy again
+  else {
+    const kept = doorSavedOriginal(overlay, wk, day, period);
+    if (kept && doorMealSig(kept.meal) === doorMealSig(e.before)) delete node[period + '_original'];   // back to the original
+  }
+  saveMenuBaseOverlay(overlay);
+  const log = loadChangeLog();
+  const idx = log.findIndex(x => x && x.id === e.id && x.timestamp === e.timestamp);
+  if (idx >= 0) log.splice(idx, 1);   // undone once only
+  log.unshift({ id: Date.now(), timestamp: new Date().toISOString(), site: getSelectedSite(), type: 'undo', undid: e.type,
+    description: 'last save of ' + mealLabel, by: (typeof getOperatorName === 'function') ? getOperatorName() : '' });
+  saveChangeLog(log);
+  closeMenuEdit(true);
+  renderMenuConfig();
+  publishAndSync('menu change undone');
+  if (typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(week, day, period, 'Undid the last save: \u201C' + (e.before[''] || '\u2014') + '\u201D.');
+  return true;
 }
 // Draft protection belongs to the editor, not the saved menu or publication state.
 var _doorMenuDraftBaseline = null;
@@ -25125,7 +25203,13 @@ function openMenuEdit(week, day, period) {
   // Reset to Original is offered when there is something to put back: the meal's saved copy (2026-10-19) or a legacy edit.
   const savedOriginal = dayData[period + '_original'];
   const revertBtn = document.getElementById('mc-menu-revert-btn');
-  if (revertBtn) revertBtn.style.display = (existing || (savedOriginal && typeof savedOriginal === 'object')) ? 'inline-flex' : 'none';
+  // B3: the first-version restore sits under the more menu; Undo my last save is offered when this meal has a saved change.
+  const moreEl = document.getElementById('mc-menu-more');
+  const hasFirst = !!(existing || (savedOriginal && typeof savedOriginal === 'object'));
+  if (revertBtn) revertBtn.style.display = hasFirst ? 'inline-flex' : 'none';
+  if (moreEl) { moreEl.style.display = hasFirst ? 'inline-block' : 'none'; moreEl.open = false; }
+  const undoSaveBtn = document.getElementById('mc-menu-undo-save-btn');
+  if (undoSaveBtn) undoSaveBtn.style.display = (typeof doorLastSaveFor === 'function' && doorLastSaveFor(week, day, period)) ? 'inline-flex' : 'none';
 
   // Initialise slots
   initSlotState();
@@ -25314,7 +25398,8 @@ function appendChangeLog(entry, opts) {
 async function revertLastChange() {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   const log = loadChangeLog();
-  if (!log.length) { alert('No changes to undo.'); return; }
+  // B3 (2026-11-29, friction log 36): DOOR's own dialog, never a browser alert.
+  if (!log.length) { await doorAsk({ title: 'Nothing to undo', lines: ['There are no menu changes on this computer to undo.'], cancelLabel: 'Close', goLabel: 'OK' }); return; }
 
   const last = log[0];
   let description = '';
@@ -25326,9 +25411,23 @@ async function revertLastChange() {
   } else if (last.type === 'special_meal') {
     description = `special meal "${last.specialName}" on ${last.date} ${last.period}`;
   } else if (last.type === 'one_date') {
-    alert('The last change is a one-date change for ' + (last.date || 'one date') + '. Take it back with Revert on the Active Swaps banner.'); return;
+    // B3: a one-date change is undone here too, by the same Revert the Active Swaps banner uses.
+    const swapKey = (last.date || '') + '-' + (last.period || '');
+    const d = last.date ? new Date(last.date + 'T12:00:00') : null;
+    const when = d && !isNaN(d) ? formatShortDate(d) : (last.date || 'one date');
+    const exists = !!loadMealSwaps()[swapKey];
+    if (!exists) { await doorAsk({ title: 'Already taken back', lines: ['The one-date change for ' + when + ' (' + (last.period || '') + ') is no longer on the menu.'], cancelLabel: 'Close', goLabel: 'OK' }); return; }
+    if (!(await doorAsk({ title: 'Undo last change', lines: ['The last change is a one-date change for ' + when + ' (' + (last.period || '') + '): \u201C' + (last.newName || '\u2014') + '\u201D.', 'Undo it? The every-week meal is served that day.'],
+        goLabel: 'Undo it', cancelLabel: 'Go back' }))) return;
+    if (!loadMealSwaps()[swapKey]) return;   // read again: the question waited for an answer
+    revertSwapFromBanner(swapKey);
+    log.shift();
+    log.unshift({ id: Date.now(), timestamp: new Date().toISOString(), site: getSelectedSite(), type: 'undo', undid: 'one_date', description: 'one-date change for ' + when });
+    saveChangeLog(log);
+    renderMenuConfig();
+    return;
   } else {
-    alert('Cannot undo this type of entry.'); return;
+    await doorAsk({ title: 'Can\u2019t undo this change', lines: ['DOOR can\u2019t undo this kind of change from here.'], cancelLabel: 'Close', goLabel: 'OK' }); return;
   }
 
   // A meal change goes back to the meal as it was before that change, from the copy the change log keeps with it

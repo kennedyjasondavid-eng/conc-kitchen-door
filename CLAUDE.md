@@ -53,6 +53,21 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — Undo my last save; ↩ Undo Last asks in DOOR's dialog (B3, `v31-standard.157`)
+HOUSE walkthrough fix plan §4 B3 (friction log 36, 37).
+- **Undo my last save** (`undoMyLastSave`, `doorLastSaveFor`; footer `#mc-menu-undo-save-btn`): puts back the meal as it was
+  before its last save, from the change log's `before` copy, not as it was before its first change (Put back the original
+  lost Mat's changes too). Shown when the newest change to the meal kept a copy; refuses, saying why, when the meal has
+  changed since (`afterSig`, as ↩ Undo Last does) or no copy is kept (DOOR keeps copies for the newest 10). The entry is
+  taken out of the log once undone and an `undo` entry is written; the meal stays open.
+- **The first version** moves under the footer's ⋯ menu (`#mc-menu-more`): **Put back the first version** (`revertMenuEdit`,
+  question "Put back the first version?").
+- **↩ Undo Last** (`revertLastChange`) uses DOOR's dialog for every answer (no browser alert), and a one-date change is undone
+  there with **Undo it** (`revertSwapFromBanner`, the Active Swaps Revert).
+- **Gate:** browser `tests/browser/undo_last_save_b3.mjs` (16 at 1280 and 390 px, in CI); on `main` `8f0e68f` it stops at the
+  first check (no Undo my last save). Re-pinned with dated notes: `restore_original_gate` (the question and the button's
+  condition), `save_in_view_s5a_gate` (the footer buttons).
+
 ## Recent (2026-11-29) — what DOOR draws at load is drawn again after the kitchen's menu arrives (B2, `v31-standard.156`)
 HOUSE walkthrough fix plan §4 B2 (friction log 1, 2). `MEAL_DATA` is worked out at load from this computer's copy of the
 menu, before the boot sync brings the kitchen's, so a fresh computer showed an older lunch in the sidebar and today's
