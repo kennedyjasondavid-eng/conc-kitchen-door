@@ -22091,6 +22091,7 @@ const DOOR_PLATE_CARDS = [
 const DOOR_SLOT_KITCHEN_LABEL = {
   main: 'Main dish', starch: 'Side (starch)', vegside: 'Vegetable side', xtra: 'Also served', extras: 'Event name, if any',
   veganalt: 'Vegan main', vegextras: 'Only on the vegan plate', mainalt: 'Halal main', halalextras: 'Only on the halal plate', noporkalt: 'No-pork main',
+  plate: 'On the plate but no dish names it',   // A3a review fold (P3): the A10 clash banner names it
 };
 
 // Recipe-attach S1 (2026-08-18): the shown dish text for a slot. A slot may carry a
@@ -22500,8 +22501,10 @@ function doorMainKeepsMealTicks(slots, mealFlags) {
     const s = slots && slots[id];
     if (!s || !s.flags) return;
     let copy = null;
+    // A3a review fold (P2-1): meal marks too. A stale Halal-certified mark on a box would otherwise mark the meal halal
+    // certified at Save with no question, and halal residents would lose their plate.
     (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(d => {
-      if (!d.mealLevel && s.flags[d.key] === true && mf[d.key] !== true) { copy = copy || { ...s.flags }; delete copy[d.key]; }
+      if (s.flags[d.key] === true && mf[d.key] !== true) { copy = copy || { ...s.flags }; delete copy[d.key]; }
     });
     if (copy) s.flags = copy;
   });
@@ -22517,7 +22520,7 @@ function doorEditorPlateBoxFlags() {
 
 function _restoreSlotSnapshot(slots) {
   if (!slots || typeof slots !== 'object') return false;
-  const keys = Object.keys(slots);
+  const keys = Object.keys(slots).filter(k => k !== 'plate');   // A3a review fold (P3): a plate box alone holds no dish
   if (!keys.length) return false;
   keys.forEach(id => {
     const val = slots[id];
@@ -24532,7 +24535,9 @@ function openMenuEdit(week, day, period) {
   const initFlags = (existing && existing.flags) ? existing.flags : (dayData[period + '_flags'] || {});
   // A3a: a meal saved with a plate box opens with it; one saved before opens with the meal ticks no box holds.
   const _plateSaved = _mcSlotsBlockPresent && savedSlots && savedSlots.plate && savedSlots.plate.flags ? savedSlots.plate.flags : null;
-  renderEditFlagGrid(initFlags, _plateSaved || (typeof doorPlateBoxFor === 'function' ? doorPlateBoxFor(initFlags, MEAL_SLOT_STATE) : null) || {});
+  // Review fold (P2-2): with the meal ticks no box holds as well, so a saved plate box out of step with the meal (an A10
+  // merge takes ticks one by one and boxes whole) never hides a meal tick from Save.
+  renderEditFlagGrid(initFlags, Object.assign({}, _plateSaved || {}, (typeof doorPlateBoxFor === 'function' ? doorPlateBoxFor(initFlags, MEAL_SLOT_STATE) : null) || {}));
 
   // D1: one meal-level line in the header when the dishes came from the menu text.
   if (legacyEl) legacyEl.innerHTML = doorLegacySlotNoticeHTML(_mcSlotsBlockPresent);

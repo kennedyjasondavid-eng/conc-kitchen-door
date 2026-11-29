@@ -41,7 +41,7 @@ try {
   const census = await p.evaluate(() => {
     const out = { meals: 0, lost: [], added: [], plateMismatch: [], mainCarries: [] };
     const marks = new Set(FLAG_DEFS.filter((d) => d.mealLevel).map((d) => d.key));
-    for (const wk of ['1', '2', '3', '4']) for (const day of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const per of ['lunch', 'dinner']) {
+    for (const wk of ['1', '2', '3', '4']) for (const day of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const per of ['breakfast', 'lunch', 'dinner']) {
       const d = (getMenuData()[wk] || {})[day]; if (!d || !d[per]) continue;
       out.meals++;
       const stored = d[per + '_flags'] || {};
@@ -64,11 +64,11 @@ try {
     }
     return out;
   });
-  check('1a census: what Save would write loses no allergen on any published lunch or dinner (' + census.meals + ' meals)', census.meals >= 50 && census.lost.length === 0, census.lost);
-  // Two additions predate A3a and are left for their own slices: Wk1 TUE dinner opens with the Halal-certified default
-  // (meat, no pork, the mark never set), and Wk2 SUN dinner gains Turkey from its halal box (DOOR CLAUDE.md, 2026-11-20).
-  const KNOWN = ['1 TUE dinner halalCertifiedMeat', '2 SUN dinner hasTurkey'];
-  check('1b census: and adds none but the two known older ones', census.added.every((x) => KNOWN.indexOf(x) >= 0), census.added);
+  check('1a census: what Save would write loses no allergen on any published meal (' + census.meals + ' meals)', census.meals >= 50 && census.lost.length === 0, census.lost);
+  // Additions that predate A3a, left for their own slices (review fold: checked on the base build): Wk2 SUN dinner gains
+  // Turkey from its halal box (DOOR CLAUDE.md, 2026-11-20), and the Saturday breakfasts gain Carb-swap from their words.
+  const KNOWN = ['2 SUN dinner hasTurkey', '1 SAT breakfast isCarb', '2 SAT breakfast isCarb', '3 SAT breakfast isCarb', '4 SAT breakfast isCarb'];
+  check('1b census: and adds none but the known older ones', census.added.every((x) => KNOWN.indexOf(x) >= 0), census.added);
   check('2a the plate box opens with exactly the meal ticks no dish box holds', census.plateMismatch.length === 0, census.plateMismatch);
   check('2b no dish box holds an allergen the meal does not carry', census.mainCarries.length === 0, census.mainCarries);
   // 3. the plate box round trip, on a made-up meal
@@ -97,6 +97,23 @@ try {
   check('3a a tick in the plate box is saved there and in the meal line, not on the main', r3.after.plate && r3.after.plate.flags.hasSesame === true && r3.after.flags.hasSesame === true && !r3.after.main.hasSesame, r3.after);
   check('3b the meal reopens with it in the plate box', r3.reopened === true, r3.reopened);
   check('3c taken out and answered Take them off, it leaves the plate box and the line', !r3.off.plate && r3.off.flags.hasSesame !== true && r3.off.flags.hasBeans === true, r3.off);
+  // 5 (review fold P2-1, P2-2): a stale meal mark on a box stays off; a saved plate box out of step with the meal hides no tick
+  const r5 = await p.evaluate(() => {
+    const o = loadMenuBaseOverlay();
+    o['4'].TUESDAY = Object.assign({}, o['4'].TUESDAY || {}, {
+      dinner: 'Beef Stew, Rice', dinner_veg: 'Bean Stew, Rice', dinner_sides: 'Rice', dinner_mainItem: 'Beef Stew',
+      dinner_flags: { hasBeef: true, hasDairy: true, hasPork: false, halalCertifiedMeat: false },
+      dinner_slots: { main: { manual: 'Beef Stew', flags: { hasBeef: true, halalCertifiedMeat: true }, declared: true }, starch: { manual: 'Rice', flags: {}, declared: true },
+        plate: { flags: { hasSesame: true } } } });
+    localStorage.setItem('concMenuBase', JSON.stringify(o));
+    openMenuEdit(4, 'TUESDAY', 'dinner');
+    const out = { halal: document.getElementById('mc-edit-flag-halalCertifiedMeat').checked, dairy: document.getElementById('mc-edit-flag-hasDairy').checked,
+      would: doorEditorDraftFlags(doorEditorTickUnion()) };
+    closeMenuEdit(true);
+    return out;
+  });
+  check('5a a stale Halal-certified mark on a box does not mark the meal halal-certified', r5.halal === false && r5.would.halalCertifiedMeat !== true, r5);
+  check('5b a meal tick neither a box nor the saved plate box holds opens in the plate box (Save keeps it)', r5.dairy === true && r5.would.hasDairy === true, r5);
   // 4. a fresh computer
   const p4 = await boot(true);
   const lost4 = await p4.evaluate((m) => {

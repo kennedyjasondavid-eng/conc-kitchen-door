@@ -71,9 +71,14 @@ HOUSE walkthrough fix plan §3 A3a, ruling W1; Jason, 2026-11-29: "Meal-level" (
 - **The one-shot alt-flag sweep is retired** (`sweepAltFlagPollution`, `runAltFlagSweepOnce`, `concAltFlagSweepV1`): on a
   fresh computer it would take off a tick a vegan or halal box holds and no main box holds, plate box ticks included.
 - `doorAllergenRemovals` stays the backstop: taking a tick out of the plate box asks, kept by default.
-- **Gate:** browser `tests/browser/a3a_dish_owns_allergens.mjs` (9, in CI): on all 56 published lunches and dinners what
-  Save would write loses no allergen and adds none but two older ones (Wk1 TUE's Halal-certified default, Wk2 SUN's Turkey
-  from its halal box); the plate box opens with exactly the unheld ticks; a plate tick round trip; a fresh computer loses
+- **Independent review (SHIP WITH FIXES), folded:** P2-1, a stale meal mark on a box (Wk1 TUE dinner's main holds
+  `halalCertifiedMeat`) reached the meal at Save with no question, so a box now drops a meal mark the meal does not carry
+  too; P2-2, a saved plate box out of step with the meal (A10 merges ticks one by one, boxes whole) hid a meal tick, so the
+  plate box opens with the saved box and every unheld meal tick. P3: the A10 clash banner names the box; a plate-only
+  snapshot restores no dishes; the census covers breakfasts.
+- **Gate:** browser `tests/browser/a3a_dish_owns_allergens.mjs` (11, in CI): on every published meal what Save would write
+  loses no allergen and adds none but older ones (Wk2 SUN's Turkey from its halal box, the Saturday breakfasts' Carb-swap);
+  a stale box mark stays off; a saved plate box out of step hides no tick; the plate box opens with exactly the unheld ticks; a plate tick round trip; a fresh computer loses
   no tick. Re-pinned with dated notes (the sweep is gone): `corn_recipe_alignment_gate`, `menu_overlay_newest_wins_gate`,
   `vegan_plate_dishes_gate`, `w1b_safe_side_ticks_gate`, `stale_flags_banner_retired_gate` 3–5, and browser
   `what_changes_s5b` (its expected meal keeps a removal by default, as Save does). No published data moves. Node suite
