@@ -53,6 +53,46 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — a special meal is made in Edit Menu's "Just on <date>" (A8, `v31-standard.154`)
+HOUSE walkthrough fix plan §3 A8 (W5; log 39). The Special Meal editor was a second meal editor with its own boxes, a
+14-allergen grid and no plate questions, so a celebration meal lost flags the regular editor keeps.
+- **Another date** (`#mc-when-date`, `doorJustOnPickDate`): beside Every week / Just on, any lunch or dinner date from
+  today. A date belongs to its own rotation slot (`doorSlotOfDate`, `doorIsoNoon`): Dec 25 2026 is Wk1 FRI, and picking
+  it from another meal opens that slot (unsaved changes asked about first). `doorJustOnTarget` uses the picked date
+  (`_doorJustOnDate`), refusing one that is not the open slot or has passed; A7's lead panel and next turn still apply.
+  Breakfast offers no other date.
+- **Event name** (`#mc-event-name`, `doorSetEventName`, `_doorEventName`), in date mode: with one, `doorSaveJustOn`
+  writes `special_meals.json` (`eventName` in its own field; `specialName` stays the meal line, so EXPO's `_datedMealFor`
+  keeps the meal's parts through `_meal`) and takes the date off the removal list; without one, `meal_swaps.json` as a
+  one-date change (`_oneDate`), as before. Both carry the full `_flagsRaw`; `allergens` now lists every flag that is on
+  (it was the 14-box list).
+- **Removed:** the Special Meal panel and More's Special meal item, `openSpecialMealPanel`, `saveSpecialMeal` (with
+  DISPLACE: Swap two meals moves a meal), the `smSlot*` editor, `buildSm*`, `smMealFlagsRaw`, `doorMealFlagsOf`,
+  `SM_SLOT_STATE`, their allowlist entries and the phone rule's `.mc-special-noauto` exception. **Kept:** the readers
+  (`loadSpecialMeals`, `doorDatedMealFor`, the plating sheet), the Upcoming Special Meals banner (remove, clear expired),
+  `REMOVED_SPECIAL_KEYS`, `SM_ALLERGENS` (the swap banner and Rex's import read it).
+- The draft signature leaves out the date picker and the event name box; an event name counts as a change only in date
+  mode, so picking a date is not an unsaved change, and an event name alone can be saved.
+- **Independent review (SHIP WITH FIXES), folded:** P2-1, dishes written in Every week mode and then a date on another
+  slot picked asked "Save menu changes?", and Save wrote them to the old slot every week; now the dish boxes are carried
+  to the picked date (`doorJustOnPickDate`, `_doorCarriedFrom`, a line says so) and the old slot is untouched. P2-2, an
+  event name typed and then another slot's date picked wrote a special meal for the old date; the name now goes with the
+  pick and is left out of that dirty check. P2-3, Undo Last on a special meal records the removal
+  (`REMOVED_SPECIAL_KEYS`) and sends, as Remove does, so the next sync cannot bring it back. P3: the banner and the change
+  log name the event (escaped); a special meal from Edit Menu is not "allergens unverified" and shows no "(overwrite)"; a
+  refused, past or cleared date clears the pick and says why; `doorRankedRecipeMatches` (no caller) removed.
+- **Gate:** browser `tests/browser/a8_special_meal_just_on.mjs` (25, in CI; the fold's 9 checks red on the pre-fold
+  build `ec2a42b`), red on `main` `64fd66d`: Dec 25 opens Wk1
+  FRI; with an event name the entry is written whole and read by EXPO's real `_datedMealFor` when the EXPO repo is beside
+  DOOR (a copy otherwise); without one it is a one-date change; More has no Special meal; an older special entry still
+  plates and is listed; a past date and breakfast; the every-week meal unchanged; the review cases. Re-pinned with dated notes (checks of the removed editor retired,
+  moved to `doorSaveJustOn` where the behaviour lives): `door-smoke`, `just_on_date_s6a`, `label_unchecked`,
+  `legacy_slot_marker`, `menu_field_freetext`, `menu_page_s6c` (and browser), `other_plates_s8`, `phone_hidden_panels`,
+  `recipe_binding_v7` and `recipe_search_s1` (and `doorRankedRecipeMatches` removed), `recipe_changed_badge`, `site_guard_g1` (and browser), `slot_editor_live_commit`,
+  `slot_swap_whole_meal`, `special_meal_flags`, `swap_revert_reaches`, `w3c_edit_menu_import`, `w3e_slot_commit_ticks`,
+  `yoghurt_swap`.
+- **Found in CI and fixed:** a removal (Undo Last, the banner's remove) is stamped at least 1 ms after the entry it removes (`doorRemovalTimeAfter`), so a computer clock that steps back or runs slow can't leave the special to come back at the next sync. Gate check 8b.
+
 ## Recent (2026-11-29) — "Just on <date>" checks EXPO's lead time (A7 DOOR half, `v31-standard.153`)
 HOUSE walkthrough fix plan §3 A7, W4. HUB's reader (conc-kitchen-hub #83) and EXPO's producer (conc-kitchen-expo #696,
 `RECIPE_LEADS` and the Publish hold) come first. Within F1: DOOR warns and offers a date; how a dish is cooked stays EXPO's.

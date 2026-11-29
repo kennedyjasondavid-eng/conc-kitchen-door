@@ -64,7 +64,7 @@ function ctx(opts = {}) {
     fnBlock('isHubLoaded'), fnBlock('recipeMatchesSlotDef'),
     fnBlock('_hubAllergenResolve'), fnBlock('hubAllergenToFlags'), "const DOOR_NON_CODEX_TICKS = ['hasMushroom', 'hasBeans'];", fnBlock('doorLinkFlags'), /* W3a 2026-11-08 */
     fnBlock('slotAutoSave'), fnBlock('slotKey'), fnBlock('slotSaveManual'),
-    fnBlock('smSlotAutoSave'), fnBlock('smSlotKey'), fnBlock('smSlotSaveManual'),
+    // Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its smSlot* checks are retired (the code is gone).
   ].join('\n\n'), c, { filename: 'index.html#freetext', timeout: 1000 });
   return c;
 }
@@ -92,12 +92,7 @@ test('slotAutoSave never adopts a partial/similar name', () => {
   assert.equal('recipeName' in c.MEAL_SLOT_STATE.main, false, 'not linked to the close match');
 });
 
-test('smSlotAutoSave (Special Meal editor) has the same free-text behavior', () => {
-  const c = ctx({ ddVisible: true });
-  c.smSlotAutoSave('main', 'Vegan Nacho Mix');
-  assert.equal(c.SM_SLOT_STATE.main.manual, 'Vegan Nacho Mix', 'SM editor keeps typed text too');
-  assert.equal('recipeName' in c.SM_SLOT_STATE.main, false);
-});
+// Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its smSlot* checks are retired (the code is gone).
 
 // ── Enter: commit the typed text; never auto-click the top dropdown row ───────────────────
 test('Enter never clicks the top dropdown match — it commits the typed text', () => {
@@ -115,29 +110,18 @@ test('Enter with an exact recipe name still links it', () => {
   assert.equal(c.MEAL_SLOT_STATE.main.recipeName, 'Blackened Fish', 'exact typed name links on Enter');
 });
 
-test('smSlotKey Enter commits typed text without clicking the top row', () => {
-  let rowClicked = false;
-  const row = { click() { rowClicked = true; } };
-  const c = ctx({ ddVisible: true, row, inputValue: 'House Special' });
-  c.smSlotKey({ key: 'Enter', preventDefault() {} }, 'main');
-  assert.equal(rowClicked, false, 'SM editor does not auto-click the top row');
-  assert.equal(c.SM_SLOT_STATE.main.manual, 'House Special');
-});
+// Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its smSlot* checks are retired (the code is gone).
 
 // ── source locks ─────────────────────────────────────────────────────────────────────────
 test('source: dropdown rows keep input focus (mousedown-preventDefault) so a click is not lost', () => {
   assert.ok(fnBlock('slotSearch').includes('onmousedown="event.preventDefault()"'), 'regular dropdown rows preventDefault mousedown');
-  assert.ok(fnBlock('smSlotSearch').includes('onmousedown="event.preventDefault()"'), 'SM dropdown rows preventDefault mousedown');
 });
 
-test('source: slotKey/smSlotKey commit via autosave and never auto-click the top match', () => {
+test('source: slotKey commits via autosave and never auto-click the top match', () => {
   assert.ok(!/first\.click\(\)/.test(fnBlock('slotKey')), 'slotKey no longer auto-clicks the top dropdown row');
   assert.ok(fnBlock('slotKey').includes('slotAutoSave(slotId, inp.value'), 'slotKey commits via slotAutoSave');
-  assert.ok(!/first\.click\(\)/.test(fnBlock('smSlotKey')), 'smSlotKey no longer auto-clicks the top row');
-  assert.ok(fnBlock('smSlotKey').includes('smSlotAutoSave(slotId, inp.value'), 'smSlotKey commits via smSlotAutoSave');
 });
 
 test('source: autosave no longer bails out on an open dropdown (that discarded the typed text)', () => {
   assert.ok(!/dd\.style\.display !== 'none'\) return/.test(fnBlock('slotAutoSave')), 'slotAutoSave commits instead of returning on a visible dropdown');
-  assert.ok(!/dd\.style\.display !== 'none'\) return/.test(fnBlock('smSlotAutoSave')), 'smSlotAutoSave commits instead of returning on a visible dropdown');
 });

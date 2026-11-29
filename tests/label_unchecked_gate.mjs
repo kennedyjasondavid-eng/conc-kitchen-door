@@ -117,9 +117,9 @@ function harness(recipes, residents, menu) {
     fn('doorPlateFacts'), fn('computePlatingData'),   // 2026-11-19 (Edit Menu redesign S2a): the plate facts moved into doorPlateFacts
    
     between('const MEAL_SLOT_DEFS = [', '\n];\n') + '\n];\n', fn('recipeMatchesSlotDef'), fn('doorKeepCapturedFlags'),
-    fn('slotSelect'), fn('slotAutoSave'), fn('smSlotSelect'), fn('_buildSlotSnapshot'), fn('doorMakeLineVersion'),
+    fn('slotSelect'), fn('slotAutoSave'), fn('_buildSlotSnapshot'), fn('doorMakeLineVersion'),
     // review fold (2026-11-18): the name-read dishes, the Special Meal blur, the search preview, the re-save list
-    fn('doorSplitDishes'), fn('smSlotAutoSave'), fn('_allergenPreview'),
+    fn('doorSplitDishes'), fn('_allergenPreview'),   // 2026-11-29 (A8): smSlotSelect / smSlotAutoSave retired with the Special Meal editor
     'function isHubLoaded() { return true; }'
   ].join('\n'), c, { filename: 'index.html#label-unchecked', timeout: 30000 });
   return c;
@@ -144,8 +144,7 @@ test('linking a recipe not checked sets no flags and marks the slot; a checked o
   assert.equal(c.SLOT_HELD.vegside.kind, 'exact');
   c.slotAutoSave('vegside', 'Silk Coconut Yogurt', 'enter');
   assert.equal(c.MEAL_SLOT_STATE.vegside.labelUnchecked, true);
-  c.smSlotSelect('starch', 'Rice Chex');
-  assert.equal(c.SM_SLOT_STATE.starch.labelUnchecked, true);
+  // Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its checks are retired.
   // a line version too
   assert.equal(J(c.doorMakeLineVersion('Rice Chex')).labelUnchecked, true);
   // the saved slots carry the mark; a checked slot gains no key
@@ -198,11 +197,9 @@ test('the editor shows an amber "label not checked" tag and a preview line; Save
   // Re-pinned 2026-11-19 (U2): the badge's Add them button sits between the badge and the label tag.
   assert.match(fn('renderSlotCard'), /\$\{matchBadge\}\$\{changedBtn\}\$\{labelTag\}/);
   assert.match(fn('updateSlotSummary'), /doorLabelUncheckedLinesHTML\(doorUncheckedSlotDishes\(MEAL_SLOT_STATE\)\)/);
-  assert.match(fn('updateSmSlotSummary'), /doorLabelUncheckedLinesHTML\(doorUncheckedSlotDishes\(SM_SLOT_STATE\)\)/);
   assert.match(fn('renderSlots'), /doorRefreshLabelChecks\(MEAL_SLOT_STATE\)/);
-  assert.match(fn('renderSmSlots'), /doorRefreshLabelChecks\(SM_SLOT_STATE\)/);
   // no save path reads the mark to hold or refuse
-  for (const name of ['saveMenuEdit', 'saveSpecialMeal']) assert.doesNotMatch(fn(name).replace(/labelUnchecked\.length\) meals\[key\]\.labelUnchecked = labelUnchecked;/, ''), /labelUnchecked[^\n]*(return|throw|doorAsk)/, name);
+  for (const name of ['saveMenuEdit', 'doorSaveJustOn']) assert.doesNotMatch(fn(name), /labelUnchecked[^\n]*(return|throw|doorAsk)/, name);   // 2026-11-29 (A8): the dated save replaced saveSpecialMeal
 });
 
 // ── 3. the plating sheet ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -400,15 +397,14 @@ test('P3: halal and no-pork plates, the list-only anaphylactic room, anaphTags, 
   assert.deepEqual(J(c.doorLabelCheckNote(R('9301', ['Halal']), 'halal', f)), { note: 'ANAPHYLACTIC: check label: Rice Chex', red: true });
   assert.equal(c.doorResidentAllergenRestricted(R('9302', ['Regular'], { anaphTags: ['soy'] })), true);
   assert.equal(c.doorResidentAllergenRestricted(R('9303', ['Halal', 'Soft Meals'])), false);
-  // smSlotAutoSave marks; the search preview names an unchecked label
-  c.smSlotAutoSave('vegside', 'Silk Coconut Yogurt');
-  assert.equal(c.SM_SLOT_STATE.vegside.labelUnchecked, true);
+  // the search preview names an unchecked label (Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its checks are retired.)
   assert.match(c._allergenPreview(null, true), /label not checked/);
   assert.equal(c._allergenPreview(['Soy (Tofu)'], false).includes('label not checked'), false);
-  for (const site of ['smSlotSearch', 'slotSearch']) assert.match(fn(site), /_allergenPreview\(r\.allergens, typeof doorRecipeLabelUnchecked === 'function' && doorRecipeLabelUnchecked\(r\)\)/, site);
+  for (const site of ['slotSearch']) assert.match(fn(site), /_allergenPreview\(r\.allergens, typeof doorRecipeLabelUnchecked === 'function' && doorRecipeLabelUnchecked\(r\)\)/, site);
   // Rex import, special-meal save, openMenuEdit restore
   assert.match(between('/* DOOR_TESTABLE_CORE_START rex-week */', '/* DOOR_TESTABLE_CORE_END rex-week */'), /doorRecipeLabelUnchecked\(r\)\) s\.labelUnchecked = true/);
-  assert.match(fn('saveSpecialMeal'), /if \(labelUnchecked\.length\) meals\[key\]\.labelUnchecked = labelUnchecked;/);
+  // 2026-11-29 (A8): a dated save carries the slots whole in _meal, each with its own label mark (no separate list)
+  assert.match(fn('doorSaveJustOn'), /_meal: meal/);
   assert.match(fn('openMenuEdit'), /doorMarkLabelUnchecked : \(x => x\)\)\(\{ recipeName, flags: hubAllergenToFlags\(recipe\.allergens\) \}, recipe\)/);
   // the red XLSX row in both note paths
   assert.match(fn('buildDaySheet'), /if \(r\.labelRed\) addRow\(xCell\(r\.rawRestriction, F\.anaph, 'F2DCDC', B\.anaph\)/);

@@ -46,9 +46,9 @@ function harness(recipes, residents, menu) {
     fn('doorPlateFacts'), fn('computePlatingData'),   // 2026-11-19 (Edit Menu redesign S2a): the plate facts moved into doorPlateFacts
    
     between('const MEAL_SLOT_DEFS = [', '\n];\n') + '\n];\n', fn('recipeMatchesSlotDef'), fn('doorKeepCapturedFlags'),
-    fn('slotSelect'), fn('slotAutoSave'), fn('smSlotSelect'), fn('_buildSlotSnapshot'), fn('doorMakeLineVersion'),
+    fn('slotSelect'), fn('slotAutoSave'), /* smSlotSelect retired 2026-11-29 (A8) */ fn('_buildSlotSnapshot'), fn('doorMakeLineVersion'),
     // review fold (2026-11-18): the name-read dishes, the Special Meal blur, the search preview, the re-save list
-    fn('doorSplitDishes'), fn('smSlotAutoSave'), fn('_allergenPreview'),
+    fn('doorSplitDishes'), /* smSlotAutoSave retired 2026-11-29 (A8): the Special Meal editor folded into Just on */ fn('_allergenPreview'),
     'function isHubLoaded() { return true; }'
   ].join('\n'), c, { filename: 'index.html#label-unchecked', timeout: 30000 });
   return c;

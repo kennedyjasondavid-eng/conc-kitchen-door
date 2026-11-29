@@ -178,9 +178,12 @@ test('5. a typed swap brings only its words and ticks; a whole meal under anothe
   assert.equal(r.dinner_halal ?? '', '', 'the sausages\' parts never ride on a burger');
 });
 
-test('6. a special meal that displaces the rotation meal moves the displaced meal whole', () => {
-  const body = fn('saveSpecialMeal');
-  const i = body.indexOf("specialName: origMeal.name || '(rotation meal)'");
-  assert.ok(i >= 0, 'the displace branch');
-  assert.match(body.slice(i, i + 600), /_meal: doorMealCopy\(/, 'the displaced entry carries the whole rotation meal');
+// Re-pinned 2026-11-29 (A8): the Special Meal editor (saveSpecialMeal and its "displace to another date" choice) is
+// folded into Edit Menu's Just on <date>, which writes no displaced entry: the every-week meal is untouched and is
+// served again on its next turn. What stays true: a special meal saved there carries its meal whole.
+test('6. a special meal saved from Just on carries its meal whole', () => {
+  const body = fn('doorSaveJustOn');
+  assert.match(body, /const meal = doorMealCopy\(dayData, period\);/, 'the whole meal, built by the every-week writer');
+  assert.match(body, /_meal: meal/);
+  assert.match(body, /meals\[key\] = entry;/, 'the same entry goes to special_meals.json');
 });

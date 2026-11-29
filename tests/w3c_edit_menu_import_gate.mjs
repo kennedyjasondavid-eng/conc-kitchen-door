@@ -40,7 +40,8 @@ test('3. the import review offers every recipe that fits, after the suggestions,
 
 test('4. the slot box selects its words on focus, and a result is chosen on press anywhere on its row', () => {
   assert.match(html, /onfocus="\$\{_escAttr\('this\.select\(\);' \+ fn \+ 'Search\(/, 'typing replaces the old words');
-  for (const [fn, sel] of [['slotSearch', 'slotSelect'], ['smSlotSearch', 'smSlotSelect']]) {
+  // Re-pinned 2026-11-29 (A8): the Special Meal search (smSlotSearch) is gone with its editor; Edit Menu's remains.
+  for (const [fn, sel] of [['slotSearch', 'slotSelect']]) {
     const body = fnBlock(fn);
     assert.ok(body.includes("onmousedown=\"event.preventDefault();${_escJsAttrCall('" + sel + "'"), fn + ': chosen on press');
     assert.ok(!body.includes("onclick=\"${_escJsAttrCall('" + sel + "'"), fn + ': not on click, which can lose to the box closing');

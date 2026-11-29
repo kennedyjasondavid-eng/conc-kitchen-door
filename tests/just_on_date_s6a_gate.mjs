@@ -51,7 +51,9 @@ test('S6a-3 the entry is a whole moved meal, as Swap Slots writes it, with pork 
   assert.ok(!/saveMenuBaseOverlay\(/.test(w), 'the every-week meal is never written');
   assert.match(w, /saveMealSwaps\(swaps\);/);
   // Review fold: marked as a one-date change, so Active Swaps never hides it as a no-op or calls it an unpaired half.
-  assert.match(w, /_oneDate: true/);
+  // Re-pinned 2026-11-29 (A8): the entry is built once and goes to special_meals.json (with an event name) or, marked
+  // one-date, to meal_swaps.json, so the mark is set on the swap branch.
+  assert.match(w, /entry\._oneDate = true;/);
   assert.match(fn('_isNoopSwap'), /if \(sw && sw\._oneDate\) return false;/);
   assert.match(fn('renderSwapsBanner'), /findOrphanSwaps\(upcomingSwaps\.filter\(\(\[, sw\]\) => !\(sw && sw\._oneDate\)\)\)\)/);
   assert.match(fn('saveMenuEdit'), /const _answers = !_dateMode &&/, 'the answer-only shortcut writes the every-week meal, so not in date mode');

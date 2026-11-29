@@ -61,7 +61,7 @@ try {
       makeSwapPermanentFromBanner: () => makeSwapPermanentFromBanner(swapKey),
       revertMenuEdit: () => revertMenuEdit(), revertSwapFromBanner: () => revertSwapFromBanner(swapKey),
       clearAllSwaps: () => clearAllSwaps(), clearPastSpecials: () => clearPastSpecials(),
-      saveSpecialMeal: () => saveSpecialMeal(), removeSpecialMeal: () => removeSpecialMeal(specialKey), enterSlotSwapMode: () => enterSlotSwapMode(),
+      /* saveSpecialMeal retired 2026-11-29 (A8): a special meal is saved by Edit Menu, guarded through saveMenuEdit */ removeSpecialMeal: () => removeSpecialMeal(specialKey), enterSlotSwapMode: () => enterSlotSwapMode(),
       executeSlotSwap: () => executeSlotSwap({ week: 1, day: 'MONDAY', period: 'lunch' }, { week: 1, day: 'TUESDAY', period: 'lunch' }),
       publishMenuFromConfig: () => publishMenuFromConfig(), doorUsePublishedMenuDays: () => doorUsePublishedMenuDays(), revertLastChange: () => revertLastChange(),
       triggerRexWeekUpload: () => triggerRexWeekUpload(), doorSaveRexWeek: () => doorSaveRexWeek(), triggerMenuUpload: () => triggerMenuUpload(),

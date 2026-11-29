@@ -218,9 +218,7 @@ test('S1j "Link to …?" never offers a refused recipe; the Special Meal search 
   vm.runInContext(fnBlock('doorRecipeSuggestionFor'), c);
   assert.equal(c.doorRecipeSuggestionFor(DEFS.mainalt, 'pork griot'), null);
   assert.equal(c.doorRecipeSuggestionFor(DEFS.main, 'pork griot').recipeName, 'Pork Griot');
-  // Pinned: the Special Meal editor keeps its filter (recipeMatchesSlotDef) and links on a click away as before; only the
-  // shared rank reads words in any order.
-  assert.match(fnBlock('smSlotSearch'), /doorRankedRecipeMatches\(def, q, 6\)/);
-  assert.match(fnBlock('doorRankedRecipeMatches'), /DOOR_RECIPE_DATA\.filter\(r => recipeMatchesSlotDef\(def, r\)\)/);
-  assert.doesNotMatch(fnBlock('smSlotAutoSave'), /doorSlotRefusal|SLOT_HELD/);
+  // Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its smSlot* code is gone.
+  // Re-pinned 2026-11-29 (A8 review P3): doorRankedRecipeMatches is removed (no caller); one search, Edit Menu.
+  assert.ok(!/function doorRankedRecipeMatches\(/.test(html));
 });

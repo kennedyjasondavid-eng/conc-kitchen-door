@@ -124,19 +124,11 @@ test('5. saveMenuEdit commits the live inputs BEFORE it reads state', () => {
   assert.ok(guard >= 0 && guard < commit, 'the standard-menu write guard must still run first');
 });
 
-test('5b. the Special Meal editor gets the same mirror, before it reads state', () => {
-  const body = fnBlock('saveSpecialMeal');
-  const commit = body.indexOf('_commitLiveSmSlotInputs(');
-  const read = body.indexOf('buildSmMealName(');
-  assert.ok(commit >= 0, 'saveSpecialMeal does not commit the live inputs');
-  assert.ok(read >= 0 && commit < read, 'the commit must run before buildSmMealName');
-  const sm = fnBlock('_commitLiveSmSlotInputs');
-  assert.match(sm, /sm-slot-search-/, 'the SM mirror must read the SM inputs');
-  assert.match(sm, /smSlotAutoSave\(/, 'the SM mirror must delegate to smSlotAutoSave');
-});
+// Re-pinned 2026-11-29 (A8): 5b is retired with the Special Meal editor (saveSpecialMeal, _commitLiveSmSlotInputs);
+// a special meal is saved from Edit Menu, whose mirror is checked in 5.
 
 test('6. the helpers only read inputs and delegate — no overlay/publish/write path', () => {
-  for (const name of ['_commitLiveSlotInputs', '_commitLiveSmSlotInputs']) {
+  for (const name of ['_commitLiveSlotInputs']) {   // 2026-11-29 (A8): the Special Meal mirror is gone
     const body = fnBlock(name);
     assert.doesNotMatch(body, /overlay\[/, name + ' must not touch the overlay');
     assert.doesNotMatch(body, /publish|pushFile|saveMenuEdits|saveSpecialMeals|localStorage/i,

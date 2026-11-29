@@ -65,7 +65,7 @@ test('the badge says so, with Add them, in both editors', () => {
   assert.match(note, /fn \+ 'AddCodexTicks\('/);
   assert.match(html, /\$\{matchBadge\}\$\{changedBtn\}/);
   assert.match(fn('slotAddCodexTicks'), /doorAddCodexTicks\(MEAL_SLOT_STATE, slotId\)/);
-  assert.match(fn('smSlotAddCodexTicks'), /doorAddCodexTicks\(SM_SLOT_STATE, slotId\)/);
+  // Re-pinned 2026-11-29 (A8): the Special Meal editor folded into Edit Menu's Just on <date>; its smSlot* code is gone.
 });
 
 // Butter Chickpeas' Milk sits in the shared Library, not the base feed read here, so after the C4 refresh nothing reads as

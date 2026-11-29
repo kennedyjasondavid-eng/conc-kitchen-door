@@ -68,8 +68,7 @@ test('1. a recipe picked from the list stays picked when the redraw blurs the ha
   assert.equal(s.recipeName, 'Bolognese Sauce', 'linked to the recipe picked');
   assert.equal(s.recipeId, 'bolognese-sauce');
   assert.equal(s.displayText, 'Bolognese Pasta', 'W3c: the menu words stay');
-  assert.match(fnBlock('smSlotAutoSave'), /_slotRenderDepth > 0\) return;/, 'Special Meal: a redraw blur is not a commit');
-  assert.match(fnBlock('renderSmSlots'), /_slotRenderDepth\+\+[\s\S]{0,200}finally \{ _slotRenderDepth--; \}/);
+  // Re-pinned 2026-11-29 (A8): the Special Meal editor (smSlotAutoSave, renderSmSlots) is gone; Edit Menu's pair is checked above.
 });
 
 function setOffered(c, names) { vm.runInContext('SLOT_OFFERED.main = ' + JSON.stringify(names), c); }
