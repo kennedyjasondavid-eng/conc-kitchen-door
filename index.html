@@ -974,7 +974,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.155';
+const DOOR_APP_VERSION = 'v31-standard.156';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -15307,18 +15307,7 @@ function initDynamic() {
   // Sidebar date
   const sdv = document.getElementById('sidebar-date-val');
   if (sdv) sdv.textContent = dateStr;
-  const sm = document.getElementById('sidebar-meal');
-  if (sm) sm.innerHTML = `
-    <a class="sidebar-meal-item sidebar-meal-link" href="https://kennedyjasondavid-eng.github.io/conc-kitchen-hub/" target="_blank" title="Open HUB">
-      <div class="sidebar-meal-period">Lunch &nbsp;·&nbsp; Wk ${Number(MEAL_DATA.week)}</div>
-      <div class="sidebar-meal-name" id="sidebar-lunch-name">${escapeHtml(MEAL_DATA.lunch.name)}</div>
-      <div class="sidebar-meal-hub-hint">${doorIcon("external")} HUB</div>
-    </a>
-    <a class="sidebar-meal-item sidebar-meal-link" href="https://kennedyjasondavid-eng.github.io/conc-kitchen-hub/" target="_blank" title="Open HUB">
-      <div class="sidebar-meal-period">Dinner &nbsp;·&nbsp; Wk ${Number(MEAL_DATA.week)}</div>
-      <div class="sidebar-meal-name" id="sidebar-dinner-name">${escapeHtml(MEAL_DATA.dinner.name)}</div>
-      <div class="sidebar-meal-hub-hint">${doorIcon("external")} HUB</div>
-    </a>`;
+  doorRenderSidebarMeal();   // B2: drawn again after the boot menu sync
 
   // Form date
   const fd = document.getElementById('form-date');
@@ -15334,6 +15323,21 @@ function initDynamic() {
 // Re-renders the "Today's Meal Context" card on the Enter Changes screen.
 // Called from initDynamic() at startup and after any swap/override action
 // so the card reflects the current state of MENU_DATA + menuEdits + specialMeals.
+// B2: the sidebar Today lunch and dinner, drawn at load and again after the boot menu sync (doorRefreshAfterBootSync).
+function doorRenderSidebarMeal() {
+  const sm = document.getElementById('sidebar-meal');
+  if (sm) sm.innerHTML = `
+    <a class="sidebar-meal-item sidebar-meal-link" href="https://kennedyjasondavid-eng.github.io/conc-kitchen-hub/" target="_blank" title="Open HUB">
+      <div class="sidebar-meal-period">Lunch &nbsp;·&nbsp; Wk ${Number(MEAL_DATA.week)}</div>
+      <div class="sidebar-meal-name" id="sidebar-lunch-name">${escapeHtml(MEAL_DATA.lunch.name)}</div>
+      <div class="sidebar-meal-hub-hint">${doorIcon("external")} HUB</div>
+    </a>
+    <a class="sidebar-meal-item sidebar-meal-link" href="https://kennedyjasondavid-eng.github.io/conc-kitchen-hub/" target="_blank" title="Open HUB">
+      <div class="sidebar-meal-period">Dinner &nbsp;·&nbsp; Wk ${Number(MEAL_DATA.week)}</div>
+      <div class="sidebar-meal-name" id="sidebar-dinner-name">${escapeHtml(MEAL_DATA.dinner.name)}</div>
+      <div class="sidebar-meal-hub-hint">${doorIcon("external")} HUB</div>
+    </a>`;
+}
 function renderTodayMealContext() {
   const today = getMealForDate(new Date());
   const dateStr = doorDateKey(new Date());
@@ -16417,10 +16421,17 @@ function renderMenuSourceBanner() {
   const el = document.getElementById('mc-menu-source-banner');
   if (!el) return;
   if (!_doorMenuUsedBakedFallback) { el.style.display = 'none'; return; }
+  // B2 (HOUSE walkthrough fix plan, 2026-11-29; friction log 2): while the kitchen menu is still on its way the banner
+  // waits quietly, and once it has been looked for it never tells a novice to replace the menu from a file first.
+  if (typeof _doorBootMenuSyncDone !== 'undefined' && !_doorBootMenuSyncDone) {
+    el.innerHTML = '<span style="color:var(--muted);">Getting the kitchen\u2019s menu\u2026</span>';
+    el.style.display = 'block';
+    return;
+  }
   el.innerHTML =
     ('<strong style="color:var(--danger-ink, #991b1b);">' + doorIcon('warning') + ' Menu source: built-in fallback</strong> ') +
-    '<span style="color:var(--muted);">This device has no uploaded menu, so DOOR is showing the built-in constant — not the current standard menu. ' +
-    'Import the current menu workbook before sending; otherwise EXPO and HUB could receive the older built-in menu.</span>';
+    '<span style="color:var(--muted);">DOOR couldn\u2019t get the kitchen\u2019s menu, so it is showing an older built-in menu. ' +
+    'Check this computer\u2019s connection and reload. If it stays, ask Jason before sending: EXPO and HUB could receive the older built-in menu.</span>';
   el.style.display = 'block';
 }
 
@@ -16772,6 +16783,36 @@ const TODAY = new Date();
 const MEAL_DATA = getMealForDate(TODAY);
 const MEAL = MEAL_DATA; // routing engine uses MEAL.lunch
 mcWeek = MEAL_DATA.week; // now safe to set
+
+// B2 (HOUSE walkthrough fix plan, 2026-11-29; friction log 1, 2): MEAL_DATA is worked out at load from this computer copy
+// of the menu, before the boot sync brings the kitchen copy, so a fresh computer showed an older lunch in the sidebar and
+// today routing preview until a reload. After the sync, today meals are worked out again (in place: MEAL is the same
+// object) and every first-paint view is drawn again. A meal open in Edit Menu is left alone.
+var _doorBootMenuSyncDone = false;
+function doorRefreshTodayMeal() {
+  const fresh = getMealForDate(TODAY);
+  if (!fresh) return false;
+  const before = JSON.stringify(MEAL_DATA);
+  Object.keys(MEAL_DATA).forEach(k => { delete MEAL_DATA[k]; });
+  Object.assign(MEAL_DATA, fresh);
+  if (typeof _doorTodayFlagsMemo !== 'undefined') _doorTodayFlagsMemo = null;
+  return JSON.stringify(MEAL_DATA) !== before;
+}
+function doorRefreshAfterBootSync() {
+  _doorBootMenuSyncDone = true;
+  const changed = doorRefreshTodayMeal();
+  if (changed && typeof doorRefreshBaseSections === 'function') { try { doorRefreshBaseSections(); } catch (e) {} }
+  if (typeof doorRenderSidebarMeal === 'function') doorRenderSidebarMeal();
+  if (typeof renderTodayMealContext === 'function') { try { renderTodayMealContext(); } catch (e) {} }
+  const mc = document.getElementById('screen-menu-config');
+  if (mc && mc.classList.contains('active') && !mcMenuEditKey && typeof renderMenuConfig === 'function') renderMenuConfig();
+  else if (typeof renderMenuSourceBanner === 'function') renderMenuSourceBanner();
+  const pl = document.getElementById('screen-plating');
+  if (changed && pl && pl.classList.contains('active') && typeof initPlatingPreview === 'function') { try { initPlatingPreview(); } catch (e) {} }
+  return changed;
+}
+// A boot that never reaches the sync (it threw before it began) still stops saying it is getting the menu.
+if (typeof setTimeout === 'function') setTimeout(() => { if (!_doorBootMenuSyncDone) { try { doorRefreshAfterBootSync(); } catch (e) {} } }, 12000);
 
 // Override BASE_SECTIONS with computed real data
 const BASE_SECTIONS = computeBaseSections();
@@ -27872,6 +27913,8 @@ initDynamic();
 
     // A deep link into the menu editor waits for these two (applyHashRoute).
     _doorBootMenuSync = Promise.allSettled([_overlaySync, _currentSync]);
+    // B2: what was drawn at load from this computer copy is drawn again from the menu the sync brought.
+    _doorBootMenuSync.then(() => { try { doorRefreshAfterBootSync(); } catch (e) { console.warn('[DOOR] refresh after the boot menu sync:', e); } });
 
     // Hydration gate: arm _ghHydrated after boot fetches have had time to settle, or 5s fallback.
     Promise.allSettled([

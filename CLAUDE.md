@@ -53,6 +53,22 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-29) — what DOOR draws at load is drawn again after the kitchen's menu arrives (B2, `v31-standard.156`)
+HOUSE walkthrough fix plan §4 B2 (friction log 1, 2). `MEAL_DATA` is worked out at load from this computer's copy of the
+menu, before the boot sync brings the kitchen's, so a fresh computer showed an older lunch in the sidebar and today's
+routing panel until a reload, and Menu Config showed a red "built-in fallback… Import the current menu workbook" banner
+after the real menu had arrived.
+- **After the boot menu sync** (`_doorBootMenuSync.then(doorRefreshAfterBootSync)`): today's meals are worked out again in
+  place (`doorRefreshTodayMeal`: `MEAL` is the same object), today's sections (`doorRefreshBaseSections`), the sidebar Today
+  lunch and dinner (`doorRenderSidebarMeal`, drawn at load too), today's meal panel, Menu Config when it shows and no meal is
+  open (else just its source banner), and the plating preview when it shows. A boot that never reaches the sync stops
+  waiting after 12 s.
+- **The menu-source banner** waits quietly ("Getting the kitchen's menu…") until the sync has been tried, and then says
+  "DOOR couldn't get the kitchen's menu… Check this computer's connection and reload. If it stays, ask Jason before
+  sending": it never tells a novice to import a workbook first. The publish stop for the fallback is unchanged.
+- **Gate:** browser `tests/browser/boot_sync_redraw_b2.mjs` (13 at 1280 and 390 px, in CI), red 11/13 on `main` `8f0e68f`
+  (the two first-paint checks lock what must not change).
+
 ## Recent (2026-11-29) — one delivery strip; Try again; an offline Save says so; the footer says how the send ended (B1, `v31-standard.155`)
 HOUSE walkthrough fix plan §4 B1 (friction log 29, 30, 108).
 - **The strip** (`#door-delivery-strip`, `doorDeliveryStripHTML`, `doorRenderDeliveryStrip`): the device banner in one line at
