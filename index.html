@@ -973,9 +973,149 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.min.js"></script>
 <script>
+// HOUSE shared block A1, the storage alarm (conc-kitchen-house blocks/house_storage_alarm.js, plan 2026-11-30 §8,
+// ruling Q-H). Copied byte for byte from START to END and pinned in tests/house_storage_alarm_a1_gate.mjs: never
+// edit it here; change it in conc-kitchen-house and every app together. DOOR's wiring is doorStorageAlarm.
+/* HOUSE_TESTABLE_CORE_START storage-alarm */
+// HOUSE storage alarm v1 (A1). One unit: characters (key plus value), as CODEX counts; EXPO's bytes are characters × 2.
+var HOUSE_STORAGE_LIMIT_CHARS = 5242880;  // the shared cupboard on this address (5 MiB of characters; 10 MiB in bytes)
+var HOUSE_STORAGE_QUIET_PCT = 70;
+var HOUSE_STORAGE_SCREEN_PCT = 85;
+var HOUSE_STORAGE_SHOWN_KEY = 'house_storage_alarm_shown'; // the day (YYYY-MM-DD, this computer) the on-screen line last showed
+// Functions hoist but these assignments don't: a call from code above the block still gets the right values.
+function _houseStorageConf(name) {
+  var v = { limit: HOUSE_STORAGE_LIMIT_CHARS, quiet: HOUSE_STORAGE_QUIET_PCT, screen: HOUSE_STORAGE_SCREEN_PCT, shown: HOUSE_STORAGE_SHOWN_KEY }[name];
+  if (v !== undefined) return v;
+  return { limit: 5242880, quiet: 70, screen: 85, shown: 'house_storage_alarm_shown' }[name];
+}
+
+// Which app keeps a saved item. Order matters: the specific names first. HUB writes the door_* copies named here
+// (the 2026-11-19 correction: they are HUB's, not DOOR's) and four conc* items CODEX never writes.
+function houseStorageOwner(key) {
+  var k = String(key == null ? '' : key);
+  if (/^house_/.test(k)) return 'HOUSE';
+  if (/^hub_/i.test(k) || /^door_(routing_cache|routing_cache_at|registry_cache|recipe_prod_cache|recipe_prod_records_cache)$/.test(k) ||
+      /^door_menu_.+_current_cache$/.test(k) ||
+      /^(conc-theme|conc-hub-note-author|conc-hub-notes|concRecipeScheduleLinks|concSiteProfile)$/.test(k)) return 'HUB';
+  if (/^door_/i.test(k) || /^conc-door/.test(k) || k === 'conc_selected_site' || k === 'kdo-dark' ||
+      /^conc(Registry|Menu|UploadedMenu|AltMenu|CustomTagRules|DeviceReadOnly|DismissedDiffs|DoorFlow|DoorRules|FirstRunDone|IntakeQueue|KitchenList|LastGenerated|LastImport|LastPublish|LearnedNR|MealSwaps|NRApplied|NRResolutions|OperatorName|PendingImport|PrivateRehearsal|Publish|RecentLog|RemovedSpecial|RevertedSwap|RexWeek|SpecialMeals|UnresolvedNR)/.test(k)) return 'DOOR';
+  if (/^pp[_-]/.test(k) || /^expo/i.test(k) || /^d?sec_/.test(k) || k === 'conc-schedule-mode' || k === 'concGroupList') return 'EXPO';
+  if (/^proof_/i.test(k)) return 'PROOF';
+  if (k === 'conc_gh_token') return 'shared';
+  if (/^conc/i.test(k) || /^codex/i.test(k)) return 'CODEX';
+  return 'other';
+}
+
+// Every saved item on this address with its size in characters, largest first, and the totals by app.
+// { ok, total, limit, percent, byApp: { DOOR: n, … }, rows: [{ key, chars, owner }] } or { ok: false, error }.
+function houseStorageReading(storage) {
+  var rows = [], total = 0, byApp = {};
+  try {
+    var ls = storage || localStorage;
+    for (var i = 0; i < ls.length; i++) {
+      var k = ls.key(i);
+      if (k == null) continue;
+      var v = ls.getItem(k);
+      var chars = String(k).length + (v == null ? 0 : String(v).length);
+      var owner = houseStorageOwner(k);
+      total += chars;
+      byApp[owner] = (byApp[owner] || 0) + chars;
+      rows.push({ key: k, chars: chars, owner: owner });
+    }
+  } catch (e) { return { ok: false, error: String(e && (e.message || e.name) || e) }; }
+  rows.sort(function (a, b) { return b.chars - a.chars || (a.key < b.key ? -1 : 1); });
+  return { ok: true, total: total, limit: _houseStorageConf('limit'), percent: total / _houseStorageConf('limit') * 100,
+    byApp: byApp, rows: rows };
+}
+
+// 'none' under 70%, 'quiet' from 70%, 'screen' from 85%. Percentages are whole numbers, rounded down, so the line
+// never says 85% while the level is still 'quiet'.
+function houseStorageLevel(percent) {
+  var p = Math.floor(Number(percent) || 0);
+  if (p >= _houseStorageConf('screen')) return 'screen';
+  if (p >= _houseStorageConf('quiet')) return 'quiet';
+  return 'none';
+}
+
+function _houseStorageNum(n) {
+  var s = String(Math.round(n)), out = '';
+  while (s.length > 3) { out = ',' + s.slice(-3) + out; s = s.slice(0, -3); }
+  return s + out;
+}
+
+// The words, the same in every app. Each app's share is of the whole cupboard, so the shares add up to the total
+// (less rounding). From 85% the line also names the three largest items and their apps.
+function houseStorageLine(reading) {
+  if (!reading || !reading.ok) return '';
+  var level = houseStorageLevel(reading.percent);
+  if (level === 'none') return '';
+  var pct = function (n) { return Math.floor(n / reading.limit * 100); };
+  var apps = Object.keys(reading.byApp).filter(function (a) { return pct(reading.byApp[a]) >= 1; })
+    .sort(function (a, b) { return reading.byApp[b] - reading.byApp[a] || (a < b ? -1 : 1); })
+    .map(function (a) { return a + ' ' + pct(reading.byApp[a]) + '%'; });
+  var line = 'Browser storage on this computer is ' + Math.floor(reading.percent) + '% full' +
+    (apps.length ? ' (' + apps.join(', ') + ')' : '') + '. Nothing is lost yet; tell Jason.';
+  if (level === 'screen') {
+    line += ' Largest: ' + reading.rows.slice(0, 3).map(function (r) {
+      return r.key + ' (' + r.owner + ', ' + _houseStorageNum(r.chars) + ' characters)';
+    }).join(', ') + '.';
+  }
+  return line;
+}
+
+function _houseStorageToday(now) {
+  var d = now instanceof Date ? now : new Date();
+  var m = d.getMonth() + 1, day = d.getDate();
+  return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+}
+
+// The check each app runs. opts: { app: 'DOOR' | 'EXPO' | 'HUB' | 'CODEX', storage?, now? (a Date) }.
+// { ok, level, percent, line, onScreen, reading }. One console line from 70%. onScreen is true at most once a day
+// per computer (all four apps share the day mark), and never in a tab nobody is looking at (a tab that reloaded
+// itself in the background would use up the day); the app that gets it must show the line on screen.
+function houseStorageCheck(opts) {
+  opts = opts || {};
+  var ls = null;
+  try { ls = opts.storage || (typeof localStorage !== 'undefined' ? localStorage : null); } catch (e) { ls = null; } // site data blocked
+  var reading = ls ? houseStorageReading(ls) : { ok: false, error: 'no storage' };
+  if (!reading.ok) return { ok: false, level: 'none', percent: null, line: '', onScreen: false, reading: reading };
+  var level = houseStorageLevel(reading.percent);
+  var line = houseStorageLine(reading);
+  var onScreen = false;
+  if (level !== 'none') {
+    try { console.warn('[HOUSE storage] ' + (opts.app ? opts.app + ': ' : '') + line); } catch (_) {}
+  }
+  var hidden = false;
+  try { hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'; } catch (_) {}
+  if (level === 'screen' && !hidden) {
+    var today = _houseStorageToday(opts.now);
+    var shown = null;
+    try { shown = ls.getItem(_houseStorageConf('shown')); } catch (_) {}
+    if (shown !== today) {
+      onScreen = true;
+      try { ls.setItem(_houseStorageConf('shown'), today); } catch (_) {} // a full cupboard may refuse even this: show anyway
+    }
+  }
+  return { ok: true, level: level, percent: reading.percent, line: line, onScreen: onScreen, reading: reading };
+}
+
+// The reading plus the shared kept-copy store (K0), when the app carries that block: { …reading, keptCopies:
+// { count, chars } | null }. The kept copies don't count against the cupboard; they are listed for the census.
+function houseStorageReadingWithKeptCopies(storage) {
+  var reading = houseStorageReading(storage);
+  var list = typeof houseKeptCopyList === 'function' ? houseKeptCopyList() : Promise.resolve(null);
+  return Promise.resolve(list).then(function (rows) {
+    reading.keptCopies = Array.isArray(rows)
+      ? { count: rows.length, chars: rows.reduce(function (s, r) { return s + (r.chars || 0); }, 0) } : null;
+    return reading;
+  }, function () { reading.keptCopies = null; return reading; });
+}
+/* HOUSE_TESTABLE_CORE_END storage-alarm */
+</script>
+<script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.173';
+const DOOR_APP_VERSION = 'v31-standard.174';
 const DOOR_BUILD_DATE = '2026-11-30';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -1954,6 +2094,8 @@ function updateCODEXBadge() {
       </div>
     </div>
     <div class="content">
+      <!-- A1 (HOUSE storage plan 2026-11-30 §8): the quiet storage line from 70% full; empty and hidden below. -->
+      <div id="settings-storage-note" role="status" style="display:none;margin-bottom:12px;padding:10px 14px;border:1px solid var(--border);border-left:4px solid #f59e0b;border-radius:8px;background:var(--card, #fff);font-size:13px;line-height:1.5;color:var(--warn-ink, #92400e);"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;">
 
         <!-- SHAREPOINT PATHS -->
@@ -11586,6 +11728,7 @@ function doorRenderKitchenListReadLine() {
 }
 
 function loadSettings() {
+  if (typeof doorStorageAlarm === 'function') doorStorageAlarm();   // A1: the quiet storage line, read fresh
   Object.entries(DEFAULT_SETTINGS).forEach(([id, val]) => {
     const el = document.getElementById(id);
     if (el && id !== 'gh-token') el.value = (id === 'gh-repo' && PublishAuth.getConnection().repo) || appSettings[id] || val;
@@ -29728,6 +29871,44 @@ function doorStaleBannerText(waiting) {
     ? { red: true, text: 'This page is out of date, and ' + n + ' change' + (n === 1 ? ' is' : 's are') + ' waiting to send to the kitchen. Reload to send them; your work is kept.' }
     : { red: false, text: 'A newer version of DOOR is available. Reload before sending changes; automatic sending is paused until you do.' };
 }
+// A1 (HOUSE shared storage plan 2026-11-30 §8, ruling Q-H; Jason: "Yes, all on leans"). DOOR, EXPO, HUB and CODEX
+// share one browser allowance; on 2026-11-30 it filled with no warning and a cook's Save was the first sign. HOUSE's
+// block (houseStorageCheck) reads it in characters and gives the same words in every app: nothing under 70%, a quiet
+// line in Settings from 70% ("tell Jason"), and from 85% the line on the screen in use as well, at most once a day per
+// computer (the block marks the day), naming the three largest items. A refused save is still said as DOOR says it.
+function doorShowStorageBanner(line) {
+  let bar = document.getElementById('door-storage-banner');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'door-storage-banner';
+    bar.setAttribute('role', 'alert');
+    document.body.appendChild(bar);
+  }
+  bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9998;padding:10px 18px;display:flex;align-items:center;gap:14px;font-size:13px;line-height:1.5;' +
+    'background:var(--warn-faint, #fef3c7);border-top:2px solid #f59e0b;color:var(--warn-ink, #92400e);';
+  bar.innerHTML = '';
+  const text = document.createElement('span');
+  text.style.flex = '1';
+  text.textContent = line;
+  bar.appendChild(text);
+  const close = document.createElement('button');
+  close.textContent = 'Close';
+  close.setAttribute('aria-label', 'Close the storage warning');
+  close.style.cssText = 'background:none;border:1px solid #f59e0b;color:var(--warn-ink, #92400e);border-radius:4px;padding:6px 12px;cursor:pointer;font-size:12px;min-height:36px;';
+  close.addEventListener('click', function() { bar.remove(); });
+  bar.appendChild(close);
+}
+function doorStorageAlarm(opts) {
+  let r = null;
+  try { r = houseStorageCheck(Object.assign({ app: 'DOOR' }, opts && typeof opts === 'object' ? opts : {})); }
+  catch (e) { return null; }   // a reading must never stop DOOR
+  const note = document.getElementById('settings-storage-note');
+  if (note) { note.textContent = r.line || ''; note.style.display = r.line ? '' : 'none'; }
+  if (r.onScreen && r.line) { try { doorShowStorageBanner(r.line); } catch (e) {} }
+  return r;
+}
+window.addEventListener('DOMContentLoaded', () => setTimeout(doorStorageAlarm, 3000));
+
 function showStaleVersionBanner(newStamp) {
   if (newStamp) _doorStaleStamp = newStamp;
   let bar = document.getElementById('door-stale-banner');

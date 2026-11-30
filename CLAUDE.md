@@ -53,6 +53,26 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — DOOR carries HOUSE's storage alarm (A1, `v31-standard.174`)
+HOUSE shared storage plan 2026-11-30 §8, ruling Q-H (Jason: "Yes, all on leans"; "Open and merge PRs as needed to
+complete the work"). DOOR, EXPO, HUB and CODEX share one browser allowance; on 2026-11-30 it filled with no warning and a
+cook's Save was the first sign.
+- **The block:** conc-kitchen-house `blocks/house_storage_alarm.js` (#155, `1197a3a`), copied byte for byte between its
+  `storage-alarm` markers into its own classic `<script>` above DOOR's code; sha256 `55eb9da…6d3d` pinned. Never edit
+  the copy: change it in conc-kitchen-house and every app together.
+- **DOOR's wiring** (`doorStorageAlarm`, beside `showStaleVersionBanner`): `houseStorageCheck({ app: 'DOOR' })` 3 s after
+  boot and whenever Settings opens (`loadSettings`). Numbers in characters, the same in all four apps. Under 70%
+  nothing; from 70% the quiet line in Settings (`#settings-storage-note`, `role="status"`): "Browser storage on this
+  computer is 78% full (…). Nothing is lost yet; tell Jason."; from 85% also a bar on the screen in use
+  (`doorShowStorageBanner`, `role="alert"`, bottom of the page, Close), at most once a day per computer
+  (`house_storage_alarm_shown`, shared by the four apps; never in a hidden tab), naming the three largest items.
+  A refused save is still said as DOOR says it.
+- **Owners:** the block's table puts HUB's `door_routing_cache`, `door_menu_<site>_current_cache` and the other HUB
+  `door_*` copies under HUB (the 2026-11-19 correction).
+- **Gate:** `tests/house_storage_alarm_a1_gate.mjs` (6), red 6/6 on `main` `4b4af17`: the pinned block above DOOR's
+  code; 60% nothing, 78% the quiet line only, 90% the on-screen line once a day (again the next day); the owner table;
+  the wiring. Suite 1,375 pass, 9 skipped, 0 fail.
+
 ## Recent (2026-11-30) — this computer keeps 90 days of the change log; the kitchen keeps all (Q4, `v31-standard.173`)
 HOUSE shared storage plan 2026-11-30 §7.2, ruling Q-G (conc-kitchen-house#151; Jason: "Yes, all on leans"). DOOR, EXPO, HUB
 and CODEX share one browser allowance; on 2026-11-30 Jason's Edge was full and CODEX said so. `concMenuChangeLog` had no
