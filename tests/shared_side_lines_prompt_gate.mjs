@@ -95,7 +95,9 @@ test('SL-6 opening a meal sets nothing: only a changed dish reaches the default'
     .filter(name => name !== 'doorSharedSideOnChange' && fn(name).includes('doorSharedSideOnChange('));
   // Re-pinned 2026-11-30 (plate-items P1 review fold): the dropdown New dish row (slotSaveManual) takes the same defaults; it
   // runs only on a person entering a dish, never on opening a meal.
-  assert.deepEqual(callers.sort(), ['slotAutoSave', 'slotSaveManual', 'slotSelect']);
+  // Re-pinned 2026-11-30 (plate final-state F6): Add on a served-with suggestion (doorServedWithAdd) puts the companion in
+  // its box with the same defaults; it runs only on a person pressing Add, never on opening a meal.
+  assert.deepEqual(callers.sort(), ['doorServedWithAdd', 'slotAutoSave', 'slotSaveManual', 'slotSelect']);
   const open = fn('openMenuEdit');
   assert.ok(!/doorSharedSide(Apply|OnChange)\(/.test(open), 'openMenuEdit never sets a line version');
   assert.match(open, /DOOR_LINE_AUTO\.clear\(\)/, 'a meal opens with no defaults and no notes left over');

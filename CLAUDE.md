@@ -53,6 +53,35 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — a linked main offers what it usually comes with (plate final-state F6 DOOR half, `v31-standard.175`)
+HOUSE plate final-state plan `conc-kitchen-house/docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md` §5 F6 (call C4 ruled Yes).
+CODEX adds `servedWith: [{name, role, recipeId?}]` to a recipe's `door` block (its own PR; this one reads it when present).
+- **The reader:** `doorSharedDoorRecord` carries `servedWith`, cleaned by `doorServedWithList` (each name once; anything
+  else reads as none), in the `shared-recipes` core; a new or changed `servedWith` counts as a replaced record. A record
+  without it offers nothing, so either PR can merge first.
+- **The suggestion:** linking the main, vegan main or halal main (a pick, or Enter on an exact name: `slotSelect`,
+  `slotAutoSave` → `doorServedWithOnLink`) to a recipe with `servedWith` shows one line per companion not already on the
+  plate under that box (`doorServedWithHTML`, escaped): "Bolognese Sauce usually comes with Pasta. Add it to the plate?"
+  **Add** / **Not this time**. On the plate already = any box, list item or line version holding its recipe ID or its
+  words, any case (`doorServedWithMissing`). Opening a meal offers nothing; a re-confirm of the same recipe offers nothing
+  again; the line lapses when the box no longer holds the recipe; Save asks nothing new.
+- **Add** (`doorServedWithAdd`): from the main, a starch to an empty starch box, a vegetable to an empty vegetable box,
+  anything else (or no free box of its role) to the next free item of Also on the plate; from the vegan or halal main, to
+  that plate only (`vegextras` / `halalextras`) (`doorServedWithTarget`). Linked when one recipe holds its recipe ID
+  (`doorServedWithRecipe`, through `slotSelect`), else typed; never a name guess (a typed one still gets W3c's "Link to …?").
+  #314's line defaults and P1's part-of-the-dish question follow as for any added side (a companion the meal words name
+  is placed with the words kept). **Not this time** drops that line for this open only.
+- **Gates:** `tests/served_with_suggest_f6_gate.mjs` (7, red 7/7 on `main` `01f5ccd`) and browser
+  `tests/browser/served_with_suggest_f6.mjs` (17 at 1280 and 390 px, in CI; stops at its first check on `main`): all 84
+  published meals open with no suggestion and nothing changed; Bolognese Sauce offers Pasta; Not this time leaves nothing;
+  Add puts Pasta in the starch box typed, and a recipe-ID companion linked; a meal already holding Pasta is offered
+  nothing. Re-pinned with a dated note: `shared_side_lines_prompt_gate` SL-6 (`doorServedWithAdd` takes the defaults).
+- **Independent review (FIX FIRST), folded:** a companion the target box refuses (a Milk recipe onto the vegan plate, a
+  pork one onto the halal plate) or whose name more than one recipe holds adds nothing and says why under the box (P1;
+  `doorServedWithResolve`), one recipe of its exact name links it (P2; typed only when no recipe matches, with a line to
+  tick its allergens), presence is read on the plate it joins (`doorServedWithPlatePieces`) and a list key never collides
+  with an item past a gap (P3). Node gate 10 (6 red on the first push `e2f2714`).
+
 ## Recent (2026-11-30) — Wk4 SUN dinner's pasta is Also on the plate (menu data, publication 77)
 Jason, 2026-11-30, on the White Chilli: "Pasta is a separate cook that serves both, sauce is bagged, heated and mixed with
 cooked hot pasta". HOUSE plate final-state plan §5 F6: EXPO's K6 added Rex's pasta from CODEX's served-with list for the
