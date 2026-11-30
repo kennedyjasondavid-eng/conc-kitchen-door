@@ -24046,8 +24046,9 @@ function doorSharedSideOnChange(id, next, prev, recipe, sameRecipe) {
 }
 // P1 (HOUSE plate-items plan, 2026-11-30; review fold: asks whenever the words are not a whole piece of the name, never the
 // share-a-word test). A dish added to an empty side box whose words are not already a whole piece of the meal name is
-// asked about once, under "Also on the plate": part of the dish (the default: it moves there and Rex words stay) or add
-// it to the name (it goes back to its box, and Save adds its words as before).
+// asked about under its box: part of the dish (the primary, focused button: it moves to Also on the plate and Rex words
+// stay) or add it to the name (it stays, and Save adds its words as before). Nothing moves until someone answers; a
+// question still open at Save is asked there once, with the same two answers.
 var DOOR_PLATE_ITEM_ASK = null;            // { words, from }: the open question
 const DOOR_PLATE_ITEM_TO_NAME = new Set(); // words someone chose to add to the name this session (not asked again)
 function doorNameHoldsWhole(text, words) {
@@ -24078,17 +24079,27 @@ function doorPlateItemJoin(into, item) {
 function doorPlateItemOnAdd(id, next, prev) {
   const o = typeof _doorWordsAtOpen !== 'undefined' ? _doorWordsAtOpen : null;
   const text = o && o.key === mcMenuEditKey ? o.text : '';
-  if (!doorPlateItemShouldAsk(id, next, prev, text)) return;
-  const words = String(_slotText(next)).trim();
-  MEAL_SLOT_STATE.platextras = doorPlateItemJoin(MEAL_SLOT_STATE.platextras, next);
-  MEAL_SLOT_STATE[id] = null;
-  ['vegan', 'halal'].forEach(l => { if (DOOR_LINE_AUTO.delete(id + '-' + l)) DOOR_LINE_AUTO.add('platextras-' + l); });
-  if (DOOR_LINE_NOTE[id]) { DOOR_LINE_NOTE.platextras = DOOR_LINE_NOTE[id]; delete DOOR_LINE_NOTE[id]; }
-  DOOR_PLATE_ITEM_ASK = { words, from: id };
+  if (!doorPlateItemShouldAsk(id, next, prev, text)) {
+    if (DOOR_PLATE_ITEM_ASK && DOOR_PLATE_ITEM_ASK.from === id) DOOR_PLATE_ITEM_ASK = null;   // the box changed again
+    return;
+  }
+  DOOR_PLATE_ITEM_ASK = { words: String(_slotText(next)).trim(), from: id };
+  if (typeof setTimeout === 'function' && typeof document !== 'undefined') setTimeout(() => {
+    const b = document.querySelector('.plate-item-keep');
+    if (b && b.focus) b.focus();
+  }, 0);
 }
-function doorPlateItemAskHTML() {
+// The open question, when its box still holds the words it asked about (else it lapses).
+function doorPlateItemOpenAsk() {
   const a = DOOR_PLATE_ITEM_ASK;
-  if (!a) return '';
+  if (!a) return null;
+  const k = x => String(x || '').trim().toLowerCase();
+  if (k(_slotText(MEAL_SLOT_STATE[a.from])) !== k(a.words)) { DOOR_PLATE_ITEM_ASK = null; return null; }
+  return a;
+}
+function doorPlateItemAskHTML(id) {
+  const a = doorPlateItemOpenAsk();
+  if (!a || (id && a.from !== id)) return '';
   return '<div class="plate-item-ask" role="group" aria-label="Part of the dish or in the name" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
     + escapeHtml('“' + a.words + '” is not in the menu words. Is it part of the dish?')
     + '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">'
@@ -24096,25 +24107,37 @@ function doorPlateItemAskHTML() {
     + '<button type="button" class="btn btn-ghost btn-sm plate-item-to-name" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemToName', []) + '">Add it to the name</button>'
     + '</div></div>';
 }
-function doorPlateItemKeep() { DOOR_PLATE_ITEM_ASK = null; renderSlots(); updateSlotSummary(); }
-function doorPlateItemToName() {
-  const a = DOOR_PLATE_ITEM_ASK;
+// The answer "part of the dish": the dish moves from its box to Also on the plate, with its vegan and halal choices.
+function doorPlateItemMove(a) {
+  const item = MEAL_SLOT_STATE[a.from];
+  if (!item) return;
+  MEAL_SLOT_STATE.platextras = doorPlateItemJoin(MEAL_SLOT_STATE.platextras, item);
+  MEAL_SLOT_STATE[a.from] = null;
+  ['vegan', 'halal'].forEach(l => { if (DOOR_LINE_AUTO.delete(a.from + '-' + l)) DOOR_LINE_AUTO.add('platextras-' + l); });
+  if (DOOR_LINE_NOTE[a.from]) { DOOR_LINE_NOTE.platextras = DOOR_LINE_NOTE[a.from]; delete DOOR_LINE_NOTE[a.from]; }
+}
+function doorPlateItemKeep() {
+  const a = doorPlateItemOpenAsk();
   DOOR_PLATE_ITEM_ASK = null;
-  if (!a) return;
-  const pe = MEAL_SLOT_STATE.platextras;
-  const k = x => String(x || '').trim().toLowerCase();
-  if (pe && k(_slotText(pe)) === k(a.words)) {
-    MEAL_SLOT_STATE[a.from] = pe; MEAL_SLOT_STATE.platextras = null;
-  } else if (pe) {
-    // the item was joined onto earlier ones: take its words off the list, back into its own box
-    const rest = String(_slotText(pe)).split(',').map(x => x.trim()).filter(x => x && k(x) !== k(a.words));
-    MEAL_SLOT_STATE.platextras = rest.length ? Object.assign({}, pe, { manual: rest.join(', '), recipeName: undefined, recipeId: undefined, displayText: undefined }) : null;
-    MEAL_SLOT_STATE[a.from] = { manual: a.words, flags: Object.assign({}, pe.flags || {}) };
-  }
-  ['vegan', 'halal'].forEach(l => { if (DOOR_LINE_AUTO.delete('platextras-' + l)) DOOR_LINE_AUTO.add(a.from + '-' + l); });
-  if (DOOR_LINE_NOTE.platextras) { DOOR_LINE_NOTE[a.from] = DOOR_LINE_NOTE.platextras; delete DOOR_LINE_NOTE.platextras; }
-  DOOR_PLATE_ITEM_TO_NAME.add(k(a.words));
+  if (a) doorPlateItemMove(a);
   renderSlots(); updateSlotSummary();
+}
+function doorPlateItemToName() {
+  const a = doorPlateItemOpenAsk();
+  DOOR_PLATE_ITEM_ASK = null;
+  if (a) DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase());
+  renderSlots(); updateSlotSummary();
+}
+// Save asks an open question once, with the same two answers (part of the dish first). false: go back, save nothing.
+async function doorPlateItemSaveQuestion() {
+  const a = doorPlateItemOpenAsk();
+  if (!a) return true;
+  const ans = await doorAsk({ title: 'Is “' + a.words + '” part of the dish?',
+    lines: ['“' + a.words + '” is not in the menu words. Part of the dish keeps Rex’s words and puts it under Also on the plate; Add it to the name adds its words to the menu.'],
+    goLabel: 'It’s part of the dish (keep Rex’s words)', altLabel: 'Add it to the name', cancelLabel: 'Go back' });
+  if (ans === true) { DOOR_PLATE_ITEM_ASK = null; doorPlateItemMove(a); return true; }
+  if (ans === 'alt') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); return true; }
+  return false;
 }
 function doorSharedSideNoteHTML(id, same) {
   const n = DOOR_LINE_NOTE[id];
@@ -24265,7 +24288,7 @@ function renderSlotCard(def, ns) {
     ${_slotLinkSuggestionHTML(def, state, fn)}
     ${chipHtml}
     ${ns === 'slot' && hasValue && DOOR_LINE_SIDE_IDS.indexOf(def.id) >= 0 ? _slotLinesHTML(def.id) : ''}
-    ${ns === 'slot' && def.id === 'platextras' && typeof doorPlateItemAskHTML === 'function' ? doorPlateItemAskHTML() : ''}
+    ${ns === 'slot' && typeof doorPlateItemAskHTML === 'function' ? doorPlateItemAskHTML(def.id) : ''}
     ${qpHtml}
   </div>`;
 }
@@ -25211,6 +25234,11 @@ async function saveMenuEdit() {
   // silently. Going back saves nothing.
   // S5c (D3, Jason 2026-11-19: "Follow lean"): held words are no longer a question. They stay out of the saved meal, the
   // note under the box says why and offers the choices, What changes lists them, and the saved line names them.
+  // P1 (plate-items plan): a part-of-the-dish question still open is asked once here; Save never moves a dish without it.
+  if (typeof doorPlateItemSaveQuestion === 'function') {
+    if (!(await doorPlateItemSaveQuestion())) return false;
+    if (editSession && editSession.key !== mcMenuEditKey) return false;   // another meal opened meanwhile
+  }
   const _heldNotSaved = Object.keys(SLOT_HELD).filter(id => SLOT_HELD[id]).map(id => '“' + SLOT_HELD[id].typed + '”');
 
   const name = doorEditedMealName();   // S4a (D4): the words that did not change stay as written
@@ -27030,7 +27058,6 @@ function slotSaveManual(slotId, val) {
   // A1: the grid loses the old dish meat marks no box carries any more (the new typed dish carries none yet).
   if (slotId === 'main' && _prev && _prev.flags && typeof doorClearGridMarks === 'function')
     doorClearGridMarks(doorDropOldMeatMarks(_prev.flags, val, _prev.displayText || _prev.recipeName || _prev.manual).dropped);
-  if (typeof doorPlateItemOnAdd === 'function') doorPlateItemOnAdd(slotId, MEAL_SLOT_STATE[slotId], _prev);   // P1
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];
   renderSlots();
   updateSlotSummary();

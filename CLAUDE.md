@@ -62,16 +62,20 @@ Strips too; typed into a box, Save added them to Rex's words.
   `DOOR_PLATE_BOX_IDS`), the sort, removal owners, typed-dish answers, lead times, the plate label check and the Save-ask
   snapshot; its words are never written: the name, `_mainItem`, `_sides` and the vegan and halal lines read
   `DOOR_LINE_WORD_SIDES` / `DOOR_WORD_SLOT_IDS`, which leave it out. Saved with `inName: false`.
-- **The question** (`doorPlateItemOnAdd` from `doorSharedSideOnChange` and `slotSaveManual`; `doorPlateItemShouldAsk`): a
-  dish added to an empty side box whose words are not a whole piece of the name (`doorWordPieces` / `doorFindDishRun`,
-  never the share-a-word test) moves to `platextras` at once, and the box shows **It's part of the dish (keep Rex's words)**
-  (the default) / **Add it to the name** (`doorPlateItemToName`: back to its box, words added as before, not asked again).
+- **The question** (`doorPlateItemOnAdd` from `doorSharedSideOnChange`, i.e. a pick or a typed dish on blur or Enter;
+  `doorPlateItemShouldAsk`): a dish added to an empty side box whose words are not a whole piece of the name
+  (`doorWordPieces` / `doorFindDishRun`, never the share-a-word test) shows, under its box, **It's part of the dish (keep
+  Rex's words)** (primary, focused) / **Add it to the name**. Nothing moves until an answer: the dish stays in its box.
+  Part of the dish moves it to `platextras` (`doorPlateItemMove`); Add it to the name leaves it, and Save adds its words
+  as before (not asked again). A question still open at Save is asked there once, same two answers, Go back saves nothing
+  (`doorPlateItemSaveQuestion`). The dropdown's "New dish" row (`slotSaveManual`) does not ask (CI fold: `typed_dish_s3`
+  passes unchanged).
 - **Kept:** the stale-slots guard reads only word boxes, so open and Save keep the item and the label repair still runs;
   Rex's import carries `platextras` unchanged and puts no side in it (`doorRexBuildMeal`).
 - **Shown:** the plating sheet (screen, print, XLSX) adds "Also on the plate: …" under the meal (`doorPlateItemsLine`,
   `pd.plateItems`, escaped); What changes and the meal card name it. No published meal carries the box until P4.
-- **Gate:** `tests/plate_items_p1_gate.mjs` (8, red 8/8 on `main` `5f19171`): the trigger case, the default, allergens and
-  plate facts, open and Save, Add it to the name, Rex's Wk3 sheet, the sheet line, and a census of every published meal.
+- **Gate:** `tests/plate_items_p1_gate.mjs` (9, red 9/9 on `main` `5f19171`): the trigger case and nothing moving before
+  an answer, the answer moving it, allergens and plate facts, open and Save, Add it to the name, the Save question, Rex's Wk3 sheet, the sheet line, and a census of every published meal.
   Re-pinned with dated notes: `line_sides_gate`, `recipe_attach_s1_decouple_gate` (their sandboxes load
   `DOOR_LINE_WORD_SIDES`). No browser check added (no Playwright here); the CI browser census runs the new box.
 

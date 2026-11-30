@@ -35,7 +35,8 @@ function box() {
     DOOR_ANIMAL_FAMILIES: { milk: 1, dairy: 1, eggs: 1, egg: 1, fish: 1, shellfish: 1 },
     renderSlots() {}, updateSlotSummary() {},
     escapeHtml: (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
-    _escJsAttrCall: (n) => n + '()' };
+    _escJsAttrCall: (n) => n + '()', ASKED: [], ANSWER: true, doorAsk: null };
+  c.doorAsk = async (q) => { c.ASKED.push(q); return c.ANSWER; };
   vm.createContext(c);
   const meat = html.slice(html.indexOf('const DOOR_EDITOR_MEAT_DETECT'), html.indexOf('];', html.indexOf('const DOOR_EDITOR_MEAT_DETECT')) + 2);
   const src = [
@@ -51,8 +52,8 @@ function box() {
       '_unionPieceFlags', 'buildVegAltFlags', 'buildHalalAltFlags', '_buildSlotSnapshot', 'doorSlotsMatchText',
       'doorDetectMeatInWords', 'doorRecipeNamesPork', 'doorAnimalFamilyNamed', 'doorLineRefusal', 'doorRexVeganWordRefusal',
       'doorSharedSideReasons', 'doorSharedSideApply', 'doorSharedSideOnChange',
-      'doorNameHoldsWhole', 'doorPlateItemShouldAsk', 'doorPlateItemJoin', 'doorPlateItemOnAdd', 'doorPlateItemAskHTML',
-      'doorPlateItemKeep', 'doorPlateItemToName', 'doorPlateItemsLine'].map(fn),
+      'doorNameHoldsWhole', 'doorPlateItemShouldAsk', 'doorPlateItemJoin', 'doorPlateItemOnAdd', 'doorPlateItemOpenAsk', 'doorPlateItemAskHTML',
+      'doorPlateItemMove', 'doorPlateItemKeep', 'doorPlateItemToName', 'doorPlateItemSaveQuestion', 'doorPlateItemsLine'].map(fn),
     'this.S = () => MEAL_SLOT_STATE; this.setS = (x) => { MEAL_SLOT_STATE = x; }; this.ASK = () => DOOR_PLATE_ITEM_ASK;',
     'this.open = (text, slots) => { MEAL_SLOT_STATE = JSON.parse(JSON.stringify(slots)); const w = {}; ["extras"].concat(DOOR_WORD_SLOT_IDS).forEach(id => { w[id] = _slotText(MEAL_SLOT_STATE[id]); }); _doorWordsAtOpen = { key: mcMenuEditKey, text, slots: w }; DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.clear(); };',
   ].join('\n');
@@ -79,10 +80,17 @@ test('P1-1 "Fajita Chicken Strips" added to Chicken a la King asks the question 
   pick(c, 'xtra', STRIPS);
   assert.ok(c.ASK(), 'the question is open');
   assert.equal(c.ASK().words, 'Fajita Chicken Strips');
-  const q = c.doorPlateItemAskHTML();
+  assert.equal(c.ASK().from, 'xtra');
+  // nothing moves before an answer: the dish stays in the box it was typed into
+  assert.equal(c.S().xtra.recipeName, 'Fajita Chicken Strips', 'still in Also served');
+  assert.ok(!c.S().platextras, 'Also on the plate is still empty');
+  assert.equal(c.doorPlateItemAskHTML('platextras'), '', 'the question shows under its own box');
+  const q = c.doorPlateItemAskHTML('xtra');
   assert.match(q, /It’s part of the dish \(keep Rex’s words\)/);
   assert.match(q, /Add it to the name/);
   assert.ok(q.indexOf('plate-item-keep') < q.indexOf('plate-item-to-name'), 'part of the dish comes first, as the default');
+  assert.match(q, /btn-primary btn-sm plate-item-keep/, 'part of the dish is the primary button');
+  assert.match(fn('doorPlateItemOnAdd'), /querySelector\('\.plate-item-keep'\)[\s\S]*b\.focus\(\)/, 'and it takes the focus');
 });
 
 test('P1-2 the default keeps every word field; the item is in platextras with inName:false; the vegan plate goes without it', () => {
@@ -90,9 +98,10 @@ test('P1-2 the default keeps every word field; the item is in platextras with in
   c.open(TEXT, SAT.lunch_slots);
   const vegBefore = c.buildVegAlt(), sidesBefore = c.buildSides();
   pick(c, 'xtra', STRIPS);
+  assert.equal(c.S().xtra.recipeName, 'Fajita Chicken Strips', 'nothing moved yet');
   c.doorPlateItemKeep();
   const S = c.S();
-  assert.equal(S.xtra, null, 'the Also served box is empty again');
+  assert.equal(S.xtra, null, 'the answer moves it: the Also served box is empty again');
   assert.equal(S.platextras.recipeName, 'Fajita Chicken Strips');
   assert.equal(c.doorEditedMealName(), TEXT, 'the name keeps Rex words');
   assert.equal(c.buildVegAlt(), vegBefore);
@@ -136,18 +145,47 @@ test('P1-4 open, then save again, keeps the item and changes nothing else (the s
   assert.doesNotMatch(fn('doorSlotsMatchText'), /platextras/, 'the guard reads only the boxes whose words are in the name');
 });
 
-test('P1-5 "Add it to the name" puts it back in its box, and Save adds its words as today', () => {
+test('P1-5 "Add it to the name" keeps it in its box, and Save adds its words as today', () => {
   const c = box();
   c.open(TEXT, SAT.lunch_slots);
   pick(c, 'xtra', STRIPS);
   c.doorPlateItemToName();
   const S = c.S();
-  assert.equal(S.platextras, null);
+  assert.ok(!S.platextras);
   assert.equal(S.xtra.recipeName, 'Fajita Chicken Strips');
+  assert.equal(c.ASK(), null);
   assert.equal(c.doorEditedMealName(), TEXT + ', Fajita Chicken Strips');
   // not asked again this session
   S.xtra = null; pick(c, 'xtra', STRIPS);
   assert.equal(c.ASK(), null);
+});
+
+test('P1-5b a question still open at Save is asked once, part of the dish first; Save never moves a dish without an answer', async () => {
+  const c = box();
+  c.open(TEXT, SAT.lunch_slots);
+  pick(c, 'xtra', STRIPS);
+  c.ANSWER = false;   // Go back
+  assert.equal(await c.doorPlateItemSaveQuestion(), false, 'go back saves nothing');
+  assert.equal(c.S().xtra.recipeName, 'Fajita Chicken Strips', 'and moves nothing');
+  const q = c.ASKED[0];
+  assert.equal(q.goLabel, 'It’s part of the dish (keep Rex’s words)');
+  assert.equal(q.altLabel, 'Add it to the name');
+  c.ANSWER = true;
+  assert.equal(await c.doorPlateItemSaveQuestion(), true);
+  assert.equal(c.S().xtra, null);
+  assert.equal(c.S().platextras.recipeName, 'Fajita Chicken Strips');
+  assert.equal(await c.doorPlateItemSaveQuestion(), true, 'answered: not asked again');
+  assert.equal(c.ASKED.length, 2);
+  // Add it to the name at Save keeps the dish where it is
+  const d = box(); d.open(TEXT, SAT.lunch_slots); pick(d, 'xtra', STRIPS); d.ANSWER = 'alt';
+  assert.equal(await d.doorPlateItemSaveQuestion(), true);
+  assert.equal(d.S().xtra.recipeName, 'Fajita Chicken Strips');
+  assert.equal(d.doorEditedMealName(), TEXT + ', Fajita Chicken Strips');
+  // no open question, no question at Save
+  const e = box(); e.open(TEXT, SAT.lunch_slots);
+  assert.equal(await e.doorPlateItemSaveQuestion(), true);
+  assert.equal(e.ASKED.length, 0);
+  assert.match(fn('saveMenuEdit'), /if \(!\(await doorPlateItemSaveQuestion\(\)\)\) return false;/);
 });
 
 test('P1-6 Rex week sheet for Wk3 keeps the strips and puts no side in their box', () => {
