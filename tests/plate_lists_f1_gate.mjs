@@ -325,8 +325,10 @@ test('F1-7 every published meal plates and saves as it was', () => {
   everyMeal((w, d, p, day) => {
     const pd = c.computePlatingData(p, w, d);
     assert.equal('newerMeal' in pd, false, 'Wk' + w + ' ' + d + ' ' + p);
+    // Re-pinned 2026-11-30 (F4 data, publication 78): Wk1 THU lunch holds a list of two items (Vegan Chili, Toppings), the
+    // first published list; the sheet line names each item, in order.
     const s = day[p + '_slots'] && day[p + '_slots'].platextras;
-    const t = s ? String(s.displayText || s.manual || s.recipeName || '').trim() : '';
+    const t = (Array.isArray(s) ? s : s ? [s] : []).map(x => String(x.displayText || x.manual || x.recipeName || '').trim()).filter(Boolean).join(', ');
     assert.equal(pd.plateItems, t ? 'Also on the plate: ' + t : '');
     const slots = day[p + '_slots'];
     if (!slots || !Object.keys(slots).some(k => k !== 'plate')) return;
@@ -334,8 +336,10 @@ test('F1-7 every published meal plates and saves as it was', () => {
     const snap = J(e._buildSlotSnapshot());
     // the list boxes save as they were stored (a typed box drops a shown-as override on open, as every box always has)
     ['platextras', 'vegextras', 'halalextras'].forEach(id => {
-      const was = slots[id] && (slots[id].recipeName || slots[id].manual) ? J(slots[id]) : undefined;
-      if (was && (!was.recipeName || was.displayText === was.recipeName)) delete was.displayText;
+      // Re-pinned 2026-11-30 (F4 data, publication 78): a stored list (Wk1 THU lunch) saves as the same list.
+      const tidy = x => { if (x && (!x.recipeName || x.displayText === x.recipeName)) delete x.displayText; return x; };
+      const was = Array.isArray(slots[id]) ? J(slots[id]).map(tidy)
+        : slots[id] && (slots[id].recipeName || slots[id].manual) ? tidy(J(slots[id])) : undefined;
       assert.deepEqual(snap[id], was, 'Wk' + w + ' ' + d + ' ' + p + ' ' + id);
     });
   });

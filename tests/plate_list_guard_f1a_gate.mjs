@@ -242,8 +242,10 @@ test('F1a-10 every published meal plates as before: no red line, the same item l
   everyMeal((w, d, p, day) => {
     const pd = c.computePlatingData(p, w, d);
     assert.equal('newerMeal' in pd, false, 'Wk' + w + ' ' + d + ' ' + p);
+    // Re-pinned 2026-11-30 (F4 data, publication 78): Wk1 THU lunch holds a list of two items (Vegan Chili, Toppings), the
+    // first published list; the sheet line names each item, in order.
     const s = day[p + '_slots'] && day[p + '_slots'].platextras;
-    const t = s ? String(s.displayText || s.manual || s.recipeName || '').trim() : '';
+    const t = (Array.isArray(s) ? s : s ? [s] : []).map(x => String(x.displayText || x.manual || x.recipeName || '').trim()).filter(Boolean).join(', ');
     assert.equal(pd.plateItems, t ? 'Also on the plate: ' + t : '');
   });
 });
