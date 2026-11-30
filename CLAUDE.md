@@ -80,9 +80,14 @@ asked nothing. A link replaces the box ticks with the recipe ticks (`doorLinkFla
   the W3a main-changed question already asked (Carb-swap and Processed Meat on a different dish keep its take-off
   default, Jason's W3a ruling), a halal mark on a pork meal (the pork rule), and a halal mark when the halal dialog asks
   about changed meat.
-- **Gate:** browser `tests/browser/meal_marks_kept.mjs` (15 at 1280 and 390 px, in CI), red 10/15 on `main` `4203903`
+- **Gate:** browser `tests/browser/meal_marks_kept.mjs` (19 at 1280 and 390 px, in CI), red 12/19 on `main` `4203903`
   (on `main` linking keeps Spicy, Carb-swap and Processed Meat only through the same-dish question; halal goes silently).
   Re-pinned with a dated note: `save_dialog_styled_gate` (eight questions).
+- **Independent review (SHIP WITH FIXES), folded:** P2, a kept halal mark hid the halal question when the meat changed
+  (halal beef relinked to chicken saved still halal-certified); the halal dialog now asks whenever that meat changed,
+  whatever the mark says, and its answer decides the mark. P2, a different main no longer asked about the old dish's
+  Carb-swap (the grid kept it, so it never read as dropped); it is asked again (W3a, Take them off the default) when no box
+  carries it. Gate 19 (cases 5 and 6 red on the pre-fold build); `ticks_follow_dish_gate` window re-pinned (dated, 3000).
 
 ## Recent (2026-11-30) — four typed boxes linked for EXPO's F2b (menu data, publication 75)
 Jason, 2026-11-30 ("follow lean"): EXPO's F2b (#704) plans a typed box only by its exact name. Through Edit Menu's pick and

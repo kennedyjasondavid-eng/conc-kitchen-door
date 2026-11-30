@@ -25996,6 +25996,13 @@ async function saveMenuEdit() {
   const _namedMeat = mainProteins.map(m => m.flag);
   const _altCarries = k => ['mainalt', 'noporkalt', 'veganalt'].some(id => MEAL_SLOT_STATE[id] && (MEAL_SLOT_STATE[id].flags || {})[k] === true);
   if (_carried.sameDish && _namedMeat.length && _offTicks.some(k => DOOR_DROP_MEATS.includes(k) && !_namedMeat.includes(k) && !_altCarries(k))) _carried.sameDish = false;
+  // 2026-11-30 review fold (P2): the grid now keeps Carb-swap when a box stops carrying it, so it never reaches dropped.
+  // A different main still asks about the old dish Carb-swap (W3a, take-off default) when no box on the plate carries it.
+  if (!_carried.sameDish && _carried.newMain) {
+    const _parts = String(editKey || '').split('-');
+    const _st = ((((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[_parts[0]] || {})[_parts[1]] || {})[_parts[2] + '_flags'] || {};
+    if (_st.isCarb === true && flags.isCarb && !slotFlags.isCarb && _offTicks.indexOf('isCarb') < 0) { _offTicks.push('isCarb'); _offTicks.sort(); }
+  }
   if (_offTicks.length) {
     const ask = doorTicksQuestion(_carried, _offTicks);
     const ans = await doorAsk(ask);
@@ -26010,6 +26017,7 @@ async function saveMenuEdit() {
   // A mark the main-changed question above already asked about is not asked again; a halal mark on a pork meal is the
   // pork rule (doorPorkNeverHalal), not a removal; and when the meat it is about changed, the halal dialog below asks.
   const _porkMain = mainProteins.some(m => m.flag === 'hasPork');
+  // Review fold (P2): the same rule as the halal dialog below, which now asks whenever that meat changed, mark or not.
   const _halalAsksBelow = (_porkMain ? altProteins : mainProteins).some(m => m.flag !== 'hasPork') && doorMeatChangedSinceOpen(_porkMain ? 'mainalt' : 'main');
   const _marksOff = doorMealMarkRemovals(editKey, flags).filter(k => _offTicks.indexOf(k) < 0 && !(k === 'halalCertifiedMeat' && (flags.hasPork || _halalAsksBelow)));
   if (_marksOff.length) {
@@ -26084,9 +26092,12 @@ async function saveMenuEdit() {
   const mainMeatProteins = mainProteins.filter(m => m.flag !== 'hasPork').map(m => m.label);
 
   // S5c (D3): asked only when the meat it is about changed since the meal opened.
+  // 2026-11-30 review fold (P2): asked then whatever the mark says. The grid now keeps a halal mark a box stopped
+  // carrying, so halal beef relinked to chicken that is not certified would save still marked halal-certified; the
+  // answer decides the mark.
   const needsHalalPrompt = (hasPorkInMain
-    ? (altMeatProteins.length > 0 && !flags.halalCertifiedMeat)  // pork day: ask about alt protein
-    : (mainMeatProteins.length > 0 && !flags.halalCertifiedMeat)) // no pork: ask about main protein
+    ? altMeatProteins.length > 0   // pork day: ask about alt protein
+    : mainMeatProteins.length > 0) // no pork: ask about main protein
     && doorMeatChangedSinceOpen(hasPorkInMain ? 'mainalt' : 'main');
 
   if (needsHalalPrompt) {
