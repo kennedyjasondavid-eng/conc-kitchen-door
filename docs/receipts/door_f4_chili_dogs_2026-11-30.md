@@ -9,7 +9,11 @@ Wk1 THU lunch ("Chili Cheese Hot Dog, Seasonal Side"; the dinner is the roast ch
 items (`lunch_slots.platextras`, stored as a list, the first published list):
 - **Vegan Chili**, linked to CODEX `vegan-chili`, ticks from the CODEX record (Nightshades, Spicy, Beans). One batch for
   every plate (dish-parts R1, R9).
-- **Toppings**, typed, no recipe, no ticks, not answered (no "Nothing to declare"): DOOR still asks what it contains.
+- **Toppings**, typed, no recipe, no ticks, not answered (no "Nothing to declare"). Toppings stays vague per Jason's C3
+  ruling and is marked label not checked (C2's `labelUnchecked`, as A5 marked the typed halal sausages), so allergic
+  residents are told to check it: DOOR's plates list "check label: Toppings" on every plate, and HUB's regular, vegan and
+  halal lines for the meal read "Information unavailable" (HUB `menuLineFlags`, `origin/main` `3d8d3a1`). Without the mark
+  a typed item with no ticks read as nothing (independent review of #327, P2).
 
 Neither has a line version, so the regular, vegan and halal plates all get both. `inName: false`: the menu words don't
 move.
@@ -31,7 +35,9 @@ move.
 ## How
 Through Edit Menu in DOOR's own page (headless Chromium, the W6 method, against an in-memory GitHub holding the kitchen
 files at `main` `1045df8`, CODEX feed and shared Library of 2026-11-30): open Wk1 THU lunch, pick Vegan Chili in Also on
-the plate, + Add another item, type Toppings, Save (no question asked), then one publish (sequence 78). Files moved:
+the plate, + Add another item, type Toppings and mark it label not checked, Save, then one publish (sequence 78). Save asked one question, the red
+anaphylactic one ("The label of Toppings is not checked … Check it before serving rooms 213, 1213, 607a"), answered
+"I understand, save"; the label mark is the point. Files moved:
 `menu_current`, `menu_overlay` (the day stamped, the meal's original kept), `routing_by_meal`, `door_state`,
 `registry_summary` (stamps only), `change_log`, `recent_log`, `door_flow_publication`.
 
@@ -49,7 +55,7 @@ Hotdog), or the dogs become needs-a-plan cards; the chili and toppings then plan
 
 ## EXPO on the new menu
 EXPO `origin/main` `cb3da7f` (read only, a worktree), its real engine on DOOR's menu before and after, CODEX's
-`recipe_production.json` and shared Library, clock 2026-11-30: **the board is identical (543 jobs, 0 moved).** Wk1 THU
+`recipe_production.json` and shared Library, clock 2026-11-30: **the board is identical (543 jobs, 0 moved)**, rerun after the label mark too. Wk1 THU
 lunch:
 - Vegan Chili: one Bloor COOK on Wk1 MON (the pin, 80 lbs), Bag TUE, COLD send on the AM van WED, Rex reheat THU.
 - One dog job per plate: Pork Sausages (regular, 105), Beef/Halal Sausages (halal, 155), Vegan Hotdog (vegan).
@@ -58,10 +64,11 @@ lunch:
   them), so nothing doubles.
 
 ## Gates
-- `tests/wk1_thu_chili_dogs_gate.mjs` (4), red 2/4 on `main` `1045df8` (F4-2 and F4-4 lock what must not change).
+- `tests/wk1_thu_chili_dogs_gate.mjs` (4, F4-1 includes the Toppings mark), red 2/4 on `main` `1045df8` (F4-2 and F4-4 lock what must not change).
 - Re-pinned with dated notes (census of published meals; the first stored list): `plate_list_guard_f1a_gate` F1a-10 and
   `plate_lists_f1_gate` F1-7 (the sheet line names every item; a list saves as the same list), browser
-  `plate_cards_s4b` (a list item sits in its box's card), browser `a4_sort_allergens` (reads the boxes flat).
+  `plate_cards_s4b` (a list item sits in its box's card), browser `a4_sort_allergens` (reads the boxes flat), `label_unchecked_gate` (the published marks gain Wk1 THU
+  lunch's Toppings, listed on the regular, vegan and halal plates; its harness loads the list helpers).
 - Node suite 1,399 of 1,401, 1 skipped; the one failure, `recipe_changed_badge_gate` (Olive Oil Mashed Potato (Vegan),
   read from the sibling CODEX clone), fails the same on `main`.
 - Browser (local Chromium): menu_edit_no_silent_change, plate_summary_s2b, typed_dish_s3, menu_words_kept_s4a,

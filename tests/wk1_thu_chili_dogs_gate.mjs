@@ -2,7 +2,7 @@
 // toppings, keep vague for now and categorical, and don't worry about allergens for now"). Wk1 THU lunch, the chili
 // cheese dogs, gets its parts as "Also on the plate" items (platextras): Vegan Chili, linked to CODEX vegan-chili (one
 // batch for every plate, dish-parts R1/R9), and Toppings, typed, no recipe, no ticks and not answered (not "Nothing to
-// declare"). Neither has a line version, so the regular, vegan and halal plates all get both. Buns are stock (R5): no
+// declare") and marked label not checked (C2, review fold). Neither has a line version, so the regular, vegan and halal plates all get both. Buns are stock (R5): no
 // item, the meal keeps Gluten. The main, vegan and halal boxes keep Rex's words (typed), so the menu words do not move.
 // Made through Edit Menu (the chili picked in Also on the plate, "+ Add another item", Toppings typed, Save) and one
 // publish (W6 method). The meal ticks gain the linked chili's Spicy and Beans (CODEX's list; never quieter); nothing comes
@@ -29,6 +29,10 @@ test('F4-1 Wk1 THU lunch carries Vegan Chili (linked) and Toppings (typed, unans
     assert.ok(!top.recipeId && !top.recipeName, name + ': Toppings typed, no recipe');
     assert.deepEqual(on(top.flags), [], name + ': Toppings has no ticks');
     assert.ok(!top.declared, name + ': Toppings not answered (not Nothing to declare)');
+    // Review fold 2026-11-30 (#327 P2): Toppings stays vague (C3) and carries C2's label-not-checked mark, so it reads as
+    // unknown, never as nothing: allergic residents are told to check it.
+    assert.equal(top.labelUnchecked, true, name + ': Toppings marked label not checked');
+    assert.ok(!('labelUnchecked' in chili), name + ': the linked chili is checked');
     for (const it of list) {
       assert.equal(it.inName, false, name + ': not in the menu words');
       assert.ok(!it.lines, name + ': no line version, so the regular, vegan and halal plates all get it');

@@ -57,15 +57,16 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 HOUSE plate final-state plan §5 F4, with Jason's C3 ruling ("Not sure on toppings, keep vague for now and categorical, and
 don't worry about allergens for now"). Through Edit Menu (Vegan Chili picked in Also on the plate, + Add another item,
 Toppings typed, Save) and one publish (W6 method): `lunch_slots.platextras` holds a list, Vegan Chili linked to
-`vegan-chili` and Toppings typed, no ticks, not answered; no line versions, so the regular, vegan and halal plates all get
+`vegan-chili` and Toppings typed, no ticks, not answered, marked label not checked (review fold P2: allergic residents
+read "check label: Toppings"; HUB's three lines read Information unavailable); no line versions, so the regular, vegan and halal plates all get
 both; `inName:false`. The main, vegan and halal boxes keep Rex's words (EXPO reads a typed main by the menu words, so
 EXPO's names in the boxes would only rewrite the words); buns are stock, Gluten stays. Words and routing unchanged; the
 meal ticks gain the chili's Spicy and Beans (nothing comes off). EXPO (`origin/main` `cb3da7f`) on the new menu: board
 identical (one Vegan Chili batch on the Wk1 MON pin, bagged, AM van; one dog job per plate; Toppings a suppressed STAGE;
 no needs-a-plan card); the dogs still plan from EXPO's `COMPOUND_SPLITS`, so F5 needs EXPO spellings for the three meal
 words. Gate `tests/wk1_thu_chili_dogs_gate.mjs` (4, red 2/4 on `main` `1045df8`). Re-pinned (dated, the first stored
-list): `plate_list_guard_f1a_gate` F1a-10, `plate_lists_f1_gate` F1-7, browser `plate_cards_s4b`, `a4_sort_allergens`.
-Receipt `docs/receipts/door_f4_chili_dogs_2026-11-30.md`. After merge: republish EXPO once.
+list): `plate_list_guard_f1a_gate` F1a-10, `plate_lists_f1_gate` F1-7, browser `plate_cards_s4b`, `a4_sort_allergens`,
+`label_unchecked_gate` (the Toppings mark). Receipt `docs/receipts/door_f4_chili_dogs_2026-11-30.md`. After merge: republish EXPO once.
 
 ## Recent (2026-11-30) — a linked main offers what it usually comes with (plate final-state F6 DOOR half, `v31-standard.175`)
 HOUSE plate final-state plan `conc-kitchen-house/docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md` §5 F6 (call C4 ruled Yes).
