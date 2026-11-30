@@ -329,7 +329,8 @@ test('P1-8 every published meal opens and saves unchanged: no question, no word 
     assert.equal(c.buildVegAlt(), old, wk + ' ' + day + ' ' + p + ' vegan line');
     const snap = out(c._buildSlotSnapshot());
     // Re-pinned 2026-11-30 (P4 data): Wk3 SAT lunch is the one published meal with the box; it saves as published.
-    if (wk === '3' && day === 'SATURDAY' && p === 'lunch') assert.deepEqual(snap.platextras, out(slots.platextras), 'P4 strips saved as they were');
+    // Re-pinned 2026-11-30 (F6 data, publication 77): Wk4 SUN dinner carries typed Pasta in Also on the plate.
+    if ((wk === '3' && day === 'SATURDAY' && p === 'lunch') || (wk === '4' && day === 'SUNDAY' && p === 'dinner')) assert.deepEqual(snap.platextras, out(slots.platextras), 'P4 strips / F6 pasta saved as they were');
     else assert.equal(snap.platextras, undefined, 'no other published meal carries the box yet');
     const known = new Set(vm.runInContext('MEAL_SLOT_DEFS.map(d => d.id)', c));
     Object.keys(slots).filter(k => k !== 'plate' && known.has(k)).forEach(id => {   // an older box id (softalt) is not an editor box
