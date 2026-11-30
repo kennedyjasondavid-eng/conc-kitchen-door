@@ -1225,9 +1225,10 @@ function doorServedWithList(list) {
   });
   return out;
 }
-// F6, pure: the companions not on the plate already. A companion is on the plate when any box, list item or line version
-// of the meal holds its recipe ID, or its words (any case).
-function doorServedWithMissing(companions, slots) {
+// F6, pure: the companions not on the plate already. pieces are the dishes of the plate the companion would join (the
+// editor passes the regular boxes for the main, the vegan or halal line pieces for those mains); an object of boxes is
+// read box by box, each list item and line version too. On the plate = its recipe ID, or its words (any case).
+function doorServedWithMissing(companions, pieces) {
   const ids = {}, words = {};
   const n = x => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLowerCase();
   const take = s => {
@@ -1235,38 +1236,35 @@ function doorServedWithMissing(companions, slots) {
     if (s.recipeId) ids[String(s.recipeId)] = 1;
     [s.displayText, s.recipeName, s.manual].forEach(w => { if (n(w)) words[n(w)] = 1; });
   };
-  Object.keys(slots || {}).forEach(k => {
-    const v = slots[k];
+  if (Array.isArray(pieces)) pieces.forEach(take);
+  else Object.keys(pieces || {}).forEach(k => {
+    const v = pieces[k];
     const items = Array.isArray(v) ? v : (v && typeof v === 'object' && Array.isArray(v.items) ? v.items : [v]);
     items.forEach(s => { take(s); if (s && s.lines && typeof s.lines === 'object') ['vegan', 'halal'].forEach(l => take(s.lines[l])); });
   });
   return doorServedWithList(companions).filter(c => !(c.recipeId && ids[c.recipeId]) && !words[n(c.name)]);
 }
-// F6, pure: the box a companion goes in. From the vegan or halal main it goes on that plate only (its own list box); from
-// the main, a starch to an empty starch box, a vegetable to an empty vegetable box, anything else (or no free box of its
-// role) to the next free item of Also on the plate.
-function doorServedWithTarget(fromBox, role, slots) {
-  const S = slots || {};
-  const txt = s => !!(s && String(s.displayText || s.recipeName || s.manual || '').trim());
-  const list = base => {
-    const keys = Object.keys(S).filter(k => k === base || new RegExp('^' + base + '_\\d+$').test(k))
-      .sort((a, b) => (a === base ? 1 : Number(a.slice(base.length + 1))) - (b === base ? 1 : Number(b.slice(base.length + 1))));
-    if (!keys.length) return base;
-    const free = keys.find(k => !txt(S[k]));
-    return free || base + '_' + (keys.length + 1);
-  };
-  if (fromBox === 'veganalt') return list('vegextras');
-  if (fromBox === 'mainalt') return list('halalextras');
-  const r = String(role || '').toLowerCase();
-  const box = r === 'starch' ? 'starch' : (r === 'vegside' || r === 'veg' || r === 'vegetable' || r === 'veg side') ? 'vegside' : '';
-  if (box && !txt(S[box])) return box;
-  return list('platextras');
-}
-// F6, pure: the recipe a companion links to, only by its recipe ID held by exactly one recipe; else none (typed).
-function doorServedWithRecipe(c, recipes) {
-  if (!c || !c.recipeId) return null;
-  const hits = (Array.isArray(recipes) ? recipes : []).filter(r => r && String(r.recipeId || '') === String(c.recipeId));
-  return hits.length === 1 ? hits[0] : null;
+// F6, pure (review fold P1, P2): what a companion links to. refuse(recipe) gives why the target box refuses it ('' = fits).
+// By its recipe ID when exactly one recipe holds it; else by its exact name (any case) when exactly one recipe of that name
+// fits the box. { kind: 'link', recipe } | { kind: 'refused', recipe, reason } | { kind: 'ambiguous' } | { kind: 'typed' }:
+// typed only when no recipe matches at all. A refused or ambiguous one adds nothing (never a typed dish with no allergens).
+function doorServedWithResolve(c, recipes, refuse) {
+  const list = (Array.isArray(recipes) ? recipes : []).filter(r => r && typeof r === 'object' && r.recipeName);
+  const why = r => (typeof refuse === 'function' ? refuse(r) : '') || '';
+  if (!c) return { kind: 'typed' };
+  const one = r => { const w = why(r); return w ? { kind: 'refused', recipe: r, reason: w } : { kind: 'link', recipe: r }; };
+  if (c.recipeId) {
+    const byId = list.filter(r => String(r.recipeId || '') === String(c.recipeId));
+    if (byId.length === 1) return one(byId[0]);
+    if (byId.length > 1) return { kind: 'ambiguous' };
+  }
+  const k = String(c.name || '').trim().toLowerCase();
+  const byName = list.filter(r => String(r.recipeName).trim().toLowerCase() === k);
+  if (!byName.length) return { kind: 'typed' };
+  const fit = byName.filter(r => !why(r));
+  if (fit.length === 1) return { kind: 'link', recipe: fit[0] };
+  if (fit.length > 1) return { kind: 'ambiguous' };
+  return one(byName[0]);
 }
 // Allergen family: the text before " (" without case ("Milk (Butter)" → milk), as CODEX compares them.
 function doorAllergenFamily(a) { return String(a == null ? '' : a).split(' (')[0].trim().toLowerCase(); }
@@ -23454,7 +23452,7 @@ function initSlotState() {
   _doorPlainChoiceTargets.clear();
   MEAL_SLOT_STATE = {};
   SLOT_OFFERED = {}; SLOT_HELD = {};
-  if (typeof DOOR_SERVED_WITH_ASKS !== 'undefined') DOOR_SERVED_WITH_ASKS = {};   // F6: a suggestion lasts while this meal is open
+  if (typeof DOOR_SERVED_WITH_ASKS !== 'undefined') { DOOR_SERVED_WITH_ASKS = {}; DOOR_SERVED_WITH_NOTES = {}; }   // F6: a suggestion lasts while this meal is open
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
   ALT_MEALS = [{text:'', type:'plain', flags:{}}];
   ALT_MEALS_NONE = false;
@@ -24963,30 +24961,57 @@ function doorPlateItemMove(a) {
 // is added by itself, opening a meal offers nothing, and Save asks nothing new.
 const DOOR_SERVED_WITH_BOXES = ['main', 'veganalt', 'mainalt'];
 var DOOR_SERVED_WITH_ASKS = {};
+var DOOR_SERVED_WITH_NOTES = {};   // review fold: what Add did not add, or added typed, said under the box
 function doorServedWithOnLink(slotId, recipe, sameRecipe) {
   if (DOOR_SERVED_WITH_BOXES.indexOf(slotId) < 0 || sameRecipe) return;
+  delete DOOR_SERVED_WITH_NOTES[slotId];
   const list = recipe ? doorServedWithList(recipe.servedWith) : [];
   if (!list.length) { delete DOOR_SERVED_WITH_ASKS[slotId]; return; }
   DOOR_SERVED_WITH_ASKS[slotId] = { recipe: recipe.recipeName, recipeId: recipe.recipeId ? String(recipe.recipeId) : '', items: list };
 }
+// Review fold (P3): presence is read on the plate the companion would join. The main: the regular boxes. The vegan or
+// halal main: what that line gets (its main, the shared sides with their line versions, its own extras).
+function doorServedWithPlatePieces(fromBox, slots) {
+  const S = slots || MEAL_SLOT_STATE;
+  if (fromBox === 'veganalt') return doorLinePieces(S, 'vegan', ['veganalt'].concat(DOOR_LINE_SIDE_IDS));
+  if (fromBox === 'mainalt') return doorLinePieces(S, 'halal', ['mainalt'].concat(DOOR_LINE_SIDE_IDS));
+  return doorIdsFor(S, ['main', 'starch', 'vegside', 'xtra', 'platextras']).map(k => S[k]).filter(Boolean);
+}
+// The box a companion goes in. From the vegan or halal main it goes on that plate only (its own list box); from the main, a
+// starch to an empty starch box, a vegetable to an empty vegetable box, anything else (or no free box of its role) to the
+// next free item of Also on the plate. Review fold (P3): a list key is the first item key holding nothing, so a gap never
+// gives a key that collides with an item.
+function doorServedWithTarget(fromBox, role, slots) {
+  const S = slots || {};
+  const txt = x => !!(x && String(x.displayText || x.recipeName || x.manual || '').trim());
+  const list = base => { for (let i = 0; ; i++) { const k = doorListItemKey(base, i); if (!txt(S[k])) return k; } };
+  if (fromBox === 'veganalt') return list('vegextras');
+  if (fromBox === 'mainalt') return list('halalextras');
+  const r = String(role || '').toLowerCase();
+  const box = r === 'starch' ? 'starch' : (r === 'vegside' || r === 'veg' || r === 'vegetable' || r === 'veg side') ? 'vegside' : '';
+  if (box && !txt(S[box])) return box;
+  return list('platextras');
+}
+const DOOR_SERVED_WITH_PLATE_WORDS = { vegextras: 'the vegan plate', halalextras: 'the halal plate' };
 // The open suggestion of a box, while the box still holds the recipe it was made for (else it lapses).
 function doorServedWithOpen(id) {
   const a = DOOR_SERVED_WITH_ASKS[id];
   if (!a) return null;
   const s = MEAL_SLOT_STATE[id];
   const same = s && (a.recipeId && s.recipeId ? String(s.recipeId) === a.recipeId : s.recipeName === a.recipe);
-  if (!same) { delete DOOR_SERVED_WITH_ASKS[id]; return null; }
+  if (!same) { delete DOOR_SERVED_WITH_ASKS[id]; delete DOOR_SERVED_WITH_NOTES[id]; return null; }
   return a;
 }
 function doorServedWithHTML(id) {
   const a = doorServedWithOpen(id);
-  if (!a) return '';
-  return doorServedWithMissing(a.items, MEAL_SLOT_STATE).map(c => '<div class="served-with-ask" data-served-with="' + _escAttr(id) + '" data-companion="' + _escAttr(c.name) + '" role="group" aria-label="Usually served with" style="margin-top:6px;font-size:12px;background:var(--surface-alt, var(--cream));border:1px solid var(--border);border-radius:6px;padding:6px 8px;">'
+  const notes = a ? (DOOR_SERVED_WITH_NOTES[id] || []) : [];
+  const lines = a ? doorServedWithMissing(a.items, doorServedWithPlatePieces(id, MEAL_SLOT_STATE)).map(c => '<div class="served-with-ask" data-served-with="' + _escAttr(id) + '" data-companion="' + _escAttr(c.name) + '" role="group" aria-label="Usually served with" style="margin-top:6px;font-size:12px;background:var(--surface-alt, var(--cream));border:1px solid var(--border);border-radius:6px;padding:6px 8px;">'
     + escapeHtml(a.recipe + ' usually comes with ' + c.name + '. Add it to the plate?')
     + '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">'
     + '<button type="button" class="btn btn-primary btn-sm served-with-add" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorServedWithAdd', [id, c.name]) + '">Add</button>'
     + '<button type="button" class="btn btn-ghost btn-sm served-with-skip" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorServedWithSkip', [id, c.name]) + '">Not this time</button>'
-    + '</div></div>').join('');
+    + '</div></div>').join('') : '';
+  return lines + notes.map(t => '<div class="served-with-note" data-served-with="' + _escAttr(id) + '" role="status" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">' + escapeHtml(t) + '</div>').join('');
 }
 function doorServedWithTake(id, name) {
   const a = doorServedWithOpen(id);
@@ -24996,25 +25021,38 @@ function doorServedWithTake(id, name) {
   a.items = a.items.filter(x => x !== c);   // offered once
   return c;
 }
+function doorServedWithSay(id, text) { (DOOR_SERVED_WITH_NOTES[id] = DOOR_SERVED_WITH_NOTES[id] || []).push(text); }
 function doorServedWithSkip(id, name) {
   doorServedWithTake(id, name);
   renderSlots();
 }
+// Review fold (P1, P2): Add links the recipe that fits the box (by recipe ID, else by its exact name). A recipe the box
+// refuses, or a name more than one recipe holds, adds nothing and says why under the box; a typed dish (with no allergens)
+// goes in only when no recipe matches at all, and the line says to tick what it contains.
 function doorServedWithAdd(id, name) {
   const c = doorServedWithTake(id, name);
-  if (!c || !doorServedWithMissing([c], MEAL_SLOT_STATE).length) { renderSlots(); return; }
+  if (!c || !doorServedWithMissing([c], doorServedWithPlatePieces(id, MEAL_SLOT_STATE)).length) { renderSlots(); return; }
   const key = doorServedWithTarget(id, c.role, MEAL_SLOT_STATE);
-  if (!(key in MEAL_SLOT_STATE)) MEAL_SLOT_STATE[key] = null;
-  const recipe = doorServedWithRecipe(c, typeof isHubLoaded === 'function' && isHubLoaded() ? DOOR_RECIPE_DATA : []);
   const def = typeof doorSlotDef === 'function' ? doorSlotDef(key) : null;
-  if (recipe && !(def && typeof doorSlotRefusal === 'function' && doorSlotRefusal(def, recipe))) {
-    slotSelect(key, recipe.recipeName);
+  const plate = DOOR_SERVED_WITH_PLATE_WORDS[doorBaseSlotId(key)] || 'the plate';
+  const res = doorServedWithResolve(c, isHubLoaded() ? DOOR_RECIPE_DATA : [], r => (def && typeof doorSlotRefusal === 'function' ? doorSlotRefusal(def, r) : ''));
+  if (res.kind === 'refused') { doorServedWithSay(id, res.recipe.recipeName + ' can’t go on ' + plate + ': ' + res.reason + '. Nothing was added.'); renderSlots(); return; }
+  if (res.kind === 'ambiguous') { doorServedWithSay(id, c.name + ' matches more than one recipe, so nothing was added. Pick it in the box.'); renderSlots(); return; }
+  const was = Object.prototype.hasOwnProperty.call(MEAL_SLOT_STATE, key);
+  if (!was) MEAL_SLOT_STATE[key] = null;
+  if (res.kind === 'link') {
+    slotSelect(key, res.recipe.recipeName);
     const s = MEAL_SLOT_STATE[key];
-    if (s && s.recipeName === recipe.recipeName) return;
+    if (s && s.recipeName === res.recipe.recipeName) return;
+    if (!was && !MEAL_SLOT_STATE[key]) delete MEAL_SLOT_STATE[key];
+    doorServedWithSay(id, c.name + ' matches more than one recipe, so nothing was added. Pick it in the box.');
+    renderSlots();
+    return;
   }
   const next = { manual: c.name, flags: {} };
   MEAL_SLOT_STATE[key] = next;
   if (typeof doorSharedSideOnChange === 'function') doorSharedSideOnChange(key, next, null, null, false);
+  doorServedWithSay(id, c.name + ' went in typed (no recipe of that name): tick what it contains.');
   renderSlots();
   updateSlotSummary();
 }

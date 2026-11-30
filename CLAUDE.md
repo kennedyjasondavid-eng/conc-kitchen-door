@@ -76,6 +76,11 @@ CODEX adds `servedWith: [{name, role, recipeId?}]` to a recipe's `door` block (i
   published meals open with no suggestion and nothing changed; Bolognese Sauce offers Pasta; Not this time leaves nothing;
   Add puts Pasta in the starch box typed, and a recipe-ID companion linked; a meal already holding Pasta is offered
   nothing. Re-pinned with a dated note: `shared_side_lines_prompt_gate` SL-6 (`doorServedWithAdd` takes the defaults).
+- **Independent review (FIX FIRST), folded:** a companion the target box refuses (a Milk recipe onto the vegan plate, a
+  pork one onto the halal plate) or whose name more than one recipe holds adds nothing and says why under the box (P1;
+  `doorServedWithResolve`), one recipe of its exact name links it (P2; typed only when no recipe matches, with a line to
+  tick its allergens), presence is read on the plate it joins (`doorServedWithPlatePieces`) and a list key never collides
+  with an item past a gap (P3). Node gate 10 (6 red on the first push `e2f2714`).
 
 ## Recent (2026-11-30) — Wk4 SUN dinner's pasta is Also on the plate (menu data, publication 77)
 Jason, 2026-11-30, on the White Chilli: "Pasta is a separate cook that serves both, sauce is bagged, heated and mixed with
