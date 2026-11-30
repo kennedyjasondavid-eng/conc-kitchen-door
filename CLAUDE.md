@@ -53,6 +53,18 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — Wk3 SAT lunch's strips are Also on the plate (plate-items P4, menu data, publication 74)
+HOUSE plate-items plan P4 (after P1 here, EXPO P2 #701 and CODEX P3 #442). Through Edit Menu's own path (the pick in Also
+served, "It's part of the dish (keep Rex's words)", Save) and one publish (W6 method; a control run moved stamps only):
+Wk3 SAT lunch's `platextras` holds Fajita Chicken Strips, linked to `fajita-chicken-strips`, `inName:false`, off the vegan
+plate, ticking Chicken and Halal-certified meat, `labelUnchecked` (C2). The loose Chicken tick leaves `_slots.plate`. The
+main stays Garden a la King; no word field, meal tick or routing count moves. Allergic residents on a plate holding the
+strips read "check label: Fajita Chicken Strips" until the label is read. EXPO plans one same-day Rex job from it.
+Gate `tests/plate_items_p4_data_gate.mjs` (4, red 3/4 on `main` `8dcb6f9`). Re-pinned (dated): `label_unchecked_gate`
+(two marks), `plate_items_p1_gate` (its frozen case is the meal before P4), browser `library_recipe_lookup_boundary` and
+`plain_plate_options` (the box set aside for their baseline identity checks). Receipt
+`docs/receipts/door_p4_plate_items_2026-11-30.md`. After merge: remove EXPO's hand-added strips job, republish EXPO once.
+
 ## Recent (2026-11-30) — "Also on the plate": an item on the plate but not in the menu name (plate-items P1, `v31-standard.167`)
 HOUSE plate-items plan `conc-kitchen-house/docs/HOUSE_PLATE_ITEMS_PLAN_2026-11-30.md` P1, with its independent review fold
 (status owner §0). Wk3 SAT lunch reads "Chicken a la King, Sweet Potato Biscuit" but the plate holds bought Fajita Chicken
