@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.172';
+const DOOR_APP_VERSION = 'v31-standard.173';
 const DOOR_BUILD_DATE = '2026-11-30';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -9683,23 +9683,9 @@ async function pullSecondaryState(repo) {
       // entries the cloud doesn't, push merged back so the next device sees
       // them — without this, a device whose edits never trigger a fresh
       // saveChangeLog (e.g. just got back online) never pushes its history.
+      // Q4 (2026-11-30): this computer keeps the newest 90 days of the result (doorMergeKitchenChangeLog).
       if (!Array.isArray(d)) return;
-      const local = (function(){ try { return JSON.parse(localStorage.getItem('concMenuChangeLog') || '[]'); } catch(e) { return []; } })();
-      const byId = new Map();
-      [...local, ...d].forEach(e => { if (e && e.id != null) byId.set(e.id, e); });
-      const merged = Array.from(byId.values()).sort((a,b) => (b.id||0) - (a.id||0));
-      localStorage.setItem('concMenuChangeLog', JSON.stringify(merged));
-      const remoteIds = new Set(d.map(e => e && e.id));
-      const hasLocalOnly = local.some(e => e && e.id != null && !remoteIds.has(e.id));
-      if (hasLocalOnly) {
-        try {
-          PublishAuth.sidePublish('change_log.json', JSON.stringify(merged, null, 2), 'Change log sync', false);
-        } catch(e) {}
-      }
-      if (typeof renderChangeLog === 'function') {
-        const el = document.getElementById('mc-change-log');
-        if (el && el.style.display !== 'none') renderChangeLog();
-      }
+      doorMergeKitchenChangeLog(d);
     }],
   ];
   for (const [filename, apply] of files) {
@@ -26937,17 +26923,96 @@ function openMenuEdit(week, day, period) {
 // ============================================================
 // CHANGE LOG
 // ============================================================
+// Q4 (HOUSE shared storage plan 2026-11-30 §7.2, ruling Q-G; Jason: "Yes, all on leans"): DOOR, EXPO, HUB and CODEX
+// share one browser allowance, and this log had no cap: every sync merged the kitchen's whole change_log.json back in
+// (283K on 2026-11-30), so the allowance filled and CODEX said storage was full. This computer now keeps the newest
+// 90 days (and always the newest DOOR_CHANGE_LOG_COPIES entries, which ↩ Undo Last reads); entries are kept whole,
+// afterSig and before included. The repository's change_log.json keeps everything: a send merges this computer's log
+// into the kitchen's copy first, so it never holds less than the kitchen did, and the Change log screen offers the
+// older entries from it. Every write of the key, the sync merges included, goes through doorWriteChangeLog.
+const DOOR_CHANGE_LOG_KEEP_DAYS = 90;
+/* DOOR_TESTABLE_CORE_START change-log */
+// An entry's time: its timestamp, else its id (Date.now() when it was made); NaN when it has neither.
+function doorChangeLogTime(e) {
+  if (!e || typeof e !== 'object') return NaN;
+  const t = Date.parse(e.timestamp);
+  if (Number.isFinite(t)) return t;
+  return (typeof e.id === 'number' && Number.isFinite(e.id)) ? e.id : NaN;
+}
+// One list by id, newest first. `winner` holds the copy kept when both hold an id.
+function doorChangeLogMerge(other, winner) {
+  const byId = new Map();
+  [...(Array.isArray(other) ? other : []), ...(Array.isArray(winner) ? winner : [])]
+    .forEach(e => { if (e && e.id != null) byId.set(e.id, e); });
+  return Array.from(byId.values()).sort((a, b) => (b.id || 0) - (a.id || 0));
+}
+// What this computer keeps: entries from the last `days` days, the newest `floor` entries whatever their age, and any
+// entry whose time can't be read (kept rather than lost). Order and entries are unchanged.
+function doorChangeLogKeep(log, now, days, floor) {
+  const list = Array.isArray(log) ? log : [];
+  const cut = now - days * 86400000;
+  const newest = new Set(list.map((e, i) => ({ e, i, t: doorChangeLogTime(e) }))
+    .sort((a, b) => ((b.t || 0) - (a.t || 0)) || (a.i - b.i)).slice(0, floor).map(x => x.e));
+  return list.filter(e => { const t = doorChangeLogTime(e); return newest.has(e) || !Number.isFinite(t) || t >= cut; });
+}
+/* DOOR_TESTABLE_CORE_END change-log */
 function loadChangeLog() {
   try { return JSON.parse(localStorage.getItem('concMenuChangeLog') || '[]'); } catch(e) { return []; }
 }
+// The one writer of concMenuChangeLog: the newest 90 days, through the quota-safe seam (HOUSE_PROVEN_SEAMS row 1).
+function doorWriteChangeLog(arr) {
+  const kept = doorChangeLogKeep(arr, Date.now(), DOOR_CHANGE_LOG_KEEP_DAYS, DOOR_CHANGE_LOG_COPIES);
+  return doorSetItemSafe('concMenuChangeLog', JSON.stringify(kept));
+}
+// Send this computer's log to change_log.json without shortening it: read the kitchen's copy, merge this computer's
+// entries over it (this computer's copy wins an id both hold), and leave out only the ids this write took away (↩ Undo
+// Last takes its entry off, as before). A kitchen copy that can't be read sends nothing: the entries stay here, and the
+// next sync sends them (its merge pushes what the kitchen lacks).
+async function doorPushChangeLog(local, removedIds, label, visible) {
+  let kitchen = [];
+  try {
+    const r = await doorReadKitchenFile('change_log.json');
+    if (r && r.ok) kitchen = Array.isArray(r.data) ? r.data : [];
+    else if (!(r && r.absent)) {
+      console.warn('[DOOR] change log not sent: the kitchen’s change_log.json could not be read (' + ((r && (r.error || (r.noKey && 'no key'))) || 'unknown') + ')');
+      if (typeof PublishAuth !== 'undefined' && PublishAuth.showSidePublishResult) {
+        PublishAuth.showSidePublishResult(doorStatusWords('notSent', { what: label, why: 'couldn’t reach the kitchen', kept: true, next: 'It goes with the next sync.' }), 'var(--warn-ink, #92400e)', visible);
+      }
+      return { skipped: true, reason: 'error', error: 'the kitchen’s change_log.json could not be read' };
+    }
+  } catch (e) { return { skipped: true, reason: 'error', error: 'the kitchen’s change_log.json could not be read' }; }
+  const drop = new Set(removedIds || []);
+  const merged = doorChangeLogMerge(kitchen, local).filter(e => !drop.has(e.id));
+  try { return await PublishAuth.sidePublish('change_log.json', JSON.stringify(merged, null, 2), label, visible); }
+  catch (e) { return { skipped: true, reason: 'error' }; }
+}
 function saveChangeLog(arr) {
-  localStorage.setItem('concMenuChangeLog', JSON.stringify(arr));
+  const prev = loadChangeLog();
+  const ids = new Set((Array.isArray(arr) ? arr : []).map(e => e && e.id));
+  const removed = prev.filter(e => e && e.id != null && !ids.has(e.id)).map(e => e.id);
+  doorWriteChangeLog(arr);
   // Push to GitHub so other devices see the same history. Without this the
   // changelog is per-browser and a fresh device only shows entries it
-  // recorded itself. Mirrors saveMenuBaseOverlay's pattern.
-  try {
-    PublishAuth.sidePublish('change_log.json', JSON.stringify(arr, null, 2), 'Change log', true);
-  } catch(e) {}
+  // recorded itself.
+  return doorPushChangeLog(arr, removed, 'Change log', true);
+}
+// The sync merge (the boot sync and pullStateFromGitHub's secondary pull): the kitchen's copy wins an id both hold, as
+// before; this computer keeps the newest 90 days of the result; and when this computer holds entries the kitchen lacks,
+// the whole merged history is sent back (never this computer's shorter copy).
+// A kitchen copy that wasn't read (null: offline, no key, an error) merges nothing and sends nothing: sending this
+// computer's 90 days then could shorten change_log.json. The computer's own copy is still trimmed.
+function doorMergeKitchenChangeLog(remote) {
+  const local = loadChangeLog();
+  if (!Array.isArray(remote)) { doorWriteChangeLog(local); return; }
+  const remoteArr = remote;
+  const merged = doorChangeLogMerge(local, remoteArr);
+  doorWriteChangeLog(merged);
+  const remoteIds = new Set(remoteArr.map(e => e && e.id));
+  if (local.some(e => e && e.id != null && !remoteIds.has(e.id))) {
+    try { PublishAuth.sidePublish('change_log.json', JSON.stringify(merged, null, 2), 'Change log sync', false); } catch(e) {}
+  }
+  const el = document.getElementById('mc-change-log');
+  if (el && el.style.display !== 'none' && typeof renderChangeLog === 'function') renderChangeLog();
 }
 // S5a: "Changed today by <name>" on a meal card, from the change log (it reaches every DOOR computer).
 function doorChangedToday(week, day, period) {
@@ -27122,15 +27187,45 @@ function toggleChangeLog() {
   }
 }
 
-function renderChangeLog() {
+// Q4 (2026-11-30): this computer keeps the newest 90 days. The Change log screen offers the rest from the kitchen's
+// change_log.json, read when asked and held for this page only (never written back to this computer).
+let _doorChangeLogOlder = null;       // the kitchen's entries this computer doesn't hold, once read
+let _doorChangeLogOlderNote = '';     // why the kitchen's history couldn't be read, when it couldn't
+async function doorChangeLogShowOlder() {
+  let r = null;
+  try { r = await doorReadKitchenFile('change_log.json'); } catch (e) { r = { error: (e && e.message) || 'read failed' }; }
+  if (r && r.ok && Array.isArray(r.data)) {
+    const have = new Set(loadChangeLog().map(e => e && e.id));
+    _doorChangeLogOlder = r.data.filter(e => e && e.id != null && !have.has(e.id));
+    _doorChangeLogOlderNote = '';
+  } else {
+    _doorChangeLogOlder = null;
+    _doorChangeLogOlderNote = r && r.noKey ? 'this computer has no key to read it' : (r && r.absent ? 'the kitchen has no change history yet' : 'the kitchen couldn’t be reached');
+  }
+  renderChangeLog();
+}
+// The entries the screen and the CSV show: this computer's, plus the kitchen's older ones once read.
+function doorChangeLogShown() {
   const log = loadChangeLog();
+  return Array.isArray(_doorChangeLogOlder) ? doorChangeLogMerge(_doorChangeLogOlder, log) : log;
+}
+function doorChangeLogOlderLine() {
+  const btn = '<button class="btn btn-ghost btn-sm" onclick="doorChangeLogShowOlder()" style="font-size:12px;">Show older changes</button>';
+  let words;
+  if (Array.isArray(_doorChangeLogOlder)) words = 'Showing ' + _doorChangeLogOlder.length + ' older change' + (_doorChangeLogOlder.length === 1 ? '' : 's') + ' from the kitchen’s history. This computer keeps the last ' + DOOR_CHANGE_LOG_KEEP_DAYS + ' days.';
+  else if (_doorChangeLogOlderNote) words = 'Couldn’t show older changes: ' + escapeHtml(_doorChangeLogOlderNote) + '. ' + btn;
+  else words = 'This computer keeps the last ' + DOOR_CHANGE_LOG_KEEP_DAYS + ' days; the kitchen keeps every change. ' + btn;
+  return '<div style="color:var(--muted);padding:8px 0;">' + words + '</div>';
+}
+function renderChangeLog() {
+  const log = doorChangeLogShown();
   const filter = (document.getElementById('mc-log-filter') || {}).value || 'all';
   const filtered = filter === 'all' ? log : log.filter(e => e.type === filter);
   const countEl = document.getElementById('mc-log-count');
   if (countEl) countEl.textContent = '(' + log.length + ' entries)';
   const el = document.getElementById('mc-log-entries');
   if (!el) return;
-  if (filtered.length === 0) { el.innerHTML = '<div style="color:var(--muted);padding:8px 0;">No entries.</div>'; return; }
+  if (filtered.length === 0) { el.innerHTML = '<div style="color:var(--muted);padding:8px 0;">No entries.</div>' + doorChangeLogOlderLine(); return; }
   el.innerHTML = filtered.map(e => {
     const d = new Date(e.timestamp);
     const ds = d.toLocaleDateString('en-CA') + ' ' + d.toLocaleTimeString('en-CA', {hour:'2-digit',minute:'2-digit'});
@@ -27154,11 +27249,11 @@ function renderChangeLog() {
       '<span style="font-weight:600;">' + doorIcon(({ permanent_edit: 'edit', special_meal: 'star', revert: 'refresh' })[e.type] || 'document') + ' ' + escapeHtml(typeLabel) + '</span>' +
       '<span>' + escapeHtml(detail) + ' <span style="color:var(--muted);">(' + escapeHtml(site) + ')</span></span>' +
       '</div>';
-  }).join('');
+  }).join('') + doorChangeLogOlderLine();
 }
 
 function exportChangeLogCsv() {
-  const log = loadChangeLog();
+  const log = doorChangeLogShown();
   if (!log.length) { alert('No log entries.'); return; }
   const headers = ['timestamp','site','type','week','day','period','oldName','newName','date','specialName','verified','notes'];
   const rows = log.map(e => headers.map(h => {
@@ -29727,24 +29822,9 @@ initDynamic();
     // change_log.json — pull cloud change log so a fresh browser/device sees
     // edits made on other devices. Bidirectional merge: dedupe by id, push
     // back if local has entries the cloud lacks.
+    // Q4 (2026-11-30): this computer keeps the newest 90 days of the result (doorMergeKitchenChangeLog).
     read('change_log.json')
-      .then(remote => {
-        const remoteArr = Array.isArray(remote) ? remote : [];
-        const local = (function(){ try { return JSON.parse(localStorage.getItem('concMenuChangeLog') || '[]'); } catch(e) { return []; } })();
-        const byId = new Map();
-        [...local, ...remoteArr].forEach(e => { if (e && e.id != null) byId.set(e.id, e); });
-        const merged = Array.from(byId.values()).sort((a,b) => (b.id||0) - (a.id||0));
-        localStorage.setItem('concMenuChangeLog', JSON.stringify(merged));
-        const remoteIds = new Set(remoteArr.map(e => e && e.id));
-        const hasLocalOnly = local.some(e => e && e.id != null && !remoteIds.has(e.id));
-        if (hasLocalOnly) {
-          try {
-            PublishAuth.sidePublish('change_log.json', JSON.stringify(merged, null, 2), 'Change log sync', false);
-          } catch(e) {}
-        }
-        const el = document.getElementById('mc-change-log');
-        if (el && el.style.display !== 'none' && typeof renderChangeLog === 'function') renderChangeLog();
-      }).catch(() => {});
+      .then(remote => { doorMergeKitchenChangeLog(remote); }).catch(() => {});
 
     // custom_tag_rules.json
     read('custom_tag_rules.json')

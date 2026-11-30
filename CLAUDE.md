@@ -53,6 +53,27 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — this computer keeps 90 days of the change log; the kitchen keeps all (Q4, `v31-standard.173`)
+HOUSE shared storage plan 2026-11-30 §7.2, ruling Q-G (conc-kitchen-house#151; Jason: "Yes, all on leans"). DOOR, EXPO, HUB
+and CODEX share one browser allowance; on 2026-11-30 Jason's Edge was full and CODEX said so. `concMenuChangeLog` had no
+cap, and every sync merged the kitchen's whole `change_log.json` (351,514 characters, 214 entries) back into it.
+- **One writer, `doorWriteChangeLog`:** keeps the newest 90 days (`DOOR_CHANGE_LOG_KEEP_DAYS`), always the newest
+  `DOOR_CHANGE_LOG_COPIES` entries, and any entry whose time can't be read; entries are kept whole (`afterSig` and `before`
+  for ↩ Undo Last). Written through `doorSetItemSafe`. Pure core `change-log` (`doorChangeLogTime`, `doorChangeLogMerge`,
+  `doorChangeLogKeep`). Both sync merges (the boot sync and the secondary pull) call `doorMergeKitchenChangeLog`, so the
+  trim applies on every write; no bare `setItem` of the key is left.
+- **The repository keeps everything:** `saveChangeLog` sends through `doorPushChangeLog`, which reads the kitchen's copy
+  first and merges this computer's entries over it, leaving out only ids that write took away (↩ Undo Last's entry, as
+  before). An unreadable kitchen copy sends nothing (the next sync sends the entry); the boot sync's unread copy merges
+  and sends nothing.
+- **The Change log screen** says the computer keeps 90 days and offers **Show older changes** (`doorChangeLogShowOlder`),
+  read from `change_log.json` for that page only, never written back; the CSV takes the same list.
+- **Size:** today's `change_log.json` keeps 100 of 214 entries on a computer (271K of 351K; about 80K freed). The gate's
+  fixed example: 56,033 → 25,143 characters.
+- **Gate:** `tests/change_log_90_days_q4_gate.mjs` (6), red 5/6 on `main` `68fd6fb` (4, Undo, is the lock). Kitchen
+  failure: a menu edit's log write throws on a full allowance, or a cap shortens the shared history for every computer.
+  Suite 1,368 pass, 9 skipped, 0 fail.
+
 ## Recent (2026-11-30) — an offline Save stays Offline on the strip (B1 CI race, `v31-standard.172`)
 Browser `delivery_strip_b1`'s offline check failed now and then in CI: the footer said Offline while the strip said "the
 last send didn’t go through · Try again". A send begun before the computer went offline (in CI, the boot outbox drain,
