@@ -55,11 +55,31 @@ try {
     }, RES);
     check(width + ' every published lunch and dinner opens with its plates read in (' + census.meals + ' meals, ' + census.readIn + ' plates)', census.meals >= 50 && census.readIn > 20 && census.bad.length === 0, census.bad.slice(0, 5));
     check(width + ' opening a meal changes nothing', census.dirty.length === 0, census.dirty.slice(0, 5));
-    // Wk1 THU dinner: Couscous holds Gluten. Add the gluten-free plate, take the suggestion, answer the swap, save, reopen.
-    const flow = await p.evaluate(async () => {
+    // A meal whose main is typed and whose starch holds Gluten. Add the gluten-free plate, take the suggestion, answer the
+    // swap, save, reopen. Re-pinned 2026-11-30 (#321): this was Wk1 THU dinner (Couscous), whose main #321 linked to Roast
+    // Chicken Legs, so it is no longer typed; the meal is now chosen by that condition from the published menu (the first
+    // lunch or dinner with a typed main, a starch box holding Gluten, no gluten-free plate yet and gluten-free residents).
+    const pick = await p.evaluate(() => {
+      const m = getMenuData();
+      for (const wk of ['1', '2', '3', '4']) for (const day of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const per of ['lunch', 'dinner']) {
+        const d = (m[wk] || {})[day] || {}, sl = d[per + '_slots'] || {};
+        const main = sl.main, st = sl.starch;
+        if (!main || main.recipeName || !main.manual || !st || Array.isArray(st) || !(st.flags || {}).hasGluten) continue;
+        if (String(d[per + '_gfAlt'] || '').trim()) continue;
+        const pd = computePlatingData(per, +wk, day, REGISTRY_LIST);
+        const gf = pd.sections.find((x) => x.rule.key === 'gf');
+        if (!gf || !gf.residents.length) continue;
+        return { wk, day, per, starch: String(st.displayText || st.manual || st.recipeName), gfResidents: gf.residents.length };
+      }
+      return null;
+    });
+    check(width + ' a meal with a typed main and a gluten starch is on the menu', !!pick, pick);
+    if (!pick) { await p.close(); continue; }
+    const flow = await p.evaluate(async (pick) => {
       const out = {};
-      openMenuEdit(1, 'THURSDAY', 'dinner');
-      const before = String(getMenuData()['1'].THURSDAY.dinner_gfAlt || '');
+      const { wk, day, per, starch } = pick;
+      openMenuEdit(+wk, day, per);
+      const before = String(getMenuData()[wk][day][per + '_gfAlt'] || '');
       out.before = before;
       doorAddPlateRow('gfAlt');
       const card = document.querySelector('#door-alt-plate-gfAlt .door-alt-plate');
@@ -67,7 +87,7 @@ try {
       out.cardVisible = !!(card && card.getBoundingClientRect().width > 0);
       out.suggestions = [...document.querySelectorAll('#door-alt-plate-gfAlt .door-alt-suggestion')].map((e) => e.textContent);
       out.dirtyAfterAdd = doorMenuDraftIsDirty();
-      const btn = [...document.querySelectorAll('#door-alt-plate-gfAlt .door-alt-suggestion')].find((e) => /Couscous/.test(e.textContent));
+      const btn = [...document.querySelectorAll('#door-alt-plate-gfAlt .door-alt-suggestion')].find((e) => e.textContent.includes(starch + ' holds Gluten'));
       btn && btn.querySelector('.door-alt-use').click();
       out.text = document.getElementById('mc-kalt-gfAlt').value;
       out.dirtyAfterUse = doorMenuDraftIsDirty();
@@ -88,26 +108,27 @@ try {
       out.answered = (document.querySelector('#door-alt-plate-gfAlt .door-alt-contains') || {}).textContent || '';
       await saveMenuEdit();
       if (mcMenuEditKey) closeMenuEdit(true);
-      const d = getMenuData()['1'].THURSDAY;
-      out.saved = { text: d.dinner_gfAlt, alts: d.dinner_slots && d.dinner_slots.alts };
-      openMenuEdit(1, 'THURSDAY', 'dinner');
+      const d = getMenuData()[wk][day];
+      out.saved = { text: d[per + '_gfAlt'], alts: d[per + '_slots'] && d[per + '_slots'].alts };
+      openMenuEdit(+wk, day, per);
       out.reopen = { edited: ALT_PLATE_ITEMS.gfAlt.edited, items: ALT_PLATE_ITEMS.gfAlt.items, dirty: doorMenuDraftIsDirty(),
         card: !!document.querySelector('#door-alt-plate-gfAlt .door-alt-plate'), row: document.querySelector('.mc-kalt-row[data-kalt="gfAlt"]').style.display };
       closeMenuEdit(true);
-      const pd = computePlatingData('dinner', 1, 'THURSDAY', REGISTRY_LIST);
+      const pd = computePlatingData(per, +wk, day, REGISTRY_LIST);
       const gf = pd.sections.find((s) => s.rule.key === 'gf');
       out.sheet = { gfResidents: gf ? gf.residents.length : 0, contains: gf ? doorSectionAllergenStr(gf, pd) : null, plate: gf ? getAltMeal(gf.rule.altType, pd.ctx) : null };
       return out;
-    });
+    }, pick);
+    const gfStarch = 'Gluten-free ' + pick.starch;
     check(width + ' adding a plate shows its card and changes nothing yet', flow.card && flow.cardVisible && !flow.dirtyAfterAdd, flow);
-    check(width + ' the plate logic suggests a gluten-free swap for Couscous, naming why', flow.suggestions.some((s) => /Couscous/.test(s) && /Gluten-free Couscous/.test(s) && /holds Gluten/.test(s)), flow.suggestions);
-    check(width + ' taking it writes the plate words from its items', /Gluten-free Couscous/.test(flow.text) && !/(^|, )Couscous(,|$)/.test(flow.text) && flow.dirtyAfterUse, flow.text);
+    check(width + ' the plate logic suggests a gluten-free swap for the starch, naming why', flow.suggestions.some((s) => s.includes(pick.starch + ' holds Gluten') && s.includes(gfStarch)), flow.suggestions);
+    check(width + ' taking it writes the plate words from its items', flow.text.split(', ').includes(gfStarch) && !flow.text.split(', ').includes(pick.starch) && flow.dirtyAfterUse, flow.text);
     check(width + ' until every item says what it contains the sheet reads the plate as today', /as it does today/.test(flow.notAnswered), flow.notAnswered);
     check(width + ' one item answered is not enough while the typed main is on it', /as it does today/.test(flow.stillOpen), flow.stillOpen);
     check(width + ' every item answered: the card says what the sheet prints', /Contains/.test(flow.answered), flow.answered);
-    check(width + ' Save stores the items with the boxes and the plate words', flow.saved.text === flow.text && flow.saved.alts && flow.saved.alts.gfAlt && flow.saved.alts.gfAlt.items.some((x) => x.mode === 'swap' && x.manual === 'Gluten-free Couscous' && x.declared === true), flow.saved);
+    check(width + ' Save stores the items with the boxes and the plate words', flow.saved.text === flow.text && flow.saved.alts && flow.saved.alts.gfAlt && flow.saved.alts.gfAlt.items.some((x) => x.mode === 'swap' && x.manual === gfStarch && x.declared === true), flow.saved);
     check(width + ' reopen: the same items, read as changed, nothing new', flow.reopen.edited && flow.reopen.card && flow.reopen.row !== 'none' && !flow.reopen.dirty, flow.reopen);
-    check(width + ' the sheet serves the plate and prints what its items contain', flow.sheet.plate === flow.text && flow.sheet.gfResidents === 2 && typeof flow.sheet.contains === 'string' && !/WHEAT/i.test(flow.sheet.contains), flow.sheet);
+    check(width + ' the sheet serves the plate and prints what its items contain', flow.sheet.plate === flow.text && flow.sheet.gfResidents === pick.gfResidents && typeof flow.sheet.contains === 'string' && !/WHEAT/i.test(flow.sheet.contains), flow.sheet);
     await p.close();
   }
   check('no uncaught browser errors', errors.length === 0, errors);
