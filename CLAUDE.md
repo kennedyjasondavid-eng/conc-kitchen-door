@@ -53,6 +53,25 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — a shared side that is not vegan leaves the vegan plate by default (`v31-standard.166`)
+Jason, 2026-11-30: "we should prompt the user about that when adding also served items". A dish typed or picked in a
+shared side box (starch, veg side, Also served) went to the vegan and halal plates too unless someone opened the fold
+"Same on the vegan and halal plates · change" (W3b line versions, S4b fold), so a vegan plate could list chicken.
+- **The default** (`doorSharedSideOnChange` → `doorSharedSideApply`, reasons from `doorSharedSideReasons`): a dish whose
+  linked recipe the vegan line refuses (`doorLineRefusal`), or whose words name a meat (`DOOR_EDITOR_MEAT_DETECT`, through
+  `doorDetectMeatInWords`, or the pork-name rule), fish, shellfish, dairy or egg (D4's `doorRexVeganWordRefusal`: never a
+  plant milk or anything named vegan), sets that box's vegan line to `{ mode: 'none' }`. A dish named for pork does the
+  same on the halal line; no other meat ever does. The fold opens with one amber line, escaped: "Fajita Chicken Strips
+  names chicken, so the vegan plate doesn't get it." and **Change** (`doorOpenLineChoice`). Any other dish shows a quiet
+  "The vegan and halal plates get this too." with Change. Nothing set for it.
+- **A line version a person chose is kept** across a dish change (it used to be dropped with the old box); a default set
+  this session (`DOOR_LINE_AUTO`, never saved) is worked out again, and picking the line makes it the person's.
+- **Opening a meal sets nothing:** only `slotSelect` and `slotAutoSave` reach it, after their unchanged-words returns; a
+  same-recipe re-confirm keeps the lines with no note; `openMenuEdit` clears the defaults and notes. Save, What changes and
+  the plate summary read the line versions as before.
+- **Gate:** `tests/shared_side_lines_prompt_gate.mjs` (6, red 6/6 on `main` `49fab32`). No re-pins. Not seen in a real
+  browser (no Playwright here); the browser open census (`plate_cards_s4b`, `menu_edit_no_silent_change`) runs in CI.
+
 ## Recent (2026-11-29) — Rex's week sheet and Menu Config polish (D5, `v31-standard.165`)
 HOUSE walkthrough fix plan §11 row D5, with its review fold §11.1 ("No breakfast This week only" overrides the row's first
 clause). No menu data changes.
