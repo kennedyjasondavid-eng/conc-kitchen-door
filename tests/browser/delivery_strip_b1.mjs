@@ -135,6 +135,24 @@ try {
     await p.waitForTimeout(400);
     const sent = await p.evaluate(() => ({ sent: window.__sent, hidden: document.getElementById('door-delivery-strip').hidden }));
     check(w + ' back online, the owed Save sends by itself and the strip clears', sent.sent >= 1 && sent.hidden, sent);
+    // 7. Added 2026-11-30 (the CI race behind check 5): a send begun before the computer went offline (the boot outbox
+    // drain, in CI) fails after the offline Save. The strip still says Offline, never that the last send failed.
+    await p.evaluate(() => {
+      localStorage.removeItem('concPublishOutbox'); localStorage.removeItem('concLastPublishSkip');
+      window.publishToGitHub = () => new Promise((r) => setTimeout(() => r({ skipped: true, reason: 'error', message: 'x' }), 600));
+      openMenuEdit(2, 'TUESDAY', 'dinner');
+      window.__late = publishAndSync('a send begun before going offline');
+    });
+    await ctx.setOffline(true);
+    const race = await p.evaluate(async () => {
+      slotSaveManual('xtra', 'Audit Race Cup'); MEAL_SLOT_STATE.xtra.declared = true;
+      await saveMenuEdit();
+      await window.__late; await new Promise((r) => setTimeout(r, 200));
+      closeMenuEdit(true); showScreen('settings', document.querySelector('[data-screen="settings"]'));
+      return { footer: document.getElementById('mc-footer-status').textContent, strip: document.getElementById('door-delivery-strip').textContent };
+    });
+    check(w + ' a send begun before going offline that fails later leaves the strip on Offline', /offline: it will send when the connection is back/.test(race.strip) && !/didn.t go through/.test(race.strip), race);
+    await ctx.setOffline(false);
     await ctx.close();
   }
   check('no uncaught browser errors', errors.length === 0, errors);

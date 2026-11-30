@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.171';
+const DOOR_APP_VERSION = 'v31-standard.172';
 const DOOR_BUILD_DATE = '2026-11-30';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -8569,6 +8569,18 @@ function doorDeviceCapability(inp) {
                 (inp.lastSkip.reason === 'viewing_key' && viewing);
     if (!dup) reasons.push({ code: 'last-skip', label: m.label, action: m.action, at: inp.lastSkip.at || null });
   }
+  // 2026-11-30 (B1 CI race): offline is read live, not from the last recorded skip. A send that began before the computer
+  // went offline can finish after the offline Save and record its own failure (or a success can clear the record), so the
+  // strip named the last send failing while the Save footer said Offline. A connected computer that owes work while
+  // offline says Offline, in place of a recorded failure or offline line.
+  const sendingNow = !!inp.hasToken && !inp.tokenExpired && !viewing;
+  const owesWork = (Array.isArray(inp.outbox) && inp.outbox.length > 0);
+  if (inp.offline && sendingNow && owesWork) {
+    const OFF = (typeof DOOR_PUBLISH_SKIP_REASONS !== 'undefined' && DOOR_PUBLISH_SKIP_REASONS.offline) || { label: 'offline: it will send when the connection is back', action: 'retry' };
+    const i = reasons.findIndex(r => r.code === 'last-skip' && (!inp.lastSkip || ['error', 'offline'].indexOf(inp.lastSkip.reason) >= 0 || !DOOR_PUBLISH_SKIP_REASONS[inp.lastSkip.reason]));
+    if (i >= 0) reasons.splice(i, 1);
+    if (!reasons.some(r => r.code === 'last-skip')) reasons.push({ code: 'offline', label: OFF.label, action: OFF.action });
+  }
   // P3: the outbox count is the primary "work exists only here" signal; the
   // last-Generate-vs-last-publish timestamp proxy stays as the fallback.
   const outbox = Array.isArray(inp.outbox) ? inp.outbox : [];
@@ -8613,7 +8625,7 @@ function doorDeviceCapabilityInput() {
     keyKind: meta.keyKind || null, // 2026-11-01: 'viewing' | 'sending'
     kitchenListUnreadable: (typeof doorKitchenListUnreadable === 'function') ? doorKitchenListUnreadable() : false,
     kitchenListReadAt: g('concKitchenListReadAt'),
-    migrationNeeded: !!meta.migrationNeeded // 2026-11-07: disconnected by the F1 update, not a new computer
+    migrationNeeded: !!meta.migrationNeeded, // 2026-11-07: disconnected by the F1 update, not a new computer
     offline: (typeof doorIsOffline === 'function') ? doorIsOffline() : false // 2026-11-30: read live (B1 CI race)
   };
 }
@@ -9351,6 +9363,9 @@ let _doorPublishInFlight = false;
 // B1 review (P2-1, P3-9): each send has a number taken before it waits in the queue, so a Save footer resolves only on
 // its own send or a later one; sends in flight are counted, so an offline Save never clears another send flag.
 var _doorSendSeq = 0, _doorSendSeqAt = 0, _doorSendsActive = 0;
+// 2026-11-30 (B1 CI race): the number of the send whose skip was recorded last; an older send finishing later records
+// nothing over a newer one (a send begun before the computer went offline wrote its failure over the offline Save).
+var _doorSkipSeq = 0;
 
 function publishAndSync(context) {
   const timeStr = new Date().toLocaleTimeString('en-CA', { hour:'2-digit', minute:'2-digit' });
@@ -9361,6 +9376,7 @@ function publishAndSync(context) {
   // standing device banner can name it and its fix; a successful publish clears it
   // (in _doPublishToGitHub). The banner re-renders on every outcome.
   const _recordSkip = (reason, message) => {
+    if (seq && typeof _doorSkipSeq !== 'undefined') { if (seq < _doorSkipSeq) return; _doorSkipSeq = seq; }
     try { localStorage.setItem('concLastPublishSkip', JSON.stringify({ reason: reason || 'skipped', message: message || '', at: new Date().toISOString() })); } catch(e) {}
   };
   const _resolve = (o) => { try { if (typeof doorResolveSaveStatus === 'function') doorResolveSaveStatus(Object.assign({ seq }, o)); } catch (e) {} };
