@@ -14237,6 +14237,12 @@ function doorResolveHeldDay(id, choice) {
   const current = doorIsPlainObject(local[h.week]) ? local[h.week][h.day] : undefined;
   const r = doorMergeMenuDay3(h.base, h.mine, current || {});
   const day = r.ok ? r.day : (choice === 'mine' ? r.mine : r.theirs);
+  // F1a review fold: a meal holding a list from a newer DOOR is never rewritten here: the kitchen copy of it stays whole.
+  if (current && typeof doorDayMealHasList === 'function') ['breakfast', 'lunch', 'dinner'].forEach(p => {
+    if (!doorDayMealHasList(current, p) && !doorDayMealHasList(h.mine, p) && !doorDayMealHasList(h.base, p)) return;
+    Object.keys(day).forEach(k => { if (doorMealPeriodOf(k) === p) delete day[k]; });
+    Object.keys(current).forEach(k => { if (doorMealPeriodOf(k) === p) day[k] = doorCloneJSON(current[k]); });
+  });
   list.splice(i, 1);
   doorSaveHeldDays(list);
   // the choice is made against the kitchen copy this computer has now, so that copy is its new starting point
@@ -17572,7 +17578,9 @@ function doorPlatesLabelUnchecked(dayData, period, dated, byText) {
     });
     return out;
   };
-  const at = ids => ids.map(id => slots[id]);
+  // F1a review fold: a list box from a newer DOOR is read item by item, so an unchecked item is still named.
+  const flat = v => (typeof doorSlotIsList === 'function' && doorSlotIsList(v)) ? doorListBoxItems(v) : [v];
+  const at = ids => ids.reduce((acc, id) => acc.concat(flat(slots[id])), []);
   const plates = {
     regular: pick(at(['extras', 'main', 'starch', 'vegside', 'xtra', 'platextras'])),
     vegan: pick(doorLinePieces(slots, 'vegan')),
@@ -17609,8 +17617,9 @@ function doorMealsToResave(menu) {
     const dishes = [];
     Object.keys(slots).forEach(id => {
       const one = x => { const st = doorSlotLabelState(x); if (st && st.checkedSince) { const t = _slotText(x); if (t && dishes.indexOf(t) < 0) dishes.push(t); } };
-      one(slots[id]);
-      if (slots[id] && slots[id].lines) Object.keys(slots[id].lines).forEach(l => one(slots[id].lines[l]));
+      // F1a review fold: each item of a list box from a newer DOOR is read on its own.
+      const items = (typeof doorSlotIsList === 'function' && doorSlotIsList(slots[id])) ? doorListBoxItems(slots[id]) : [slots[id]];
+      items.forEach(x => { one(x); if (x && x.lines) Object.keys(x.lines).forEach(l => one(x.lines[l])); });
     });
     if (dishes.length) out.push({ week: String(week), day, period, dishes });
   })));

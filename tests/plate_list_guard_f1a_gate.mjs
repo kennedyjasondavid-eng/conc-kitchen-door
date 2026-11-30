@@ -15,7 +15,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
+// F1A_HTML=<path> runs every check against another build (for example main's index.html, from git show), so the red on
+// main is the readers' and writers' own, not only a missing function: see the PR body for which checks fail there and why.
+const html = fs.readFileSync(process.env.F1A_HTML || new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 const MENU = JSON.parse(fs.readFileSync(new URL('../menu_current.json', import.meta.url), 'utf8')).menu;
 function between(a, b) { const s = html.indexOf(a); assert.ok(s >= 0, 'missing ' + a); const e = html.indexOf(b, s); assert.ok(e > s, 'missing ' + b); return html.slice(s, e); }
 function fn(name) {
@@ -235,4 +237,42 @@ test('F1a-10 every published meal plates as before: no red line, the same item l
     const t = s ? String(s.displayText || s.manual || s.recipeName || '').trim() : '';
     assert.equal(pd.plateItems, t ? 'Also on the plate: ' + t : '');
   });
+});
+
+// ── review fold (2026-11-30): the label check reads each item of a list ───────────────────────────────────────────────
+function labelBox(recipes) {
+  const c = { console, DOOR_RECIPE_DATA: recipes };
+  vm.createContext(c);
+  const pv = html.includes('function doorMealHasListBox(') ? PV() : '';
+  vm.runInContext([pv, between('function doorSlotRecipesToday(', 'function doorLabelUncheckedTagHTML('),
+    lineOf('function _slotText('), between('const DOOR_LINE_SIDE_IDS', '\n') + '\n', between('const DOOR_LINE_EXTRAS', '\n') + '\n',
+    fn('doorLinePieces'), fn('doorPlatesLabelUnchecked'), fn('doorMealsToResave')].join('\n'), c, { filename: 'index.html#f1a-label' });
+  return c;
+}
+const CHEX = { recipeName: 'Rice Chex', recipeId: 'rice-chex', allergens: null, category: 'starch_side', stream: 'regular' };
+const CHEX_READ = Object.assign({}, CHEX, { allergens: ['Gluten (Oats)'] });
+
+test('F1a-11 an unchecked-label item in a platextras list is named "check label" on the regular and no-pork plates', () => {
+  const c = labelBox([CHEX]);
+  const day = listDay();
+  day.lunch_slots.platextras.push({ recipeName: 'Rice Chex', recipeId: 'rice-chex', labelUnchecked: true, inName: false, flags: {} });
+  const plates = J(c.doorPlatesLabelUnchecked(day, 'lunch', null) || {});
+  for (const k of ['regular', 'nopork']) assert.ok((plates[k] || []).some(x => x.dish === 'Rice Chex'), k + ' plate names Rice Chex');
+  // the same item as a single record is read as before
+  const one = J(MENU['3'].SATURDAY); one.lunch_slots.platextras = { recipeName: 'Rice Chex', recipeId: 'rice-chex', labelUnchecked: true, flags: {} };
+  assert.ok((J(c.doorPlatesLabelUnchecked(one, 'lunch', null)).regular || []).some(x => x.dish === 'Rice Chex'));
+});
+
+test('F1a-12 the re-save list reads each item of a list (a label checked since)', () => {
+  const c = labelBox([CHEX_READ]);
+  const menu = listMenu();
+  menu['3'].SATURDAY.lunch_slots.platextras.push({ recipeName: 'Rice Chex', recipeId: 'rice-chex', labelUnchecked: true, inName: false, flags: {} });
+  const out = J(c.doorMealsToResave({ 3: { SATURDAY: menu['3'].SATURDAY } }));
+  assert.ok(out.some(x => x.period === 'lunch' && x.dishes.indexOf('Rice Chex') >= 0), 'Wk3 SAT lunch listed for a re-save');
+});
+
+test('F1a-13 resolving a held day never rewrites a meal holding a list', () => {
+  const src = fn('doorResolveHeldDay');
+  const g = src.indexOf('doorDayMealHasList');
+  assert.ok(g > 0 && g < src.indexOf('saveMenuBaseOverlay('), 'the list meal is put back from the kitchen copy before the write');
 });

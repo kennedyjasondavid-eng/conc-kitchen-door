@@ -73,7 +73,12 @@ save the list away (the review's P1). F1a ships one release first.
 - **No published meal holds a list:** every published meal's plating data, sheet HTML and vegan and halal line pieces
   (84 meals, the published residents) are byte-identical to `main` `781cdf0`; the menu and routing builders are untouched
   (routing reads the same plating data).
-- **Gate:** `tests/plate_list_guard_f1a_gate.mjs` (10, red 10/10 on `main` `781cdf0`). No re-pins. Suite: the one failure
+- **Independent review (FIX FIRST), folded:** P1, the label check (`doorPlatesLabelUnchecked`) read a list box as one
+  record, so an unchecked item on a list lost "check label" on the regular and no-pork plates; it reads each item now. P3:
+  the re-save list (`doorMealsToResave`) reads each item; resolving a held day (`doorResolveHeldDay`) puts a listed meal
+  back from the kitchen copy before it writes.
+- **Gate:** `tests/plate_list_guard_f1a_gate.mjs` (13, red 13/13 on `main` `781cdf0`; `F1A_HTML=<file>` runs it against
+  another build: on main's own code 7, 11 and 12 fail in the merge and readers themselves, the rest on missing guards). No re-pins. Suite: the one failure
   (`recipe_changed_badge_gate`, reads the sibling CODEX clone) fails the same on `main`.
 
 ## Recent (2026-11-30) — Wk3 SAT lunch's strips are Also on the plate (plate-items P4, menu data, publication 74)
