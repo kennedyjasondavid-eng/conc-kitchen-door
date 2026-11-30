@@ -107,7 +107,9 @@ try {
     const gone = await p.evaluate((k) => !loadMealSwaps()[k] && REVERTED_SWAP_KEYS.has(k), key);
     check(w + ' ↩ Undo Last on a one-date change asks in DOOR’s dialog and Undo it takes the change back', od.clicked && /one-date change/.test(od.text) && gone, { od, gone });
     // An empty change log: DOOR's dialog, not an alert.
-    await p.evaluate(() => saveChangeLog([]));
+    // Re-pinned 2026-11-30 (Q4 review fold): saveChangeLog takes entries away only when its caller names them, so
+    // saveChangeLog([]) no longer empties the log (no app path did); the check empties this computer's copy directly.
+    await p.evaluate(() => localStorage.removeItem('concMenuChangeLog'));
     const q5 = p.evaluate(() => revertLastChange());
     const empty = await answer(p, 'OK');
     await q5;
