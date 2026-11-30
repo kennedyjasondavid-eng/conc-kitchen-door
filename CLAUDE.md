@@ -53,6 +53,28 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — "Also on the plate": an item on the plate but not in the menu name (plate-items P1, `v31-standard.167`)
+HOUSE plate-items plan `conc-kitchen-house/docs/HOUSE_PLATE_ITEMS_PLAN_2026-11-30.md` P1, with its independent review fold
+(status owner §0). Wk3 SAT lunch reads "Chicken a la King, Sweet Potato Biscuit" but the plate holds bought Fajita Chicken
+Strips too; typed into a box, Save added them to Rex's words.
+- **The box** `platextras`, "Also on the plate" (list box, like `vegextras`), on the Regular plate card. It is a line side
+  (`DOOR_LINE_SIDE_IDS`; #314's vegan and halal defaults and the fold apply), counts in the meal ticks (`buildUnionFlags`,
+  `DOOR_PLATE_BOX_IDS`), the sort, removal owners, typed-dish answers, lead times, the plate label check and the Save-ask
+  snapshot; its words are never written: the name, `_mainItem`, `_sides` and the vegan and halal lines read
+  `DOOR_LINE_WORD_SIDES` / `DOOR_WORD_SLOT_IDS`, which leave it out. Saved with `inName: false`.
+- **The question** (`doorPlateItemOnAdd` from `doorSharedSideOnChange` and `slotSaveManual`; `doorPlateItemShouldAsk`): a
+  dish added to an empty side box whose words are not a whole piece of the name (`doorWordPieces` / `doorFindDishRun`,
+  never the share-a-word test) moves to `platextras` at once, and the box shows **It's part of the dish (keep Rex's words)**
+  (the default) / **Add it to the name** (`doorPlateItemToName`: back to its box, words added as before, not asked again).
+- **Kept:** the stale-slots guard reads only word boxes, so open and Save keep the item and the label repair still runs;
+  Rex's import carries `platextras` unchanged and puts no side in it (`doorRexBuildMeal`).
+- **Shown:** the plating sheet (screen, print, XLSX) adds "Also on the plate: …" under the meal (`doorPlateItemsLine`,
+  `pd.plateItems`, escaped); What changes and the meal card name it. No published meal carries the box until P4.
+- **Gate:** `tests/plate_items_p1_gate.mjs` (8, red 8/8 on `main` `5f19171`): the trigger case, the default, allergens and
+  plate facts, open and Save, Add it to the name, Rex's Wk3 sheet, the sheet line, and a census of every published meal.
+  Re-pinned with dated notes: `line_sides_gate`, `recipe_attach_s1_decouple_gate` (their sandboxes load
+  `DOOR_LINE_WORD_SIDES`). No browser check added (no Playwright here); the CI browser census runs the new box.
+
 ## Recent (2026-11-30) — a shared side that is not vegan leaves the vegan plate by default (`v31-standard.166`)
 Jason, 2026-11-30: "we should prompt the user about that when adding also served items". A dish typed or picked in a
 shared side box (starch, veg side, Also served) went to the vegan and halal plates too unless someone opened the fold

@@ -21,7 +21,8 @@ function fnBlock(name) {
   for (; i < html.length; i++) { if (html[i] === '{') d++; else if (html[i] === '}' && --d === 0) break; }
   return html.slice(m.index, i + 1);
 }
-const CONSTS = "const DOOR_LINE_SIDE_IDS = ['starch', 'vegside', 'xtra']; const DOOR_LINE_EXTRAS = { vegan: 'vegextras', halal: 'halalextras' };";
+// Re-pinned 2026-11-30 (plate-items P1): platextras joins the line sides; the words come from DOOR_LINE_WORD_SIDES.
+const CONSTS = "const DOOR_LINE_SIDE_IDS = ['starch', 'vegside', 'xtra', 'platextras']; const DOOR_LINE_WORD_SIDES = ['starch', 'vegside', 'xtra']; const DOOR_LINE_EXTRAS = { vegan: 'vegextras', halal: 'halalextras' };";
 function box(extra) {
   const c = Object.assign({}, extra || {});
   vm.createContext(c);

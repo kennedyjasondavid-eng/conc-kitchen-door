@@ -1,0 +1,220 @@
+// P1 of the HOUSE plate-items plan (conc-kitchen-house docs/HOUSE_PLATE_ITEMS_PLAN_2026-11-30.md, with its independent
+// review fold): a list box "Also on the plate" (platextras) on the regular plate card. Its items are on the plate (allergens,
+// plate facts, the vegan and halal choices) but their words are never written into the menu name or any line. Adding an
+// item whose words are not already a whole piece of the name asks one question; "part of the dish" (the default) moves it
+// to platextras. The stale-slots guard, the label repair, Rex's import and the plating sheet keep it.
+// Frozen case: Wk3 SAT lunch "Chicken a la King, Sweet Potato Biscuit" as published, with P4's strips. Authored to fail on main.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { rexWeekBox, rexCtx } from './helpers/rex_week_box.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/\r\n?/g, '\n');
+const MENU = JSON.parse(fs.readFileSync(path.join(ROOT, 'menu_current.json'), 'utf8')).menu;
+const out = (x) => JSON.parse(JSON.stringify(x));
+const fn = (name) => {
+  const m = html.match(new RegExp('\\n(?:async )?function ' + name + '\\('));
+  assert.ok(m, name + ' is defined');
+  const s = m.index + 1;
+  let depth = 0, i = html.indexOf('{', s);
+  for (; i < html.length; i++) {
+    if (html[i] === '{') depth++;
+    else if (html[i] === '}') { depth--; if (depth === 0) { i++; break; } }
+  }
+  return html.slice(s, i) + '\n';
+};
+const line = (prefix) => { const s = html.indexOf(prefix); assert.ok(s >= 0, prefix); return html.slice(s, html.indexOf('\n', s)) + '\n'; };
+const between = (a, b) => { const s = html.indexOf(a); assert.ok(s >= 0, a); const e = html.indexOf(b, s); assert.ok(e > s, b); return html.slice(s, e + b.length); };
+
+function box() {
+  const c = { console, MEAL_SLOT_STATE: {}, mcMenuEditKey: '3-SATURDAY-lunch', _doorWordsAtOpen: null,
+    DOOR_ANIMAL_FAMILIES: { milk: 1, dairy: 1, eggs: 1, egg: 1, fish: 1, shellfish: 1 },
+    renderSlots() {}, updateSlotSummary() {},
+    escapeHtml: (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    _escJsAttrCall: (n) => n + '()' };
+  vm.createContext(c);
+  const meat = html.slice(html.indexOf('const DOOR_EDITOR_MEAT_DETECT'), html.indexOf('];', html.indexOf('const DOOR_EDITOR_MEAT_DETECT')) + 2);
+  const src = [
+    between('const FLAG_DEFS = [', '\n];'), between('const MEAL_SLOT_DEFS = [', '\n];'),
+    meat, line('const DOOR_PORK_NAME_RE'), line('const DOOR_VEGAN_FAMILY_WORD'),
+    line('const DOOR_WORD_SLOT_IDS'), line('const DOOR_WORD_SEP_RE'), between('const DOOR_LINE_WORD_IDS = {', '\n};'),
+    line('const DOOR_LINE_SIDE_IDS'), line('const DOOR_LINE_WORD_SIDES'), line('const DOOR_PLATE_ITEM_IDS'), line('const DOOR_LINE_EXTRAS'),
+    'const DOOR_LINE_AUTO = new Set(); const DOOR_LINE_NOTE = {};',
+    'function doorAllergenFamily(a) { return String(a || "").split(" (")[0].trim().toLowerCase(); }',
+    line('var DOOR_PLATE_ITEM_ASK'), line('const DOOR_PLATE_ITEM_TO_NAME'),
+    ...['_slotText', 'doorWordPieces', 'doorFindDishRun', 'doorKeepMenuWords', 'doorKeepLineWords', 'doorEditedMealName', 'buildMealName',
+      'buildSides', 'doorLinePieces', 'doorLineHasOwnSides', 'doorJoinLine', 'buildVegAlt', 'buildHalalLine', 'buildUnionFlags',
+      '_unionPieceFlags', 'buildVegAltFlags', 'buildHalalAltFlags', '_buildSlotSnapshot', 'doorSlotsMatchText',
+      'doorDetectMeatInWords', 'doorRecipeNamesPork', 'doorAnimalFamilyNamed', 'doorLineRefusal', 'doorRexVeganWordRefusal',
+      'doorSharedSideReasons', 'doorSharedSideApply', 'doorSharedSideOnChange',
+      'doorNameHoldsWhole', 'doorPlateItemShouldAsk', 'doorPlateItemJoin', 'doorPlateItemOnAdd', 'doorPlateItemAskHTML',
+      'doorPlateItemKeep', 'doorPlateItemToName', 'doorPlateItemsLine'].map(fn),
+    'this.S = () => MEAL_SLOT_STATE; this.setS = (x) => { MEAL_SLOT_STATE = x; }; this.ASK = () => DOOR_PLATE_ITEM_ASK;',
+    'this.open = (text, slots) => { MEAL_SLOT_STATE = JSON.parse(JSON.stringify(slots)); const w = {}; ["extras"].concat(DOOR_WORD_SLOT_IDS).forEach(id => { w[id] = _slotText(MEAL_SLOT_STATE[id]); }); _doorWordsAtOpen = { key: mcMenuEditKey, text, slots: w }; DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.clear(); };',
+  ].join('\n');
+  vm.runInContext(src, c);
+  return c;
+}
+const SAT = MENU['3'].SATURDAY;
+const TEXT = SAT.lunch;
+const STRIPS = { recipeName: 'Fajita Chicken Strips', recipeId: 'fajita-chicken-strips', flags: { hasChicken: true, halalCertifiedMeat: true } };
+// What slotSelect does for a pick: the box takes the item, then the shared-side defaults (#314) and the plate-item question.
+const pick = (c, id, item) => { const S = c.S(); const prev = S[id] || null; const next = out(item); S[id] = next; c.doorSharedSideOnChange(id, next, prev, null, false); };
+// P4's data: the strips Also on the plate, off the vegan plate.
+const P4 = () => Object.assign(out(SAT.lunch_slots), { platextras: Object.assign(out(STRIPS), { lines: { vegan: { mode: 'none' } }, inName: false }) });
+
+test('P1-1 "Fajita Chicken Strips" added to Chicken a la King asks the question (the share-a-word test would not)', () => {
+  assert.equal(TEXT, 'Chicken a la King, Sweet Potato Biscuit', 'frozen Wk3 SAT lunch words');
+  const c = box();
+  assert.equal(c.doorPlateItemShouldAsk('xtra', STRIPS, null, TEXT), true);
+  // a dish already a whole piece of the name, a replacement, and the main box never ask
+  assert.equal(c.doorPlateItemShouldAsk('xtra', { manual: 'Sweet Potato Biscuit' }, null, TEXT), false);
+  assert.equal(c.doorPlateItemShouldAsk('starch', { manual: 'Rice' }, { manual: 'Sweet Potato Biscuit' }, TEXT), false);
+  assert.equal(c.doorPlateItemShouldAsk('main', STRIPS, null, TEXT), false);
+  c.open(TEXT, SAT.lunch_slots);
+  pick(c, 'xtra', STRIPS);
+  assert.ok(c.ASK(), 'the question is open');
+  assert.equal(c.ASK().words, 'Fajita Chicken Strips');
+  const q = c.doorPlateItemAskHTML();
+  assert.match(q, /It’s part of the dish \(keep Rex’s words\)/);
+  assert.match(q, /Add it to the name/);
+  assert.ok(q.indexOf('plate-item-keep') < q.indexOf('plate-item-to-name'), 'part of the dish comes first, as the default');
+});
+
+test('P1-2 the default keeps every word field; the item is in platextras with inName:false; the vegan plate goes without it', () => {
+  const c = box();
+  c.open(TEXT, SAT.lunch_slots);
+  const vegBefore = c.buildVegAlt(), sidesBefore = c.buildSides();
+  pick(c, 'xtra', STRIPS);
+  c.doorPlateItemKeep();
+  const S = c.S();
+  assert.equal(S.xtra, null, 'the Also served box is empty again');
+  assert.equal(S.platextras.recipeName, 'Fajita Chicken Strips');
+  assert.equal(c.doorEditedMealName(), TEXT, 'the name keeps Rex words');
+  assert.equal(c.buildVegAlt(), vegBefore);
+  assert.equal(c.buildSides(), sidesBefore);
+  assert.equal(c.buildHalalLine(), null);
+  assert.equal(out(S.platextras.lines).vegan.mode, 'none', '#314: chicken leaves the vegan plate');
+  assert.notEqual(c.buildVegAltFlags().hasChicken, true, 'the vegan plate flags have no strips');
+  const snap = out(c._buildSlotSnapshot());
+  assert.equal(snap.platextras.inName, false);
+  assert.equal(snap.platextras.recipeId, 'fajita-chicken-strips');
+  assert.deepEqual(snap.platextras.lines, { vegan: { mode: 'none' } });
+});
+
+test('P1-3 the allergens and plate facts include the item ticks; the vegan plate does not', () => {
+  const c = box();
+  const slots = P4();
+  slots.main.flags.hasChicken = false;   // the chicken rests on the strips, not on the sauce
+  c.open(TEXT, slots);
+  assert.equal(c.buildUnionFlags().hasChicken, true, 'regular meal line carries the strips Chicken');
+  assert.equal(c.buildUnionFlags().halalCertifiedMeat, true);
+  assert.notEqual(c.buildVegAltFlags().hasChicken, true, 'the vegan plate does not get the strips');
+  assert.equal(c.buildHalalAltFlags().hasChicken, true, 'the halal plate gets the strips');
+  // DOOR_PLATE_BOX_IDS / sort / removal-owner / regular plate readers count the box as a regular dish
+  ['DOOR_PLATE_BOX_IDS', 'DOOR_SORT_BOX_IDS', 'DOOR_REGULAR_BOX_IDS', 'DOOR_TYPED_DISH_IDS'].forEach(k => assert.match(line('const ' + k), /'platextras'/, k));
+  assert.match(fn('doorSaveAskSnapshot'), /'regular:' \+ words\(at\(\['main', 'starch', 'vegside', 'xtra', 'extras', 'platextras'\]\)\)/);
+  assert.match(between('const DOOR_PLATE_CARDS = [', '\n];'), /key: 'regular'[^\n]*'platextras'/);
+});
+
+test('P1-4 open, then save again, keeps the item and changes nothing else (the stale-slots guard skips it)', () => {
+  const c = box();
+  const slots = P4();
+  assert.equal(c.doorSlotsMatchText(slots, TEXT), true, 'the hidden item does not make the slots disagree with the words');
+  c.open(TEXT, slots);
+  assert.equal(c.doorEditedMealName(), TEXT);
+  assert.ok(!/Fajita/.test(c.buildVegAlt()) && !/Fajita/.test(c.buildSides()), 'no line holds the strips words');
+  const snap = out(c._buildSlotSnapshot());
+  assert.deepEqual(snap.platextras, slots.platextras, 'saved again as it was');
+  ['main', 'veganalt', 'starch'].forEach(id => assert.deepEqual(snap[id].recipeName, slots[id].recipeName, id));
+  // the label repair writes the boxes only when the guard passes, so it still runs
+  assert.match(fn('doorRepairMealTicks'), /doorSlotsMatchText\(storedSlots, dayData\[period\]\)\)\) overlay\[week\]\[day\]\[period \+ '_slots'\] = _buildSlotSnapshot\(\);/);
+  assert.doesNotMatch(fn('doorSlotsMatchText'), /platextras/, 'the guard reads only the boxes whose words are in the name');
+});
+
+test('P1-5 "Add it to the name" puts it back in its box, and Save adds its words as today', () => {
+  const c = box();
+  c.open(TEXT, SAT.lunch_slots);
+  pick(c, 'xtra', STRIPS);
+  c.doorPlateItemToName();
+  const S = c.S();
+  assert.equal(S.platextras, null);
+  assert.equal(S.xtra.recipeName, 'Fajita Chicken Strips');
+  assert.equal(c.doorEditedMealName(), TEXT + ', Fajita Chicken Strips');
+  // not asked again this session
+  S.xtra = null; pick(c, 'xtra', STRIPS);
+  assert.equal(c.ASK(), null);
+});
+
+test('P1-6 Rex week sheet for Wk3 keeps the strips and puts no side in their box', () => {
+  const api = rexWeekBox(ROOT);
+  const D = out(MENU['3']);
+  D.SATURDAY.lunch_slots = P4();
+  const days = {};
+  Object.keys(D).forEach(day => { days[day] = {}; ['breakfast', 'lunch', 'dinner'].forEach(p => {
+    days[day][p] = { reg: D[day][p] || '', veg: D[day][p + '_veg'] || '', halal: D[day][p + '_halal'] || '', vegRow: [], allergens: '' }; }); });
+  const ctx = rexCtx(api, { datesFrom: '2026-12-13', today: '2026-12-13' });
+  // an unchanged meal: the import writes nothing over it; built anyway, it carries the box unchanged
+  const pl = out(api.doorPlanRexWeek({ week: '3', days }, D, ctx));
+  const m = pl.meals.find(x => x.key === '3-SATURDAY-lunch') || { key: '3-SATURDAY-lunch', day: 'SATURDAY', period: 'lunch', week: '3' };
+  assert.ok(m.lines, 'Wk3 SAT lunch is planned');
+  {
+    const built = out(api.doorRexBuildMeal(m, D.SATURDAY, {}, ctx)).fields.lunch_slots;
+    assert.equal(built.platextras.recipeName, 'Fajita Chicken Strips');
+    assert.equal(built.platextras.inName, false);
+  }
+  // Rex sides with a new dish (the sheet adds a side): it goes in a side box, never in platextras
+  days.SATURDAY.lunch.reg = 'Chicken a la King, Sweet Potato Biscuit, Steamed Carrots';
+  const pl2 = out(api.doorPlanRexWeek({ week: '3', days }, D, ctx));
+  const m2 = pl2.meals.find(x => x.key === '3-SATURDAY-lunch');
+  assert.ok(m2, 'the changed meal is planned');
+  const b2 = out(api.doorRexBuildMeal(m2, D.SATURDAY, {}, ctx)).fields.lunch_slots;
+  assert.equal(b2.platextras.recipeName, 'Fajita Chicken Strips', 'the strips stay');
+  assert.ok(!/Carrot/i.test(JSON.stringify(b2.platextras)), 'no side of Rex goes in the box');
+  assert.ok(['starch', 'vegside', 'xtra'].some(id => b2[id] && /Carrot/i.test(b2[id].manual || b2[id].recipeName || '')), 'the side has its own box');
+});
+
+test('P1-7 the plating sheet prints "Also on the plate: Fajita Chicken Strips" (screen, print and workbook)', () => {
+  const c = box();
+  const day = Object.assign(out(SAT), { lunch_slots: P4() });
+  assert.equal(c.doorPlateItemsLine(day, 'lunch'), 'Also on the plate: Fajita Chicken Strips');
+  assert.equal(c.doorPlateItemsLine(SAT, 'lunch'), '', 'a meal without the box prints nothing new');
+  assert.match(fn('computePlatingData'), /plateItems: typeof doorPlateItemsLine === 'function' \? doorPlateItemsLine\(dayData, period\) : ''/);
+  const sheet = html.slice(html.indexOf('const titlePrefix = isTest'), html.indexOf('ps-total-val">${REGISTRY_LIST.length}'));
+  assert.match(sheet, /if \(pd\.plateItems\) h \+= `<tr><td colspan="3" class="ps-meal ps-plate-items">\$\{escapeHtml\(pd\.plateItems\)\}<\/td><\/tr>`;/);
+  assert.match(html, /if \(pd\.plateItems\) addMerged\(pd\.plateItems, F\.stdB, 'FCE4D6', B\.thin, 14\);/);
+  // escaped
+  const evil = Object.assign(out(SAT), { lunch_slots: { platextras: { manual: '<b>x</b>' } } });
+  assert.equal(c.doorPlateItemsLine(evil, 'lunch'), 'Also on the plate: <b>x</b>', 'raw text, escaped at the sink');
+});
+
+test('P1-8 every published meal opens and saves unchanged: no question, no word change, the boxes saved as they were', () => {
+  const c = box();
+  let meals = 0;
+  for (const wk of ['1', '2', '3', '4']) for (const day of Object.keys(MENU[wk])) for (const p of ['breakfast', 'lunch', 'dinner']) {
+    const D = MENU[wk][day];
+    const slots = D[p + '_slots'];
+    if (!slots || !Object.keys(slots).some(k => k !== 'plate')) continue;
+    meals++;
+    c.open(D[p] || '', slots);
+    assert.equal(c.ASK(), null, wk + day + p);
+    // opening sets nothing; with nothing changed the words are the words
+    assert.equal(c.doorEditedMealName(), D[p] || c.buildMealName(), wk + ' ' + day + ' ' + p);
+    // the vegan line built from the boxes reads no new box
+    const old = c.doorJoinLine(c.doorLinePieces(c.S(), 'vegan', ['veganalt', 'starch', 'vegside', 'xtra']).map(c._slotText));
+    assert.equal(c.buildVegAlt(), old, wk + ' ' + day + ' ' + p + ' vegan line');
+    const snap = out(c._buildSlotSnapshot());
+    assert.equal(snap.platextras, undefined, 'no published meal carries the box yet');
+    const known = new Set(vm.runInContext('MEAL_SLOT_DEFS.map(d => d.id)', c));
+    Object.keys(slots).filter(k => k !== 'plate' && known.has(k)).forEach(id => {   // an older box id (softalt) is not an editor box
+      if (!slots[id] || !(slots[id].recipeName || slots[id].manual)) return;
+      assert.ok(snap[id], wk + day + p + ' ' + id + ' ' + JSON.stringify(slots[id]).slice(0, 80));
+      assert.equal(snap[id].recipeName || snap[id].manual, slots[id].recipeName || slots[id].manual, wk + day + p + ' ' + id);
+    });
+  }
+  assert.ok(meals >= 60, 'checked ' + meals + ' meals');
+});
