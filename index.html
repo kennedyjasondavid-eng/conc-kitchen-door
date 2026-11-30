@@ -1115,7 +1115,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.174';
+const DOOR_APP_VERSION = 'v31-standard.175';
 const DOOR_BUILD_DATE = '2026-11-30';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -1204,7 +1204,69 @@ function doorSharedDoorRecord(rec) {
   // record, the CODEX list's value never survives under a shared version that may hold different ingredients.
   if (d.veganFriendly === true || d.veganFriendly === false || d.veganFriendly === null) out.veganFriendly = d.veganFriendly;
   if (typeof d.recipeId === 'string' && d.recipeId.trim()) out.recipeId = d.recipeId.trim();
+  // F6 (HOUSE plate final-state plan): the companions the recipe usually comes with. Additive: a record without it offers none.
+  const sw = doorServedWithList(d.servedWith);
+  if (sw.length) out.servedWith = sw;
   return out;
+}
+// F6: a recipe usually served with (CODEX door.servedWith, [{name, role, recipeId?}]) read as a clean list, each name once.
+// Anything else reads as none, so an older feed or a shape this build does not know offers nothing.
+function doorServedWithList(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = {}, out = [];
+  list.forEach(c => {
+    if (!c || typeof c !== 'object') return;
+    const name = String(typeof c.name === 'string' ? c.name : (typeof c.recipeName === 'string' ? c.recipeName : '')).trim().replace(/\s+/g, ' ');
+    if (!name || seen[name.toLowerCase()]) return;
+    seen[name.toLowerCase()] = 1;
+    const o = { name, role: typeof c.role === 'string' ? c.role.trim().toLowerCase() : '' };
+    if (typeof c.recipeId === 'string' && c.recipeId.trim()) o.recipeId = c.recipeId.trim();
+    out.push(o);
+  });
+  return out;
+}
+// F6, pure: the companions not on the plate already. A companion is on the plate when any box, list item or line version
+// of the meal holds its recipe ID, or its words (any case).
+function doorServedWithMissing(companions, slots) {
+  const ids = {}, words = {};
+  const n = x => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLowerCase();
+  const take = s => {
+    if (!s || typeof s !== 'object') return;
+    if (s.recipeId) ids[String(s.recipeId)] = 1;
+    [s.displayText, s.recipeName, s.manual].forEach(w => { if (n(w)) words[n(w)] = 1; });
+  };
+  Object.keys(slots || {}).forEach(k => {
+    const v = slots[k];
+    const items = Array.isArray(v) ? v : (v && typeof v === 'object' && Array.isArray(v.items) ? v.items : [v]);
+    items.forEach(s => { take(s); if (s && s.lines && typeof s.lines === 'object') ['vegan', 'halal'].forEach(l => take(s.lines[l])); });
+  });
+  return doorServedWithList(companions).filter(c => !(c.recipeId && ids[c.recipeId]) && !words[n(c.name)]);
+}
+// F6, pure: the box a companion goes in. From the vegan or halal main it goes on that plate only (its own list box); from
+// the main, a starch to an empty starch box, a vegetable to an empty vegetable box, anything else (or no free box of its
+// role) to the next free item of Also on the plate.
+function doorServedWithTarget(fromBox, role, slots) {
+  const S = slots || {};
+  const txt = s => !!(s && String(s.displayText || s.recipeName || s.manual || '').trim());
+  const list = base => {
+    const keys = Object.keys(S).filter(k => k === base || new RegExp('^' + base + '_\\d+$').test(k))
+      .sort((a, b) => (a === base ? 1 : Number(a.slice(base.length + 1))) - (b === base ? 1 : Number(b.slice(base.length + 1))));
+    if (!keys.length) return base;
+    const free = keys.find(k => !txt(S[k]));
+    return free || base + '_' + (keys.length + 1);
+  };
+  if (fromBox === 'veganalt') return list('vegextras');
+  if (fromBox === 'mainalt') return list('halalextras');
+  const r = String(role || '').toLowerCase();
+  const box = r === 'starch' ? 'starch' : (r === 'vegside' || r === 'veg' || r === 'vegetable' || r === 'veg side') ? 'vegside' : '';
+  if (box && !txt(S[box])) return box;
+  return list('platextras');
+}
+// F6, pure: the recipe a companion links to, only by its recipe ID held by exactly one recipe; else none (typed).
+function doorServedWithRecipe(c, recipes) {
+  if (!c || !c.recipeId) return null;
+  const hits = (Array.isArray(recipes) ? recipes : []).filter(r => r && String(r.recipeId || '') === String(c.recipeId));
+  return hits.length === 1 ? hits[0] : null;
 }
 // Allergen family: the text before " (" without case ("Milk (Butter)" → milk), as CODEX compares them.
 function doorAllergenFamily(a) { return String(a == null ? '' : a).split(' (')[0].trim().toLowerCase(); }
@@ -1278,7 +1340,7 @@ function doorOverlaySharedRecipes(base, shared) {
       receipt.notVeganFriendly.push(d.recipeName);
     }
     if (i >= 0) {
-      const same = JSON.stringify([list[i].recipeName, list[i].allergens, list[i].category, list[i].stream, list[i].veganFriendly === undefined ? null : list[i].veganFriendly, list[i].labelUnchecked === true]) === JSON.stringify([d.recipeName, d.allergens, d.category, d.stream, d.veganFriendly === undefined ? null : d.veganFriendly, d.labelUnchecked === true]);
+      const same = JSON.stringify([list[i].recipeName, list[i].allergens, list[i].category, list[i].stream, list[i].veganFriendly === undefined ? null : list[i].veganFriendly, list[i].labelUnchecked === true, list[i].servedWith || null]) === JSON.stringify([d.recipeName, d.allergens, d.category, d.stream, d.veganFriendly === undefined ? null : d.veganFriendly, d.labelUnchecked === true, d.servedWith || null]);
       list[i] = d;
       (same ? receipt.unchanged : receipt.replaced).push(d.recipeName);
     }
@@ -5643,6 +5705,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorOpenLineChoice: true,   // 2026-11-30: open the vegan and halal choice under a shared side
   doorPlateItemKeep: true,    // P1 plate items: part of the dish (keep the words)
   doorPlateItemToName: true,  // P1 plate items: add it to the name
+  doorServedWithAdd: true,    // F6: add a companion the linked main usually comes with
+  doorServedWithSkip: true,   // F6: not this time
   slotLabelRead: true,
   doorSortTidy: true,
   doorSortMove: true,
@@ -23390,6 +23454,7 @@ function initSlotState() {
   _doorPlainChoiceTargets.clear();
   MEAL_SLOT_STATE = {};
   SLOT_OFFERED = {}; SLOT_HELD = {};
+  if (typeof DOOR_SERVED_WITH_ASKS !== 'undefined') DOOR_SERVED_WITH_ASKS = {};   // F6: a suggestion lasts while this meal is open
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
   ALT_MEALS = [{text:'', type:'plain', flags:{}}];
   ALT_MEALS_NONE = false;
@@ -24892,6 +24957,67 @@ function doorPlateItemMove(a) {
   if (DOOR_LINE_NOTE[a.from]) { DOOR_LINE_NOTE[to] = DOOR_LINE_NOTE[a.from]; delete DOOR_LINE_NOTE[a.from]; }
   return true;
 }
+// F6 (HOUSE plate final-state plan §5 F6, call C4 ruled Yes): linking a main whose CODEX record lists servedWith offers each
+// companion once, under the box: "Bolognese Sauce usually comes with Pasta. Add it to the plate?" Add puts it in the box of
+// its role (linked when its recipe ID is on today's list, else typed); Not this time drops it for this open only. Nothing
+// is added by itself, opening a meal offers nothing, and Save asks nothing new.
+const DOOR_SERVED_WITH_BOXES = ['main', 'veganalt', 'mainalt'];
+var DOOR_SERVED_WITH_ASKS = {};
+function doorServedWithOnLink(slotId, recipe, sameRecipe) {
+  if (DOOR_SERVED_WITH_BOXES.indexOf(slotId) < 0 || sameRecipe) return;
+  const list = recipe ? doorServedWithList(recipe.servedWith) : [];
+  if (!list.length) { delete DOOR_SERVED_WITH_ASKS[slotId]; return; }
+  DOOR_SERVED_WITH_ASKS[slotId] = { recipe: recipe.recipeName, recipeId: recipe.recipeId ? String(recipe.recipeId) : '', items: list };
+}
+// The open suggestion of a box, while the box still holds the recipe it was made for (else it lapses).
+function doorServedWithOpen(id) {
+  const a = DOOR_SERVED_WITH_ASKS[id];
+  if (!a) return null;
+  const s = MEAL_SLOT_STATE[id];
+  const same = s && (a.recipeId && s.recipeId ? String(s.recipeId) === a.recipeId : s.recipeName === a.recipe);
+  if (!same) { delete DOOR_SERVED_WITH_ASKS[id]; return null; }
+  return a;
+}
+function doorServedWithHTML(id) {
+  const a = doorServedWithOpen(id);
+  if (!a) return '';
+  return doorServedWithMissing(a.items, MEAL_SLOT_STATE).map(c => '<div class="served-with-ask" data-served-with="' + _escAttr(id) + '" data-companion="' + _escAttr(c.name) + '" role="group" aria-label="Usually served with" style="margin-top:6px;font-size:12px;background:var(--surface-alt, var(--cream));border:1px solid var(--border);border-radius:6px;padding:6px 8px;">'
+    + escapeHtml(a.recipe + ' usually comes with ' + c.name + '. Add it to the plate?')
+    + '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">'
+    + '<button type="button" class="btn btn-primary btn-sm served-with-add" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorServedWithAdd', [id, c.name]) + '">Add</button>'
+    + '<button type="button" class="btn btn-ghost btn-sm served-with-skip" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorServedWithSkip', [id, c.name]) + '">Not this time</button>'
+    + '</div></div>').join('');
+}
+function doorServedWithTake(id, name) {
+  const a = doorServedWithOpen(id);
+  if (!a) return null;
+  const c = a.items.find(x => x.name === name);
+  if (!c) return null;
+  a.items = a.items.filter(x => x !== c);   // offered once
+  return c;
+}
+function doorServedWithSkip(id, name) {
+  doorServedWithTake(id, name);
+  renderSlots();
+}
+function doorServedWithAdd(id, name) {
+  const c = doorServedWithTake(id, name);
+  if (!c || !doorServedWithMissing([c], MEAL_SLOT_STATE).length) { renderSlots(); return; }
+  const key = doorServedWithTarget(id, c.role, MEAL_SLOT_STATE);
+  if (!(key in MEAL_SLOT_STATE)) MEAL_SLOT_STATE[key] = null;
+  const recipe = doorServedWithRecipe(c, typeof isHubLoaded === 'function' && isHubLoaded() ? DOOR_RECIPE_DATA : []);
+  const def = typeof doorSlotDef === 'function' ? doorSlotDef(key) : null;
+  if (recipe && !(def && typeof doorSlotRefusal === 'function' && doorSlotRefusal(def, recipe))) {
+    slotSelect(key, recipe.recipeName);
+    const s = MEAL_SLOT_STATE[key];
+    if (s && s.recipeName === recipe.recipeName) return;
+  }
+  const next = { manual: c.name, flags: {} };
+  MEAL_SLOT_STATE[key] = next;
+  if (typeof doorSharedSideOnChange === 'function') doorSharedSideOnChange(key, next, null, null, false);
+  renderSlots();
+  updateSlotSummary();
+}
 function doorPlateItemAnswered(a) {
   if (!a) return;
   delete DOOR_PLATE_ITEM_ASKS[a.from];
@@ -25077,6 +25203,7 @@ function renderSlotCard(def, ns) {
     ${chipHtml}
     ${ns === 'slot' && hasValue && DOOR_LINE_SIDE_IDS.indexOf((typeof doorBaseSlotId === 'function' ? doorBaseSlotId(def.id) : def.id)) >= 0 ? _slotLinesHTML(def.id) : ''}
     ${ns === 'slot' && typeof doorPlateItemAskHTML === 'function' ? doorPlateItemAskHTML(def.id) : ''}
+    ${ns === 'slot' && typeof doorServedWithHTML === 'function' ? doorServedWithHTML(def.id) : ''}
     ${qpHtml}
   </div>`;
 }
@@ -27785,6 +27912,7 @@ function slotSelect(slotId, recipeName) {
   if (recipe.recipeId) next.recipeId = String(recipe.recipeId);
   MEAL_SLOT_STATE[slotId] = next;
   if (typeof doorSharedSideOnChange === 'function') doorSharedSideOnChange(slotId, next, current, recipe, sameRecipe);
+  if (typeof doorServedWithOnLink === 'function') doorServedWithOnLink(slotId, recipe, sameRecipe);   // F6
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];   // W3e: a pick is a commit
   const dd = document.getElementById('slot-dd-' + slotId);
   if (dd) dd.style.display = 'none';
@@ -27949,6 +28077,7 @@ function slotAutoSave(slotId, val, how) {
     if (match.recipeId) next.recipeId = String(match.recipeId);                      // phase-2: store the stable id (published for HUB deep-links)
     MEAL_SLOT_STATE[slotId] = next;
     if (typeof doorSharedSideOnChange === 'function') doorSharedSideOnChange(slotId, next, current, match, sameRecipe);
+    if (typeof doorServedWithOnLink === 'function') doorServedWithOnLink(slotId, match, sameRecipe);   // F6
   } else {
     // W3e: the start of a recipe the list offered, or new words over a linked recipe, is not saved as the dish on a
     // blur or at Save. The last saved value stays, the box keeps the words, the card says why, and Save asks.
