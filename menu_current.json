@@ -2,7 +2,7 @@
   "_meta": {
     "source": "KitchenDOOR",
     "site": "rexdale",
-    "exported": "2026-11-30T02:58:36.164Z",
+    "exported": "2026-11-30T13:30:14.804Z",
     "version": 32,
     "flow": {
       "calendar": {
@@ -15,14 +15,14 @@
       "components": {
         "calendar": "sha256:3486f1d6cc49bff663c8008445fd8fbecf96ad5d6bd1eedac12e235e03f7b94a",
         "dated": "sha256:f7face0a19c18eb3a01a4482bc5143af4d499dc15f9c5f0246197bafc0291063",
-        "menu": "sha256:3e779cf22c612cd7e81985a5330f0cf7b8951bf10723aede6459b8c6e3d3ffbd",
+        "menu": "sha256:3b1378b53cea256047e3ca49f0705a80b76d6b6421f331d3b789099b68c4c5a3",
         "recipe": "sha256:4e25c15689a7c93006405b32c68d81fa9fdccf0e21724011121c3752784baddc",
         "registry": "sha256:1a88af4119e395149d0b0c4ffc945c13eaddc2ed3e958af5f2ef0c8956a0ded8"
       },
-      "inputRevision": "sha256:ca24996c2daf9dcc2066cadd6a28fdb76b26e741bd69e7d2758de79973fe4063",
+      "inputRevision": "sha256:189bfdd13c9ca2298cebe4a5204ac8de8cffd6201aec32d99566dc301e20b25b",
       "publication": {
         "epoch": "rexdale-f4-2026-11-09",
-        "sequence": 74
+        "sequence": 75
       },
       "schema": 1
     }
@@ -944,7 +944,7 @@
           "isCarb": true,
           "halalCertifiedMeat": true,
           "hasProcessedMeat": false,
-          "hasBeans": false,
+          "hasBeans": true,
           "hasMushroom": false,
           "hasCoconut": true,
           "hasNightshades": true,
@@ -1025,8 +1025,36 @@
             }
           },
           "vegside": {
-            "manual": "Green Beans",
-            "flags": {}
+            "recipeName": "Garlic Green Beans",
+            "flags": {
+              "hasGluten": false,
+              "hasDairy": false,
+              "hasEgg": false,
+              "hasFish": false,
+              "hasPeanuts": false,
+              "hasSoy": false,
+              "hasTreeNuts": false,
+              "hasSesame": false,
+              "hasMustard": false,
+              "hasShellfish": false,
+              "hasSulphites": false,
+              "hasPork": false,
+              "hasBeef": false,
+              "hasChicken": false,
+              "hasTurkey": false,
+              "isSpicy": false,
+              "isCarb": false,
+              "halalCertifiedMeat": false,
+              "hasProcessedMeat": false,
+              "hasBeans": true,
+              "hasMushroom": false,
+              "hasCoconut": false,
+              "hasNightshades": false,
+              "hasBrassicas": false,
+              "hasCorn": false
+            },
+            "recipeId": "garlic-green-beans",
+            "displayText": "Green Beans"
           }
         },
         "allergens_breakfast": "gluten, dairy, egg, pork",
@@ -1139,7 +1167,13 @@
         "lunch_gfAlt": "Egg Salad Wrap (lettuce, mayo, gluten free bread), Bean Salad",
         "lunch_diabeticAlt": "Egg Salad Wrap (lettuce, mayo, 12\" WW tortilla), Bean Salad",
         "dinner_anaphAlt": "Plain Chicken Leg with Rice and Vegetables",
-        "breakfast_gfAlt": "Vegetable frittata, GF bread, yoghurt, fresh fruit"
+        "breakfast_gfAlt": "Vegetable frittata, GF bread, yoghurt, fresh fruit",
+        "dinner_gfAlt": "",
+        "dinner_diabeticAlt": "",
+        "dinner_noDairyAlt": "",
+        "dinner_noEggAlt": "",
+        "dinner_blandAlt": "",
+        "dinner_noProcessedAlt": ""
       },
       "THURSDAY": {
         "breakfast": "Vegetarian Frittata, fruit & yoghurt, roll",
@@ -1242,9 +1276,8 @@
         "dinner_mainAlt": "",
         "dinner_slots": {
           "main": {
-            "manual": "Spiced Roast Chicken Legs",
+            "recipeName": "Roast Chicken Legs",
             "flags": {
-              "hasChicken": true,
               "hasGluten": false,
               "hasDairy": false,
               "hasEgg": false,
@@ -1255,21 +1288,24 @@
               "hasSesame": false,
               "hasMustard": false,
               "hasShellfish": false,
-              "hasSulphites": true,
+              "hasSulphites": false,
               "hasPork": false,
               "hasBeef": false,
+              "hasChicken": false,
               "hasTurkey": false,
               "isSpicy": false,
-              "isCarb": true,
-              "halalCertifiedMeat": true,
+              "isCarb": false,
+              "halalCertifiedMeat": false,
               "hasProcessedMeat": false,
               "hasBeans": false,
               "hasMushroom": false,
               "hasCoconut": false,
-              "hasNightshades": true,
+              "hasNightshades": false,
               "hasBrassicas": false,
               "hasCorn": false
-            }
+            },
+            "recipeId": "roast-chicken-legs",
+            "displayText": "Spiced Roast Chicken Legs"
           },
           "veganalt": {
             "recipeName": "Roast Tofu",
@@ -1466,7 +1502,8 @@
         "lunch_blandAlt": "",
         "lunch_noEggAlt": "",
         "lunch_anaphAlt": "",
-        "lunch_noProcessedAlt": ""
+        "lunch_noProcessedAlt": "",
+        "dinner_noProcessedAlt": ""
       },
       "FRIDAY": {
         "breakfast": "Turkey, Cheese and Eggs yoghurt, fruit & yoghurt, roll",
@@ -2551,12 +2588,12 @@
           "isCarb": true,
           "halalCertifiedMeat": false,
           "hasProcessedMeat": false,
-          "hasCoconut": true,
+          "hasBeans": true,
           "hasMushroom": false,
-          "hasBrassicas": false,
-          "hasCorn": false,
+          "hasCoconut": true,
           "hasNightshades": true,
-          "hasBeans": false
+          "hasBrassicas": false,
+          "hasCorn": false
         },
         "allergens_breakfast": "gluten, dairy, egg, turkey",
         "allergens_lunch": "gluten, dairy, sulphites",
@@ -2696,8 +2733,36 @@
             "flags": {}
           },
           "vegside": {
-            "manual": "Green Beans",
-            "flags": {}
+            "recipeName": "Garlic Green Beans",
+            "flags": {
+              "hasGluten": false,
+              "hasDairy": false,
+              "hasEgg": false,
+              "hasFish": false,
+              "hasPeanuts": false,
+              "hasSoy": false,
+              "hasTreeNuts": false,
+              "hasSesame": false,
+              "hasMustard": false,
+              "hasShellfish": false,
+              "hasSulphites": false,
+              "hasPork": false,
+              "hasBeef": false,
+              "hasChicken": false,
+              "hasTurkey": false,
+              "isSpicy": false,
+              "isCarb": false,
+              "halalCertifiedMeat": false,
+              "hasProcessedMeat": false,
+              "hasBeans": true,
+              "hasMushroom": false,
+              "hasCoconut": false,
+              "hasNightshades": false,
+              "hasBrassicas": false,
+              "hasCorn": false
+            },
+            "recipeId": "garlic-green-beans",
+            "displayText": "Green Beans"
           }
         },
         "lunch_gfAlt": "Roasted Chicken and Vegetable strify (No Corn, No Sauce or Beans), Rice",
@@ -2714,7 +2779,15 @@
         "dinner_altMeals": [],
         "dinner_softAlt": "",
         "dinner_altMealsNone": true,
-        "breakfast_gfAlt": "Gluten-free pancakes, turkey bacon, fresh fruit, yoghurt"
+        "breakfast_gfAlt": "Gluten-free pancakes, turkey bacon, fresh fruit, yoghurt",
+        "dinner_gfAlt": "",
+        "dinner_diabeticAlt": "",
+        "dinner_noDairyAlt": "",
+        "dinner_noEggAlt": "",
+        "dinner_blandAlt": "",
+        "dinner_noProcessedAlt": "",
+        "dinner_noPorkAlt": "",
+        "dinner_mainAlt": ""
       },
       "TUESDAY": {
         "breakfast": "Scrambled eggs & sausage, fruit & yoghurt, roll",
@@ -4533,7 +4606,7 @@
           "isCarb": true,
           "halalCertifiedMeat": true,
           "hasProcessedMeat": false,
-          "hasBeans": false,
+          "hasBeans": true,
           "hasMushroom": false,
           "hasCoconut": false,
           "hasNightshades": true,
@@ -4546,8 +4619,6 @@
         "dinner_slots": {
           "main": {
             "recipeName": "Moroccan Chicken Legs",
-            "recipeId": "moroccan-chicken-legs",
-            "displayText": "Roast Chicken",
             "flags": {
               "hasGluten": false,
               "hasDairy": false,
@@ -4574,7 +4645,9 @@
               "hasNightshades": true,
               "hasBrassicas": false,
               "hasCorn": false
-            }
+            },
+            "recipeId": "moroccan-chicken-legs",
+            "displayText": "Roast Chicken"
           },
           "veganalt": {
             "manual": "Roasted Portobello Mushrooms",
@@ -4590,8 +4663,36 @@
             }
           },
           "vegside": {
-            "manual": "Green Beans",
-            "flags": {}
+            "recipeName": "Garlic Green Beans",
+            "flags": {
+              "hasGluten": false,
+              "hasDairy": false,
+              "hasEgg": false,
+              "hasFish": false,
+              "hasPeanuts": false,
+              "hasSoy": false,
+              "hasTreeNuts": false,
+              "hasSesame": false,
+              "hasMustard": false,
+              "hasShellfish": false,
+              "hasSulphites": false,
+              "hasPork": false,
+              "hasBeef": false,
+              "hasChicken": false,
+              "hasTurkey": false,
+              "isSpicy": false,
+              "isCarb": false,
+              "halalCertifiedMeat": false,
+              "hasProcessedMeat": false,
+              "hasBeans": true,
+              "hasMushroom": false,
+              "hasCoconut": false,
+              "hasNightshades": false,
+              "hasBrassicas": false,
+              "hasCorn": false
+            },
+            "recipeId": "garlic-green-beans",
+            "displayText": "Green Beans"
           }
         },
         "dinner_altMeals": [],
@@ -4658,7 +4759,14 @@
             "manual": "Creamy Coleslaw",
             "flags": {}
           }
-        }
+        },
+        "dinner_gfAlt": "",
+        "dinner_diabeticAlt": "",
+        "dinner_noDairyAlt": "",
+        "dinner_noEggAlt": "",
+        "dinner_blandAlt": "",
+        "dinner_anaphAlt": "",
+        "dinner_noProcessedAlt": ""
       },
       "TUESDAY": {
         "breakfast": "Cereal and milk, fruit",

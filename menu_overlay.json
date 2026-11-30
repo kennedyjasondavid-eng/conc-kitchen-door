@@ -56,7 +56,7 @@
         "isCarb": true,
         "halalCertifiedMeat": true,
         "hasProcessedMeat": false,
-        "hasBeans": false,
+        "hasBeans": true,
         "hasMushroom": false,
         "hasCoconut": true,
         "hasNightshades": true,
@@ -137,8 +137,36 @@
           }
         },
         "vegside": {
-          "manual": "Green Beans",
-          "flags": {}
+          "recipeName": "Garlic Green Beans",
+          "flags": {
+            "hasGluten": false,
+            "hasDairy": false,
+            "hasEgg": false,
+            "hasFish": false,
+            "hasPeanuts": false,
+            "hasSoy": false,
+            "hasTreeNuts": false,
+            "hasSesame": false,
+            "hasMustard": false,
+            "hasShellfish": false,
+            "hasSulphites": false,
+            "hasPork": false,
+            "hasBeef": false,
+            "hasChicken": false,
+            "hasTurkey": false,
+            "isSpicy": false,
+            "isCarb": false,
+            "halalCertifiedMeat": false,
+            "hasProcessedMeat": false,
+            "hasBeans": true,
+            "hasMushroom": false,
+            "hasCoconut": false,
+            "hasNightshades": false,
+            "hasBrassicas": false,
+            "hasCorn": false
+          },
+          "recipeId": "garlic-green-beans",
+          "displayText": "Green Beans"
         }
       },
       "allergens_breakfast": "gluten, dairy, egg, pork",
@@ -290,6 +318,129 @@
         "at": "2026-11-24T13:45:05.028Z",
         "by": "JK",
         "how": "Rex’s week sheet"
+      },
+      "dinner_gfAlt": "",
+      "dinner_diabeticAlt": "",
+      "dinner_noDairyAlt": "",
+      "dinner_noEggAlt": "",
+      "dinner_blandAlt": "",
+      "dinner_noProcessedAlt": "",
+      "dinner_original": {
+        "meal": {
+          "": "Butter Chicken, Naan, Green Beans",
+          "_veg": "Butter Chickpeas, Naan, Green Beans",
+          "_flags": {
+            "hasGluten": true,
+            "hasDairy": false,
+            "hasEgg": false,
+            "hasFish": false,
+            "hasPeanuts": false,
+            "hasSoy": false,
+            "hasTreeNuts": true,
+            "hasSesame": false,
+            "hasMustard": false,
+            "hasShellfish": false,
+            "hasSulphites": false,
+            "hasPork": false,
+            "hasBeef": false,
+            "hasChicken": true,
+            "hasTurkey": false,
+            "isSpicy": false,
+            "isCarb": true,
+            "halalCertifiedMeat": true,
+            "hasProcessedMeat": false,
+            "hasBeans": false,
+            "hasMushroom": false,
+            "hasCoconut": true,
+            "hasNightshades": true,
+            "hasBrassicas": false,
+            "hasCorn": false
+          },
+          "_mainItem": "Butter Chicken",
+          "_mainAlt": "",
+          "_sides": "Naan, Green Beans",
+          "_softAlt": "",
+          "_noPorkAlt": "",
+          "_altMeals": [],
+          "_altMealsNone": true,
+          "_slots": {
+            "main": {
+              "manual": "Butter Chicken",
+              "flags": {
+                "hasGluten": true,
+                "hasDairy": false,
+                "hasEgg": false,
+                "hasFish": false,
+                "hasPeanuts": false,
+                "hasSoy": false,
+                "hasTreeNuts": true,
+                "hasSesame": false,
+                "hasMustard": false,
+                "hasShellfish": false,
+                "hasSulphites": false,
+                "hasPork": false,
+                "hasBeef": false,
+                "hasChicken": true,
+                "hasTurkey": false,
+                "isSpicy": false,
+                "isCarb": true,
+                "halalCertifiedMeat": true,
+                "hasProcessedMeat": false,
+                "hasBeans": false,
+                "hasMushroom": false,
+                "hasCoconut": true,
+                "hasNightshades": true,
+                "hasBrassicas": false,
+                "hasCorn": false
+              }
+            },
+            "veganalt": {
+              "recipeName": "Butter Chickpeas",
+              "flags": {
+                "hasGluten": false,
+                "hasDairy": false,
+                "hasEgg": false,
+                "hasFish": false,
+                "hasPeanuts": false,
+                "hasSoy": false,
+                "hasTreeNuts": true,
+                "hasSesame": false,
+                "hasMustard": false,
+                "hasShellfish": false,
+                "hasSulphites": false,
+                "hasPork": false,
+                "hasBeef": false,
+                "hasChicken": false,
+                "hasTurkey": false,
+                "isSpicy": false,
+                "isCarb": false,
+                "halalCertifiedMeat": false,
+                "hasProcessedMeat": false,
+                "hasBeans": true,
+                "hasMushroom": false,
+                "hasCoconut": true,
+                "hasNightshades": true,
+                "hasBrassicas": false,
+                "hasCorn": false
+              },
+              "recipeId": "butter-chickpeas"
+            },
+            "starch": {
+              "manual": "Naan",
+              "flags": {
+                "hasGluten": true
+              }
+            },
+            "vegside": {
+              "manual": "Green Beans",
+              "flags": {}
+            }
+          },
+          "_anaphAlt": "Plain Chicken Leg with Rice and Vegetables"
+        },
+        "at": "2026-11-30T13:30:10.845Z",
+        "by": "Jason Kennedy",
+        "how": "Edit Menu"
       }
     },
     "TUESDAY": {
@@ -1536,9 +1687,8 @@
       },
       "dinner_slots": {
         "main": {
-          "manual": "Spiced Roast Chicken Legs",
+          "recipeName": "Roast Chicken Legs",
           "flags": {
-            "hasChicken": true,
             "hasGluten": false,
             "hasDairy": false,
             "hasEgg": false,
@@ -1549,21 +1699,24 @@
             "hasSesame": false,
             "hasMustard": false,
             "hasShellfish": false,
-            "hasSulphites": true,
+            "hasSulphites": false,
             "hasPork": false,
             "hasBeef": false,
+            "hasChicken": false,
             "hasTurkey": false,
             "isSpicy": false,
-            "isCarb": true,
-            "halalCertifiedMeat": true,
+            "isCarb": false,
+            "halalCertifiedMeat": false,
             "hasProcessedMeat": false,
             "hasBeans": false,
             "hasMushroom": false,
             "hasCoconut": false,
-            "hasNightshades": true,
+            "hasNightshades": false,
             "hasBrassicas": false,
             "hasCorn": false
-          }
+          },
+          "recipeId": "roast-chicken-legs",
+          "displayText": "Spiced Roast Chicken Legs"
         },
         "veganalt": {
           "recipeName": "Roast Tofu",
@@ -1994,7 +2147,8 @@
         "at": "2026-11-24T13:45:05.040Z",
         "by": "JK",
         "how": "Rex’s week sheet"
-      }
+      },
+      "dinner_noProcessedAlt": ""
     },
     "SATURDAY": {
       "breakfast": "Bagel, Cream cheese and Granola., fruit & yoghurt",
@@ -5029,12 +5183,12 @@
         "isCarb": true,
         "halalCertifiedMeat": false,
         "hasProcessedMeat": false,
-        "hasCoconut": true,
+        "hasBeans": true,
         "hasMushroom": false,
-        "hasBrassicas": false,
-        "hasCorn": false,
+        "hasCoconut": true,
         "hasNightshades": true,
-        "hasBeans": false
+        "hasBrassicas": false,
+        "hasCorn": false
       },
       "allergens_breakfast": "gluten, dairy, egg, turkey",
       "allergens_lunch": "gluten, dairy, sulphites",
@@ -5174,8 +5328,36 @@
           "flags": {}
         },
         "vegside": {
-          "manual": "Green Beans",
-          "flags": {}
+          "recipeName": "Garlic Green Beans",
+          "flags": {
+            "hasGluten": false,
+            "hasDairy": false,
+            "hasEgg": false,
+            "hasFish": false,
+            "hasPeanuts": false,
+            "hasSoy": false,
+            "hasTreeNuts": false,
+            "hasSesame": false,
+            "hasMustard": false,
+            "hasShellfish": false,
+            "hasSulphites": false,
+            "hasPork": false,
+            "hasBeef": false,
+            "hasChicken": false,
+            "hasTurkey": false,
+            "isSpicy": false,
+            "isCarb": false,
+            "halalCertifiedMeat": false,
+            "hasProcessedMeat": false,
+            "hasBeans": true,
+            "hasMushroom": false,
+            "hasCoconut": false,
+            "hasNightshades": false,
+            "hasBrassicas": false,
+            "hasCorn": false
+          },
+          "recipeId": "garlic-green-beans",
+          "displayText": "Green Beans"
         }
       },
       "lunch_gfAlt": "Roasted Chicken and Vegetable strify (No Corn, No Sauce or Beans), Rice",
@@ -5192,7 +5374,129 @@
       "dinner_altMeals": [],
       "dinner_softAlt": "",
       "dinner_altMealsNone": true,
-      "breakfast_gfAlt": "Gluten-free pancakes, turkey bacon, fresh fruit, yoghurt"
+      "breakfast_gfAlt": "Gluten-free pancakes, turkey bacon, fresh fruit, yoghurt",
+      "dinner_gfAlt": "",
+      "dinner_diabeticAlt": "",
+      "dinner_noDairyAlt": "",
+      "dinner_noEggAlt": "",
+      "dinner_blandAlt": "",
+      "dinner_noProcessedAlt": "",
+      "dinner_noPorkAlt": "",
+      "dinner_mainAlt": "",
+      "dinner_original": {
+        "meal": {
+          "": "West African Peanut Stew, Green Beans, Rice",
+          "_veg": "Vegetarian Peanut Stew, Green Beans, Rice",
+          "_flags": {
+            "hasGluten": false,
+            "hasDairy": false,
+            "hasEgg": false,
+            "hasFish": false,
+            "hasPeanuts": true,
+            "hasSoy": false,
+            "hasTreeNuts": true,
+            "hasSesame": false,
+            "hasMustard": false,
+            "hasShellfish": false,
+            "hasSulphites": true,
+            "hasPork": false,
+            "hasBeef": false,
+            "hasChicken": false,
+            "hasTurkey": false,
+            "isSpicy": true,
+            "isCarb": true,
+            "halalCertifiedMeat": false,
+            "hasProcessedMeat": false,
+            "hasCoconut": true,
+            "hasMushroom": false,
+            "hasBrassicas": false,
+            "hasCorn": false,
+            "hasNightshades": true,
+            "hasBeans": false
+          },
+          "_mainItem": "West African Peanut Stew",
+          "_sides": "Green Beans, Rice",
+          "_softAlt": "",
+          "_altMeals": [],
+          "_altMealsNone": true,
+          "_slots": {
+            "main": {
+              "manual": "West African Peanut Stew",
+              "flags": {
+                "hasGluten": false,
+                "hasDairy": false,
+                "hasEgg": false,
+                "hasFish": false,
+                "hasPeanuts": true,
+                "hasSoy": false,
+                "hasTreeNuts": true,
+                "hasSesame": false,
+                "hasMustard": false,
+                "hasShellfish": false,
+                "hasSulphites": true,
+                "hasPork": false,
+                "hasBeef": false,
+                "hasChicken": false,
+                "hasTurkey": false,
+                "isSpicy": true,
+                "isCarb": true,
+                "halalCertifiedMeat": false,
+                "hasProcessedMeat": false,
+                "hasCoconut": true,
+                "hasMushroom": false,
+                "hasBrassicas": false,
+                "hasCorn": false,
+                "hasNightshades": true,
+                "hasBeans": false
+              }
+            },
+            "veganalt": {
+              "recipeName": "Vegan African Peanut Stew",
+              "flags": {
+                "hasGluten": false,
+                "hasDairy": false,
+                "hasEgg": false,
+                "hasFish": false,
+                "hasPeanuts": true,
+                "hasSoy": false,
+                "hasTreeNuts": true,
+                "hasSesame": false,
+                "hasMustard": false,
+                "hasShellfish": false,
+                "hasSulphites": true,
+                "hasPork": false,
+                "hasBeef": false,
+                "hasChicken": false,
+                "hasTurkey": false,
+                "isSpicy": true,
+                "isCarb": false,
+                "halalCertifiedMeat": false,
+                "hasProcessedMeat": false,
+                "hasBeans": true,
+                "hasMushroom": false,
+                "hasCoconut": true,
+                "hasNightshades": true,
+                "hasBrassicas": false,
+                "hasCorn": false
+              },
+              "recipeId": "vegan-african-peanut-stew",
+              "displayText": "Vegetarian Peanut Stew"
+            },
+            "starch": {
+              "manual": "Rice",
+              "flags": {}
+            },
+            "vegside": {
+              "manual": "Green Beans",
+              "flags": {}
+            }
+          },
+          "_anaphAlt": "Plain chicken, Veg Stirfry, plain rice. NO PEANUTS PLEASE"
+        },
+        "at": "2026-11-30T13:30:12.450Z",
+        "by": "Jason Kennedy",
+        "how": "Edit Menu"
+      }
     },
     "TUESDAY": {
       "breakfast": "Scrambled eggs & sausage, fruit & yoghurt, roll",
@@ -8565,7 +8869,7 @@
         "isCarb": true,
         "halalCertifiedMeat": true,
         "hasProcessedMeat": false,
-        "hasBeans": false,
+        "hasBeans": true,
         "hasMushroom": false,
         "hasCoconut": false,
         "hasNightshades": true,
@@ -8578,8 +8882,6 @@
       "dinner_slots": {
         "main": {
           "recipeName": "Moroccan Chicken Legs",
-          "recipeId": "moroccan-chicken-legs",
-          "displayText": "Roast Chicken",
           "flags": {
             "hasGluten": false,
             "hasDairy": false,
@@ -8606,7 +8908,9 @@
             "hasNightshades": true,
             "hasBrassicas": false,
             "hasCorn": false
-          }
+          },
+          "recipeId": "moroccan-chicken-legs",
+          "displayText": "Roast Chicken"
         },
         "veganalt": {
           "manual": "Roasted Portobello Mushrooms",
@@ -8622,8 +8926,36 @@
           }
         },
         "vegside": {
-          "manual": "Green Beans",
-          "flags": {}
+          "recipeName": "Garlic Green Beans",
+          "flags": {
+            "hasGluten": false,
+            "hasDairy": false,
+            "hasEgg": false,
+            "hasFish": false,
+            "hasPeanuts": false,
+            "hasSoy": false,
+            "hasTreeNuts": false,
+            "hasSesame": false,
+            "hasMustard": false,
+            "hasShellfish": false,
+            "hasSulphites": false,
+            "hasPork": false,
+            "hasBeef": false,
+            "hasChicken": false,
+            "hasTurkey": false,
+            "isSpicy": false,
+            "isCarb": false,
+            "halalCertifiedMeat": false,
+            "hasProcessedMeat": false,
+            "hasBeans": true,
+            "hasMushroom": false,
+            "hasCoconut": false,
+            "hasNightshades": false,
+            "hasBrassicas": false,
+            "hasCorn": false
+          },
+          "recipeId": "garlic-green-beans",
+          "displayText": "Green Beans"
         }
       },
       "dinner_altMeals": [],
@@ -8822,7 +9154,14 @@
         "at": "2026-11-29T00:37:05.712Z",
         "by": "Jason Kennedy",
         "how": "Edit Menu"
-      }
+      },
+      "dinner_gfAlt": "",
+      "dinner_diabeticAlt": "",
+      "dinner_noDairyAlt": "",
+      "dinner_noEggAlt": "",
+      "dinner_blandAlt": "",
+      "dinner_anaphAlt": "",
+      "dinner_noProcessedAlt": ""
     },
     "TUESDAY": {
       "dinner_flags": {
@@ -12452,7 +12791,7 @@
       "1|TUESDAY": 1795527905067,
       "2|SATURDAY": 1795985522084,
       "3|WEDNESDAY": 1795081678597,
-      "1|WEDNESDAY": 1795527905067,
+      "1|WEDNESDAY": 1796045410847,
       "1|SUNDAY": 1795527905067,
       "2|THURSDAY": 1795986102859,
       "3|FRIDAY": 1795017603184,
@@ -12463,7 +12802,7 @@
       "1|SATURDAY": 1795531051920,
       "1|FRIDAY": 1795912624837,
       "2|WEDNESDAY": 1795986077928,
-      "2|MONDAY": 1795145377246,
+      "2|MONDAY": 1796045412452,
       "2|TUESDAY": 1795986055497,
       "4|FRIDAY": 1795292528469,
       "4|SUNDAY": 1795912625468,
@@ -12471,11 +12810,11 @@
       "2|FRIDAY": 1795650412859,
       "3|SATURDAY": 1796007515191,
       "3|THURSDAY": 1795017603184,
-      "3|MONDAY": 1795912625713,
+      "3|MONDAY": 1796045414063,
       "4|MONDAY": 1795119762216,
       "1|MONDAY": 1795081678597,
       "3|TUESDAY": 1795175498511,
-      "1|THURSDAY": 1795537108106,
+      "1|THURSDAY": 1796045409242,
       "2|SUNDAY": 1795191209417
     },
     "site": "rexdale",
@@ -12490,26 +12829,29 @@
       "components": {
         "calendar": "sha256:3486f1d6cc49bff663c8008445fd8fbecf96ad5d6bd1eedac12e235e03f7b94a",
         "dated": "sha256:f7face0a19c18eb3a01a4482bc5143af4d499dc15f9c5f0246197bafc0291063",
-        "menu": "sha256:3e779cf22c612cd7e81985a5330f0cf7b8951bf10723aede6459b8c6e3d3ffbd",
+        "menu": "sha256:3b1378b53cea256047e3ca49f0705a80b76d6b6421f331d3b789099b68c4c5a3",
         "recipe": "sha256:4e25c15689a7c93006405b32c68d81fa9fdccf0e21724011121c3752784baddc",
         "registry": "sha256:1a88af4119e395149d0b0c4ffc945c13eaddc2ed3e958af5f2ef0c8956a0ded8"
       },
-      "inputRevision": "sha256:ca24996c2daf9dcc2066cadd6a28fdb76b26e741bd69e7d2758de79973fe4063",
+      "inputRevision": "sha256:189bfdd13c9ca2298cebe4a5204ac8de8cffd6201aec32d99566dc301e20b25b",
       "publication": {
         "epoch": "rexdale-f4-2026-11-09",
-        "sequence": 74
+        "sequence": 75
       },
       "schema": 1
     },
     "dayEditedBy": {
       "2|SATURDAY": "JK",
+      "1|WEDNESDAY": "Jason Kennedy",
       "2|THURSDAY": "JK",
       "1|FRIDAY": "Jason Kennedy",
       "2|WEDNESDAY": "JK",
+      "2|MONDAY": "Jason Kennedy",
       "2|TUESDAY": "JK",
       "4|SUNDAY": "Jason Kennedy",
       "3|SATURDAY": "Jason Kennedy",
-      "3|MONDAY": "Jason Kennedy"
+      "3|MONDAY": "Jason Kennedy",
+      "1|THURSDAY": "Jason Kennedy"
     }
   }
 }
