@@ -53,6 +53,56 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — the list boxes hold lists (plate final-state F1, `v31-standard.169`)
+HOUSE plate final-state plan `conc-kitchen-house/docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md` §5 F1 (status owner §0;
+Jason, 2026-11-30: "follow leans on all calls, implement"), one release after F1a; paired with HUB (`menuLineFlags`) and
+EXPO (identity shadow, menu hash, menu review). CODEX's readers follow in their own PR.
+- **The store:** `platextras`, `vegextras` and `halalextras` hold a list of item records. A single stored record reads as a
+  list of one. Save writes every item: one item stays one record (every published meal holds it so, and CODEX's readers
+  are not updated yet), two or more an array. One set of helpers in the publish-validation core: `doorSlotsFlat` (a list
+  box as item keys: the first item under the box id, then `platextras_2`, `platextras_3`, ...), `doorIdsFor`,
+  `doorSlotsAt`, `doorBoxItems`, `doorSlotsCollapse` (folds them back), `doorBaseSlotId`, `doorListItemKey`.
+- **F1a's guard now means "this build cannot read it"** (`doorListBoxUnreadable`: a string, a number, a list holding
+  something that is not an item record). A readable list opens, saves, sorts, merges and plates; the red plating line
+  speaks only of an unreadable shape.
+- **The editor:** each item is its own box under Also on the plate (and the vegan and halal also-gets boxes), with its own
+  clear and "+ Add another item" after the last (`doorAddListItem`, allowlisted; `doorRenumberListBox` closes a gap;
+  `doorSlotDef`, `doorEditorDefs`). The one-item refusal (`DOOR_PLATE_ITEM_FULL`) is gone: each item answered part of the
+  dish goes to the next free item (`doorPlateItemNextKey`), asks P1's question once and takes #314's line defaults on its
+  own. An empty added box is no change (`doorMenuDraftSignature`).
+- **Readers, each item on its own:** `doorLinePieces` and `doorLineHasOwnSides` (vegan and halal plates, line versions per
+  item), `buildUnionFlags`, `doorLineWordMap` / `doorEditedLine` / A10's word merge (`doorWordMapIds`), the label check,
+  typed answers (Menu Config and the editor), the sort (`doorSortMeal`, `doorSortWrite`, Move/Keep/Off), A7's lead
+  (`doorLeadDishes`), A2's owners, A3b's floor, A10's three-way merge (item by item), the label repair and answers-only
+  save, the Save-ask snapshot, What changes, Rex's import (plate check, kept model, known links, a kept list stays a list),
+  `doorPlateBoxFor` / `doorMainKeepsMealTicks`, and the plating sheet line. The stale-slots guard reads only word boxes,
+  unchanged. A linked item whose recipe left today's list is named on the meal in red (`doorItemsOffList`).
+- **Independent review (SHIP WITH FIXES), folded:** P2, A10 knew list items by their place, so two computers adding
+  different items held a clash and lost one, and a removed item came back; items are now known by recipe ID, else words
+  (`doorMergeListBox`): additions on both sides are a union, a removal stays, an item removed on one side and changed on
+  the other is held. P2, only one plate-item question could be open, so a second side typed dropped the first; each box
+  keeps its own (`DOOR_PLATE_ITEM_ASKS`, `doorPlateItemSync`), its buttons name their box, and Save asks each once. P2, a
+  browser gate for the item boxes. P3, taking out one item kept no other item's held words, #314 defaults or open words:
+  they move with their item (`doorRekeyItemState`); `doorIdsFor` reads every item key past a gap, and a list opens
+  numbered with nothing between (`_restoreSlotSnapshot`).
+- **Sandboxed gates:** every call to the new helpers outside the core is `typeof`-guarded with the old reading as its
+  fallback, so the gates that load single functions run unchanged.
+- **Published output byte-identical:** every published meal's plating data, vegan and halal line pieces and section
+  CONTAINS lines (84 meals, the published residents, CODEX's feed) hash the same on this build and `main` `823800d`; the
+  menu and routing builders are untouched.
+- **Gates:** `tests/plate_lists_f1_gate.mjs` (11, red on `main` `823800d`) and browser `tests/browser/plate_lists_f1.mjs`
+  (19 at 1280 and 390 px, in CI; stops at its first checks on `main`: + Add another item, a question per box, taking out a
+  middle item, an empty added box no change, Save and reopen): the store and every published meal folding
+  back to itself, two and three items each asked with their line versions and saved as a list, allergens on every plate,
+  the readers, A10 item by item, the plating sheet and label check, every published meal plating and saving as it was,
+  Rex. Re-pinned with dated notes: `plate_list_guard_f1a_gate` (its listed meal is now an unreadable shape; a readable list
+  is no longer refused), `plate_items_p1_gate` P1-5c (a second item goes to the list). Suite: 1357 of 1359 pass, 1
+  skipped; the one failure (`recipe_changed_badge_gate`, reads the sibling CODEX clone) fails the same on `main`. 18
+  browser gates that open, edit, sort, merge and plate meals pass (Playwright, headless): plate_cards_s4b,
+  menu_edit_no_silent_change, line_words_kept, a3a, a3b, a4, save_questions_s5c, typed_dish_s3, editor_dirty_draft,
+  what_changes_s5b, readable_themes, menu_words_kept_s4a, plate_summary_s2b, rex_week_moves_d1, rex_import_polish_d5,
+  save_in_view_s5a, library_recipe_lookup_boundary, plain_plate_options. All pass again after the review fold.
+
 ## Recent (2026-11-30) — a meal holding a list from a newer DOOR is left alone (plate final-state F1a, `v31-standard.168`)
 HOUSE plate final-state plan `conc-kitchen-house/docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md` §5 F1a (status owner §0;
 Jason, 2026-11-30: "follow leans on all calls, implement"). From F1 on, the list boxes (`platextras`, `vegextras`,

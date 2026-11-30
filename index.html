@@ -975,8 +975,8 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.168';
-const DOOR_BUILD_DATE = '2026-11-29';
+const DOOR_APP_VERSION = 'v31-standard.169';
+const DOOR_BUILD_DATE = '2026-11-30';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
   menu_reno: 2,
@@ -5547,6 +5547,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   slotRenameShown: true,
   slotDropHeld: true,   // S1 review fold: put a refused box back
   slotSaveManual: true,
+  doorAddListItem: true,   // F1 plate lists: + Add another item
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
 
@@ -11902,9 +11903,81 @@ function buildRoutingByMealJSON() {
 function doorListBoxIds() { return ['platextras', 'vegextras', 'halalextras']; }
 function doorNewerMealCopy() { return 'This meal was changed by a newer DOOR. Reload to edit it.'; }
 function doorSlotIsList(v) { return Array.isArray(v) || !!(v && typeof v === 'object' && Array.isArray(v.items)); }
+// F1 (HOUSE plate final-state plan §5 F1, v31-standard.169): this build reads and writes lists. A list box is readable when
+// it is empty, one item record, or a list (array or { items }) of item records. Only a shape this build cannot read (a
+// string, a number, a list holding something that is not an item record) is still left alone, as F1a left every list.
+function doorListBoxUnreadable(v) {
+  if (v === undefined || v === null) return false;
+  if (typeof v !== 'object') return true;
+  if (!doorSlotIsList(v)) return false;
+  const arr = Array.isArray(v) ? v : v.items;
+  return arr.some(x => !x || typeof x !== 'object' || Array.isArray(x));
+}
 function doorMealHasListBox(slots) {
   if (!slots || typeof slots !== 'object' || Array.isArray(slots)) return false;
-  return doorListBoxIds().some(id => doorSlotIsList(slots[id]));
+  return doorListBoxIds().some(id => doorListBoxUnreadable(slots[id]));
+}
+// F1: the editor and every reader see a list box as item keys: the first item under the box id, the next ones under
+// id_2, id_3 and on (doorSlotsFlat). Save folds them back (doorSlotsCollapse): one item stays one record, as every
+// published meal holds it today; two or more are a list. doorIdsFor widens a list of box ids to the item keys present.
+function doorListItemKey(id, i) { return i ? id + '_' + (i + 1) : id; }
+function doorListItemBase(key) {
+  const m = /^(platextras|vegextras|halalextras)(?:_(\d+))?$/.exec(String(key || ''));
+  return m ? m[1] : null;
+}
+function doorBaseSlotId(key) { return doorListItemBase(key) || key; }
+function doorSlotsFlat(slots) {
+  if (!slots || typeof slots !== 'object' || Array.isArray(slots)) return slots;
+  if (!doorListBoxIds().some(id => doorSlotIsList(slots[id]))) return slots;
+  const out = {};
+  Object.keys(slots).forEach(k => {
+    const b = doorListItemBase(k);
+    if (b && k === b && doorSlotIsList(slots[k])) doorListBoxItems(slots[k]).forEach((x, i) => { out[doorListItemKey(b, i)] = x; });
+    else out[k] = slots[k];
+  });
+  return out;
+}
+function doorIdsFor(slots, ids) {
+  const out = [];
+  (ids || []).forEach(id => {
+    out.push(id);
+    if (doorListBoxIds().indexOf(id) < 0 || !slots || typeof slots !== 'object') return;
+    // review fold (P3): every item key, in number order, even past a gap (a later item is never hidden)
+    Object.keys(slots).filter(k => k !== id && doorListItemBase(k) === id)
+      .sort((a, b) => Number(a.slice(id.length + 1)) - Number(b.slice(id.length + 1))).forEach(k => out.push(k));
+  });
+  return out;
+}
+// The item records of one list box, whatever the shape (flat item keys, a list, or one record).
+// The records under these box ids, each list box widened to its items (entries may be empty).
+function doorSlotsAt(slots, ids) {
+  const sl = doorSlotsFlat(slots);
+  if (!sl || typeof sl !== 'object') return [];
+  return doorIdsFor(sl, ids).map(k => sl[k]);
+}
+function doorBoxItems(slots, id) {
+  const sl = doorSlotsFlat(slots);
+  if (!sl || typeof sl !== 'object') return [];
+  return doorIdsFor(sl, [id]).map(k => sl[k]).filter(x => x && typeof x === 'object' && (x.recipeName || x.manual || x.displayText));
+}
+function doorSlotsCollapse(flat) {
+  if (!flat || typeof flat !== 'object' || Array.isArray(flat)) return flat;
+  if (!Object.keys(flat).some(k => { const b = doorListItemBase(k); return b && k !== b; })) return flat;
+  const out = {};
+  Object.keys(flat).forEach(k => {
+    const b = doorListItemBase(k);
+    if (!b) { out[k] = flat[k]; return; }
+    if (k !== b) return;
+    out[k] = flat[k];
+  });
+  doorListBoxIds().forEach(id => {
+    const items = Object.keys(flat).filter(k => doorListItemBase(k) === id)
+      .sort((a, b) => (Number((a.split('_')[1]) || 1)) - (Number((b.split('_')[1]) || 1)))
+      .map(k => flat[k]).filter(x => x && typeof x === 'object' && (x.recipeName || x.manual || x.displayText));
+    if (!items.length) delete out[id];
+    else out[id] = items.length === 1 ? items[0] : items;
+  });
+  return out;
 }
 // A day (or a meal copy in doorMealCopy shape, period '') holding a list in that meal.
 function doorDayMealHasList(day, period) {
@@ -11915,6 +11988,45 @@ function doorListBoxItems(v) {
   if (Array.isArray(v)) return v.filter(x => x && typeof x === 'object');
   if (v && typeof v === 'object' && Array.isArray(v.items)) return v.items.filter(x => x && typeof x === 'object');
   return v && typeof v === 'object' ? [v] : [];
+}
+// F1 review fold (P2): one list box, three ways. An item is known by its recipe ID, else its shown words (a repeat of the
+// same item counts by its place among its namesakes). An item both sides kept merges as a box does; an item one side
+// added is kept (both sides adding is a union); an item one side removed stays removed, unless the other side changed it
+// (a clash). Order: the kitchen list, then this computer additions. Returns { items, clash: [{ mine, theirs }] }.
+function doorMergeListBox(base, mine, theirs) {
+  const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  const keyed = v => {
+    const seen = {}, out = [];
+    doorListBoxItems(v).forEach(x => {
+      const w = String(x.displayText || x.recipeName || x.manual || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const k0 = x.recipeId ? 'id:' + String(x.recipeId).trim() : 'w:' + w;
+      seen[k0] = (seen[k0] || 0) + 1;
+      out.push([k0 + '#' + seen[k0], x]);
+    });
+    return out;
+  };
+  const B = new Map(keyed(base)), M = keyed(mine), T = keyed(theirs);
+  const Mm = new Map(M), Tm = new Map(T);
+  const items = [], clash = [];
+  T.forEach(([k, t]) => {
+    const b = B.get(k), m = Mm.get(k);
+    if (!Mm.has(k)) {
+      if (!B.has(k)) { items.push(clone(t)); return; }                 // the kitchen added it
+      if (same(t, b)) return;                                          // this computer removed it
+      clash.push({ mine: undefined, theirs: t }); items.push(clone(t)); return;   // removed here, changed there
+    }
+    if (same(m, b) || same(m, t)) { items.push(clone(t)); return; }
+    if (same(t, b)) { items.push(clone(m)); return; }
+    clash.push({ mine: m, theirs: t }); items.push(clone(t));
+  });
+  M.forEach(([k, m]) => {
+    if (Tm.has(k)) return;
+    if (!B.has(k)) { items.push(clone(m)); return; }                   // this computer added it
+    if (same(m, B.get(k))) return;                                     // the kitchen removed it
+    clash.push({ mine: m, theirs: undefined });                        // changed here, removed there
+  });
+  return { items, clash };
 }
 // A writer asks before it changes a meal: pairs is a list of [day, period] (a meal copy with period ''). True means
 // refused: the toast says so and nothing is written.
@@ -12461,13 +12573,23 @@ function doorMergeMeal3(p, base, mine, theirs) {
       if (!doorMergeSame(ms, bs) && !doorMergeSame(ts, bs) && !doorMergeSame(ms, ts)) items.push({ meal: p, what: 'Dishes', mine: '', theirs: '' });
       else out[p + '_slots'] = doorMergeSame(ms, bs) ? doorCloneJSON(ts) : doorCloneJSON(ms);
     } else {
-      const merged = {}, ids = new Set(Object.keys(bs).concat(Object.keys(ms), Object.keys(ts)));
+      // F1: a list box merges item by item, each item known by its recipe ID, else its words (doorMergeListBox, review
+      // fold P2): items both computers added are all kept, an item one side removed stays removed. Other boxes one by one.
+      const merged = {}, ids = new Set(Object.keys(bs).concat(Object.keys(ms), Object.keys(ts)).filter(id => doorListBoxIds().indexOf(id) < 0));
+      const text = s => (typeof _slotText === 'function' ? _slotText(s) : '') || (s ? 'changed' : 'empty');
+      const label = id => (typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[id]) || id;
       ids.forEach(id => {
         const b = bs[id], m = ms[id], t = ts[id];
         if (doorMergeSame(m, b)) { if (t !== undefined) merged[id] = doorCloneJSON(t); return; }
         if (doorMergeSame(t, b) || doorMergeSame(m, t)) { if (m !== undefined) merged[id] = doorCloneJSON(m); return; }
-        const text = s => (typeof _slotText === 'function' ? _slotText(s) : '') || (s ? 'changed' : 'empty');
-        items.push({ meal: p, what: (typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[id]) || id, mine: text(m), theirs: text(t) });
+        items.push({ meal: p, what: label(id), mine: text(m), theirs: text(t) });
+      });
+      doorListBoxIds().forEach(id => {
+        if (bs[id] === undefined && ms[id] === undefined && ts[id] === undefined) return;
+        const r = doorMergeListBox(bs[id], ms[id], ts[id]);
+        r.clash.forEach(c => items.push({ meal: p, what: label(id), mine: text(c.mine), theirs: text(c.theirs) }));
+        if (r.items.length === 1) merged[id] = r.items[0];
+        else if (r.items.length > 1) merged[id] = r.items;
       });
       out[p + '_slots'] = merged;
     }
@@ -12491,11 +12613,13 @@ function doorMergeMeal3(p, base, mine, theirs) {
     if (Object.prototype.hasOwnProperty.call(DOOR_MERGE_WORD_FIELDS, suf) && slotsUsable && typeof doorKeptLineWords === 'function' && typeof doorLineWordMap === 'function') {
       // the kitchen words, with this computer’s box changes placed in them
       const which = DOOR_MERGE_WORD_FIELDS[suf];
-      const ids = which ? DOOR_LINE_WORD_IDS[which] : ['extras'].concat(DOOR_WORD_SLOT_IDS);
-      const map = s => which ? doorLineWordMap(which, s) : Object.fromEntries(ids.map(id => [id, String(_slotText(s[id]) || '').trim()]));
+      const ids0 = which ? DOOR_LINE_WORD_IDS[which] : ['extras'].concat(DOOR_WORD_SLOT_IDS);
+      const map = s => which ? doorLineWordMap(which, s) : Object.fromEntries(ids0.map(id => [id, String(_slotText(s[id]) || '').trim()]));
       // this computer changed these words only through its boxes; the kitchen words name the kitchen boxes, and the
       // merged boxes differ from them exactly by this computer’s changes
       const was = map(bs), now = map(ms);
+      // F1: an also-gets list gives one word key per item; every key either side holds is compared
+      const ids = typeof doorWordMapIds === 'function' ? doorWordMapIds(Object.assign({}, was, now), Object.assign({}, map(ts), map(out[p + '_slots'] || {})), ids0) : ids0;
       const moved = ids.some(id => was[id] !== now[id]);
       const before = map(ts), after = map(out[p + '_slots'] || {});
       const kept = moved && (which || before.extras === after.extras) ? doorKeptLineWords(typeof t === 'string' ? t : '', before, after, ids) : null;
@@ -17579,8 +17703,8 @@ function doorPlatesLabelUnchecked(dayData, period, dated, byText) {
     return out;
   };
   // F1a review fold: a list box from a newer DOOR is read item by item, so an unchecked item is still named.
-  const flat = v => (typeof doorSlotIsList === 'function' && doorSlotIsList(v)) ? doorListBoxItems(v) : [v];
-  const at = ids => ids.reduce((acc, id) => acc.concat(flat(slots[id])), []);
+  // F1: each item of a list box is read on its own (stored lists and the editor item keys alike).
+  const at = ids => (typeof doorSlotsAt === 'function' ? doorSlotsAt(slots, ids) : ids.map(id => slots[id]));
   const plates = {
     regular: pick(at(['extras', 'main', 'starch', 'vegside', 'xtra', 'platextras'])),
     vegan: pick(doorLinePieces(slots, 'vegan')),
@@ -17645,7 +17769,8 @@ function doorMealsTypedUnanswered(menu) {
   Object.keys(m || {}).forEach(week => Object.keys(m[week] || {}).forEach(day => ['breakfast', 'lunch', 'dinner'].forEach(period => {
     const slots = m[week][day] && m[week][day][period + '_slots'];
     if (!slots || typeof slots !== 'object') return;
-    const dishes = DOOR_TYPED_DISH_IDS.filter(id => doorTypedDishUnanswered(slots[id], id)).map(id => String(slots[id].manual).trim());
+    const fs = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots);   // F1: each item of a list box is asked on its own
+    const dishes = (typeof doorIdsFor === 'function' ? doorIdsFor(fs, DOOR_TYPED_DISH_IDS) : DOOR_TYPED_DISH_IDS).filter(id => doorTypedDishUnanswered(fs[id], id)).map(id => String(fs[id].manual).trim());
     if (dishes.length) out.push({ week: String(week), day, period, dishes: [...new Set(dishes)] });
   })));
   return out;
@@ -17705,11 +17830,11 @@ function doorSortBoxNames(s) {
 // kind: already (the dish that names it holds it too: taking it off this box changes nothing), owner (a dish names it),
 // none (no dish DOOR can read names it).
 function doorSortMeal(d, period) {
-  const sl = d && d[period + '_slots'];
+  const sl = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(d && d[period + '_slots']) : d && d[period + '_slots']);   // F1: each item of Also on the plate is its own box here
   if (!sl || typeof sl !== 'object') return null;
   const marks = {};
   (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(f => { if (f.mealLevel) marks[f.key] = true; });
-  const boxes = DOOR_SORT_BOX_IDS.filter(id => sl[id] && (sl[id].recipeName || sl[id].manual)).map(id => ({
+  const boxes = (typeof doorIdsFor === 'function' ? doorIdsFor(sl, DOOR_SORT_BOX_IDS) : DOOR_SORT_BOX_IDS).filter(id => sl[id] && (sl[id].recipeName || sl[id].manual)).map(id => ({
     id, dish: _slotText(sl[id]), names: doorSortBoxNames(sl[id]), linked: !!sl[id].recipeName, recipe: sl[id].recipeName || '' }));
   const held = [];
   boxes.forEach(b => {
@@ -17765,11 +17890,11 @@ function doorSortWrite(week, day, period, apply, what) {
   const before = doorMealCopy(doorStoredMenuDay(overlay, week, day), period);
   if (!overlay[week]) overlay[week] = {};
   if (!overlay[week][day]) overlay[week][day] = {};
-  const slots = JSON.parse(JSON.stringify(stored));
+  const slots = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(JSON.parse(JSON.stringify(stored))) : JSON.parse(JSON.stringify(stored)));   // F1: item keys while the answer applies, a list again after
   const flags = Object.assign({}, dayData[period + '_flags'] || {});
   const flagsChanged = apply(slots, flags) === true;
   if (slots.plate && (!slots.plate.flags || !Object.keys(slots.plate.flags).some(k => slots.plate.flags[k] === true))) delete slots.plate;
-  overlay[week][day][period + '_slots'] = slots;
+  overlay[week][day][period + '_slots'] = (typeof doorSlotsCollapse === 'function' ? doorSlotsCollapse(slots) : slots);
   if (flagsChanged) doorSetMealFlags(overlay[week][day], period, flags);
   const noted = doorNoteMealChange(overlay, week, day, period, before, 'Sort the allergens');
   saveMenuBaseOverlay(overlay);
@@ -17800,7 +17925,7 @@ function doorSortMove(week, day, period, from, key, to) {
     else if (slots[from] && slots[from].flags) delete slots[from].flags[key];
     if (!slots[to]) return;
     slots[to].flags = Object.assign({}, slots[to].flags || {}, { [key]: true });
-  }, doorSortFlagLabel(key) + ' moved to ' + _slotText(((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'][to] || {}) + '. The plate still has it.');
+  }, doorSortFlagLabel(key) + ' moved to ' + _slotText((typeof doorSlotsFlat === 'function' ? doorSlotsFlat(((getMenuData()[String(week)] || {})[day] || {})[period + '_slots']) : ((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'])[to] || {}) + '. The plate still has it.');
 }
 // Keeps one tick on the dish that holds it (a typed dish someone knows has it; a linked dish whose CODEX record to check).
 function doorSortKeep(week, day, period, id, key) {
@@ -17809,7 +17934,7 @@ function doorSortKeep(week, day, period, id, key) {
     const c = Array.isArray(slots[id].confirmed) ? slots[id].confirmed.slice() : [];
     if (c.indexOf(key) < 0) c.push(key);
     slots[id].confirmed = c;
-  }, doorSortFlagLabel(key) + ' kept on ' + _slotText(((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'][id] || {}) + '.');
+  }, doorSortFlagLabel(key) + ' kept on ' + _slotText((typeof doorSlotsFlat === 'function' ? doorSlotsFlat(((getMenuData()[String(week)] || {})[day] || {})[period + '_slots']) : ((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'])[id] || {}) + '.');
 }
 // "Yes, they are its": every tick no dish names stays on this dish. Then: is that everything it contains?
 async function doorSortKeepAll(week, day, period, id) {
@@ -17821,7 +17946,7 @@ async function doorSortKeepAll(week, day, period, id) {
   // Review fold (P2): asked only when nothing else of this dish waits in the sort, naming every allergen it holds.
   const waiting = r.held.some(x => x.id === id && x.kind !== 'none');
   const marks = {}; (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(f => { if (f.mealLevel) marks[f.key] = true; });
-  const sl = ((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'] || {};
+  const sl = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'] || {}) : ((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'] || {});
   const all = Object.keys((sl[id] || {}).flags || {}).filter(k => sl[id].flags[k] === true && !marks[k]);
   let declared = false;
   if (!box.linked && !waiting && typeof doorAsk === 'function') declared = (await doorAsk({ title: 'Is that everything ' + box.dish + ' contains?',
@@ -17841,10 +17966,10 @@ async function doorSortOff(week, day, period, from, key) {
   const r = doorSortFind(week, day, period);
   if (!r) return false;
   const what = doorSortFlagLabel(key);
-  const sl = ((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'] || {};
+  const sl = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'] || {}) : ((getMenuData()[String(week)] || {})[day] || {})[period + '_slots'] || {});
   // Review fold (P1): a dish on the plate that holds it or names it keeps it on the plate; it moves there, and the meal
   // keeps the allergen. Only with no such dish does it come off the whole plate.
-  const keeper = DOOR_SORT_BOX_IDS.find(id => id !== from && sl[id] && (sl[id].recipeName || sl[id].manual)
+  const keeper = (typeof doorIdsFor === 'function' ? doorIdsFor(sl, DOOR_SORT_BOX_IDS) : DOOR_SORT_BOX_IDS).find(id => id !== from && sl[id] && (sl[id].recipeName || sl[id].manual)
     && (((sl[id].flags || {})[key] === true) || doorSortBoxNames(sl[id])[key]));
   const where = from === 'plate' ? 'the plate' : ((r.boxes.find(b => b.id === from) || {}).dish || 'this dish');
   const ok = typeof doorAsk === 'function' ? (await doorAsk(keeper
@@ -17857,7 +17982,7 @@ async function doorSortOff(week, day, period, from, key) {
     if (from === 'plate') { if (slots.plate && slots.plate.flags) delete slots.plate.flags[key]; }
     else if (slots[from] && slots[from].flags) delete slots[from].flags[key];
     if (keeper && slots[keeper]) { slots[keeper].flags = Object.assign({}, slots[keeper].flags || {}, { [key]: true }); return false; }
-    const still = DOOR_SORT_BOX_IDS.some(id => slots[id] && (slots[id].flags || {})[key] === true) || !!(slots.plate && (slots.plate.flags || {})[key]);
+    const still = (typeof doorIdsFor === 'function' ? doorIdsFor(slots, DOOR_SORT_BOX_IDS) : DOOR_SORT_BOX_IDS).some(id => slots[id] && (slots[id].flags || {})[key] === true) || !!(slots.plate && (slots.plate.flags || {})[key]);
     if (!still && flags[key]) { flags[key] = false; return true; }
     return false;
   }, keeper ? what + ' moved to ' + _slotText(sl[keeper]) + '; the plate keeps it.' : what + ' taken off the plate.');
@@ -19599,7 +19724,7 @@ function doorRexKnownLinks(menu) {
       if (!d || typeof d !== 'object') return;
       Object.keys(d).forEach(k => {
         const m = k.match(/^(breakfast|lunch|dinner)_slots$/);
-        const slots = m && d[k];
+        const slots = m && (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(d[k]) : d[k]);   // F1: each list item
         if (!slots || typeof slots !== 'object') return;
         Object.keys(slots).forEach(id => {
           const s = slots[id];
@@ -19794,8 +19919,9 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
           plan.plateCheck.push({ alt: k, text: t, clear: odd.length > 0 && k !== 'anaphAlt', meats: odd });
         });
         // P1 review fold: an item Also on the plate was chosen for the old main, so it is asked about too (Keep by default).
-        const _pe = (D[period + '_slots'] || {}).platextras;
-        const _peText = _pe ? String(_pe.displayText || _pe.manual || _pe.recipeName || '').trim() : '';
+        // F1: every item of the list, asked as one answer (Keep keeps the list, Clear takes it off).
+        const _peText = (typeof doorBoxItems === 'function' ? doorBoxItems(D[period + '_slots'] || {}, 'platextras') : [].concat((D[period + '_slots'] || {}).platextras || []).filter(x => x && typeof x === 'object'))
+          .map(x => String(x.displayText || x.manual || x.recipeName || '').trim()).filter(Boolean).join(', ');
         if (_peText) plan.plateCheck.push({ alt: 'platextras', text: _peText, clear: false, meats: [] });
       }
       // Allergens: added from the new dishes, offered for removal when only a dish that left named them.
@@ -20093,7 +20219,7 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
     // D3: a breakfast saves its main as one dish and its sides as boxes, so a later edit of one plate asks nothing about
     // the warnings of another dish (the editor read the whole meal into its main box). A3a: the meal ticks no box holds go in the plate box, so the next Save works the line out without losing them.
     delete slots.plate;
-    Object.keys(slots).forEach(id => { if (slots[id] && typeof slots[id] === 'object') slots[id] = { ...slots[id] }; });
+    Object.keys(slots).forEach(id => { if (Array.isArray(slots[id])) slots[id] = slots[id].map(x => ({ ...x })); else if (slots[id] && typeof slots[id] === 'object') slots[id] = { ...slots[id] }; });   // F1: a list stays a list
     if (typeof doorMainKeepsMealTicks === 'function') doorMainKeepsMealTicks(slots, flags);
     const _plate = typeof doorPlateBoxFor === 'function' ? doorPlateBoxFor(flags, slots) : null;
     if (_plate) slots.plate = { flags: _plate };
@@ -21996,7 +22122,9 @@ function doorRexKeptByWords(beforeText, afterText, after) {
 function doorRexKeptModel(before, after, beforeFlags, afterFlags, texts) {
   const lines = [];
   const T = texts || {};
-  for (const [label, ids, ln] of DOOR_REX_KEPT_LINES) {
+  if (typeof doorSlotsFlat === 'function') { before = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(before) : before); after = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(after) : after); }   // F1: item by item
+  for (const [label, baseIds, ln] of DOOR_REX_KEPT_LINES) {
+    const ids = typeof doorIdsFor === 'function' ? doorIdsFor(before || {}, baseIds).concat((typeof doorIdsFor === 'function' ? doorIdsFor(after || {}, baseIds) : baseIds)).filter((x, i, a) => a.indexOf(x) === i) : baseIds;
     const rows = [];
     const boxed = ids.some(id => doorRexSlotWords(before ? before[id] : null));
     const bt = ln && T.before ? T.before[ln] : '', at = ln && T.after ? T.after[ln] : '';
@@ -22730,6 +22858,18 @@ const MEAL_SLOT_DEFS = [
 ];
 
 let MEAL_SLOT_STATE = {};
+// F1: the box definition for a slot key. An item key of a list box (platextras_2, vegextras_3) is its box, numbered.
+function doorSlotDef(key) {
+  const base = typeof doorBaseSlotId === 'function' ? doorBaseSlotId(key) : key;
+  const def = MEAL_SLOT_DEFS.find(d => d.id === base);
+  if (!def || base === key) return def;
+  const n = Number(String(key).slice(base.length + 1)) || 2;
+  return Object.assign({}, def, { id: key, label: def.label + ' (item ' + n + ')', itemOf: base, itemN: n });
+}
+// The boxes the open meal shows, each list box widened to its items.
+function doorEditorDefs() {
+  return (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, MEAL_SLOT_DEFS.map(d => d.id)) : MEAL_SLOT_DEFS.map(d => d.id)).map(id => (typeof doorSlotDef === 'function' ? doorSlotDef(id) : MEAL_SLOT_DEFS.find(d => d.id === id))).filter(Boolean);
+}
 // W3e (2026-11-09, Wk3 SUN dinner published as "Bolo"): the slot boxes keep what a person typed apart from what is saved.
 // _slotRenderDepth: while the cards are being redrawn, the old box is taken off the page and the browser fires its blur;
 // that blur is the redraw, not the person leaving the box, so slotAutoSave ignores it (it carried the half-typed words
@@ -23010,6 +23150,22 @@ function doorSlotRecipesToday(s) {
   const n = String(s.recipeName).trim().toLowerCase();
   return DOOR_RECIPE_DATA.filter(r => r && typeof r.recipeName === 'string' && r.recipeName.trim().toLowerCase() === n);
 }
+// F1 (plate final-state plan §3, Parts no longer match the menu): an item of a list box linked to a recipe that is not on
+// today's recipe list. Named on the meal; nothing changes by itself. Empty while no recipe list has loaded.
+function doorItemsOffList(slots) {
+  if (typeof DOOR_RECIPE_DATA === 'undefined' || !Array.isArray(DOOR_RECIPE_DATA) || !DOOR_RECIPE_DATA.length) return [];
+  const out = [];
+  (typeof doorSlotsAt === 'function' ? doorSlotsAt(slots || {}, (typeof doorListBoxIds === 'function' ? doorListBoxIds() : ['platextras', 'vegextras', 'halalextras'])) : ((typeof doorListBoxIds === 'function' ? doorListBoxIds() : ['platextras', 'vegextras', 'halalextras'])).map(id => (slots || {} || {})[id])).forEach(x => {
+    if (x && x.recipeName && !doorSlotRecipesToday(x).length) { const t = _slotText(x); if (t && out.indexOf(t) < 0) out.push(t); }
+  });
+  return out;
+}
+function doorItemsOffListHTML(slots) {
+  const gone = doorItemsOffList(slots);
+  if (!gone.length) return '';
+  return '<div class="door-items-off-list" role="note" style="margin-top:6px;font-size:12px;color:var(--red-text, #b91c1c);font-weight:600;">'
+    + escapeHtml(gone.join(', ') + (gone.length === 1 ? ' is' : ' are') + ' not on the recipe list. Link ' + (gone.length === 1 ? 'it' : 'each') + ' to a recipe on the list, or take ' + (gone.length === 1 ? 'it' : 'them') + ' off the plate.') + '</div>';
+}
 function doorSlotRecipeToday(s) {
   const rs = doorSlotRecipesToday(s);
   return rs.length === 1 ? rs[0] : null;
@@ -23109,11 +23265,19 @@ function renderSlots() {
   // S4b (Edit Menu redesign): the boxes are grouped into the plates they make. Same boxes, same ids, same saved meal.
   const _plates = typeof DOOR_PLATE_CARDS !== 'undefined' ? DOOR_PLATE_CARDS : null;
   container.innerHTML = (!_plates ? MEAL_SLOT_DEFS.map(card).join('') : _plates.map(pc => {
-    const defs = pc.ids.map(id => MEAL_SLOT_DEFS.find(d => d.id === id)).filter(Boolean);
+    // F1: a list box shows each item (each with its own clear), then + Add another item once the last one holds a dish.
+    const defs = (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, pc.ids) : pc.ids).map(id => (typeof doorSlotDef === 'function' ? doorSlotDef(id) : MEAL_SLOT_DEFS.find(d => d.id === id))).filter(Boolean);
+    const addAfter = def => {
+      const base = (typeof doorBaseSlotId === 'function' ? doorBaseSlotId(def.id) : def.id);
+      if ((typeof doorListBoxIds === 'function' ? doorListBoxIds() : ['platextras', 'vegextras', 'halalextras']).indexOf(base) < 0) return '';
+      const keys = (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, [base]) : [base]);
+      if (keys[keys.length - 1] !== def.id || !_slotText(MEAL_SLOT_STATE[def.id])) return '';
+      return '<div><button type="button" class="btn btn-ghost btn-sm door-add-item" data-box="' + _escAttr(base) + '" onclick="' + _escJsAttrCall('doorAddListItem', [base]) + '">+ Add another item</button></div>';
+    };
     return '<section class="door-plate-card" data-plate="' + pc.key + '" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-alt, var(--cream));">'
       + '<div style="font-size:14px;font-weight:700;margin-bottom:2px;">' + escapeHtml(pc.title) + '</div>'
       + '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">' + escapeHtml(pc.note) + '</div>'
-      + '<div style="display:flex;flex-direction:column;gap:8px;">' + defs.map(card).join('') + '</div></section>';
+      + '<div style="display:flex;flex-direction:column;gap:8px;">' + defs.map(d => card(d) + addAfter(d)).join('') + '</div></section>';
   }).join('')) + (isHubLoaded() ? ['vegan', 'halal'].map(line => '<datalist id="door-recipe-names-' + line + '">'
     + DOOR_RECIPE_DATA.filter(r => typeof doorLineRefusal !== 'function' || !doorLineRefusal(line, r)).map(r => '<option value="' + _escAttr(r.recipeName) + '">').join('') + '</datalist>').join('') : '');
   } finally { _slotRenderDepth--; }
@@ -23237,19 +23401,29 @@ const DOOR_LINE_WORD_IDS = {
 };
 // What each box gives the line now: the own version of a side on the vegan or halal line, nothing when the line does not get it.
 function doorLineWordMap(which, slots) {
-  slots = slots || MEAL_SLOT_STATE;
+  slots = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots || MEAL_SLOT_STATE) : slots || MEAL_SLOT_STATE);   // F1: each also-gets item gives the line its own words
   const line = which === 'veg' ? 'vegan' : which === 'halal' ? 'halal' : null;
   const out = {};
-  DOOR_LINE_WORD_IDS[which].forEach(id => {
+  (typeof doorIdsFor === 'function' ? doorIdsFor(slots, DOOR_LINE_WORD_IDS[which]) : DOOR_LINE_WORD_IDS[which]).forEach(id => {
     const s = slots[id];
     let t = '';
     if (s) {
-      const v = line && DOOR_LINE_SIDE_IDS.indexOf(id) >= 0 && s.lines && s.lines[line];
+      const v = line && DOOR_LINE_SIDE_IDS.indexOf((typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id)) >= 0 && s.lines && s.lines[line];
       if (v && v.mode === 'none') t = '';
       else if (v && v.mode === 'swap' && (v.recipeName || v.manual)) t = _slotText(v);
       else t = _slotText(s);
     }
     out[id] = String(t || '').trim();
+  });
+  return out;
+}
+// F1: the box keys two word maps hold between them (an item added or taken out since), in box order.
+function doorWordMapIds(a, b, ids) {
+  const keys = Object.keys(a || {}).concat(Object.keys(b || {}));
+  const out = [];
+  (ids || []).forEach(id => {
+    if (out.indexOf(id) < 0) out.push(id);
+    keys.filter(k => k !== id && (typeof doorBaseSlotId === 'function' ? doorBaseSlotId(k) : k) === id).sort().forEach(k => { if (out.indexOf(k) < 0) out.push(k); });
   });
   return out;
 }
@@ -23281,7 +23455,8 @@ function doorEditedLine(which, built) {
   const o = _doorWordsAtOpen;
   if (!o || o.key !== mcMenuEditKey || !o.lines || !o.lines[which]) return built;
   const at = o.lines[which];
-  const kept = doorKeptLineWords(at.text, at.slots, doorLineWordMap(which), DOOR_LINE_WORD_IDS[which]);
+  const now = doorLineWordMap(which);
+  const kept = doorKeptLineWords(at.text, at.slots, now, (typeof doorWordMapIds === 'function' ? doorWordMapIds(at.slots, now, DOOR_LINE_WORD_IDS[which]) : DOOR_LINE_WORD_IDS[which]));
   return kept == null ? built : kept;
 }
 function doorEditedVegLine() { return doorEditedLine('veg', buildVegAlt()); }
@@ -23334,22 +23509,22 @@ const DOOR_LINE_EXTRAS = { vegan: 'vegextras', halal: 'halalextras' };
 function doorLinePieces(slots, line, ids) {
   const out = [];
   if (!slots || typeof slots !== 'object') return out;
-  // F1a: a list from a newer DOOR is read item by item, so its allergens reach the plate (never written back here).
-  const each = (s, fn) => { if (typeof doorSlotIsList === 'function' && doorSlotIsList(s)) doorListBoxItems(s).forEach(fn); else fn(s); };
-  (ids || ['veganalt'].concat(DOOR_LINE_SIDE_IDS)).forEach(id => each(slots[id], s => {
+  // F1: each item of a list box is its own piece, with its own line version (stored lists and editor item keys alike).
+  const sl = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots);
+  (typeof doorIdsFor === 'function' ? doorIdsFor(sl, ids || ['veganalt'].concat(DOOR_LINE_SIDE_IDS)) : ids || ['veganalt'].concat(DOOR_LINE_SIDE_IDS)).forEach(id => {
+    const s = sl[id];
     if (!s) return;
-    const v = DOOR_LINE_SIDE_IDS.indexOf(id) >= 0 && s.lines && s.lines[line];
+    const v = DOOR_LINE_SIDE_IDS.indexOf((typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id)) >= 0 && s.lines && s.lines[line];
     if (v && v.mode === 'none') return;
     if (v && v.mode === 'swap' && (v.recipeName || v.manual)) { out.push(v); return; }
     if (s.recipeName || s.manual) out.push(s);
-  }));
-  each(slots[DOOR_LINE_EXTRAS[line]], ex => { if (ex && (ex.recipeName || ex.manual)) out.push(ex); });
+  });
+  (typeof doorSlotsAt === 'function' ? doorSlotsAt(sl, [DOOR_LINE_EXTRAS[line]]) : ([DOOR_LINE_EXTRAS[line]]).map(id => (sl || {})[id])).forEach(ex => { if (ex && (ex.recipeName || ex.manual)) out.push(ex); });
   return out;
 }
 function doorLineHasOwnSides(slots, line) {
   if (!slots) return false;
-  const ex = slots[DOOR_LINE_EXTRAS[line]];
-  return !!((ex && (ex.recipeName || ex.manual)) || DOOR_LINE_WORD_SIDES.some(id => slots[id] && slots[id].lines && slots[id].lines[line]));
+  return !!((typeof doorSlotsAt === 'function' ? doorSlotsAt(slots, [DOOR_LINE_EXTRAS[line]]) : ([DOOR_LINE_EXTRAS[line]]).map(id => (slots || {})[id])).some(ex => ex && (ex.recipeName || ex.manual)) || DOOR_LINE_WORD_SIDES.some(id => slots[id] && slots[id].lines && slots[id].lines[line]));
 }
 // A typed side or extra, linked when it is a recipe's exact name (its allergens with it), else read by its words.
 function doorMakeLineVersion(text) {
@@ -23442,8 +23617,7 @@ function buildUnionFlags() {
   // own allergens and must not pollute the regular meal's CONTAINS line.
   const union = {};
   if (typeof FLAG_DEFS !== 'undefined') FLAG_DEFS.forEach(f => { union[f.key] = false; });
-  ['main','starch','vegside','xtra','platextras','extras'].forEach(id => {
-    const s = MEAL_SLOT_STATE[id];
+  (typeof doorSlotsAt === 'function' ? doorSlotsAt(MEAL_SLOT_STATE, ['main','starch','vegside','xtra','platextras','extras']) : (['main','starch','vegside','xtra','platextras','extras']).map(id => (MEAL_SLOT_STATE || {})[id])).forEach(s => {   // F1: every item
     if (s && s.flags) Object.keys(union).forEach(k => { if (s.flags[k]) union[k] = true; });
   });
   return union;
@@ -23483,7 +23657,9 @@ function buildNoPorkAlt() {
 // v30: Save/restore individual slot values so re-opening doesn't rely on parsing
 function _buildSlotSnapshot() {
   const snap = {};
-  MEAL_SLOT_DEFS.forEach(d => {
+  // F1: each item of a list box is its own key here (platextras, platextras_2, ...); folded back into one list below.
+  (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, MEAL_SLOT_DEFS.map(x => x.id)) : MEAL_SLOT_DEFS.map(x => x.id)).forEach(key => {
+    const d = { id: key, base: (typeof doorBaseSlotId === 'function' ? doorBaseSlotId(key) : key) };
     const s = MEAL_SLOT_STATE[d.id];
     if (s && s._readIn) return;   // A5 review fold: a halal dish read in from the words is not saved until someone edits it
     if (s) {
@@ -23517,16 +23693,16 @@ function _buildSlotSnapshot() {
       if (snap[d.id] && s.manual && !s.recipeName && Array.isArray(s.moved) && s.moved.length) snap[d.id].moved = s.moved.filter(k => (s.flags || {})[k] === true);
       if (snap[d.id] && snap[d.id].moved && !snap[d.id].moved.length) delete snap[d.id].moved;
       // P1: an item Also on the plate is never in the menu words; it says so on the saved box.
-      if (snap[d.id] && d.id === 'platextras') snap[d.id].inName = false;
+      if (snap[d.id] && d.base === 'platextras') snap[d.id].inName = false;
       // W3b: a side's vegan / halal line version travels with it.
-      if (snap[d.id] && s.lines && DOOR_LINE_SIDE_IDS.indexOf(d.id) >= 0 && Object.keys(s.lines).length) snap[d.id].lines = JSON.parse(JSON.stringify(s.lines));
+      if (snap[d.id] && s.lines && DOOR_LINE_SIDE_IDS.indexOf(d.base) >= 0 && Object.keys(s.lines).length) snap[d.id].lines = JSON.parse(JSON.stringify(s.lines));
     }
   });
   // A3a (W1): the allergen ticks on the plate that no dish names, from the box that replaced the meal grid (no key
   // when it holds none, so most meals stay byte-identical).
   const plate = typeof doorEditorPlateBoxFlags === 'function' ? doorEditorPlateBoxFlags() : null;
   if (plate) snap.plate = { flags: plate };
-  return snap;
+  return (typeof doorSlotsCollapse === 'function' ? doorSlotsCollapse(snap) : snap);
 }
 // A3a (W1, HOUSE walkthrough fix plan §3): every dish owns its allergens. The meal line is worked out from the regular
 // plate dish boxes, the words DOOR reads, the box "On the plate but no dish names it" (_slots.plate) and the meal marks
@@ -23535,7 +23711,7 @@ const DOOR_PLATE_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras', 'plat
 // The ticks a meal holds that no regular-plate box holds: what the plate box starts with on a meal saved before it.
 function doorPlateBoxFor(flags, slots) {
   const held = {};
-  DOOR_PLATE_BOX_IDS.forEach(id => { const f = slots && slots[id] && slots[id].flags; if (f) Object.keys(f).forEach(k => { if (f[k] === true) held[k] = true; }); });
+  (typeof doorSlotsAt === 'function' ? doorSlotsAt(slots, DOOR_PLATE_BOX_IDS) : (DOOR_PLATE_BOX_IDS).map(id => (slots || {})[id])).forEach(x => { const f = x && x.flags; if (f) Object.keys(f).forEach(k => { if (f[k] === true) held[k] = true; }); });
   const out = {};
   (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(d => { if (!d.mealLevel && flags && flags[d.key] === true && !held[d.key]) out[d.key] = true; });
   return Object.keys(out).length ? out : null;
@@ -23543,8 +23719,8 @@ function doorPlateBoxFor(flags, slots) {
 // A3a: a regular-plate box drops an allergen tick the meal does not carry (the meal was the authority until now).
 function doorMainKeepsMealTicks(slots, mealFlags) {
   const mf = mealFlags || {};
-  ['main'].concat(typeof DOOR_PLATE_BOX_IDS !== 'undefined' ? DOOR_PLATE_BOX_IDS.slice(1) : []).forEach(id => {
-    const s = slots && slots[id];
+  // F1: each item of Also on the plate on its own (the items are the records in the list, changed in place)
+  (typeof doorSlotsAt === 'function' ? doorSlotsAt(slots || {}, ['main'].concat(typeof DOOR_PLATE_BOX_IDS !== 'undefined' ? DOOR_PLATE_BOX_IDS.slice(1) : [])) : (['main'].concat(typeof DOOR_PLATE_BOX_IDS !== 'undefined' ? DOOR_PLATE_BOX_IDS.slice(1) : [])).map(id => (slots || {} || {})[id])).forEach(s => {
     if (!s || !s.flags) return;
     let copy = null;
     // A3a review fold (P2-1): meal marks too. A stale Halal-certified mark on a box would otherwise mark the meal halal
@@ -23566,10 +23742,15 @@ function doorEditorPlateBoxFlags() {
 
 function _restoreSlotSnapshot(slots) {
   if (!slots || typeof slots !== 'object') return false;
+  slots = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots);   // F1: a list box opens as one item key per item
   const keys = Object.keys(slots).filter(k => k !== 'plate');   // A3a review fold (P3): a plate box alone holds no dish
   if (!keys.length) return false;
-  keys.forEach(id => {
-    const val = slots[id];
+  const _next = {};   // review fold (P3): the items of a list box open numbered with nothing between
+  keys.forEach(key => {
+    const val = slots[key];
+    let id = key;
+    const _b = typeof doorListItemBase === 'function' ? doorListItemBase(key) : null;
+    if (_b && val && (val.recipeName || val.manual)) { _next[_b] = (_next[_b] || 0) + 1; id = doorListItemKey(_b, _next[_b] - 1); }
     if (val && (val.recipeName || val.manual)) {
       MEAL_SLOT_STATE[id] = { ...val };
       // Recipe-attach S1: displayText rides along on any bound slot. Strip a stray one off an
@@ -23859,7 +24040,7 @@ function doorAnsweredPlateFloor(dayData, period, baseFlags, line) {
   const base = baseFlags || {};
   const slots = (dayData && dayData[period + '_slots']) || {};
   const ids = (typeof DOOR_SORT_BOX_IDS !== 'undefined') ? DOOR_SORT_BOX_IDS : ['main', 'starch', 'vegside', 'xtra', 'extras'];
-  const regular = ids.map(id => slots[id]).filter(s => s && (s.recipeName || s.manual));
+  const regular = (typeof doorSlotsAt === 'function' ? doorSlotsAt(slots, ids) : ids.map(id => slots[id])).filter(s => s && (s.recipeName || s.manual));   // F1: one dish per item
   const boxes = regular.map(s => ({ flags: s.flags || {}, names: typeof doorSortBoxNames === 'function' ? (doorSortBoxNames(s) || {}) : {} }));
   const marks = {};
   (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).forEach(f => { if (f.mealLevel) marks[f.key] = true; });
@@ -24021,7 +24202,7 @@ function updateSlotSummary() {
 }
 
 document.addEventListener('click', function(e) {
-  MEAL_SLOT_DEFS.forEach(def => {
+  (typeof doorEditorDefs === 'function' ? doorEditorDefs() : MEAL_SLOT_DEFS).forEach(def => {
     if (def.manual) return;
     ['slot-dd-'].forEach(prefix => {
       const dd  = document.getElementById(prefix + def.id);
@@ -24110,7 +24291,7 @@ function doorSharedSideApply(id, next, prev, recipe, auto) {
   return note;
 }
 function doorSharedSideOnChange(id, next, prev, recipe, sameRecipe, via) {
-  if (!next || typeof DOOR_LINE_SIDE_IDS === 'undefined' || DOOR_LINE_SIDE_IDS.indexOf(id) < 0) return;
+  if (!next || typeof DOOR_LINE_SIDE_IDS === 'undefined' || DOOR_LINE_SIDE_IDS.indexOf((typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id)) < 0) return;
   if (sameRecipe) { if (prev && prev.lines) next.lines = prev.lines; return; }
   DOOR_LINE_NOTE[id] = doorSharedSideApply(id, next, prev, recipe, DOOR_LINE_AUTO);
   if (typeof doorPlateItemOnAdd === 'function') doorPlateItemOnAdd(id, next, prev, via);
@@ -24120,7 +24301,7 @@ function doorSharedSideOnChange(id, next, prev, recipe, sameRecipe, via) {
 // asked about under its box: part of the dish (the primary, focused button: it moves to Also on the plate and Rex words
 // stay) or add it to the name (it stays, and Save adds its words as before). Nothing moves until someone answers; a
 // question still open at Save is asked there once, with the same two answers.
-var DOOR_PLATE_ITEM_ASK = null;            // { words, from }: the open question
+var DOOR_PLATE_ITEM_ASK = null; var DOOR_PLATE_ITEM_ASKS = {};   // the newest open question { words, from }; every open one by box (F1 review fold)
 const DOOR_PLATE_ITEM_TO_NAME = new Set(); // words someone chose to add to the name this session (not asked again)
 function doorNameHoldsWhole(text, words) {
   const n = x => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -24138,88 +24319,105 @@ function doorPlateItemShouldAsk(id, next, prev, text) {
   if (DOOR_PLATE_ITEM_TO_NAME.has(now.toLowerCase())) return false;
   return !doorNameHoldsWhole(text, now);
 }
-// Review fold (2026-11-30): the box holds one item for now. A second is refused with one plain line, and no item record
-// is ever rebuilt (a rebuilt record lost its recipe link and its label mark). A real list comes later (the chili cheese dogs).
-const DOOR_PLATE_ITEM_FULL = 'Also on the plate holds one item for now; put the other in a side box or ask Jason.';
-function doorPlateItemsFull(slots) {
-  const pe = (slots || {}).platextras;
-  return !!(pe && String(_slotText(pe) || '').trim());
+// F1 (HOUSE plate final-state plan §5 F1): Also on the plate holds a list. Each item answered part of the dish goes to the
+// next free item of the box, as it is (no item record is ever rebuilt: a rebuilt record lost its recipe link and label mark).
+function doorPlateItemNextKey(slots) {
+  const keys = (typeof doorIdsFor === 'function' ? doorIdsFor(slots || {}, ['platextras']) : ['platextras']);
+  const free = keys.find(k => !String(_slotText((slots || {})[k]) || '').trim());
+  return free || (typeof doorListItemKey === 'function' ? doorListItemKey('platextras', keys.length) : 'platextras');
+}
+// F1 review fold (P2): each box keeps its own question (DOOR_PLATE_ITEM_ASKS by box id), so a second side typed while the
+// first is still asked never drops the first. DOOR_PLATE_ITEM_ASK is the newest one still open.
+function doorPlateItemSync() {
+  const open = Object.keys(DOOR_PLATE_ITEM_ASKS).filter(k => doorPlateItemOpenAsk(k));
+  DOOR_PLATE_ITEM_ASK = open.length ? DOOR_PLATE_ITEM_ASKS[open[open.length - 1]] : null;
 }
 function doorPlateItemOnAdd(id, next, prev, via) {
   const o = typeof _doorWordsAtOpen !== 'undefined' ? _doorWordsAtOpen : null;
   const text = o && o.key === mcMenuEditKey ? o.text : '';
   if (!doorPlateItemShouldAsk(id, next, prev, text)) {
-    if (DOOR_PLATE_ITEM_ASK && DOOR_PLATE_ITEM_ASK.from === id) DOOR_PLATE_ITEM_ASK = null;   // the box changed again
+    delete DOOR_PLATE_ITEM_ASKS[id];   // the box changed again
+    if (DOOR_PLATE_ITEM_ASK && DOOR_PLATE_ITEM_ASK.from === id) DOOR_PLATE_ITEM_ASK = null;
+    doorPlateItemSync();
     return;
   }
-  DOOR_PLATE_ITEM_ASK = { words: String(_slotText(next)).trim(), from: id, full: doorPlateItemsFull(MEAL_SLOT_STATE), via: via || '' };
+  delete DOOR_PLATE_ITEM_ASKS[id];
+  DOOR_PLATE_ITEM_ASKS[id] = { words: String(_slotText(next)).trim(), from: id, via: via || '' };
+  DOOR_PLATE_ITEM_ASK = DOOR_PLATE_ITEM_ASKS[id];
   if (typeof setTimeout === 'function' && typeof document !== 'undefined') setTimeout(() => {
-    const b = document.querySelector('.plate-item-keep');
+    const b = document.querySelector('[data-plate-ask="' + id + '"] .plate-item-keep') || document.querySelector('.plate-item-keep');
     if (b && b.focus) b.focus();
   }, 0);
 }
-// The open question, when its box still holds the words it asked about (else it lapses).
-function doorPlateItemOpenAsk() {
-  const a = DOOR_PLATE_ITEM_ASK;
+// The open question of a box (the newest when no box is named), when its box still holds the words it asked about
+// (else it lapses).
+function doorPlateItemOpenAsk(id) {
+  if (!id && DOOR_PLATE_ITEM_ASK && !DOOR_PLATE_ITEM_ASKS[DOOR_PLATE_ITEM_ASK.from]) DOOR_PLATE_ITEM_ASKS[DOOR_PLATE_ITEM_ASK.from] = DOOR_PLATE_ITEM_ASK;
+  const a = id ? DOOR_PLATE_ITEM_ASKS[id] : DOOR_PLATE_ITEM_ASK;
   if (!a) return null;
   const k = x => String(x || '').trim().toLowerCase();
-  if (k(_slotText(MEAL_SLOT_STATE[a.from])) !== k(a.words)) { DOOR_PLATE_ITEM_ASK = null; return null; }
+  if (k(_slotText(MEAL_SLOT_STATE[a.from])) !== k(a.words)) {
+    delete DOOR_PLATE_ITEM_ASKS[a.from];
+    if (DOOR_PLATE_ITEM_ASK === a) DOOR_PLATE_ITEM_ASK = null;
+    return null;
+  }
   return a;
 }
 function doorPlateItemAskHTML(id) {
-  const a = doorPlateItemOpenAsk();
-  if (!a || (id && a.from !== id)) return '';
-  if (a.full) return '<div class="plate-item-ask plate-item-full" role="note" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
-    + escapeHtml('“' + a.words + '” is not in the menu words. ' + DOOR_PLATE_ITEM_FULL) + '</div>';
-  return '<div class="plate-item-ask" role="group" aria-label="Part of the dish or in the name" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
+  const a = doorPlateItemOpenAsk(id);
+  if (!a) return '';
+  return '<div class="plate-item-ask" data-plate-ask="' + escapeHtml(a.from) + '" role="group" aria-label="Part of the dish or in the name" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
     + escapeHtml('“' + a.words + '” is not in the menu words. Is it part of the dish?')
     + '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">'
-    + '<button type="button" class="btn btn-primary btn-sm plate-item-keep" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemKeep', []) + '">It’s part of the dish (keep Rex’s words)</button>'
-    + '<button type="button" class="btn btn-ghost btn-sm plate-item-to-name" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemToName', []) + '">Add it to the name</button>'
+    + '<button type="button" class="btn btn-primary btn-sm plate-item-keep" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemKeep', [a.from]) + '">It’s part of the dish (keep Rex’s words)</button>'
+    + '<button type="button" class="btn btn-ghost btn-sm plate-item-to-name" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemToName', [a.from]) + '">Add it to the name</button>'
     + '</div></div>';
 }
 // The answer "part of the dish": the dish moves from its box to Also on the plate, with its vegan and halal choices.
 function doorPlateItemMove(a) {
   const item = MEAL_SLOT_STATE[a.from];
   if (!item) return false;
-  if (doorPlateItemsFull(MEAL_SLOT_STATE)) { if (typeof showToast === 'function') showToast(DOOR_PLATE_ITEM_FULL, 'info'); return false; }
-  MEAL_SLOT_STATE.platextras = item;   // the item record as it is: its recipe link, label mark and answers travel with it
+  const to = doorPlateItemNextKey(MEAL_SLOT_STATE);
+  MEAL_SLOT_STATE[to] = item;   // the item record as it is: its recipe link, label mark and answers travel with it
   MEAL_SLOT_STATE[a.from] = null;
-  ['vegan', 'halal'].forEach(l => { if (DOOR_LINE_AUTO.delete(a.from + '-' + l)) DOOR_LINE_AUTO.add('platextras-' + l); });
-  if (DOOR_LINE_NOTE[a.from]) { DOOR_LINE_NOTE.platextras = DOOR_LINE_NOTE[a.from]; delete DOOR_LINE_NOTE[a.from]; }
+  ['vegan', 'halal'].forEach(l => { if (DOOR_LINE_AUTO.delete(a.from + '-' + l)) DOOR_LINE_AUTO.add(to + '-' + l); });
+  if (DOOR_LINE_NOTE[a.from]) { DOOR_LINE_NOTE[to] = DOOR_LINE_NOTE[a.from]; delete DOOR_LINE_NOTE[a.from]; }
   return true;
 }
-function doorPlateItemKeep() {
-  const a = doorPlateItemOpenAsk();
-  DOOR_PLATE_ITEM_ASK = null;
-  if (a) doorPlateItemMove(a);
+function doorPlateItemAnswered(a) {
+  if (!a) return;
+  delete DOOR_PLATE_ITEM_ASKS[a.from];
+  if (DOOR_PLATE_ITEM_ASK === a) DOOR_PLATE_ITEM_ASK = null;
+  doorPlateItemSync();
+}
+function doorPlateItemKeep(from) {
+  const a = doorPlateItemOpenAsk(from);
+  if (a) { doorPlateItemAnswered(a); doorPlateItemMove(a); doorPlateItemSync(); }
   renderSlots(); updateSlotSummary();
 }
-function doorPlateItemToName() {
-  const a = doorPlateItemOpenAsk();
-  DOOR_PLATE_ITEM_ASK = null;
-  if (a) DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase());
+function doorPlateItemToName(from) {
+  const a = doorPlateItemOpenAsk(from);
+  if (a) { doorPlateItemAnswered(a); DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); }
   renderSlots(); updateSlotSummary();
 }
-// Save asks an open question once, with the same two answers (part of the dish first). false: go back, save nothing.
+// Save asks each open question once, in the order they were opened, with the same two answers (part of the dish first).
+// false: go back, save nothing (answers already given stay).
 async function doorPlateItemSaveQuestion() {
-  const a = doorPlateItemOpenAsk();
-  if (!a) return true;
-  // A dish from the dropdown New dish row keeps its question under the box only (typed_dish_s3 saves such a dish as
-  // today); unanswered, it stays in its box and its words are added, as before this slice.
-  if (a.via === 'manual') return true;
-  if (a.full) {
-    const ok = await doorAsk({ title: '“' + a.words + '” is not in the menu words', lines: [DOOR_PLATE_ITEM_FULL, 'Save adds its words to the menu name.'],
-      goLabel: 'Add it to the name', cancelLabel: 'Go back' });
-    if (ok !== true) return false;
-    DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); return true;
+  doorPlateItemOpenAsk();   // the newest one, kept with the others
+  for (const from of Object.keys(DOOR_PLATE_ITEM_ASKS)) {
+    const a = doorPlateItemOpenAsk(from);
+    if (!a) continue;
+    // A dish from the dropdown New dish row keeps its question under the box only (typed_dish_s3 saves such a dish as
+    // today); unanswered, it stays in its box and its words are added, as before this slice.
+    if (a.via === 'manual') continue;
+    const ans = await doorAsk({ title: 'Is “' + a.words + '” part of the dish?',
+      lines: ['“' + a.words + '” is not in the menu words. Part of the dish keeps Rex’s words and puts it under Also on the plate; Add it to the name adds its words to the menu.'],
+      goLabel: 'It’s part of the dish (keep Rex’s words)', altLabel: 'Add it to the name', cancelLabel: 'Go back' });
+    if (ans === true) { doorPlateItemAnswered(a); if (!doorPlateItemMove(a)) return false; continue; }
+    if (ans === 'alt') { doorPlateItemAnswered(a); DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); continue; }
+    return false;
   }
-  const ans = await doorAsk({ title: 'Is “' + a.words + '” part of the dish?',
-    lines: ['“' + a.words + '” is not in the menu words. Part of the dish keeps Rex’s words and puts it under Also on the plate; Add it to the name adds its words to the menu.'],
-    goLabel: 'It’s part of the dish (keep Rex’s words)', altLabel: 'Add it to the name', cancelLabel: 'Go back' });
-  if (ans === true) { DOOR_PLATE_ITEM_ASK = null; return doorPlateItemMove(a); }
-  if (ans === 'alt') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); return true; }
-  return false;
+  return true;
 }
 function doorSharedSideNoteHTML(id, same) {
   const n = DOOR_LINE_NOTE[id];
@@ -24266,7 +24464,7 @@ function renderSlotCard(def, ns) {
   const pfx   = ns;
   const hasValue = state && (state.recipeName || state.manual);
   const optLabel = '';   // S4b: no "optional" tags; every box but the main may be empty
-  const kitchenLabel = (ns === 'slot' && typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[def.id]) || def.label;
+  const kitchenLabel = ((ns === 'slot' && typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[def.itemOf || def.id]) || def.label) + (def.itemN && def.itemOf && DOOR_SLOT_KITCHEN_LABEL[def.itemOf] ? ' (item ' + def.itemN + ')' : '');
 
   // Quick picks HTML (shown when slot is empty)
   const qpHtml = (!hasValue && def.qp && def.qp.length)
@@ -24369,7 +24567,7 @@ function renderSlotCard(def, ns) {
     ${showAsHtml}
     ${_slotLinkSuggestionHTML(def, state, fn)}
     ${chipHtml}
-    ${ns === 'slot' && hasValue && DOOR_LINE_SIDE_IDS.indexOf(def.id) >= 0 ? _slotLinesHTML(def.id) : ''}
+    ${ns === 'slot' && hasValue && DOOR_LINE_SIDE_IDS.indexOf((typeof doorBaseSlotId === 'function' ? doorBaseSlotId(def.id) : def.id)) >= 0 ? _slotLinesHTML(def.id) : ''}
     ${ns === 'slot' && typeof doorPlateItemAskHTML === 'function' ? doorPlateItemAskHTML(def.id) : ''}
     ${qpHtml}
   </div>`;
@@ -24854,8 +25052,7 @@ function doorLoadHubLeads(force) {
 // known: the dishes the meal already has (doorLeadKnownDishes of its every-week boxes), which are not checked.
 function doorLeadDishes(slots) {
   const out = [];
-  DOOR_LEAD_SLOT_IDS.forEach(id => {
-    const s = slots && slots[id];
+  (typeof doorSlotsAt === 'function' ? doorSlotsAt(slots || {}, DOOR_LEAD_SLOT_IDS) : (DOOR_LEAD_SLOT_IDS).map(id => (slots || {} || {})[id])).forEach(s => {   // F1: each item of a list box is checked on its own
     if (!s) return;
     out.push(s);
     // Review fold P3: a side line version (the vegan or halal plate gets another dish) carries its own recipe.
@@ -25089,10 +25286,11 @@ function doorRemovalOwners(keys, slots) {
       Object.entries(hubAllergenToFlags(r.allergens) || {}).forEach(([k, v]) => { if (v) f[k] = true; }); });
     return f;
   };
+  const SF = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(S) : S) || {};   // F1: each item of Also on the plate can own an allergen
   (keys || []).forEach(k => {
     let best = null;
-    DOOR_REGULAR_BOX_IDS.forEach(id => {
-      const s = S[id];
+    (typeof doorIdsFor === 'function' ? doorIdsFor(SF, DOOR_REGULAR_BOX_IDS) : DOOR_REGULAR_BOX_IDS).forEach(id => {
+      const s = SF[id];
       const name = s ? String(s.displayText || s.recipeName || s.manual || '').trim() : '';
       if (!name) return;
       const linked = !!s.recipeName;
@@ -25145,7 +25343,7 @@ function doorSaveAskSnapshot() {
   // as a change (soft residents eat the regular plate, or the halal plate on a pork day).
   const words = list => [...new Set(list.map(x => String(_slotText(x) || '')).join(', ').split(/\s*(?:&|,|;|\+)\s*/)
     .map(t => t.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))].sort().join('|');
-  const at = ids => ids.map(id => (MEAL_SLOT_STATE || {})[id]).filter(Boolean);
+  const at = ids => (typeof doorSlotsAt === 'function' ? doorSlotsAt(MEAL_SLOT_STATE || {}, ids) : (ids).map(id => (MEAL_SLOT_STATE || {} || {})[id])).filter(Boolean);   // F1: every item of a list box
   const line = l => (typeof doorLinePieces === 'function' ? doorLinePieces(MEAL_SLOT_STATE || {}, l, l === 'halal' ? ['mainalt'].concat(DOOR_LINE_SIDE_IDS) : undefined) || [] : []);
   const pieces = ['regular:' + words(at(['main', 'starch', 'vegside', 'xtra', 'extras', 'platextras'])), 'halalmain:' + words(at(['mainalt'])),
     'nopork:' + words(at(['noporkalt'])), 'vegan:' + words(line('vegan')), 'halal:' + words(line('halal'))].join('#');
@@ -25255,7 +25453,7 @@ function doorAnaphSaveQuestionInner(flags) {
 // W3e (2026-11-09): the Save question for a box whose words were not saved (see doorSlotHoldTyped). Going back is the
 // default; go takes the recipe (or shows the words on the menu with the recipe kept); alt keeps the words as typed.
 function doorSlotHeldQuestion(id, h) {
-  const def = (typeof MEAL_SLOT_DEFS !== 'undefined' ? MEAL_SLOT_DEFS : []).find(d => d.id === id);
+  const def = (typeof doorSlotDef === 'function' ? doorSlotDef(id) : (typeof MEAL_SLOT_DEFS !== 'undefined' ? MEAL_SLOT_DEFS : []).find(d => d.id === id));
   const box = (def ? def.label : id) + ' box';
   if (h.kind === 'rename') return {
     title: 'Change what the menu prints?',
@@ -25603,7 +25801,7 @@ function doorOpenRepairTicks() {
   const held = doorEditorTickUnion();
   // Carb-swap is worked out from the dish names on open, not an allergen nobody chose to add (second review, P3).
   const added = Object.keys(held).filter(k => held[k] === true && stored[k] !== true && k !== 'isCarb');
-  const storedSlots = dayData[period + '_slots'] || {};
+  const storedSlots = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(dayData[period + '_slots'] || {}) : dayData[period + '_slots'] || {});   // F1: item keys, as the editor holds them
   const waited = (was, now) => !!(was && was.labelUnchecked === true && now && now.recipeName && now.labelUnchecked !== true);
   // A dish, or its vegan or halal line version, linked while its label was not checked (second review, P2).
   const labelWaiting = Object.keys(storedSlots).some(id => {
@@ -25669,15 +25867,16 @@ function doorWriteAnswersOnly(ids) {
   const parts = mcMenuEditKey.split('-');
   const week = parts[0], day = parts[1], period = parts[2];
   const dayData = (getMenuData()[String(week)] || {})[day] || {};
-  const stored = dayData[period + '_slots'];
+  const stored = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(dayData[period + '_slots']) : dayData[period + '_slots']);   // F1: item keys, as the editor holds them
   if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[dayData, period]], 'the answers save')) return false;   // F1a
   if (!stored || typeof stored !== 'object' || !ids.every(id => stored[id] && !stored[id].recipeName && String(stored[id].manual || '').trim() === String(MEAL_SLOT_STATE[id].manual).trim())) return null;
   const overlay = loadMenuBaseOverlay();
   const before = doorMealCopy(doorStoredMenuDay(overlay, week, day), period);
   if (!overlay[week]) overlay[week] = {};
   if (!overlay[week][day]) overlay[week][day] = {};
-  const slots = JSON.parse(JSON.stringify(stored));
-  ids.forEach(id => { slots[id].declared = true; });
+  const flatSlots = JSON.parse(JSON.stringify(stored));
+  ids.forEach(id => { flatSlots[id].declared = true; });
+  const slots = typeof doorSlotsCollapse === 'function' ? doorSlotsCollapse(flatSlots) : flatSlots;   // F1: a list again
   overlay[week][day][period + '_slots'] = slots;
   const noted = doorNoteMealChange(overlay, week, day, period, before, 'Edit Menu');
   saveMenuBaseOverlay(overlay);
@@ -25796,7 +25995,7 @@ function doorPlateSummaryHTML(facts, handKeys) {
   if (amber.length) html += '<div style="font-size:12px;margin-top:4px;color:var(--warn-ink, #92400e);">Label not checked: ' + escapeHtml(amber.join(', ')) + '</div>';
   // S3: typed dishes nobody has said the allergens of (amber when typed now, quiet when saved before).
   if (typeof MEAL_SLOT_STATE !== 'undefined' && typeof doorTypedDishUnanswered === 'function') {
-    const unanswered = DOOR_TYPED_DISH_IDS.filter(id => doorTypedDishUnanswered(MEAL_SLOT_STATE[id], id));
+    const unanswered = (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, DOOR_TYPED_DISH_IDS) : DOOR_TYPED_DISH_IDS).filter(id => doorTypedDishUnanswered(MEAL_SLOT_STATE[id], id));
     const fresh = unanswered.filter(id => SLOT_TYPED_AT_OPEN[id] !== String(MEAL_SLOT_STATE[id].manual).trim()).map(id => String(MEAL_SLOT_STATE[id].manual).trim());
     const old = unanswered.filter(id => SLOT_TYPED_AT_OPEN[id] === String(MEAL_SLOT_STATE[id].manual).trim()).map(id => String(MEAL_SLOT_STATE[id].manual).trim());
     if (fresh.length) html += '<div style="font-size:12px;margin-top:4px;color:var(--warn-ink, #92400e);font-weight:600;">Allergens not set: ' + escapeHtml(fresh.join(', ')) + '</div>';
@@ -25984,11 +26183,13 @@ function doorMenuDraftSignature() {
   const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name').map(e => [   // S8: the add-plate picker is not part of the meal
     e.id || e.getAttribute('data-slot-line') || e.getAttribute('data-slot-line-text') || e.name || '',
     e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value
-  ]);
+  ]).filter(f => !(f[1] === '' && /_\d+$/.test(String(f[0])) && /extras_\d+$/.test(String(f[0]))));   // F1: an empty added item box is no change
+  const _slots = {};
+  Object.keys(MEAL_SLOT_STATE || {}).forEach(k => { if (!(MEAL_SLOT_STATE[k] == null && (typeof doorListItemBase === 'function' ? doorListItemBase(k) : null) && k !== (typeof doorListItemBase === 'function' ? doorListItemBase(k) : null))) _slots[k] = MEAL_SLOT_STATE[k]; });
   const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort().map(k => [k, sorted(value[k])])) : value;
   const event = typeof _doorSaveWhen !== 'undefined' && _doorSaveWhen === 'date' && typeof _doorEventName !== 'undefined' ? String(_doorEventName || '').trim() : '';
-  return JSON.stringify(sorted({slots:MEAL_SLOT_STATE, held:SLOT_HELD, alternatives:ALT_MEALS, none:ALT_MEALS_NONE, fields, event}));
+  return JSON.stringify(sorted({slots:_slots, held:SLOT_HELD, alternatives:ALT_MEALS, none:ALT_MEALS_NONE, fields, event}));
 }
 // S5c (D3): held words are never saved, so whether the meal changed is decided with them set aside (the boxes show
 // their saved values for the moment of the check). Otherwise a box holding only unsaved words rewrote the meal.
@@ -26170,7 +26371,7 @@ function openMenuEdit(week, day, period) {
   if (typeof doorMenuDraftIsDirty === 'function' && doorMenuDraftIsDirty()) { doorMenuDraftLeave(() => openMenuEdit(week, day, period)); return; }
   const wkData = getMenuData()[String(week)];
   const dayData = (wkData && wkData[day]) || {};
-  // F1a: a meal holding a list from a newer DOOR does not open here (this page would save the list away).
+  // F1a, F1: this page reads and saves lists; only a list box in a shape it cannot read keeps the meal from opening.
   if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[dayData, period]], 'Edit Menu')) return false;
   const existing = getMenuEdit(week, day, period);
 
@@ -26270,7 +26471,7 @@ function openMenuEdit(week, day, period) {
   renderEditFlagGrid(initFlags, Object.assign({}, _plateSaved || {}, (typeof doorPlateBoxFor === 'function' ? doorPlateBoxFor(initFlags, MEAL_SLOT_STATE) : null) || {}));
 
   // D1: one meal-level line in the header when the dishes came from the menu text.
-  if (legacyEl) legacyEl.innerHTML = doorLegacySlotNoticeHTML(_mcSlotsBlockPresent);
+  if (legacyEl) legacyEl.innerHTML = doorLegacySlotNoticeHTML(_mcSlotsBlockPresent) + (typeof doorItemsOffListHTML === 'function' ? doorItemsOffListHTML(MEAL_SLOT_STATE) : '');
 
   renderSlots();
   // Reset the transition tracker so the first updateSlotSummary on a freshly
@@ -26280,7 +26481,7 @@ function openMenuEdit(week, day, period) {
   SLOT_TYPED_AT_OPEN = {}; SLOT_DECLARED_AT_OPEN = {};
   if (typeof DOOR_LINES_FOLD_OPEN !== "undefined") DOOR_LINES_FOLD_OPEN.clear();
   if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.clear(); Object.keys(DOOR_LINE_NOTE).forEach(k => { delete DOOR_LINE_NOTE[k]; }); }
-  if (typeof DOOR_PLATE_ITEM_ASK !== 'undefined') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.clear(); }
+  if (typeof DOOR_PLATE_ITEM_ASK !== 'undefined') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_ASKS = {}; DOOR_PLATE_ITEM_TO_NAME.clear(); }
   // S4a (D4): the words this meal opened with and its boxes then; a legacy edit (concMenuEdits) rebuilds as before.
   if (typeof _doorWordsAtOpen !== 'undefined') _doorWordsAtOpen = existing ? null : { key: mcMenuEditKey, text: String(dayData[period] || ''), slots: {} };
   if (typeof _doorWordsAtOpen !== 'undefined' && _doorWordsAtOpen && typeof DOOR_WORD_SLOT_IDS !== 'undefined') ['extras'].concat(DOOR_WORD_SLOT_IDS).forEach(id => { _doorWordsAtOpen.slots[id] = _slotText(MEAL_SLOT_STATE[id]); });
@@ -26628,7 +26829,7 @@ function doorLineRefusal(line, recipe) {
 }
 function doorSlotRefusal(def, recipe) {
   if (!def || !recipe) return '';
-  const line = DOOR_SLOT_LINE[def.id];
+  const line = DOOR_SLOT_LINE[(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(def.id) : def.id)];
   const why = doorLineRefusal(line, recipe);
   if (why) return why;
   if (def.streams && def.streams.includes('vegan') && !def.streams.includes('regular')
@@ -26657,7 +26858,7 @@ function doorSlotSearchGroups(def, query, limit) {
       const why = doorSlotRefusal(def, r);
       if (why) { if (q && out.refused.length < 3) out.refused.push({ r, reason: why }); return; }
       if (recipeMatchesSlotDef(def, r)) { if (out.fit.length < max) out.fit.push(r); return; }
-      if (q && DOOR_REGULAR_SLOT_IDS.includes(def.id) && out.other.length < max) out.other.push(r);
+      if (q && DOOR_REGULAR_SLOT_IDS.includes((typeof doorBaseSlotId === 'function' ? doorBaseSlotId(def.id) : def.id)) && out.other.length < max) out.other.push(r);
     });
   return out;
 }
@@ -26722,7 +26923,7 @@ function slotSearch(slotId, query) {
   if (!dd) return;
   const input = document.getElementById('slot-search-' + slotId);
   if (input) { input.removeAttribute('aria-activedescendant'); input.setAttribute('aria-expanded', 'false'); }
-  const def = MEAL_SLOT_DEFS.find(d => d.id === slotId);
+  const def = (typeof doorSlotDef === 'function' ? doorSlotDef(slotId) : MEAL_SLOT_DEFS.find(d => d.id === slotId));
   if (!def || !isHubLoaded()) { dd.style.display = 'none'; return; }
   const q = (query || '').trim().toLowerCase();
   // S1 (Edit Menu redesign): recipes that fit first, then "Other recipes" on a regular box, then refused ones greyed.
@@ -26870,7 +27071,7 @@ function slotSelect(slotId, recipeName) {
     showToast('This recipe is ambiguous in CODEX. Review the link before choosing it.');
     return;
   }
-  const _def = typeof MEAL_SLOT_DEFS !== 'undefined' ? MEAL_SLOT_DEFS.find(d => d.id === slotId) : null;
+  const _def = typeof MEAL_SLOT_DEFS !== 'undefined' ? (typeof doorSlotDef === 'function' ? doorSlotDef(slotId) : MEAL_SLOT_DEFS.find(d => d.id === slotId)) : null;
   const _why = _def && typeof doorSlotRefusal === 'function' ? doorSlotRefusal(_def, recipe) : '';
   if (_why) { showToast('“' + recipeName + '” can’t go in this box: ' + _why + '.'); return; }
   const current = MEAL_SLOT_STATE[slotId];
@@ -26912,11 +27113,66 @@ function slotSelect(slotId, recipeName) {
   updateSlotSummary();
 }
 
+// F1: one more item in a list box (an empty box after the last one; nothing is saved until it holds a dish).
+function doorAddListItem(base) {
+  if ((typeof doorListBoxIds === 'function' ? doorListBoxIds() : ['platextras', 'vegextras', 'halalextras']).indexOf(base) < 0) return;
+  const keys = (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, [base]) : [base]);
+  if (!_slotText(MEAL_SLOT_STATE[keys[keys.length - 1]])) return;
+  const key = (typeof doorListItemKey === 'function' ? doorListItemKey(base, keys.length) : base);
+  MEAL_SLOT_STATE[key] = null;
+  renderSlots();
+  updateSlotSummary();
+  const inp = typeof document !== 'undefined' ? document.getElementById('slot-search-' + key) : null;
+  if (inp && inp.focus) inp.focus();
+}
+// F1: a list box keeps its items numbered from the first with nothing between (after an item is taken out). An item
+// with words held in its box (SLOT_HELD) keeps its place. Returns { oldKey: newKey } for every item that moved, and
+// carries each moved item's open state with it (held words, #314 line defaults and notes, the plate-item question,
+// the words and answer it opened with, its open fold), so taking one item out touches no other item.
+function doorRenumberListBox(base) {
+  const B = k => (typeof doorListItemBase === 'function' ? doorListItemBase(k) : null);
+  const num = k => k === base ? 1 : (Number(String(k).slice(base.length + 1)) || 0);
+  const held = typeof SLOT_HELD !== 'undefined' ? SLOT_HELD : {};
+  const keys = Object.keys(MEAL_SLOT_STATE).filter(k => B(k) === base).sort((a, b) => num(a) - num(b));
+  const keep = keys.filter(k => (MEAL_SLOT_STATE[k] && _slotText(MEAL_SLOT_STATE[k])) || held[k]);
+  const map = {};
+  keep.forEach((k, i) => { const to = typeof doorListItemKey === 'function' ? doorListItemKey(base, i) : base; if (to !== k) map[k] = to; });
+  const vals = keep.map(k => MEAL_SLOT_STATE[k] || null);
+  keys.forEach(k => { if (k !== base) delete MEAL_SLOT_STATE[k]; });
+  MEAL_SLOT_STATE[base] = null;
+  keep.forEach((k, i) => { MEAL_SLOT_STATE[typeof doorListItemKey === 'function' ? doorListItemKey(base, i) : base] = vals[i]; });
+  doorRekeyItemState(map);
+  return map;
+}
+// Moves every per-box store from each old key to its new key (in one step, so two moves never overwrite each other).
+function doorRekeyItemState(map) {
+  const from = Object.keys(map || {});
+  if (!from.length) return;
+  const moveObj = o => { if (!o || typeof o !== 'object') return; const got = {}; from.forEach(k => { if (Object.prototype.hasOwnProperty.call(o, k)) { got[k] = o[k]; delete o[k]; } }); from.forEach(k => { if (k in got) o[map[k]] = got[k]; }); };
+  const moveSet = (set, f) => { if (!set || typeof set.has !== 'function') return; const got = []; from.forEach(k => f(k).forEach(([a, b]) => { if (set.has(a)) { set.delete(a); got.push(b); } })); got.forEach(x => set.add(x)); };
+  if (typeof SLOT_HELD !== 'undefined') moveObj(SLOT_HELD);
+  if (typeof SLOT_TYPED_AT_OPEN !== 'undefined') moveObj(SLOT_TYPED_AT_OPEN);
+  if (typeof SLOT_DECLARED_AT_OPEN !== 'undefined') moveObj(SLOT_DECLARED_AT_OPEN);
+  if (typeof DOOR_LINE_NOTE !== 'undefined') moveObj(DOOR_LINE_NOTE);
+  if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined') { moveObj(DOOR_PLATE_ITEM_ASKS); Object.keys(DOOR_PLATE_ITEM_ASKS).forEach(k => { if (DOOR_PLATE_ITEM_ASKS[k]) DOOR_PLATE_ITEM_ASKS[k].from = k; }); }
+  if (typeof DOOR_LINE_AUTO !== 'undefined') moveSet(DOOR_LINE_AUTO, k => [[k + '-vegan', map[k] + '-vegan'], [k + '-halal', map[k] + '-halal']]);
+  if (typeof DOOR_LINES_FOLD_OPEN !== 'undefined') moveSet(DOOR_LINES_FOLD_OPEN, k => [[k, map[k]]]);
+  if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') moveSet(SLOT_FLAGS_EXPANDED, k => [['slot:' + k, 'slot:' + map[k]]]);
+}
 function slotClear(slotId) {
   MEAL_SLOT_STATE[slotId] = null;
+  // the cleared box own state only; F1: another item of the list keeps its own
   if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.delete(slotId + '-vegan'); DOOR_LINE_AUTO.delete(slotId + '-halal'); delete DOOR_LINE_NOTE[slotId]; }
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];
+  if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined') delete DOOR_PLATE_ITEM_ASKS[slotId];
   SLOT_FLAGS_EXPANDED.delete('slot:' + slotId);
+  const _base = typeof doorListItemBase === 'function' ? doorListItemBase(slotId) : null;
+  if (_base) {   // F1: taking an item out moves the ones after it up, each with its own state
+    if (typeof SLOT_TYPED_AT_OPEN !== 'undefined') delete SLOT_TYPED_AT_OPEN[slotId];
+    if (typeof SLOT_DECLARED_AT_OPEN !== 'undefined') delete SLOT_DECLARED_AT_OPEN[slotId];
+    doorRenumberListBox(_base);
+    if (typeof doorPlateItemSync === 'function') doorPlateItemSync();
+  }
   renderSlots();
   updateSlotSummary();
 }
@@ -26934,7 +27190,7 @@ function slotClear(slotId) {
 // slotAutoSave re-renders the cards and would reset the inputs we had not read yet.
 function _commitLiveSlotInputs() {
   const pending = [];
-  MEAL_SLOT_DEFS.forEach(def => {
+  (typeof doorEditorDefs === 'function' ? doorEditorDefs() : MEAL_SLOT_DEFS).forEach(def => {
     if (def.manual) return;
     const inp = document.getElementById('slot-search-' + def.id);
     if (!inp) return;                                      // panel not rendered — nothing to commit
@@ -26975,9 +27231,9 @@ function slotAutoSave(slotId, val, how) {
   // intend (typing "Couscous" → "Herbed Couscous" with its allergens). To
   // adopt a similarly-named recipe, pick it explicitly from the dropdown.
   const recipes = isHubLoaded() ? DOOR_RECIPE_DATA : [];
-  const def = MEAL_SLOT_DEFS.find(d => d.id === slotId);
+  const def = (typeof doorSlotDef === 'function' ? doorSlotDef(slotId) : MEAL_SLOT_DEFS.find(d => d.id === slotId));
   // S1: the pool is what the search offers (fitting recipes, and on a regular box any recipe); never a refused one.
-  const regularBox = def && typeof DOOR_REGULAR_SLOT_IDS !== 'undefined' && DOOR_REGULAR_SLOT_IDS.includes(def.id);
+  const regularBox = def && typeof DOOR_REGULAR_SLOT_IDS !== 'undefined' && DOOR_REGULAR_SLOT_IDS.includes((typeof doorBaseSlotId === 'function' ? doorBaseSlotId(def.id) : def.id));
   const refused = r => typeof doorSlotRefusal === 'function' && !!doorSlotRefusal(def, r);
   const pool = def ? recipes.filter(r => !refused(r) && (regularBox || recipeMatchesSlotDef(def, r))) : recipes;
   const matches = pool.filter(r => r.recipeName.toLowerCase() === val.toLowerCase());
@@ -27144,7 +27400,7 @@ function slotSaveManual(slotId, val) {
   }
   if (!val) return;
   // Review fold (S1, P1-A): never a typed dish named exactly as a recipe this box refuses.
-  const _sdef = typeof MEAL_SLOT_DEFS !== 'undefined' ? MEAL_SLOT_DEFS.find(d => d.id === slotId) : null;
+  const _sdef = typeof MEAL_SLOT_DEFS !== 'undefined' ? (typeof doorSlotDef === 'function' ? doorSlotDef(slotId) : MEAL_SLOT_DEFS.find(d => d.id === slotId)) : null;
   const _ref = _sdef && typeof doorRefusedExactRecipe === 'function' ? doorRefusedExactRecipe(val, r => doorSlotRefusal(_sdef, r)) : null;
   if (_ref) { showToast('“' + _ref.recipe + '” can’t go in this box: ' + _ref.reason + '.'); return; }
   const dd = document.getElementById('slot-dd-' + slotId);
@@ -29802,7 +30058,8 @@ function doorWhatChangesHTML(m) {
   if ((m.newUnchecked || []).length) h += row(doorIcon('warning') + ' Label not checked: ' + escapeHtml(m.newUnchecked.join(', ')) + '. Its allergens are unknown until someone reads the package.', 'color:var(--warn-ink, #92400e);font-weight:700;');
   else if (!m.plates.length) h += row('<span style="color:var(--muted);">No plate gains or loses an allergen.</span>');
   // P1 (plate-items plan): the items on the plate that are not in the menu words are named, so they are not missed.
-  const _pe = typeof MEAL_SLOT_STATE !== 'undefined' && typeof _slotText === 'function' && MEAL_SLOT_STATE && MEAL_SLOT_STATE.platextras ? String(_slotText(MEAL_SLOT_STATE.platextras) || '').trim() : '';
+  // F1: every item of the list.
+  const _pe = typeof MEAL_SLOT_STATE !== 'undefined' && MEAL_SLOT_STATE ? (typeof doorBoxItems === 'function' ? doorBoxItems(MEAL_SLOT_STATE, 'platextras') : [].concat(MEAL_SLOT_STATE.platextras || []).filter(x => x && typeof x === 'object')).map(x => String(_slotText(x) || '').trim()).filter(Boolean).join(', ') : '';
   if (_pe) h += row('Also on the plate: ' + escapeHtml(_pe) + ' (not in the menu words)', 'color:var(--muted);');
   m.plates.forEach(p => {
     h += row('<b>' + escapeHtml(p.plate) + ' plate:</b> ' + escapeHtml(p.before.length ? words(p.before) : 'nothing on the allergen list')
@@ -29867,7 +30124,7 @@ function doorRenderWhatChanges(draftFacts, draftFlags) {
       const legacy = typeof getMenuEdit !== 'undefined' && getMenuEdit(week, day, period);
       const after = legacy && draftFlags ? doorDraftPlateFacts(doorEditorDraftFlags(draftFlags), { noMenuEdit: true }) : draftFacts;
       model = doorWhatChanges(before, after, typeof REGISTRY_LIST !== 'undefined' ? REGISTRY_LIST : [], undefined, swaps);
-      model.held = heldIds.map(id => ({ typed: SLOT_HELD[id].typed, label: (typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[id]) || id }));
+      model.held = heldIds.map(id => ({ typed: SLOT_HELD[id].typed, label: (typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id)]) || id }));
       model.specials = specials;
       if (typeof _doorSaveWhen !== 'undefined' && _doorSaveWhen === 'date') {   // S6a: the one date only; nothing else is replaced
         const t = doorJustOnTarget(mcMenuEditKey);
@@ -30000,16 +30257,15 @@ function doorPlatingNoteCellHTML(notes, bf) {
 // The line a plating sheet prints when the meal is a swap or a special meal for a date (2026-10-18).
 // P1 (plate-items plan): the items Also on the plate, as one line under the meal (empty when there are none).
 function doorPlateItemsLine(dayData, period) {
-  const s = dayData && dayData[period + '_slots'] && dayData[period + '_slots'].platextras;
-  // F1a: a list from a newer DOOR is read item by item (a single record is a list of one), so no item is dropped.
-  const items = typeof doorListBoxItems === 'function' ? doorListBoxItems(s) : (s ? [s] : []);
+  // F1: every item of the list (a single record is a list of one), so no item is dropped.
+  const items = typeof doorBoxItems === 'function' ? doorBoxItems((dayData && dayData[period + '_slots']) || {}, 'platextras') : [].concat(((dayData && dayData[period + '_slots']) || {}).platextras || []).filter(x => x && typeof x === 'object');
   const t = items.map(x => String(x.displayText || x.manual || x.recipeName || '').trim()).filter(Boolean).join(', ');
   return t ? 'Also on the plate: ' + t : '';
 }
-// F1a: the red line a plating sheet prints for a meal holding a list from a newer DOOR (empty otherwise).
+// F1a, F1: the red line a plating sheet prints for a meal holding a list box this page cannot read (empty otherwise).
 function doorNewerMealPlatingLine(dayData, period) {
   if (typeof doorDayMealHasList !== 'function' || !doorDayMealHasList(dayData, period)) return '';
-  return 'Check this meal in a newer DOOR: it holds a list of plate items this page was not built for. Reload DOOR before service.';
+  return 'Check this meal in a newer DOOR: it holds plate items in a shape this page cannot read. Reload DOOR before service.';
 }
 function doorDatedMealLine(dated) {
   if (!dated) return '';

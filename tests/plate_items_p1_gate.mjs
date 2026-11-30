@@ -46,13 +46,18 @@ function box() {
     line('const DOOR_LINE_SIDE_IDS'), line('const DOOR_LINE_WORD_SIDES'), line('const DOOR_PLATE_ITEM_IDS'), line('const DOOR_LINE_EXTRAS'),
     'const DOOR_LINE_AUTO = new Set(); const DOOR_LINE_NOTE = {};',
     'function doorAllergenFamily(a) { return String(a || "").split(" (")[0].trim().toLowerCase(); }',
-    line('var DOOR_PLATE_ITEM_ASK'), line('const DOOR_PLATE_ITEM_TO_NAME'), line('const DOOR_PLATE_ITEM_FULL'),
+    line('var DOOR_PLATE_ITEM_ASK'), line('const DOOR_PLATE_ITEM_TO_NAME'),
+    // Re-pinned 2026-11-30 (plate final-state F1, v31-standard.169): the one-item refusal is gone; the list helpers are loaded.
+    ...['doorListBoxIds', 'doorSlotIsList', 'doorListBoxItems', 'doorListItemKey', 'doorListItemBase', 'doorBaseSlotId', 'doorSlotsFlat',
+      'doorIdsFor', 'doorSlotsAt', 'doorBoxItems', 'doorSlotsCollapse', 'doorPlateItemNextKey',
+      // and (F1 review fold) a question per box
+      'doorPlateItemSync', 'doorPlateItemAnswered'].map(fn),
     ...['_slotText', 'doorWordPieces', 'doorFindDishRun', 'doorKeepMenuWords', 'doorKeepLineWords', 'doorEditedMealName', 'buildMealName',
       'buildSides', 'doorLinePieces', 'doorLineHasOwnSides', 'doorJoinLine', 'buildVegAlt', 'buildHalalLine', 'buildUnionFlags',
       '_unionPieceFlags', 'buildVegAltFlags', 'buildHalalAltFlags', '_buildSlotSnapshot', 'doorSlotsMatchText',
       'doorDetectMeatInWords', 'doorRecipeNamesPork', 'doorAnimalFamilyNamed', 'doorLineRefusal', 'doorRexVeganWordRefusal',
       'doorSharedSideReasons', 'doorSharedSideApply', 'doorSharedSideOnChange',
-      'doorNameHoldsWhole', 'doorPlateItemShouldAsk', 'doorPlateItemsFull', 'doorPlateItemOnAdd', 'doorPlateItemOpenAsk', 'doorPlateItemAskHTML',
+      'doorNameHoldsWhole', 'doorPlateItemShouldAsk', 'doorPlateItemOnAdd', 'doorPlateItemOpenAsk', 'doorPlateItemAskHTML',
       'doorPlateItemMove', 'doorPlateItemKeep', 'doorPlateItemToName', 'doorPlateItemSaveQuestion', 'doorPlateItemsLine', 'flagsToAllergenStr', 'getVegAltSlotAllergenStr'].map(fn),
     'this.S = () => MEAL_SLOT_STATE; this.setS = (x) => { MEAL_SLOT_STATE = x; }; this.ASK = () => DOOR_PLATE_ITEM_ASK;',
     'this.open = (text, slots) => { MEAL_SLOT_STATE = JSON.parse(JSON.stringify(slots)); const w = {}; ["extras"].concat(DOOR_WORD_SLOT_IDS).forEach(id => { w[id] = _slotText(MEAL_SLOT_STATE[id]); }); _doorWordsAtOpen = { key: mcMenuEditKey, text, slots: w }; DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.clear(); };',
@@ -196,27 +201,32 @@ test('P1-5b a question still open at Save is asked once, part of the dish first;
   assert.match(fn('saveMenuEdit'), /if \(!\(await doorPlateItemSaveQuestion\(\)\)\) return false;/);
 });
 
-test('P1-5c a second item is refused with one plain line; the item record is never rebuilt', async () => {
+// Re-pinned 2026-11-30 (plate final-state F1, v31-standard.169): Also on the plate holds a list. A second item answered
+// part of the dish goes to the next item of the box (platextras_2 in the editor, a list of two once saved); the first item
+// record is untouched, and Save asks the same two answers as for the first.
+test('P1-5c a second item goes to the list after the first; the first item record is never rebuilt', async () => {
   const c = box();
   const slots = P4();
   slots.platextras.labelUnchecked = true;
   c.open(TEXT, slots);
   const before = JSON.stringify(c.S().platextras);
   pick(c, 'xtra', { manual: 'Shredded Cheese', flags: { hasDairy: true } });
-  assert.equal(c.ASK().full, true);
+  assert.equal(c.ASK().full, undefined, 'no refusal');
   const h = c.doorPlateItemAskHTML('xtra');
-  assert.match(h, /Also on the plate holds one item for now; put the other in a side box or ask Jason\./);
-  assert.doesNotMatch(h, /plate-item-keep/, 'no part-of-the-dish button');
+  assert.match(h, /plate-item-keep/, 'the part-of-the-dish button');
   c.doorPlateItemKeep();
-  assert.equal(c.S().xtra.manual, 'Shredded Cheese', 'the second item stays in its box');
-  assert.equal(JSON.stringify(c.S().platextras), before, 'the item record is untouched: recipe link, id and label mark');
-  assert.ok(c.TOASTS.some(t => /holds one item for now/.test(t)));
-  // at Save: the plain line, and only Add it to the name or Go back
+  assert.equal(c.S().xtra, null, 'the second item left its box');
+  assert.equal(c.S().platextras_2.manual, 'Shredded Cheese', 'the second item is the second of the list');
+  assert.equal(JSON.stringify(c.S().platextras), before, 'the first item record is untouched: recipe link, id and label mark');
+  const snap = c._buildSlotSnapshot();
+  assert.ok(Array.isArray(snap.platextras) && snap.platextras.length === 2, 'saved as a list of two');
+  assert.equal(snap.platextras[1].inName, false);
+  assert.equal(snap.platextras_2, undefined, 'no item key is saved');
+  // at Save: the same two answers as for the first item
   const d = box(); d.open(TEXT, P4()); pick(d, 'xtra', { manual: 'Shredded Cheese', flags: {} }); d.ANSWER = false;
   assert.equal(await d.doorPlateItemSaveQuestion(), false);
-  assert.equal(d.ASKED[0].goLabel, 'Add it to the name');
-  assert.ok(d.ASKED[0].lines.some(l => /holds one item for now/.test(l)));
-  assert.equal(d.ASKED[0].altLabel, undefined);
+  assert.match(d.ASKED[0].goLabel, /part of the dish/);
+  assert.equal(d.ASKED[0].altLabel, 'Add it to the name');
   assert.doesNotMatch(fn('doorPlateItemMove'), /manual: /, 'Move never builds a new record');
 });
 
