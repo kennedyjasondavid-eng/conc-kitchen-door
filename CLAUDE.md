@@ -53,6 +53,30 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — DOOR's recipe and Library copies live in HOUSE's shared store (K3, `v31-standard.176`)
+HOUSE shared storage plan 2026-11-30 §4.4 (Jason: "Open and merge PRs as needed to complete the work"). DOOR kept its
+copies of CODEX's recipe list and shared Library in the 5M browser storage DOOR, EXPO, HUB and CODEX share, the first
+thing lost when it filled.
+- **The block:** conc-kitchen-house `blocks/house_kept_copies.js` (#155), copied byte for byte between its `kept-copies`
+  markers into its own classic `<script>` above DOOR's code; sha256 `a8befc56…4501` pinned. Never edit the copy.
+- **Reads:** live → kept copy → built-in. A live `DOOR_RECIPE_DATA.json` or `library_public.json` is kept verbatim
+  (`doorKeptKeep` → `houseKeptCopyPut(url, text, { app: 'DOOR' })`, DOOR's own last-accepted copy too); offline,
+  `doorKeptRead` takes the shared copy if DOOR's check accepts it, else DOOR's last-accepted copy, else an old browser
+  copy that hasn't moved, else the built-in list.
+- **The move:** `doorKeptAdoptOnce` moves `door_recipe_data_cache` and `door_shared_library_cache` in with
+  `houseKeptCopyAdoptAll` (put, read back, compare, remove), one item per call. They stay in `DOOR_EXPENDABLE_KEYS`,
+  never in `DOOR_RETIRED_KEYS`. With IndexedDB unavailable they stay where they are and are still read offline, and
+  nothing new is written to browser storage.
+- **Stay in browser storage:** `door_house_sites_cache` (small; `doorHouseSitesNow` reads it synchronously before the
+  first screen) and all working data (`concMenuBase`, `concUploadedMenu`, `concMenuChangeLog`, the registry).
+- **No key stored:** both files are public Pages reads; the block drops queries from `source` and refuses text that
+  carries a key. The browser gate boots with a saved key and scans every stored entry.
+- **Gates:** `tests/house_kept_copies_k3_gate.mjs` (4, red 3/4 on `main` `aef5d8e`) and browser
+  `tests/browser/kept_copies_k3.mjs` (15 checks, in CI's browser step; red on `main`): the move, offline from the
+  store, live kept verbatim with nothing in browser storage, no IndexedDB, no key stored, DOOR's own last-accepted
+  copy over a later shared copy it refuses. Re-pinned with dated notes: `storage_headroom_gate`,
+  `shared_library_public_read_gate`, `kitchen_reader_gate` (d). Suite 1,396 pass, 9 skipped, 0 fail.
+
 ## Recent (2026-11-30) — Wk1 THU lunch's chili dogs: Vegan Chili and Toppings are Also on the plate (F4, menu data, publication 78)
 HOUSE plate final-state plan §5 F4, with Jason's C3 ruling ("Not sure on toppings, keep vague for now and categorical, and
 don't worry about allergens for now"). Through Edit Menu (Vegan Chili picked in Also on the plate, + Add another item,

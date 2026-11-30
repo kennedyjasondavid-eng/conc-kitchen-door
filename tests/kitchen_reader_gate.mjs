@@ -231,6 +231,10 @@ test('(d) no raw read of this repository outside the reader; each of the eight s
   let i = -1;
   while ((i = html.indexOf('raw.githubusercontent.com', i + 1)) >= 0) {
     if (i > rs && i < re) continue;
+    // Re-pinned 2026-11-30 (K3): HOUSE's kept-copies block names raw addresses only to work out a file's key from an
+    // address it is given; it fetches nothing. Its text is pinned byte for byte (house_kept_copies_k3_gate).
+    const k0s = html.indexOf('/* HOUSE_TESTABLE_CORE_START kept-copies */'), k0e = html.indexOf('/* HOUSE_TESTABLE_CORE_END kept-copies */');
+    if (k0s >= 0 && i > k0s && i < k0e) continue;
     const line = html.slice(html.lastIndexOf('\n', i) + 1, html.indexOf('\n', i));
     if (/CONC_Recipe_Data|conc-recipe-hub/.test(line)) continue;   // CODEX's own settings placeholder, not DOOR's repository
     outside.push(html.slice(0, i).split('\n').length);
