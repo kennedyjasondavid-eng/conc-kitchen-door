@@ -62,22 +62,34 @@ Strips too; typed into a box, Save added them to Rex's words.
   `DOOR_PLATE_BOX_IDS`), the sort, removal owners, typed-dish answers, lead times, the plate label check and the Save-ask
   snapshot; its words are never written: the name, `_mainItem`, `_sides` and the vegan and halal lines read
   `DOOR_LINE_WORD_SIDES` / `DOOR_WORD_SLOT_IDS`, which leave it out. Saved with `inName: false`.
-- **The question** (`doorPlateItemOnAdd` from `doorSharedSideOnChange`, i.e. a pick or a typed dish on blur or Enter;
-  `doorPlateItemShouldAsk`): a dish added to an empty side box whose words are not a whole piece of the name
-  (`doorWordPieces` / `doorFindDishRun`, never the share-a-word test) shows, under its box, **It's part of the dish (keep
-  Rex's words)** (primary, focused) / **Add it to the name**. Nothing moves until an answer: the dish stays in its box.
-  Part of the dish moves it to `platextras` (`doorPlateItemMove`); Add it to the name leaves it, and Save adds its words
-  as before (not asked again). A question still open at Save is asked there once, same two answers, Go back saves nothing
-  (`doorPlateItemSaveQuestion`). The dropdown's "New dish" row (`slotSaveManual`) does not ask (CI fold: `typed_dish_s3`
-  passes unchanged).
-- **Kept:** the stale-slots guard reads only word boxes, so open and Save keep the item and the label repair still runs;
-  Rex's import carries `platextras` unchanged and puts no side in it (`doorRexBuildMeal`).
+- **The question** (`doorPlateItemOnAdd`, from `doorSharedSideOnChange`: a pick, a typed dish on blur or Enter, and the
+  dropdown's New dish row, `slotSaveManual`, which also takes the #314 defaults now). **It shows only on an empty side box**
+  (starch, veg side, Also served) and only when the dish words are not a whole piece of the name (`doorWordPieces` /
+  `doorFindDishRun`, never the share-a-word test); a dish replacing another replaces its words, as before. Under the box:
+  **It's part of the dish (keep Rex's words)** (primary, focused) / **Add it to the name**. Nothing moves until an answer.
+  Part of the dish moves the item record as it is to `platextras` (`doorPlateItemMove`); Add it to the name leaves it, and
+  Save adds its words (not asked again). A question still open at Save is asked once there, same answers, Go back saves
+  nothing (`doorPlateItemSaveQuestion`); one opened from the New dish row is not re-asked at Save (`typed_dish_s3` saves
+  such a dish as before), so unanswered it stays in its box and its words are added.
+- **One item for now** (review fold): a second item is refused with one plain line ("Also on the plate holds one item for
+  now; put the other in a side box or ask Jason.", `DOOR_PLATE_ITEM_FULL`); no item record is ever rebuilt (a rebuilt one
+  lost its recipe link and label mark). A real list comes with the chili cheese dogs.
+- **Plates:** the vegan and halal plating readers (`getVegAltSlotAllergenStr` default ids, `doorPlateFacts` halal) read
+  the box, so an item vegan or halal version carries its allergens onto that plate CONTAINS and its residents' notes.
+- **Kept:** the stale-slots guard reads only word boxes, so open and Save keep the item and the label repair still runs.
+  Rex's import carries `platextras` unchanged and puts no side in it (`doorRexBuildMeal`); with a new main it is in the D1
+  plate check (Keep by default, Clear leaves it off), never carried silently.
 - **Shown:** the plating sheet (screen, print, XLSX) adds "Also on the plate: …" under the meal (`doorPlateItemsLine`,
   `pd.plateItems`, escaped); What changes and the meal card name it. No published meal carries the box until P4.
-- **Gate:** `tests/plate_items_p1_gate.mjs` (9, red 9/9 on `main` `5f19171`): the trigger case and nothing moving before
-  an answer, the answer moving it, allergens and plate facts, open and Save, Add it to the name, the Save question, Rex's Wk3 sheet, the sheet line, and a census of every published meal.
-  Re-pinned with dated notes: `line_sides_gate`, `recipe_attach_s1_decouple_gate` (their sandboxes load
-  `DOOR_LINE_WORD_SIDES`). No browser check added (no Playwright here); the CI browser census runs the new box.
+- **Gate:** `tests/plate_items_p1_gate.mjs` (11, red 11/11 on `main` `5f19171`): the trigger case and nothing moving before
+  an answer, the answer moving it, allergens and plate facts, open and Save, Add it to the name, the Save question, the
+  refused second item, a vegan version on the vegan CONTAINS, Rex's Wk3 sheet (unchanged, a new side, a new main asked
+  with Keep), the sheet line, and a census of all 84 published meals (a dish of its own name never asks; the meals with
+  boxes are opened and saved through the vm; the ones with no boxes need the DOM to open and are left to the browser
+  census). The real `openMenuEdit` → `doorMenuDraftIsDirty` path is not driven in node (DOM). Re-pinned with dated notes:
+  `line_sides_gate`, `recipe_attach_s1_decouple_gate` (`DOOR_LINE_WORD_SIDES`), `shared_side_lines_prompt_gate` SL-6
+  (`slotSaveManual` is a caller), `label_unchecked_gate` (CODEX #442: Fajita Chicken Strips is the one unchecked recipe
+  allowed). No browser check added (no Playwright here).
 
 ## Recent (2026-11-30) — a shared side that is not vegan leaves the vegan plate by default (`v31-standard.166`)
 Jason, 2026-11-30: "we should prompt the user about that when adding also served items". A dish typed or picked in a

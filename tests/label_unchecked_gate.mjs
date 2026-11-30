@@ -285,7 +285,9 @@ test('today: no recipe is unchecked (the C2 bought items list their allergens si
   // Re-pinned 2026-11-18 (CODEX #383, call C2): CODEX now lists four bought items whose label is not checked yet. DOOR reads
   // them by exact name in the regular, vegan and halal texts; today no such text names one, so every meal plates as before.
   // Re-pinned 2026-11-19 (CODEX #384, Jason: "follow lean"): the four now list their published allergens, so none is unchecked.
-  if (fs.existsSync(sibling)) assert.deepEqual(JSON.parse(fs.readFileSync(sibling, 'utf8')).filter((r) => sb.unchecked(r)).map((r) => r.recipeName).sort(), []);
+  // Re-pinned 2026-11-30 (CODEX #442, plate-items P3): Fajita Chicken Strips is a bought item whose label is not read yet, so its
+  // allergens are null by design. It is the one recipe allowed to be unchecked; any other unchecked recipe still fails here.
+  if (fs.existsSync(sibling)) assert.deepEqual(JSON.parse(fs.readFileSync(sibling, 'utf8')).filter((r) => sb.unchecked(r)).map((r) => r.recipeName).sort().filter((n) => n !== 'Fajita Chicken Strips'), []);
   const menu = json('menu_current.json').menu, state = json('door_state.json');
   // Re-pinned 2026-11-29 (A5 data, publication 64): one typed dish carries the mark, Wk2 THU dinner's Halal beef sausages
   // (its label not read yet); that meal lists it on the halal plate, and every other meal plates as without the check.
