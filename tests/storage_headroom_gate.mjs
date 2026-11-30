@@ -144,13 +144,14 @@ test('a kept copy never frees another key (not the undo snapshot, not the other 
 });
 
 test('DOOR writes its CODEX copies through doorSetItemSafe, and their readers fall back when the copy is gone', () => {
+  // Re-pinned 2026-11-30 (K3, HOUSE shared storage plan §4.4): the two CODEX copies moved to HOUSE's shared IndexedDB
+  // store and are never written to browser storage again (house_kept_copies_k3_gate, browser kept_copies_k3). An old
+  // browser copy that hasn't moved is still read offline (doorKeptRead), and the built-in list is the last fallback.
   ['door_recipe_data_cache', 'door_shared_library_cache'].forEach(k => {
-    assert.ok(html.includes("doorSetItemSafe('" + k + "'"), k + ' written through doorSetItemSafe');
-    assert.ok(!new RegExp("localStorage\\.setItem\\('" + k + "', JSON").test(html), k + ': no bare write left');
+    assert.ok(!new RegExp("(localStorage\\.setItem|doorSetItemSafe)\\('" + k + "'").test(html), k + ': never written to browser storage');
   });
-  assert.match(html, /localStorage\.getItem\('door_recipe_data_cache'\) \|\| '\[\]'/);
+  assert.match(html, /const t = localStorage\.getItem\(storageKey\); if \(t != null && ok\(t\)\)/, 'an old copy is still read offline');
   assert.match(html, /_recipeDataSource = 'fallback'/);
-  assert.match(html, /localStorage\.getItem\('door_shared_library_cache'\) \|\| 'null'/);
   assert.match(html, /doorSetItemSafe\(DOOR_HOUSE_SITES_CACHE_KEY/);
 });
 
