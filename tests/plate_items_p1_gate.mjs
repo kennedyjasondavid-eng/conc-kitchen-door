@@ -60,7 +60,15 @@ function box() {
   vm.runInContext(src, c);
   return c;
 }
-const SAT = MENU['3'].SATURDAY;
+// Re-pinned 2026-11-30 (plate-items P4 data, publication 74): the published Wk3 SAT lunch now carries P4's strips and no
+// loose Chicken tick in the plate box. These cases start from the meal as it was before P4 (8dcb6f9), so the strips are put
+// back in their box and the tick back in the plate box; P4D (tests/plate_items_p4_data_gate.mjs) checks the published data.
+const SAT = (() => {
+  const d = JSON.parse(JSON.stringify(MENU['3'].SATURDAY));
+  delete d.lunch_slots.platextras;
+  d.lunch_slots.plate = { flags: { hasChicken: true } };
+  return d;
+})();
 const TEXT = SAT.lunch;
 const STRIPS = { recipeName: 'Fajita Chicken Strips', recipeId: 'fajita-chicken-strips', flags: { hasChicken: true, halalCertifiedMeat: true } };
 // What slotSelect does for a pick: the box takes the item, then the shared-side defaults (#314) and the plate-item question.
@@ -310,7 +318,9 @@ test('P1-8 every published meal opens and saves unchanged: no question, no word 
     const old = c.doorJoinLine(c.doorLinePieces(c.S(), 'vegan', ['veganalt', 'starch', 'vegside', 'xtra']).map(c._slotText));
     assert.equal(c.buildVegAlt(), old, wk + ' ' + day + ' ' + p + ' vegan line');
     const snap = out(c._buildSlotSnapshot());
-    assert.equal(snap.platextras, undefined, 'no published meal carries the box yet');
+    // Re-pinned 2026-11-30 (P4 data): Wk3 SAT lunch is the one published meal with the box; it saves as published.
+    if (wk === '3' && day === 'SATURDAY' && p === 'lunch') assert.deepEqual(snap.platextras, out(slots.platextras), 'P4 strips saved as they were');
+    else assert.equal(snap.platextras, undefined, 'no other published meal carries the box yet');
     const known = new Set(vm.runInContext('MEAL_SLOT_DEFS.map(d => d.id)', c));
     Object.keys(slots).filter(k => k !== 'plate' && known.has(k)).forEach(id => {   // an older box id (softalt) is not an editor box
       if (!slots[id] || !(slots[id].recipeName || slots[id].manual)) return;

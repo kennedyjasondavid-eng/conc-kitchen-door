@@ -62,6 +62,10 @@ try {
  // reads not recorded with a label check, which the baseline build does not know; halal_plate_a5 1b/1c and
  // label_unchecked_gate own it, so the mark is set aside for the identity checks here.
  await b.b.page.evaluate(()=>{window.doorBreakfastNoteText=()=>'';window.doorPlatingBreakfastNotes=()=>({});const pf=window.doorPlateFacts;window.doorPlateFacts=(...a)=>{if(a[0]&&a[1]){const sl=a[0][a[1]+'_slots'];if(sl&&Object.keys(sl).some(k=>sl[k]&&!sl[k].recipeName&&sl[k].labelUnchecked)){a[0]={...a[0]};const c={};Object.keys(sl).forEach(k=>{c[k]=sl[k]&&!sl[k].recipeName&&sl[k].labelUnchecked?(({labelUnchecked,...x})=>({...x,declared:true}))(sl[k]):sl[k];});a[0][a[1]+'_slots']=c;}}const f=pf(...a);if(f&&f.mealFlags)delete f.mealFlags._halalDishFlags;return f;};});
+ // 2026-11-30 (plate-items P4 data, publication 74): Wk3 SAT lunch's Fajita Chicken Strips sit in Also on the plate
+ // (platextras), with the "Also on the plate" sheet line and a label check, which the baseline build does not know;
+ // plate_items_p1_gate, plate_items_p4_data_gate and label_unchecked_gate own them, so the box is set aside here.
+ await b.b.page.evaluate(()=>{window.doorPlateItemsLine=()=>'';const pf=window.doorPlateFacts;window.doorPlateFacts=(...a)=>{if(a[0]&&a[1]){const sl=a[0][a[1]+'_slots'];if(sl&&sl.platextras){a[0]={...a[0]};const c={...sl};delete c.platextras;a[0][a[1]+'_slots']=c;}}return pf(...a);};});
   // 2026-11-29 (A3b): an answered vegan or halal plate drops the copied floor allergens a regular dish owns (Wk1 MON lunch
   // vegan plate loses EGGS); tests/browser/a3b_answered_plate_floor.mjs owns it, switched off here.
   // 2026-11-29 (A3b review fold P1-3): the halal plate reads its own side versions and extras; on today's menu only the

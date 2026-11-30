@@ -293,7 +293,9 @@ test('today: no recipe is unchecked (the C2 bought items list their allergens si
   // (its label not read yet); that meal lists it on the halal plate, and every other meal plates as without the check.
   const marks = []; const walk = (o, p) => { if (o && typeof o === 'object') Object.keys(o).forEach((k) => { if (k === 'labelUnchecked') marks.push(p); else walk(o[k], p + '.' + k); }); };
   walk(menu, '');
-  assert.deepEqual(marks, ['.2.THURSDAY.dinner_slots.mainalt']);
+  // Re-pinned 2026-11-30 (plate-items P4 data): Wk3 SAT lunch's Fajita Chicken Strips, Also on the plate, carry the mark too
+  // (CODEX #442: the label is not read yet); that meal lists them on the regular plate, never the vegan plate.
+  assert.deepEqual(marks, ['.2.THURSDAY.dinner_slots.mainalt', '.3.SATURDAY.lunch_slots.platextras']);
   const withCheck = harness(fallback, state.residents.map((r) => ({ ...r })), menu);
   const without = harness(fallback, state.residents.map((r) => ({ ...r })), menu);
   without.doorPlatesLabelUnchecked = () => null;   // the build before this slice
@@ -306,6 +308,11 @@ test('today: no recipe is unchecked (the C2 bought items list their allergens si
     if (wk === '2' && day === 'THURSDAY' && period === 'dinner') {
       assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.halal)), ['Halal beef sausages']);
       assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.regular)), []);
+      continue;
+    }
+    if (wk === '3' && day === 'SATURDAY' && period === 'lunch') {
+      assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.regular)), ['Fajita Chicken Strips']);
+      assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.vegan)), []);
       continue;
     }
     assert.equal(a.mealFlags._labelUnchecked, undefined, 'W' + wk + ' ' + day + ' ' + period);
