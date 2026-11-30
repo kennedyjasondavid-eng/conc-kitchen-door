@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.165';
+const DOOR_APP_VERSION = 'v31-standard.166';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -5498,6 +5498,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorJustOnNextTurn: true,
   doorResolveHeldDay: true,
   slotKeepOldWords: true,
+  doorOpenLineChoice: true,   // 2026-11-30: open the vegan and halal choice under a shared side
   slotLabelRead: true,
   doorSortTidy: true,
   doorSortMove: true,
@@ -23964,7 +23965,7 @@ function _slotLinesHTML(id) {
   const _same = _modeOf('vegan') === 'same' && _modeOf('halal') === 'same';
   const _summary = _same ? 'Same on the vegan and halal plates' : 'Vegan plate ' + _say('vegan') + ' · Halal plate ' + _say('halal');
   const _open = !_same || DOOR_LINES_FOLD_OPEN.has(id);
-  return '<details class="slot-lines-fold" data-fold="' + _escAttr(id) + '"' + (_open ? ' open' : '') + ' ontoggle="doorNoteFoldToggle(this)" style="margin-top:6px;font-size:11px;"><summary onmousedown="event.preventDefault()" style="cursor:pointer;color:var(--muted);">' + escapeHtml(_summary) + ' · change</summary>'
+  return doorSharedSideNoteHTML(id, _same) + '<details class="slot-lines-fold" data-fold="' + _escAttr(id) + '"' + (_open ? ' open' : '') + ' ontoggle="doorNoteFoldToggle(this)" style="margin-top:6px;font-size:11px;"><summary onmousedown="event.preventDefault()" style="cursor:pointer;color:var(--muted);">' + escapeHtml(_summary) + ' · change</summary>'
     + '<div class="slot-lines" style="margin-top:6px;font-size:11px;display:grid;gap:4px;">' + ['vegan', 'halal'].map(line => {
     const v = (s.lines || {})[line];
     const mode = v ? v.mode : 'same';
@@ -23985,9 +23986,71 @@ function doorNoteFoldToggle(el) {
   if (!id) return;
   if (el.open) DOOR_LINES_FOLD_OPEN.add(id); else DOOR_LINES_FOLD_OPEN.delete(id);
 }
+// Shared side lines prompt (Jason, 2026-11-30: "we should prompt the user about that when adding also served items").
+// A dish added or changed in a shared side box (starch, vegside, xtra) goes to the vegan and halal plates too unless its
+// line says otherwise. A dish that is not vegan by its recipe (doorLineRefusal) or its words (a meat, fish, shellfish,
+// dairy or egg word; D4 doorRexVeganWordRefusal, never a plant milk or anything named vegan) sets the vegan line to
+// "does not get it"; a dish named for pork (the halal rule of doorLineRefusal) does the same for the halal line. Never
+// for any other meat on the halal line. A line version a person chose is kept. Opening a meal sets nothing: only a dish
+// changed in this session reaches here (slotSelect, slotAutoSave).
+const DOOR_LINE_AUTO = new Set();   // keys like xtra-vegan: a line version set by default this session, not by a person
+const DOOR_LINE_NOTE = {};          // box id -> the note for a dish added or changed this session
+const DOOR_VEGAN_FAMILY_WORD = { Milk: 'dairy', Eggs: 'egg', Fish: 'fish', Shellfish: 'shellfish' };
+function doorSharedSideReasons(state, recipe) {
+  const words = state ? [state.recipeName, state.displayText, state.manual].filter(Boolean).join(' ') : '';
+  let vegan = recipe ? doorLineRefusal('vegan', recipe) : '';
+  if (vegan === 'not vegan') vegan = 'is not vegan in CODEX';
+  if (!vegan && !/\b(vegan|plant[- ]based)\b/i.test(words)) {
+    const m = doorDetectMeatInWords(words)[0];
+    if (m) vegan = 'names ' + m.label;
+    else if (doorRecipeNamesPork({ recipeName: words })) vegan = 'names pork';
+  }
+  if (!vegan) { const f = doorRexVeganWordRefusal(words); if (f) vegan = 'names ' + (DOOR_VEGAN_FAMILY_WORD[f] || f.toLowerCase()); }
+  const halal = (recipe && doorLineRefusal('halal', recipe)) || doorRecipeNamesPork({ recipeName: words }) ? 'names pork' : '';
+  return { vegan, halal };
+}
+// Sets the default line versions on next (the box state just written) and returns the note to show. prev is the box
+// before the change; auto holds the line versions set by default (so they are worked out again, never kept as chosen).
+function doorSharedSideApply(id, next, prev, recipe, auto) {
+  const r = doorSharedSideReasons(next, recipe);
+  const lines = {};
+  const note = { dish: next ? (next.displayText || next.recipeName || next.manual || '') : '', set: {}, kept: {} };
+  ['vegan', 'halal'].forEach(line => {
+    const key = id + '-' + line;
+    const had = prev && prev.lines && prev.lines[line];
+    if (had && !auto.has(key)) { lines[line] = had; note.kept[line] = true; return; }
+    auto.delete(key);
+    if (r[line]) { lines[line] = { mode: 'none' }; auto.add(key); note.set[line] = r[line]; }
+  });
+  if (Object.keys(lines).length) next.lines = lines; else delete next.lines;
+  return note;
+}
+function doorSharedSideOnChange(id, next, prev, recipe, sameRecipe) {
+  if (!next || typeof DOOR_LINE_SIDE_IDS === 'undefined' || DOOR_LINE_SIDE_IDS.indexOf(id) < 0) return;
+  if (sameRecipe) { if (prev && prev.lines) next.lines = prev.lines; return; }
+  DOOR_LINE_NOTE[id] = doorSharedSideApply(id, next, prev, recipe, DOOR_LINE_AUTO);
+}
+function doorSharedSideNoteHTML(id, same) {
+  const n = DOOR_LINE_NOTE[id];
+  if (!n) return '';
+  const change = ' <button type="button" class="btn btn-ghost btn-sm" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorOpenLineChoice', [id]) + '" style="font-size:11px;padding:0 6px;">Change</button>';
+  const plate = { vegan: 'vegan', halal: 'halal' };
+  const set = ['vegan', 'halal'].filter(l => n.set[l]);
+  if (set.length) return set.map(l => '<div class="slot-lines-note slot-lines-note-' + l + '" style="margin-top:6px;font-size:11px;color:var(--warn-ink, #92400e);background:var(--amber-pale);border-radius:6px;padding:3px 8px;">'
+    + escapeHtml(n.dish + ' ' + n.set[l] + ', so the ' + plate[l] + ' plate doesn’t get it.') + change + '</div>').join('');
+  if (same && !n.kept.vegan && !n.kept.halal) return '<div class="slot-lines-note slot-lines-note-quiet" style="margin-top:6px;font-size:11px;color:var(--muted);">The vegan and halal plates get this too.' + change + '</div>';
+  return '';
+}
+function doorOpenLineChoice(id) {
+  DOOR_LINES_FOLD_OPEN.add(id);
+  renderSlots();
+  const sel = document.querySelector('[data-slot-line="' + id + '-vegan"]');
+  if (sel && sel.focus) sel.focus();
+}
 function slotLineMode(id, line, mode) {
   const s = MEAL_SLOT_STATE[id];
   if (!s) return;
+  if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.delete(id + '-' + line); delete DOOR_LINE_NOTE[id]; }
   const lines = Object.assign({}, s.lines);
   if (mode === 'same') delete lines[line];
   else if (mode === 'none') lines[line] = { mode: 'none' };
@@ -24001,6 +24064,7 @@ function slotLineText(id, line, text) {
   // S1 (D7, review fold P1-A): a recipe the line refuses is refused out loud; the line keeps what it had.
   const refused = typeof doorRefusedExactRecipe === 'function' ? doorRefusedExactRecipe(text, r => doorLineRefusal(line, r)) : null;
   if (refused) { showToast('“' + refused.recipe + '” can’t go on the ' + line + ' line: ' + refused.reason + '.'); renderSlots(); return; }
+  if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.delete(id + '-' + line); delete DOOR_LINE_NOTE[id]; }
   s.lines = Object.assign({}, s.lines, { [line]: doorMakeLineVersion(text) || { mode: 'swap', manual: '', flags: {} } });
   renderSlots(); updateSlotSummary();
 }
@@ -25501,6 +25565,13 @@ function doorEditorDetectMeat(slotId) {
   const halal = /\bhalal\b/i.test(v);
   return DOOR_EDITOR_MEAT_DETECT.filter(m => m.kw.test(v) && !(halal && m.flag === 'hasPork')).map(m => ({ ...m }));
 }
+// The same reading on plain words (2026-11-30: the shared side lines prompt reads a box before it is in MEAL_SLOT_STATE).
+function doorDetectMeatInWords(val) {
+  if (!val) return [];
+  const v = String(val).replace(/turkey bacon/gi, 'turkey');
+  const halal = /\bhalal\b/i.test(v);
+  return DOOR_EDITOR_MEAT_DETECT.filter(m => m.kw.test(v) && !(halal && m.flag === 'hasPork')).map(m => ({ ...m }));
+}
 const DOOR_SUMMARY_SKIP = { isSpicy: 1, isCarb: 1, halalCertifiedMeat: 1, hasProcessedMeat: 1, hasPork: 1, hasBeef: 1, hasChicken: 1, hasTurkey: 1 };
 // S2b: the plate summary. Each plate as the sheet prints it; a dish whose label is not checked in amber; a halal dish named
 // pork in red; and the allergen ticks no dish explains, as "added by hand".
@@ -25998,6 +26069,7 @@ function openMenuEdit(week, day, period) {
   _LAST_SLOT_FLAGS = {};
   SLOT_TYPED_AT_OPEN = {}; SLOT_DECLARED_AT_OPEN = {};
   if (typeof DOOR_LINES_FOLD_OPEN !== "undefined") DOOR_LINES_FOLD_OPEN.clear();
+  if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.clear(); Object.keys(DOOR_LINE_NOTE).forEach(k => { delete DOOR_LINE_NOTE[k]; }); }
   // S4a (D4): the words this meal opened with and its boxes then; a legacy edit (concMenuEdits) rebuilds as before.
   if (typeof _doorWordsAtOpen !== 'undefined') _doorWordsAtOpen = existing ? null : { key: mcMenuEditKey, text: String(dayData[period] || ''), slots: {} };
   if (typeof _doorWordsAtOpen !== 'undefined' && _doorWordsAtOpen && typeof DOOR_WORD_SLOT_IDS !== 'undefined') ['extras'].concat(DOOR_WORD_SLOT_IDS).forEach(id => { _doorWordsAtOpen.slots[id] = _slotText(MEAL_SLOT_STATE[id]); });
@@ -26620,6 +26692,7 @@ function slotSelect(slotId, recipeName) {
   // rename-survival step (id + published previousNames) drops onto with no rework.
   if (recipe.recipeId) next.recipeId = String(recipe.recipeId);
   MEAL_SLOT_STATE[slotId] = next;
+  if (typeof doorSharedSideOnChange === 'function') doorSharedSideOnChange(slotId, next, current, recipe, sameRecipe);
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];   // W3e: a pick is a commit
   const dd = document.getElementById('slot-dd-' + slotId);
   if (dd) dd.style.display = 'none';
@@ -26629,6 +26702,7 @@ function slotSelect(slotId, recipeName) {
 
 function slotClear(slotId) {
   MEAL_SLOT_STATE[slotId] = null;
+  if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.delete(slotId + '-vegan'); DOOR_LINE_AUTO.delete(slotId + '-halal'); delete DOOR_LINE_NOTE[slotId]; }
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];
   SLOT_FLAGS_EXPANDED.delete('slot:' + slotId);
   renderSlots();
@@ -26727,6 +26801,7 @@ function slotAutoSave(slotId, val, how) {
     else if (typeof doorMenuWordsForRecipe === 'function' && doorMenuWordsForRecipe(match.recipeName) !== match.recipeName) next.displayText = doorMenuWordsForRecipe(match.recipeName);   // A6
     if (match.recipeId) next.recipeId = String(match.recipeId);                      // phase-2: store the stable id (published for HUB deep-links)
     MEAL_SLOT_STATE[slotId] = next;
+    if (typeof doorSharedSideOnChange === 'function') doorSharedSideOnChange(slotId, next, current, match, sameRecipe);
   } else {
     // W3e: the start of a recipe the list offered, or new words over a linked recipe, is not saved as the dish on a
     // blur or at Save. The last saved value stays, the box keeps the words, the card says why, and Save asks.
@@ -26750,6 +26825,7 @@ function slotAutoSave(slotId, val, how) {
     // answer what the new dish contains.
     if (current && (current.manual || current.recipeName) && Object.keys(_drop.flags).some(k => _drop.flags[k] === true)) MEAL_SLOT_STATE[slotId]._carried = true;
     if (_drop.dropped.length && typeof doorClearGridMarks === 'function') doorClearGridMarks(_drop.dropped);
+    if (typeof doorSharedSideOnChange === 'function') doorSharedSideOnChange(slotId, MEAL_SLOT_STATE[slotId], current, null, false);
   }
   if (held) delete held[slotId];
   renderSlots();
