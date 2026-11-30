@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.170';
+const DOOR_APP_VERSION = 'v31-standard.172';
 const DOOR_BUILD_DATE = '2026-11-30';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -8569,6 +8569,18 @@ function doorDeviceCapability(inp) {
                 (inp.lastSkip.reason === 'viewing_key' && viewing);
     if (!dup) reasons.push({ code: 'last-skip', label: m.label, action: m.action, at: inp.lastSkip.at || null });
   }
+  // 2026-11-30 (B1 CI race): offline is read live, not from the last recorded skip. A send that began before the computer
+  // went offline can finish after the offline Save and record its own failure (or a success can clear the record), so the
+  // strip named the last send failing while the Save footer said Offline. A connected computer that owes work while
+  // offline says Offline, in place of a recorded failure or offline line.
+  const sendingNow = !!inp.hasToken && !inp.tokenExpired && !viewing;
+  const owesWork = (Array.isArray(inp.outbox) && inp.outbox.length > 0);
+  if (inp.offline && sendingNow && owesWork) {
+    const OFF = (typeof DOOR_PUBLISH_SKIP_REASONS !== 'undefined' && DOOR_PUBLISH_SKIP_REASONS.offline) || { label: 'offline: it will send when the connection is back', action: 'retry' };
+    const i = reasons.findIndex(r => r.code === 'last-skip' && (!inp.lastSkip || ['error', 'offline'].indexOf(inp.lastSkip.reason) >= 0 || !DOOR_PUBLISH_SKIP_REASONS[inp.lastSkip.reason]));
+    if (i >= 0) reasons.splice(i, 1);
+    if (!reasons.some(r => r.code === 'last-skip')) reasons.push({ code: 'offline', label: OFF.label, action: OFF.action });
+  }
   // P3: the outbox count is the primary "work exists only here" signal; the
   // last-Generate-vs-last-publish timestamp proxy stays as the fallback.
   const outbox = Array.isArray(inp.outbox) ? inp.outbox : [];
@@ -8613,7 +8625,8 @@ function doorDeviceCapabilityInput() {
     keyKind: meta.keyKind || null, // 2026-11-01: 'viewing' | 'sending'
     kitchenListUnreadable: (typeof doorKitchenListUnreadable === 'function') ? doorKitchenListUnreadable() : false,
     kitchenListReadAt: g('concKitchenListReadAt'),
-    migrationNeeded: !!meta.migrationNeeded // 2026-11-07: disconnected by the F1 update, not a new computer
+    migrationNeeded: !!meta.migrationNeeded, // 2026-11-07: disconnected by the F1 update, not a new computer
+    offline: (typeof doorIsOffline === 'function') ? doorIsOffline() : false // 2026-11-30: read live (B1 CI race)
   };
 }
 
@@ -9350,6 +9363,9 @@ let _doorPublishInFlight = false;
 // B1 review (P2-1, P3-9): each send has a number taken before it waits in the queue, so a Save footer resolves only on
 // its own send or a later one; sends in flight are counted, so an offline Save never clears another send flag.
 var _doorSendSeq = 0, _doorSendSeqAt = 0, _doorSendsActive = 0;
+// 2026-11-30 (B1 CI race): the number of the send whose skip was recorded last; an older send finishing later records
+// nothing over a newer one (a send begun before the computer went offline wrote its failure over the offline Save).
+var _doorSkipSeq = 0;
 
 function publishAndSync(context) {
   const timeStr = new Date().toLocaleTimeString('en-CA', { hour:'2-digit', minute:'2-digit' });
@@ -9360,6 +9376,7 @@ function publishAndSync(context) {
   // standing device banner can name it and its fix; a successful publish clears it
   // (in _doPublishToGitHub). The banner re-renders on every outcome.
   const _recordSkip = (reason, message) => {
+    if (seq && typeof _doorSkipSeq !== 'undefined') { if (seq < _doorSkipSeq) return; _doorSkipSeq = seq; }
     try { localStorage.setItem('concLastPublishSkip', JSON.stringify({ reason: reason || 'skipped', message: message || '', at: new Date().toISOString() })); } catch(e) {}
   };
   const _resolve = (o) => { try { if (typeof doorResolveSaveStatus === 'function') doorResolveSaveStatus(Object.assign({ seq }, o)); } catch (e) {} };
@@ -24463,7 +24480,10 @@ function updateSlotSummary() {
     if (isOn && !cb.checked && !(f.mealLevel && wasOn)) {
       // Slot newly contributes this flag → auto-check global.
       cb.checked = true; cb.parentElement.style.background = f.color + '10';
-    } else if (wasOn && !isOn && cb.checked) {
+    } else if (wasOn && !isOn && cb.checked && !(f.mealLevel && typeof mcMenuEditKey !== 'undefined' && mcMenuEditKey)) {
+      // 2026-11-30 (found linking Wk1 THU dinner main, #321): in Edit Menu a meal mark (Halal-certified meat, Spicy,
+      // Carb-swap, Processed Meat) never comes off because a box stopped carrying it (a link takes the recipe ticks, which
+      // hold no marks). It stays until a person unticks it, and Save asks then (doorMealMarkRemovals, keep by default).
       // Slot used to contribute and no longer does (user toggled a slot
       // pill off, or removed a recipe) → auto-uncheck global. Manual
       // global flags that no slot ever contributed are unaffected because
@@ -25687,6 +25707,22 @@ function doorOwnerQuestion(keys, owners) {
   if (byWords) q.altLabel = keys.length === 1 ? '“' + owners[keys[0]].name + '” doesn’t have it: take it off' : 'Those dishes don’t have them: take them off';
   return q;
 }
+// 2026-11-30: the meal marks (FLAG_DEFS mealLevel) the stored meal carries that this save would take off. A dropped
+// Halal-certified mark on a meat meal opens a halal plate with no halal dish named, so none comes off unasked.
+function doorMealMarkRemovals(editKey, flags) {
+  const parts = String(editKey || '').split('-');
+  if (parts.length !== 3) return [];
+  const [week, day, period] = parts;
+  const saved = (((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {};
+  const stored = saved[period + '_flags'] || {};
+  return (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).filter(d => d.mealLevel && stored[d.key] === true && !(flags || {})[d.key]).map(d => d.key);
+}
+function doorMealMarkQuestion(keys) {
+  const label = k => { const f = (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).find(x => x.key === k); return f ? f.label : k; };
+  return { title: 'Take these marks off the meal?',
+    lines: ['The meal as saved has these marks, and this save would take them off. They decide the halal plate and other plates, so they stay unless you take them off:'],
+    items: keys.map(label), cancelLabel: 'Go back', altLabel: 'Take them off', goLabel: 'Keep them' };
+}
 function doorRemovalQuestion(keys) {
   const label = k => { const f = (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).find(x => x.key === k); return f ? f.label : k; };
   return { title: 'Take these allergens off the meal?',
@@ -25960,6 +25996,13 @@ async function saveMenuEdit() {
   const _namedMeat = mainProteins.map(m => m.flag);
   const _altCarries = k => ['mainalt', 'noporkalt', 'veganalt'].some(id => MEAL_SLOT_STATE[id] && (MEAL_SLOT_STATE[id].flags || {})[k] === true);
   if (_carried.sameDish && _namedMeat.length && _offTicks.some(k => DOOR_DROP_MEATS.includes(k) && !_namedMeat.includes(k) && !_altCarries(k))) _carried.sameDish = false;
+  // 2026-11-30 review fold (P2): the grid now keeps Carb-swap when a box stops carrying it, so it never reaches dropped.
+  // A different main still asks about the old dish Carb-swap (W3a, take-off default) when no box on the plate carries it.
+  if (!_carried.sameDish && _carried.newMain) {
+    const _parts = String(editKey || '').split('-');
+    const _st = ((((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[_parts[0]] || {})[_parts[1]] || {})[_parts[2] + '_flags'] || {};
+    if (_st.isCarb === true && flags.isCarb && !slotFlags.isCarb && _offTicks.indexOf('isCarb') < 0) { _offTicks.push('isCarb'); _offTicks.sort(); }
+  }
   if (_offTicks.length) {
     const ask = doorTicksQuestion(_carried, _offTicks);
     const ans = await doorAsk(ask);
@@ -25970,6 +26013,20 @@ async function saveMenuEdit() {
     _offTicks.forEach(k => { flags[k] = !takeOff; });
   }
 
+  // 2026-11-30: a meal mark the stored meal carries and this save would take off is asked about, keep being the default.
+  // A mark the main-changed question above already asked about is not asked again; a halal mark on a pork meal is the
+  // pork rule (doorPorkNeverHalal), not a removal; and when the meat it is about changed, the halal dialog below asks.
+  const _porkMain = mainProteins.some(m => m.flag === 'hasPork');
+  // Review fold (P2): the same rule as the halal dialog below, which now asks whenever that meat changed, mark or not.
+  const _halalAsksBelow = (_porkMain ? altProteins : mainProteins).some(m => m.flag !== 'hasPork') && doorMeatChangedSinceOpen(_porkMain ? 'mainalt' : 'main');
+  const _marksOff = doorMealMarkRemovals(editKey, flags).filter(k => _offTicks.indexOf(k) < 0 && !(k === 'halalCertifiedMeat' && (flags.hasPork || _halalAsksBelow)));
+  if (_marksOff.length) {
+    const ans = await doorAsk(doorMealMarkQuestion(_marksOff));
+    if (mcMenuEditKey !== editKey) return;
+    if (editSession && _doorMenuDraftBaseline !== editSession) return;
+    if (!ans) return;
+    _marksOff.forEach(k => { flags[k] = ans !== 'alt'; });
+  }
   // S5c (D3) review fold (P1): any allergen the stored meal carries and this save would take off is asked about, keep
   // being the default, whatever the main did (a dish tag switched off, a side cleared or relinked).
   const _removedAll = doorAllergenRemovals(editKey, flags);
@@ -26035,9 +26092,12 @@ async function saveMenuEdit() {
   const mainMeatProteins = mainProteins.filter(m => m.flag !== 'hasPork').map(m => m.label);
 
   // S5c (D3): asked only when the meat it is about changed since the meal opened.
+  // 2026-11-30 review fold (P2): asked then whatever the mark says. The grid now keeps a halal mark a box stopped
+  // carrying, so halal beef relinked to chicken that is not certified would save still marked halal-certified; the
+  // answer decides the mark.
   const needsHalalPrompt = (hasPorkInMain
-    ? (altMeatProteins.length > 0 && !flags.halalCertifiedMeat)  // pork day: ask about alt protein
-    : (mainMeatProteins.length > 0 && !flags.halalCertifiedMeat)) // no pork: ask about main protein
+    ? altMeatProteins.length > 0   // pork day: ask about alt protein
+    : mainMeatProteins.length > 0) // no pork: ask about main protein
     && doorMeatChangedSinceOpen(hasPorkInMain ? 'mainalt' : 'main');
 
   if (needsHalalPrompt) {

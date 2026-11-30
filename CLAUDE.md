@@ -53,6 +53,42 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — an offline Save stays Offline on the strip (B1 CI race, `v31-standard.172`)
+Browser `delivery_strip_b1`'s offline check failed now and then in CI: the footer said Offline while the strip said "the
+last send didn’t go through · Try again". A send begun before the computer went offline (in CI, the boot outbox drain,
+which fires 2 s or more after boot and landed on the gate's slow failing send) finished after the offline Save and wrote
+its failure over the offline reason in `concLastPublishSkip`; the strip read that stale record.
+- **One order:** each recorded skip carries its send's number (`_doorSkipSeq`); an older send finishing later records
+  nothing over a newer one.
+- **Offline is read live:** `doorDeviceCapabilityInput` passes `offline`, and a connected computer that owes work while
+  offline says Offline in place of a recorded failure or offline line (a success that cleared the record no longer leaves
+  "the last send didn’t go through"). A more specific recorded reason (an out-of-date page) stays.
+- **Gate:** `delivery_strip_b1` check 7 (a send begun before going offline fails after the offline Save; 23 at 1280 and
+  390 px), red on `main` `4203903`. Stress: about 35 runs at CPU throttle 1, 4 and 6, the offline checks never red; on
+  `main` the new check is red every run. Noted, not changed: at 6x throttle check 4b (fixed 250 ms waits) is red on
+  `main` and here alike.
+
+## Recent (2026-11-30) — a meal mark never comes off when a box is linked; Save asks, keep by default (`v31-standard.171`)
+Found linking Wk1 THU dinner's main to Roast Chicken Legs (#321): Save took the meal's Halal-certified meat mark off and
+asked nothing. A link replaces the box ticks with the recipe ticks (`doorLinkFlags`), which hold no meal marks, and
+`updateSlotSummary` unticked a grid mark once no box carried it; `doorAllergenRemovals` and `doorCarriedTicks` never list
+`halalCertifiedMeat`, so nothing asked. A dropped halal mark on a meat meal opens a halal plate with no halal dish named.
+- **In Edit Menu a meal mark** (`FLAG_DEFS` mealLevel: Halal-certified meat, Spicy, Carb-swap, Processed Meat) is never
+  unticked because a box stopped carrying it; it stays until a person unticks it.
+- **Save asks** (`doorMealMarkRemovals`, `doorMealMarkQuestion`: "Take these marks off the meal?", **Keep them** the main
+  answer, Take them off, Go back) about any mark the stored meal carries that this save would take off. Not asked: a mark
+  the W3a main-changed question already asked (Carb-swap and Processed Meat on a different dish keep its take-off
+  default, Jason's W3a ruling), a halal mark on a pork meal (the pork rule), and a halal mark when the halal dialog asks
+  about changed meat.
+- **Gate:** browser `tests/browser/meal_marks_kept.mjs` (19 at 1280 and 390 px, in CI), red 12/19 on `main` `4203903`
+  (on `main` linking keeps Spicy, Carb-swap and Processed Meat only through the same-dish question; halal goes silently).
+  Re-pinned with a dated note: `save_dialog_styled_gate` (eight questions).
+- **Independent review (SHIP WITH FIXES), folded:** P2, a kept halal mark hid the halal question when the meat changed
+  (halal beef relinked to chicken saved still halal-certified); the halal dialog now asks whenever that meat changed,
+  whatever the mark says, and its answer decides the mark. P2, a different main no longer asked about the old dish's
+  Carb-swap (the grid kept it, so it never read as dropped); it is asked again (W3a, Take them off the default) when no box
+  carries it. Gate 19 (cases 5 and 6 red on the pre-fold build); `ticks_follow_dish_gate` window re-pinned (dated, 3000).
+
 ## Recent (2026-11-30) — four typed boxes linked for EXPO's F2b (menu data, publication 75)
 Jason, 2026-11-30 ("follow lean"): EXPO's F2b (#704) plans a typed box only by its exact name. Through Edit Menu's pick and
 Save (defaults taken) and one publish (W6 method): Wk1 THU dinner's main links Roast Chicken Legs (shows "Spiced Roast
