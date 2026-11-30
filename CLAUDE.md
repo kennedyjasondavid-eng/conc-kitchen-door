@@ -53,6 +53,15 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — four typed boxes linked for EXPO's F2b (menu data, publication 75)
+Jason, 2026-11-30 ("follow lean"): EXPO's F2b (#704) plans a typed box only by its exact name. Through Edit Menu's pick and
+Save (defaults taken) and one publish (W6 method): Wk1 THU dinner's main links Roast Chicken Legs (shows "Spiced Roast
+Chicken Legs"); the "Green Beans" veg side on Wk1 WED, Wk2 MON and Wk3 MON dinner links the Library's Garlic Green Beans
+(shows "Green Beans"), so those three meals gain Beans. Words and routing counts unchanged. Found: linking the Wk1 THU main
+took the halal-certified meal mark off with no question; it was re-ticked in the editor (a code fix is its own slice). Gate
+`tests/link_legs_green_beans_gate.mjs` (4, red 2/4 on `main` `6d46259`). Receipt
+`docs/receipts/door_link_legs_green_beans_2026-11-30.md`. After merge: republish EXPO once.
+
 ## Recent (2026-11-30) — the kitchen's alternative plates are plate cards of items (plate final-state F8, `v31-standard.170`)
 HOUSE plate final-state plan `conc-kitchen-house/docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md` §5 F8 (ruled C8, Jason
 2026-11-30: "alt plates get the same look and feel just as optional subs with their own plate logic (suggestions) and no
