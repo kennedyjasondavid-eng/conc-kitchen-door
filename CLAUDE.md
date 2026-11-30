@@ -53,6 +53,38 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — the kitchen's alternative plates are plate cards of items (plate final-state F8, `v31-standard.170`)
+HOUSE plate final-state plan `conc-kitchen-house/docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md` §5 F8 (ruled C8, Jason
+2026-11-30: "alt plates get the same look and feel just as optional subs with their own plate logic (suggestions) and no
+CODEX recipes"). DOOR's half; EXPO plans the items and HUB shows them in their own slices.
+- **The card** (`doorRenderAltPlate`, `.door-alt-plate`, under each plate row of "Other plates the kitchen makes", lunch
+  and dinner; the soft plate under the plain / soft panel when it has words): the regular plate with each item **Same as
+  the regular plate / Swap for… / Left off**, plus **+ Add an item**. Items are typed only, never a CODEX link; each typed
+  item says what it contains (ticks or **Nothing to declare**; a meat tick alone is no answer, `DOOR_NOT_AN_ANSWER`).
+- **Plate logic suggests, never applies** (`doorAltSuggestions`): a gluten-free swap for each item holding Gluten, dairy-free
+  for Dairy, no egg or mustard, not spicy (bland), whole-wheat for the starch (diabetic), and for soft, no processed food
+  and the anaphylactic plate a plain protein, plain rice and plain stir-fried vegetables (the anaphylactic one "prepared
+  separately"); each names what it replaces and why, with **Use**.
+- **What it writes:** the items with the meal boxes (`_slots.alts.<plate>.items`, additive, only for a plate someone
+  changed: `doorAltPlatesSnapshot`) and the plate text field (`<period>_gfAlt` and the others, the soft entry of
+  `_altMeals`) from the items, so plating, seating and EXPO read what they read today. A meal saved before opens with its
+  text read in (`doorAltPlateReadIn`: a whole regular piece kept, any other typed, the rest left off), never saved unless
+  edited; words typed straight into the box read the items again (`doorAltPlateTyped`, `doorAltPlatesRefresh`); a changed
+  plate follows its kept regular items at Save (`doorAltPlatesSync`). Opening a meal changes nothing; adding a plate writes
+  nothing until an item changes (a plate equal to the regular plate is never made by itself).
+- **CONTAINS** (`doorAltPlateAnswers` in `computePlatingData`, read by `doorSectionAllergenStr` after the CODEX turnkey
+  plate): a plate whose saved items still write its stored words and whose every item is answered prints what they
+  contain ("NOTHING TO DECLARE" when none); any other plate reads as before (never quieter). A typed main never answers
+  (its box carries the meal). The soft plate only when one alternative covers everyone; the anaphylactic meal prints no
+  CONTAINS of its own, as before. Breakfast keeps its fields (S8).
+- **Published output byte-identical:** no published meal holds `alts`; the menu and routing builders' output and every
+  meal's plating sheet and section CONTAINS (84 meals, the published residents, offline recipe list) hash the same on this
+  build and `main` `6ebb656`. EXPO's identity shadow lists an `alts` box as unknown (as `plate`) until EXPO's F8 half.
+- **Gates:** `tests/alt_plates_f8_gate.mjs` (7, red 7/7 on `main` `6ebb656`) and browser `tests/browser/alt_plates_f8.mjs`
+  (23 at 1280 and 390 px, in CI; stops at boot on `main`): every published lunch and dinner opens with its plates read in
+  and nothing changed; add the gluten-free plate, take the Couscous suggestion, answer, Save, reopen; the sheet serves the
+  plate and prints its answer. No re-pins.
+
 ## Recent (2026-11-30) — the list boxes hold lists (plate final-state F1, `v31-standard.169`)
 HOUSE plate final-state plan `conc-kitchen-house/docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md` §5 F1 (status owner §0;
 Jason, 2026-11-30: "follow leans on all calls, implement"), one release after F1a; paired with HUB (`menuLineFlags`) and

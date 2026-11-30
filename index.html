@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.169';
+const DOOR_APP_VERSION = 'v31-standard.170';
 const DOOR_BUILD_DATE = '2026-11-30';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -16486,11 +16486,13 @@ function doorFillKitchenAltInputs(dayData, period) {
   box.innerHTML = Object.keys(DOOR_KITCHEN_ALT_LABELS).map(k =>
     '<div class="mc-kalt-row" data-kalt="' + k + '" style="display:' + (stored(k).trim() ? 'contents' : 'none') + ';">' +
     '<label for="mc-kalt-' + k + '">' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + '</label>' +
-    '<div style="min-width:0;"><input id="mc-kalt-' + k + '" class="form-input" style="width:100%;box-sizing:border-box;min-width:0;font-size:12px;padding:5px 8px;" oninput="updateSlotSummary()" value="' + _escAttr(stored(k)) + '">' +
-    (period !== 'breakfast' ? doorPlainPlatePickerHTML(k)+'<div id="door-alt-feedback-'+k+'"></div>' : '')+'</div></div>').join('')+
+    '<div style="min-width:0;"><input id="mc-kalt-' + k + '" class="form-input" style="width:100%;box-sizing:border-box;min-width:0;font-size:12px;padding:5px 8px;" oninput="doorAltPlateTyped(\'' + k + '\');updateSlotSummary()" value="' + _escAttr(stored(k)) + '">' +
+    (period !== 'breakfast' ? doorPlainPlatePickerHTML(k)+'<div id="door-alt-feedback-'+k+'"></div><div id="door-alt-plate-'+k+'"></div>' : '')+'</div></div>').join('')+
     '<div id="mc-kalt-add" style="grid-column:1/-1;margin-top:4px;"></div>' +
     (period !== 'breakfast' ? '<div id="door-alt-save-issue" role="alert" tabindex="-1" style="display:none;grid-column:1/-1;color:var(--danger-ink, #b91c1c);font-weight:600;font-size:12px;"></div>' : '');
   if (typeof doorRenderAddPlate === "function") doorRenderAddPlate();
+  // F8: each plate is a card of items (the stored text read in on a meal saved before).
+  if (typeof doorAltPlatesOpen === 'function') { try { doorAltPlatesOpen(dayData, period); DOOR_ALT_PLATE_KEYS.forEach(doorRenderAltPlate); } catch (e) { console.warn('[F8] alternative plates:', e); } }
 }
 function doorRenderAddPlate() {
   const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-add') : null;
@@ -16522,6 +16524,318 @@ function doorKitchenAltInputValues() {
   const out = {};
   Object.keys(DOOR_KITCHEN_ALT_LABELS).forEach(k => { const el = document.getElementById('mc-kalt-' + k); if (el) out[k] = el.value.trim(); });
   return out;
+}
+
+// F8 (HOUSE plate final state plan, ruled C8, Jason 2026-11-30: "alt plates get the same look and feel just as optional
+// subs with their own plate logic (suggestions) and no CODEX recipes"). Each kitchen alternative plate is a plate card.
+// It is the regular plate with substitutions: each regular item kept, swapped for a typed item, or left off, plus typed
+// items of its own. Its items are never linked to a CODEX recipe; each typed item says what it contains. The plate logic
+// only suggests. The items are stored with the meal boxes (_slots.alts, one record per plate); the plate text field
+// (<period>_gfAlt and the others, the soft entry of _altMeals) is written from them, so the plating sheet, its seating
+// and EXPO read what they read today. A meal saved before opens with its text read in, and nothing is saved for a plate
+// until someone changes one of its items.
+const DOOR_ALT_PLATE_KEYS = ['gfAlt', 'diabeticAlt', 'noDairyAlt', 'noEggAlt', 'blandAlt', 'soft', 'noProcessedAlt', 'anaphAlt'];
+const DOOR_ALT_REGULAR_IDS = ['main', 'starch', 'vegside', 'xtra', 'platextras'];
+// The plating section each plate serves (the anaphylactic meal prints no CONTAINS line of its own today).
+const DOOR_ALT_SECTION_PLATE = { gf: 'gfAlt', diabetic: 'diabeticAlt', no_dairy: 'noDairyAlt', no_egg: 'noEggAlt', bland: 'blandAlt', soft: 'soft', no_processed: 'noProcessedAlt' };
+const DOOR_ALT_PLATE_TITLE = { gfAlt: 'Gluten free plate', diabeticAlt: 'Diabetic plate', noDairyAlt: 'No dairy plate', noEggAlt: 'No egg / mustard plate', blandAlt: 'Bland plate', soft: 'Soft plate', noProcessedAlt: 'No processed food plate', anaphAlt: 'Anaphylactic plate' };
+function doorAltNorm(t) { return String(t || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+// A regular box answers what it holds: a linked recipe whose label is checked, or a typed dish someone answered.
+function doorAltSlotAnswered(s, id) {
+  if (!s || s.labelUnchecked === true) return false;
+  if (s.recipeName) return true;
+  return typeof doorTypedDishUnanswered === 'function' ? !doorTypedDishUnanswered(s, doorBaseSlotId(id)) : s.declared === true;
+}
+// A typed item on an alternative plate answers when someone said "Nothing to declare" or ticked an allergen.
+function doorAltTypedAnswered(it) {
+  if (!it || it.labelUnchecked === true) return false;
+  if (it.declared === true) return true;
+  const f = it.flags || {};
+  // A meat tick alone says what the item is, not what it contains (DOOR_NOT_AN_ANSWER, as the halal dish reads it).
+  const notAnswer = typeof DOOR_NOT_AN_ANSWER !== 'undefined' ? DOOR_NOT_AN_ANSWER : { hasPork: true, hasBeef: true, hasChicken: true, hasTurkey: true };
+  return (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).some(d => !d.mealLevel && !notAnswer[d.key] && f[d.key] === true);
+}
+// The regular plate items, in box order: { id, text, flags, answered }.
+function doorAltRegularItems(slots) {
+  const fs = typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots || {}) : (slots || {});
+  const ids = typeof doorIdsFor === 'function' ? doorIdsFor(fs, DOOR_ALT_REGULAR_IDS) : DOOR_ALT_REGULAR_IDS;
+  return ids.map(id => ({ id, s: fs[id] })).filter(x => x.s && typeof x.s === 'object' && String(_slotText(x.s)).trim())
+    .map(x => ({ id: x.id, text: String(_slotText(x.s)).trim(), flags: x.s.flags || {}, answered: doorAltSlotAnswered(x.s, x.id) }));
+}
+function doorAltItemText(it, reg) {
+  if (!it || it.mode === 'off') return '';
+  if (it.mode === 'keep') { const r = reg.find(x => x.id === it.from); return r ? r.text : ''; }
+  return String(it.manual || '').trim();
+}
+// Pure. The words the plate prints, from its items.
+function doorAltPlateText(plate, slots) {
+  const reg = doorAltRegularItems(slots);
+  return ((plate && plate.items) || []).map(it => doorAltItemText(it, reg)).filter(Boolean).join(', ');
+}
+// Pure. What the plate contains from its items: { answered, flags }. Answered only when every item on it is answered.
+function doorAltPlateAnswer(plate, slots) {
+  const reg = doorAltRegularItems(slots);
+  const flags = {};
+  let answered = true, any = false;
+  ((plate && plate.items) || []).forEach(it => {
+    if (!it || it.mode === 'off') return;
+    let f = null, ok = false;
+    if (it.mode === 'keep') { const r = reg.find(x => x.id === it.from); if (!r) return; f = r.flags; ok = r.answered; }
+    else if (String(it.manual || '').trim()) { f = it.flags || {}; ok = doorAltTypedAnswered(it); }
+    else return;
+    any = true;
+    if (!ok) answered = false;
+    Object.keys(f || {}).forEach(k => { if (f[k] === true) flags[k] = true; });
+  });
+  return { answered: any && answered, flags };
+}
+// Pure. A plate text saved before F8, read in: a piece that is a regular item is kept, any other piece is a typed item
+// nobody has answered yet, and the regular items it does not name are left off.
+function doorAltPlateReadIn(text, slots) {
+  const reg = doorAltRegularItems(slots);
+  const used = {};
+  const pieces = String(text || '').trim() ? (typeof doorSplitDishes === 'function' ? doorSplitDishes(text) : String(text).split(',')).map(p => String(p).trim()).filter(Boolean) : [];
+  if (!pieces.length) return reg.map(r => ({ from: r.id, mode: 'keep' }));   // not made: it starts as the regular plate
+  const items = pieces.map(p => {
+    const r = reg.find(x => !used[x.id] && doorAltNorm(x.text) === doorAltNorm(p));
+    if (r) { used[r.id] = true; return { from: r.id, mode: 'keep' }; }
+    return { mode: 'own', manual: p, flags: {} };
+  });
+  reg.forEach(r => { if (!used[r.id]) items.push({ from: r.id, mode: 'off' }); });
+  return items;
+}
+// Pure. The plate logic: suggestions only, each naming what it replaces and why. Never applied by itself.
+function doorAltSuggestions(key, slots, mealFlags) {
+  const reg = doorAltRegularItems(slots), out = [];
+  const has = (r, k) => !!(r.flags && r.flags[k] === true);
+  const swap = (r, words, why) => out.push({ from: r.id, replaces: r.text, manual: words, why });
+  if (key === 'gfAlt') reg.forEach(r => { if (has(r, 'hasGluten')) swap(r, 'Gluten-free ' + r.text, r.text + ' holds Gluten'); });
+  if (key === 'noDairyAlt') reg.forEach(r => { if (has(r, 'hasDairy')) swap(r, 'Dairy-free ' + r.text, r.text + ' holds Dairy'); });
+  if (key === 'noEggAlt') reg.forEach(r => {
+    const w = [has(r, 'hasEgg') && 'Egg', has(r, 'hasMustard') && 'Mustard'].filter(Boolean);
+    if (w.length) swap(r, r.text + ' (no egg or mustard)', r.text + ' holds ' + w.join(' and '));
+  });
+  if (key === 'blandAlt') {
+    const sp = reg.filter(r => has(r, 'isSpicy'));
+    if (sp.length) sp.forEach(r => swap(r, r.text + ' (not spicy)', r.text + ' is spicy'));
+    else if (mealFlags && mealFlags.isSpicy && reg[0]) swap(reg[0], reg[0].text + ' (not spicy)', 'the meal is marked spicy');
+  }
+  if (key === 'diabeticAlt') {
+    const st = reg.find(r => doorBaseSlotId(r.id) === 'starch') || reg.find(r => has(r, 'isCarb'));
+    if (st) swap(st, 'Whole-wheat ' + st.text, st.text + ' is the starch: a lower-carb swap');
+  }
+  if (key === 'soft' || key === 'noProcessedAlt' || key === 'anaphAlt') {
+    const fish = reg.some(r => has(r, 'hasFish')) || !!(mealFlags && mealFlags.hasFish);
+    const sep = key === 'anaphAlt' ? ' (prepared separately)' : '';
+    const why = key === 'soft' ? 'a soft plate is a plain plate' : key === 'noProcessedAlt' ? 'nothing processed: a plain plate'
+      : 'the anaphylactic plate is the plain plate, prepared separately';
+    out.push({ plain: true, replaces: 'the whole plate', why, items: [(fish ? 'Plain basa' : 'Plain chicken leg') + sep, 'Plain rice' + sep, 'Plain stir-fried vegetables' + sep] });
+  }
+  return out;
+}
+// The soft plate is the soft entry of the alternatives list (the one entry when there is only one).
+function doorAltSoftIndex(list) {
+  const a = Array.isArray(list) ? list : [];
+  const i = a.findIndex(x => x && x.type === 'soft');
+  return i >= 0 ? i : (a.length === 1 ? 0 : -1);
+}
+function doorAltPlateStoredText(dayData, period, key) {
+  if (!dayData) return '';
+  if (key === 'soft') { const a = dayData[period + '_altMeals']; const i = doorAltSoftIndex(a); return i >= 0 ? String((a[i] && a[i].text) || '') : ''; }
+  return String(dayData[period + '_' + key] || '');
+}
+// Pure, for the plating sheet: the plates whose saved items still write the stored text and whose every item is
+// answered, with what they contain. Any other plate reads as today (never quieter).
+function doorAltPlateAnswers(dayData, period) {
+  const out = {};
+  const slots = dayData && dayData[period + '_slots'];
+  const alts = slots && typeof slots === 'object' ? slots.alts : null;
+  if (!alts || typeof alts !== 'object') return out;
+  Object.keys(alts).forEach(k => {
+    if (DOOR_ALT_PLATE_KEYS.indexOf(k) < 0 || !alts[k] || !Array.isArray(alts[k].items)) return;
+    const text = doorAltPlateStoredText(dayData, period, k).trim();
+    if (!text || doorAltPlateText(alts[k], slots) !== text) return;
+    const a = doorAltPlateAnswer(alts[k], slots);
+    if (a.answered) out[k] = a.flags;
+  });
+  return out;
+}
+
+// The editor: one record per plate of the open meal, { items, edited, lastText }.
+var ALT_PLATE_ITEMS = {};
+var _doorAltPlatesKey = null;
+function doorAltEditorText(k) {
+  if (k === 'soft') { const i = doorAltSoftIndex(typeof ALT_MEALS !== 'undefined' ? ALT_MEALS : []); return i >= 0 ? String(ALT_MEALS[i].text || '').trim() : ''; }
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-' + k) : null;
+  return el ? String(el.value || '').trim() : '';
+}
+function doorAltEditorSetText(k, t) {
+  if (k === 'soft') {
+    let i = doorAltSoftIndex(ALT_MEALS);
+    if (i < 0) { ALT_MEALS.push({ text: '', type: 'soft', flags: {} }); i = ALT_MEALS.length - 1; }
+    ALT_MEALS[i].text = t;
+    return;
+  }
+  const el = document.getElementById('mc-kalt-' + k);
+  if (el) el.value = t;
+}
+function doorAltPlatesOpen(dayData, period) {
+  ALT_PLATE_ITEMS = {};
+  _doorAltPlatesKey = typeof mcMenuEditKey !== 'undefined' ? mcMenuEditKey : null;
+  if (period === 'breakfast') return;
+  const slots = dayData && dayData[period + '_slots'];
+  const saved = slots && typeof slots === 'object' && slots.alts && typeof slots.alts === 'object' ? slots.alts : {};
+  DOOR_ALT_PLATE_KEYS.forEach(k => {
+    const text = doorAltEditorText(k);
+    const sv = saved[k];
+    if (sv && Array.isArray(sv.items) && text && doorAltPlateText(sv, MEAL_SLOT_STATE) === text) ALT_PLATE_ITEMS[k] = { items: JSON.parse(JSON.stringify(sv.items)), edited: true, lastText: text };
+    else ALT_PLATE_ITEMS[k] = { items: doorAltPlateReadIn(text, MEAL_SLOT_STATE), edited: false, lastText: text };
+  });
+}
+function doorAltPlatesActive() { return typeof mcMenuEditKey !== 'undefined' && !!mcMenuEditKey && _doorAltPlatesKey === mcMenuEditKey && !/-breakfast$/.test(mcMenuEditKey); }
+// Words typed straight into the plate box: its items are read again from them, and nothing is saved for them.
+function doorAltPlateTyped(k) {
+  if (!doorAltPlatesActive() || !ALT_PLATE_ITEMS[k]) return;
+  const text = doorAltEditorText(k);
+  ALT_PLATE_ITEMS[k] = { items: doorAltPlateReadIn(text, MEAL_SLOT_STATE), edited: false, lastText: text };
+  doorRenderAltPlate(k);
+}
+// Before Save: a changed plate follows its kept regular items (they are the same dish as the regular plate).
+function doorAltPlatesSync() {
+  if (!doorAltPlatesActive()) return;
+  Object.keys(ALT_PLATE_ITEMS).forEach(k => {
+    const P = ALT_PLATE_ITEMS[k];
+    if (!P.edited || doorAltEditorText(k) !== P.lastText) return;
+    const t = doorAltPlateText(P, MEAL_SLOT_STATE);
+    if (t !== P.lastText) { doorAltEditorSetText(k, t); P.lastText = t; }
+  });
+}
+// What Save stores: a changed plate whose items still write its text (no key otherwise, so most meals stay byte-identical).
+function doorAltPlatesSnapshot() {
+  if (!doorAltPlatesActive()) return null;
+  const out = {};
+  Object.keys(ALT_PLATE_ITEMS).forEach(k => {
+    const P = ALT_PLATE_ITEMS[k], text = doorAltEditorText(k);
+    if (!P.edited || !text || doorAltPlateText(P, MEAL_SLOT_STATE) !== text) return;
+    out[k] = { items: P.items.filter(it => it && (it.from || String(it.manual || '').trim())).map(it => {
+      if (it.mode === 'keep' || it.mode === 'off') return { from: it.from, mode: it.mode };
+      const o = it.from ? { from: it.from, mode: 'swap' } : { mode: 'own' };
+      o.manual = String(it.manual || '').trim();
+      const f = {};
+      Object.keys(it.flags || {}).forEach(x => { if (it.flags[x] === true) f[x] = true; });
+      o.flags = f;
+      if (it.declared === true) o.declared = true;
+      return o;
+    }) };
+  });
+  return Object.keys(out).length ? out : null;
+}
+// For the draft signature: the plates someone changed.
+function doorAltPlatesSig() {
+  if (!doorAltPlatesActive()) return null;
+  const out = {};
+  Object.keys(ALT_PLATE_ITEMS).forEach(k => { if (ALT_PLATE_ITEMS[k].edited) out[k] = ALT_PLATE_ITEMS[k].items; });
+  return out;
+}
+function doorAltPlateAct(k, act, i, v) {
+  if (!doorAltPlatesActive()) return false;
+  const P = ALT_PLATE_ITEMS[k];
+  if (!P) return false;
+  const items = P.items, it = items[i];
+  if (act === 'mode' && it && it.from) {
+    if (v === 'keep' || v === 'off') items[i] = { from: it.from, mode: v };
+    else items[i] = { from: it.from, mode: 'swap', manual: it.manual || '', flags: it.flags || {} };
+  } else if (act === 'words' && it && it.mode !== 'keep' && it.mode !== 'off') it.manual = String(v || '').trim();
+  else if (act === 'flag' && it && it.mode !== 'keep' && it.mode !== 'off') {
+    it.flags = { ...(it.flags || {}) }; it.flags[v] = !it.flags[v];
+    if (it.flags[v]) delete it.declared;
+  } else if (act === 'none' && it) { it.declared = !it.declared; if (it.declared) it.flags = {}; }
+  else if (act === 'remove' && it && !it.from) items.splice(i, 1);
+  else if (act === 'add') items.push({ mode: 'own', manual: '', flags: {} });
+  else if (act === 'suggest') {
+    const s = doorAltSuggestions(k, MEAL_SLOT_STATE, doorAltMealFlagsNow())[i];
+    if (!s) return false;
+    if (s.plain) {
+      const reg = doorAltRegularItems(MEAL_SLOT_STATE);
+      P.items = reg.map(r => ({ from: r.id, mode: 'off' })).concat(s.items.map(w => ({ mode: 'own', manual: w, flags: {} })));
+    } else {
+      const j = items.findIndex(x => x && x.from === s.from);
+      const rec = { from: s.from, mode: 'swap', manual: s.manual, flags: {} };
+      if (j >= 0) items[j] = rec; else items.push(rec);
+    }
+  } else return false;
+  P.edited = true;
+  const t = doorAltPlateText(P, MEAL_SLOT_STATE);
+  doorAltEditorSetText(k, t);
+  P.lastText = t;
+  if (k === 'soft') { if (typeof ALT_MEALS_NONE !== 'undefined' && t) ALT_MEALS_NONE = false; if (typeof renderAltMealsSection === 'function') renderAltMealsSection(); }
+  else if (t) { const row = document.querySelector('.mc-kalt-row[data-kalt="' + k + '"]'); if (row && row.style.display === 'none') { row.style.display = 'contents'; if (typeof doorRenderAddPlate === 'function') doorRenderAddPlate(); } }
+  doorRenderAltPlate(k);
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+  return true;
+}
+function doorAltMealFlagsNow() {
+  const sp = typeof document !== 'undefined' ? document.getElementById('mc-edit-flag-isSpicy') : null;
+  return { isSpicy: !!(sp && sp.checked) };
+}
+// Re-draws a card whose box words changed outside it (typed, or a plain plate picked).
+function doorAltPlatesRefresh() {
+  if (!doorAltPlatesActive()) return;
+  Object.keys(ALT_PLATE_ITEMS).forEach(k => {
+    if (doorAltEditorText(k) === ALT_PLATE_ITEMS[k].lastText) return;
+    const text = doorAltEditorText(k);
+    ALT_PLATE_ITEMS[k] = { items: doorAltPlateReadIn(text, MEAL_SLOT_STATE), edited: false, lastText: text };
+    doorRenderAltPlate(k);
+  });
+}
+function doorRenderAltPlate(k) {
+  const el = typeof document !== 'undefined' ? document.getElementById('door-alt-plate-' + k) : null;
+  if (!el) return;
+  if (!doorAltPlatesActive() || !ALT_PLATE_ITEMS[k]) { el.innerHTML = ''; return; }
+  const P = ALT_PLATE_ITEMS[k];
+  if (doorAltEditorText(k) !== P.lastText) { doorAltPlatesRefresh(); return; }
+  const reg = doorAltRegularItems(MEAL_SLOT_STATE);
+  const K = _escAttr(_jsArgLiteral(k));
+  const made = !!doorAltEditorText(k);
+  if (k === 'soft' && !made) { el.innerHTML = ''; return; }   // the soft plate shows when the meal has one
+  const answerUI = (it, i) => {
+    const f = it.flags || {};
+    const ticked = (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).filter(d => !d.mealLevel && f[d.key] === true).map(d => d.label);
+    const state = it.declared === true ? 'Nothing to declare' : ticked.length ? 'Contains ' + ticked.join(', ') : 'What does it contain? Not answered yet';
+    return '<details class="door-alt-answer" style="font-size:11px;margin:2px 0 0 0;"><summary style="cursor:pointer;color:' + (doorAltTypedAnswered(it) ? 'var(--muted)' : 'var(--warn-ink, #92400e)') + ';">' + escapeHtml(state) + '</summary>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">'
+      + (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).filter(d => !d.mealLevel).map(d => '<label style="font-size:11px;display:inline-flex;gap:3px;align-items:center;"><input type="checkbox" class="door-alt-flag" data-flag="' + d.key + '"' + (f[d.key] === true ? ' checked' : '')
+        + ' onchange="doorAltPlateAct(' + K + ',\'flag\',' + i + ',' + _escAttr(_jsArgLiteral(d.key)) + ')">' + escapeHtml(d.label) + '</label>').join('')
+      + '<label style="font-size:11px;display:inline-flex;gap:3px;align-items:center;font-weight:600;"><input type="checkbox" class="door-alt-none"' + (it.declared === true ? ' checked' : '') + ' onchange="doorAltPlateAct(' + K + ',\'none\',' + i + ')">Nothing to declare</label>'
+      + '</div></details>';
+  };
+  const rows = P.items.map((it, i) => {
+    if (!it) return '';
+    if (it.from) {
+      const r = reg.find(x => x.id === it.from);
+      if (!r) return '';
+      const sel = '<select class="door-alt-mode" aria-label="' + _escAttr(r.text) + ' on this plate" style="font-size:11px;" onchange="doorAltPlateAct(' + K + ',\'mode\',' + i + ',this.value)">'
+        + [['keep', 'Same as the regular plate'], ['swap', 'Swap for…'], ['off', 'Left off']].map(o => '<option value="' + o[0] + '"' + (it.mode === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+      const swapBox = it.mode === 'swap' ? '<input class="form-input door-alt-words" aria-label="Instead of ' + _escAttr(r.text) + '" placeholder="Instead of ' + _escAttr(r.text) + '" value="' + _escAttr(it.manual || '') + '" style="font-size:12px;padding:4px 6px;width:100%;box-sizing:border-box;" onchange="doorAltPlateAct(' + K + ',\'words\',' + i + ',this.value)">' + answerUI(it, i) : '';
+      return '<div class="door-alt-item" data-from="' + _escAttr(it.from) + '" style="padding:4px 0;border-top:1px dashed var(--border);"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><span style="font-size:12px;' + (it.mode === 'off' ? 'text-decoration:line-through;color:var(--muted);' : '') + '">' + escapeHtml(r.text) + '</span>' + sel + '</div>' + swapBox + '</div>';
+    }
+    return '<div class="door-alt-item door-alt-own" style="padding:4px 0;border-top:1px dashed var(--border);"><div style="display:flex;gap:6px;align-items:center;"><input class="form-input door-alt-words" aria-label="An item of this plate" placeholder="An item of this plate" value="' + _escAttr(it.manual || '') + '" style="font-size:12px;padding:4px 6px;flex:1;min-width:0;" onchange="doorAltPlateAct(' + K + ',\'words\',' + i + ',this.value)">'
+      + '<button type="button" class="btn btn-ghost btn-sm" aria-label="Take this item off" onclick="doorAltPlateAct(' + K + ',\'remove\',' + i + ')">' + (typeof doorIcon === 'function' ? doorIcon('close') : 'x') + '</button></div>' + answerUI(it, i) + '</div>';
+  }).join('');
+  const sug = doorAltSuggestions(k, MEAL_SLOT_STATE, doorAltMealFlagsNow()).map((s, i) => {
+    const taken = s.plain ? P.items.some(x => x && x.mode === 'own' && x.manual === s.items[0]) : P.items.some(x => x && x.from === s.from && x.mode === 'swap' && x.manual === s.manual);
+    if (taken) return '';
+    const what = s.plain ? 'the whole plate for “' + s.items.join(', ') + '”' : '“' + s.replaces + '” for “' + s.manual + '”';
+    return '<div class="door-alt-suggestion" style="font-size:11px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px;"><span>Suggested: swap ' + escapeHtml(what) + ' (' + escapeHtml(s.why) + ').</span><button type="button" class="btn btn-ghost btn-sm door-alt-use" onclick="doorAltPlateAct(' + K + ',\'suggest\',' + i + ')">Use</button></div>';
+  }).join('');
+  const ans = doorAltPlateAnswer(P, MEAL_SLOT_STATE);
+  const contains = !made ? '<div style="font-size:11px;color:var(--muted);">Not made yet: the plate starts as the regular plate. Change an item or use a suggestion to make it.</div>'
+    : ans.answered ? '<div class="door-alt-contains" style="font-size:11px;">The sheet prints: Contains ' + escapeHtml(doorEditorAllergenWords(flagsToAllergenStr(ans.flags)) || 'nothing on the allergen list') + '.</div>'
+    : '<div class="door-alt-contains" style="font-size:11px;color:var(--warn-ink, #92400e);">Not every item says what it contains, so the sheet reads this plate as it does today.</div>';
+  el.innerHTML = '<section class="door-plate-card door-alt-plate" data-plate="alt-' + _escAttr(k) + '" style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface-alt, var(--cream));margin:4px 0 6px;">'
+    + '<div style="font-size:13px;font-weight:700;">' + escapeHtml(DOOR_ALT_PLATE_TITLE[k] || k) + '</div>'
+    + '<div style="font-size:11px;color:var(--muted);margin-bottom:4px;">The regular plate with changes: keep, swap or leave off each item, and add its own. Typed items only, never a CODEX recipe.</div>'
+    + rows + '<div><button type="button" class="btn btn-ghost btn-sm door-alt-add" onclick="doorAltPlateAct(' + K + ',\'add\',0)">+ Add an item</button></div>' + sug + contains + '</section>';
 }
 
 function computeSections(mealFlags, registry) {
@@ -18103,6 +18417,10 @@ function doorSectionAllergenStr(s, pd) {
     const facts = doorNamedPlateFacts(optedIn);
     return facts.known ? flagsToAllergenStr(facts.flags).toUpperCase() || 'NONE LISTED IN CODEX — CHECK INGREDIENT LABELS' : 'UNVERIFIED — CHECK CODEX RECIPE FACTS';
   }
+  // F8: a plate whose every item says what it contains prints what they contain; otherwise as before (never quieter).
+  const _altKey = typeof DOOR_ALT_SECTION_PLATE !== 'undefined' ? DOOR_ALT_SECTION_PLATE[s.rule.key] : null;
+  const _altAns = _altKey && ctx && ctx._altAnswers ? ctx._altAnswers[_altKey] : null;
+  if (_altAns && (_altKey !== 'soft' || (ctx.altMeals && ctx.altMeals.length === 1))) return flagsToAllergenStr(_altAns).toUpperCase() || 'NOTHING TO DECLARE';
   const at = s.rule.altType;
   if (at === 'modified_main') {
     if (s.rule.key === 'no_egg') {
@@ -23033,8 +23351,10 @@ function renderAltMealsSection() {
   h += ('<button onclick="addAltMeal(\'plain\')" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">+ Add Another Alternative</button>');
   h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">Mark None Required</button>';
   h += '</div>';
+  h += '<div id="door-alt-plate-soft"></div>';   // F8: the soft plate as a card of items
   h += '</div>';
   el.innerHTML = h;
+  if (typeof doorRenderAltPlate === 'function' && typeof ALT_PLATE_ITEMS !== 'undefined' && ALT_PLATE_ITEMS.soft && doorAltSoftIndex(ALT_MEALS) >= 0 && String(ALT_MEALS[doorAltSoftIndex(ALT_MEALS)].text || '').trim()) doorRenderAltPlate('soft');
 }
 
 // ── Hub availability ──────────────────────────────────────────
@@ -23702,6 +24022,9 @@ function _buildSlotSnapshot() {
   // when it holds none, so most meals stay byte-identical).
   const plate = typeof doorEditorPlateBoxFlags === 'function' ? doorEditorPlateBoxFlags() : null;
   if (plate) snap.plate = { flags: plate };
+  // F8: the items of each alternative plate someone changed (no key otherwise).
+  const alts = typeof doorAltPlatesSnapshot === 'function' ? doorAltPlatesSnapshot() : null;
+  if (alts) snap.alts = alts;
   return (typeof doorSlotsCollapse === 'function' ? doorSlotsCollapse(snap) : snap);
 }
 // A3a (W1, HOUSE walkthrough fix plan §3): every dish owns its allergens. The meal line is worked out from the regular
@@ -23743,7 +24066,7 @@ function doorEditorPlateBoxFlags() {
 function _restoreSlotSnapshot(slots) {
   if (!slots || typeof slots !== 'object') return false;
   slots = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots);   // F1: a list box opens as one item key per item
-  const keys = Object.keys(slots).filter(k => k !== 'plate');   // A3a review fold (P3): a plate box alone holds no dish
+  const keys = Object.keys(slots).filter(k => k !== 'plate' && k !== 'alts');   // F8: the alternative plates hold no regular dish   // A3a review fold (P3): a plate box alone holds no dish
   if (!keys.length) return false;
   const _next = {};   // review fold (P3): the items of a list box open numbered with nothing between
   keys.forEach(key => {
@@ -24199,6 +24522,7 @@ function updateSlotSummary() {
       if (hint) { hint.textContent = '(auto)'; hint.style.display = 'inline'; }
     }
   }
+  if (typeof doorAltPlatesRefresh === 'function') doorAltPlatesRefresh();   // F8: a plate box changed outside its card
 }
 
 document.addEventListener('click', function(e) {
@@ -25896,6 +26220,7 @@ function doorWriteAnswersOnly(ids) {
 // as Save will write it.
 function doorWriteEditorMeal(target, period, name, veg, flags) {
   if (typeof doorDayMealHasList === 'function' && doorDayMealHasList(target, period)) return target;   // F1a backstop: never rebuilt here
+  if (typeof doorAltPlatesSync === 'function') doorAltPlatesSync();   // F8: a changed plate follows its kept regular items
   target[period]              = name;
   target[period + '_veg']     = veg;
   const _halalLine = (typeof doorEditedHalalLine === 'function') ? doorEditedHalalLine() : null;   // 2026-11-20: kept words. W3b: the own sides of the halal line, as a full line the plating sheet uses whole
@@ -26189,7 +26514,7 @@ function doorMenuDraftSignature() {
   const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort().map(k => [k, sorted(value[k])])) : value;
   const event = typeof _doorSaveWhen !== 'undefined' && _doorSaveWhen === 'date' && typeof _doorEventName !== 'undefined' ? String(_doorEventName || '').trim() : '';
-  return JSON.stringify(sorted({slots:_slots, held:SLOT_HELD, alternatives:ALT_MEALS, none:ALT_MEALS_NONE, fields, event}));
+  return JSON.stringify(sorted({slots:_slots, held:SLOT_HELD, alternatives:ALT_MEALS, none:ALT_MEALS_NONE, fields, event, altPlates: typeof doorAltPlatesSig === 'function' ? doorAltPlatesSig() : null}));
 }
 // S5c (D3): held words are never saved, so whether the meal changed is decided with them set aside (the boxes show
 // their saved values for the moment of the check). Otherwise a box holding only unsaved words rewrote the meal.
@@ -30188,7 +30513,7 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
   const halalCount = sections.filter(s=>s.rule.key==='halal').reduce((sum,s)=>sum+s.residents.length,0);
   const veganCount = sections.filter(s=>s.rule.key==='vegan').reduce((sum,s)=>sum+s.residents.length,0);
   const diabCount = registry.filter(r => (r.tags||[]).includes('Diabetic')).length;
-  const ctx = {_period: period, mealName, mealVeg, allergenStr, softAlt: mealSoftAlt, altMeals: mealAltMeals, altMealsNone: mealAltMealsNone, noPorkAlt: mealNoPorkAlt, mainAlt: mealMainAlt, mainItem: mealMainItem, sides: mealSides, mealFlags, _gfAlt: mealGfAlt, halalAllergenStr, noPorkAllergenStr: null, mealHalal: mealHalal, ...mealKitchenAlts};
+  const ctx = {_period: period, mealName, mealVeg, allergenStr, softAlt: mealSoftAlt, altMeals: mealAltMeals, altMealsNone: mealAltMealsNone, noPorkAlt: mealNoPorkAlt, mainAlt: mealMainAlt, mainItem: mealMainItem, sides: mealSides, mealFlags, _gfAlt: mealGfAlt, _altAnswers: typeof doorAltPlateAnswers === 'function' ? doorAltPlateAnswers(dayData, period) : {}, halalAllergenStr, noPorkAllergenStr: null, mealHalal: mealHalal, ...mealKitchenAlts};
 
   // v31: Regular-with-notes — find Regular residents with active conflicts or service notes
   const regularNotes = [];
