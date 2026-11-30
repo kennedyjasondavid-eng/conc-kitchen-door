@@ -11942,7 +11942,9 @@ function doorIdsFor(slots, ids) {
   (ids || []).forEach(id => {
     out.push(id);
     if (doorListBoxIds().indexOf(id) < 0 || !slots || typeof slots !== 'object') return;
-    for (let i = 1; i < 100; i++) { const k = doorListItemKey(id, i); if (!Object.prototype.hasOwnProperty.call(slots, k)) break; out.push(k); }
+    // review fold (P3): every item key, in number order, even past a gap (a later item is never hidden)
+    Object.keys(slots).filter(k => k !== id && doorListItemBase(k) === id)
+      .sort((a, b) => Number(a.slice(id.length + 1)) - Number(b.slice(id.length + 1))).forEach(k => out.push(k));
   });
   return out;
 }
@@ -11986,6 +11988,45 @@ function doorListBoxItems(v) {
   if (Array.isArray(v)) return v.filter(x => x && typeof x === 'object');
   if (v && typeof v === 'object' && Array.isArray(v.items)) return v.items.filter(x => x && typeof x === 'object');
   return v && typeof v === 'object' ? [v] : [];
+}
+// F1 review fold (P2): one list box, three ways. An item is known by its recipe ID, else its shown words (a repeat of the
+// same item counts by its place among its namesakes). An item both sides kept merges as a box does; an item one side
+// added is kept (both sides adding is a union); an item one side removed stays removed, unless the other side changed it
+// (a clash). Order: the kitchen list, then this computer additions. Returns { items, clash: [{ mine, theirs }] }.
+function doorMergeListBox(base, mine, theirs) {
+  const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  const keyed = v => {
+    const seen = {}, out = [];
+    doorListBoxItems(v).forEach(x => {
+      const w = String(x.displayText || x.recipeName || x.manual || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const k0 = x.recipeId ? 'id:' + String(x.recipeId).trim() : 'w:' + w;
+      seen[k0] = (seen[k0] || 0) + 1;
+      out.push([k0 + '#' + seen[k0], x]);
+    });
+    return out;
+  };
+  const B = new Map(keyed(base)), M = keyed(mine), T = keyed(theirs);
+  const Mm = new Map(M), Tm = new Map(T);
+  const items = [], clash = [];
+  T.forEach(([k, t]) => {
+    const b = B.get(k), m = Mm.get(k);
+    if (!Mm.has(k)) {
+      if (!B.has(k)) { items.push(clone(t)); return; }                 // the kitchen added it
+      if (same(t, b)) return;                                          // this computer removed it
+      clash.push({ mine: undefined, theirs: t }); items.push(clone(t)); return;   // removed here, changed there
+    }
+    if (same(m, b) || same(m, t)) { items.push(clone(t)); return; }
+    if (same(t, b)) { items.push(clone(m)); return; }
+    clash.push({ mine: m, theirs: t }); items.push(clone(t));
+  });
+  M.forEach(([k, m]) => {
+    if (Tm.has(k)) return;
+    if (!B.has(k)) { items.push(clone(m)); return; }                   // this computer added it
+    if (same(m, B.get(k))) return;                                     // the kitchen removed it
+    clash.push({ mine: m, theirs: undefined });                        // changed here, removed there
+  });
+  return { items, clash };
 }
 // A writer asks before it changes a meal: pairs is a list of [day, period] (a meal copy with period ''). True means
 // refused: the toast says so and nothing is written.
@@ -12532,17 +12573,25 @@ function doorMergeMeal3(p, base, mine, theirs) {
       if (!doorMergeSame(ms, bs) && !doorMergeSame(ts, bs) && !doorMergeSame(ms, ts)) items.push({ meal: p, what: 'Dishes', mine: '', theirs: '' });
       else out[p + '_slots'] = doorMergeSame(ms, bs) ? doorCloneJSON(ts) : doorCloneJSON(ms);
     } else {
-      // F1: a list box merges item by item (an item key each), not as one whole box.
-      const fb = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(bs) : bs), fm = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(ms) : ms), ft = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(ts) : ts);
-      const merged = {}, ids = new Set(Object.keys(fb).concat(Object.keys(fm), Object.keys(ft)));
+      // F1: a list box merges item by item, each item known by its recipe ID, else its words (doorMergeListBox, review
+      // fold P2): items both computers added are all kept, an item one side removed stays removed. Other boxes one by one.
+      const merged = {}, ids = new Set(Object.keys(bs).concat(Object.keys(ms), Object.keys(ts)).filter(id => doorListBoxIds().indexOf(id) < 0));
+      const text = s => (typeof _slotText === 'function' ? _slotText(s) : '') || (s ? 'changed' : 'empty');
+      const label = id => (typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[id]) || id;
       ids.forEach(id => {
-        const b = fb[id], m = fm[id], t = ft[id];
+        const b = bs[id], m = ms[id], t = ts[id];
         if (doorMergeSame(m, b)) { if (t !== undefined) merged[id] = doorCloneJSON(t); return; }
         if (doorMergeSame(t, b) || doorMergeSame(m, t)) { if (m !== undefined) merged[id] = doorCloneJSON(m); return; }
-        const text = s => (typeof _slotText === 'function' ? _slotText(s) : '') || (s ? 'changed' : 'empty');
-        items.push({ meal: p, what: (typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id)]) || id, mine: text(m), theirs: text(t) });
+        items.push({ meal: p, what: label(id), mine: text(m), theirs: text(t) });
       });
-      out[p + '_slots'] = (typeof doorSlotsCollapse === 'function' ? doorSlotsCollapse(merged) : merged);
+      doorListBoxIds().forEach(id => {
+        if (bs[id] === undefined && ms[id] === undefined && ts[id] === undefined) return;
+        const r = doorMergeListBox(bs[id], ms[id], ts[id]);
+        r.clash.forEach(c => items.push({ meal: p, what: label(id), mine: text(c.mine), theirs: text(c.theirs) }));
+        if (r.items.length === 1) merged[id] = r.items[0];
+        else if (r.items.length > 1) merged[id] = r.items;
+      });
+      out[p + '_slots'] = merged;
     }
   }
   keys.forEach(k => {
@@ -23696,8 +23745,12 @@ function _restoreSlotSnapshot(slots) {
   slots = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots);   // F1: a list box opens as one item key per item
   const keys = Object.keys(slots).filter(k => k !== 'plate');   // A3a review fold (P3): a plate box alone holds no dish
   if (!keys.length) return false;
-  keys.forEach(id => {
-    const val = slots[id];
+  const _next = {};   // review fold (P3): the items of a list box open numbered with nothing between
+  keys.forEach(key => {
+    const val = slots[key];
+    let id = key;
+    const _b = typeof doorListItemBase === 'function' ? doorListItemBase(key) : null;
+    if (_b && val && (val.recipeName || val.manual)) { _next[_b] = (_next[_b] || 0) + 1; id = doorListItemKey(_b, _next[_b] - 1); }
     if (val && (val.recipeName || val.manual)) {
       MEAL_SLOT_STATE[id] = { ...val };
       // Recipe-attach S1: displayText rides along on any bound slot. Strip a stray one off an
@@ -24248,7 +24301,7 @@ function doorSharedSideOnChange(id, next, prev, recipe, sameRecipe, via) {
 // asked about under its box: part of the dish (the primary, focused button: it moves to Also on the plate and Rex words
 // stay) or add it to the name (it stays, and Save adds its words as before). Nothing moves until someone answers; a
 // question still open at Save is asked there once, with the same two answers.
-var DOOR_PLATE_ITEM_ASK = null;            // { words, from }: the open question
+var DOOR_PLATE_ITEM_ASK = null; var DOOR_PLATE_ITEM_ASKS = {};   // the newest open question { words, from }; every open one by box (F1 review fold)
 const DOOR_PLATE_ITEM_TO_NAME = new Set(); // words someone chose to add to the name this session (not asked again)
 function doorNameHoldsWhole(text, words) {
   const n = x => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -24273,35 +24326,51 @@ function doorPlateItemNextKey(slots) {
   const free = keys.find(k => !String(_slotText((slots || {})[k]) || '').trim());
   return free || (typeof doorListItemKey === 'function' ? doorListItemKey('platextras', keys.length) : 'platextras');
 }
+// F1 review fold (P2): each box keeps its own question (DOOR_PLATE_ITEM_ASKS by box id), so a second side typed while the
+// first is still asked never drops the first. DOOR_PLATE_ITEM_ASK is the newest one still open.
+function doorPlateItemSync() {
+  const open = Object.keys(DOOR_PLATE_ITEM_ASKS).filter(k => doorPlateItemOpenAsk(k));
+  DOOR_PLATE_ITEM_ASK = open.length ? DOOR_PLATE_ITEM_ASKS[open[open.length - 1]] : null;
+}
 function doorPlateItemOnAdd(id, next, prev, via) {
   const o = typeof _doorWordsAtOpen !== 'undefined' ? _doorWordsAtOpen : null;
   const text = o && o.key === mcMenuEditKey ? o.text : '';
   if (!doorPlateItemShouldAsk(id, next, prev, text)) {
-    if (DOOR_PLATE_ITEM_ASK && DOOR_PLATE_ITEM_ASK.from === id) DOOR_PLATE_ITEM_ASK = null;   // the box changed again
+    delete DOOR_PLATE_ITEM_ASKS[id];   // the box changed again
+    if (DOOR_PLATE_ITEM_ASK && DOOR_PLATE_ITEM_ASK.from === id) DOOR_PLATE_ITEM_ASK = null;
+    doorPlateItemSync();
     return;
   }
-  DOOR_PLATE_ITEM_ASK = { words: String(_slotText(next)).trim(), from: id, via: via || '' };
+  delete DOOR_PLATE_ITEM_ASKS[id];
+  DOOR_PLATE_ITEM_ASKS[id] = { words: String(_slotText(next)).trim(), from: id, via: via || '' };
+  DOOR_PLATE_ITEM_ASK = DOOR_PLATE_ITEM_ASKS[id];
   if (typeof setTimeout === 'function' && typeof document !== 'undefined') setTimeout(() => {
-    const b = document.querySelector('.plate-item-keep');
+    const b = document.querySelector('[data-plate-ask="' + id + '"] .plate-item-keep') || document.querySelector('.plate-item-keep');
     if (b && b.focus) b.focus();
   }, 0);
 }
-// The open question, when its box still holds the words it asked about (else it lapses).
-function doorPlateItemOpenAsk() {
-  const a = DOOR_PLATE_ITEM_ASK;
+// The open question of a box (the newest when no box is named), when its box still holds the words it asked about
+// (else it lapses).
+function doorPlateItemOpenAsk(id) {
+  if (!id && DOOR_PLATE_ITEM_ASK && !DOOR_PLATE_ITEM_ASKS[DOOR_PLATE_ITEM_ASK.from]) DOOR_PLATE_ITEM_ASKS[DOOR_PLATE_ITEM_ASK.from] = DOOR_PLATE_ITEM_ASK;
+  const a = id ? DOOR_PLATE_ITEM_ASKS[id] : DOOR_PLATE_ITEM_ASK;
   if (!a) return null;
   const k = x => String(x || '').trim().toLowerCase();
-  if (k(_slotText(MEAL_SLOT_STATE[a.from])) !== k(a.words)) { DOOR_PLATE_ITEM_ASK = null; return null; }
+  if (k(_slotText(MEAL_SLOT_STATE[a.from])) !== k(a.words)) {
+    delete DOOR_PLATE_ITEM_ASKS[a.from];
+    if (DOOR_PLATE_ITEM_ASK === a) DOOR_PLATE_ITEM_ASK = null;
+    return null;
+  }
   return a;
 }
 function doorPlateItemAskHTML(id) {
-  const a = doorPlateItemOpenAsk();
-  if (!a || (id && a.from !== id)) return '';
-  return '<div class="plate-item-ask" role="group" aria-label="Part of the dish or in the name" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
+  const a = doorPlateItemOpenAsk(id);
+  if (!a) return '';
+  return '<div class="plate-item-ask" data-plate-ask="' + escapeHtml(a.from) + '" role="group" aria-label="Part of the dish or in the name" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
     + escapeHtml('“' + a.words + '” is not in the menu words. Is it part of the dish?')
     + '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">'
-    + '<button type="button" class="btn btn-primary btn-sm plate-item-keep" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemKeep', []) + '">It’s part of the dish (keep Rex’s words)</button>'
-    + '<button type="button" class="btn btn-ghost btn-sm plate-item-to-name" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemToName', []) + '">Add it to the name</button>'
+    + '<button type="button" class="btn btn-primary btn-sm plate-item-keep" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemKeep', [a.from]) + '">It’s part of the dish (keep Rex’s words)</button>'
+    + '<button type="button" class="btn btn-ghost btn-sm plate-item-to-name" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemToName', [a.from]) + '">Add it to the name</button>'
     + '</div></div>';
 }
 // The answer "part of the dish": the dish moves from its box to Also on the plate, with its vegan and halal choices.
@@ -24315,31 +24384,40 @@ function doorPlateItemMove(a) {
   if (DOOR_LINE_NOTE[a.from]) { DOOR_LINE_NOTE[to] = DOOR_LINE_NOTE[a.from]; delete DOOR_LINE_NOTE[a.from]; }
   return true;
 }
-function doorPlateItemKeep() {
-  const a = doorPlateItemOpenAsk();
-  DOOR_PLATE_ITEM_ASK = null;
-  if (a) doorPlateItemMove(a);
+function doorPlateItemAnswered(a) {
+  if (!a) return;
+  delete DOOR_PLATE_ITEM_ASKS[a.from];
+  if (DOOR_PLATE_ITEM_ASK === a) DOOR_PLATE_ITEM_ASK = null;
+  doorPlateItemSync();
+}
+function doorPlateItemKeep(from) {
+  const a = doorPlateItemOpenAsk(from);
+  if (a) { doorPlateItemAnswered(a); doorPlateItemMove(a); doorPlateItemSync(); }
   renderSlots(); updateSlotSummary();
 }
-function doorPlateItemToName() {
-  const a = doorPlateItemOpenAsk();
-  DOOR_PLATE_ITEM_ASK = null;
-  if (a) DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase());
+function doorPlateItemToName(from) {
+  const a = doorPlateItemOpenAsk(from);
+  if (a) { doorPlateItemAnswered(a); DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); }
   renderSlots(); updateSlotSummary();
 }
-// Save asks an open question once, with the same two answers (part of the dish first). false: go back, save nothing.
+// Save asks each open question once, in the order they were opened, with the same two answers (part of the dish first).
+// false: go back, save nothing (answers already given stay).
 async function doorPlateItemSaveQuestion() {
-  const a = doorPlateItemOpenAsk();
-  if (!a) return true;
-  // A dish from the dropdown New dish row keeps its question under the box only (typed_dish_s3 saves such a dish as
-  // today); unanswered, it stays in its box and its words are added, as before this slice.
-  if (a.via === 'manual') return true;
-  const ans = await doorAsk({ title: 'Is “' + a.words + '” part of the dish?',
-    lines: ['“' + a.words + '” is not in the menu words. Part of the dish keeps Rex’s words and puts it under Also on the plate; Add it to the name adds its words to the menu.'],
-    goLabel: 'It’s part of the dish (keep Rex’s words)', altLabel: 'Add it to the name', cancelLabel: 'Go back' });
-  if (ans === true) { DOOR_PLATE_ITEM_ASK = null; return doorPlateItemMove(a); }
-  if (ans === 'alt') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); return true; }
-  return false;
+  doorPlateItemOpenAsk();   // the newest one, kept with the others
+  for (const from of Object.keys(DOOR_PLATE_ITEM_ASKS)) {
+    const a = doorPlateItemOpenAsk(from);
+    if (!a) continue;
+    // A dish from the dropdown New dish row keeps its question under the box only (typed_dish_s3 saves such a dish as
+    // today); unanswered, it stays in its box and its words are added, as before this slice.
+    if (a.via === 'manual') continue;
+    const ans = await doorAsk({ title: 'Is “' + a.words + '” part of the dish?',
+      lines: ['“' + a.words + '” is not in the menu words. Part of the dish keeps Rex’s words and puts it under Also on the plate; Add it to the name adds its words to the menu.'],
+      goLabel: 'It’s part of the dish (keep Rex’s words)', altLabel: 'Add it to the name', cancelLabel: 'Go back' });
+    if (ans === true) { doorPlateItemAnswered(a); if (!doorPlateItemMove(a)) return false; continue; }
+    if (ans === 'alt') { doorPlateItemAnswered(a); DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); continue; }
+    return false;
+  }
+  return true;
 }
 function doorSharedSideNoteHTML(id, same) {
   const n = DOOR_LINE_NOTE[id];
@@ -26403,7 +26481,7 @@ function openMenuEdit(week, day, period) {
   SLOT_TYPED_AT_OPEN = {}; SLOT_DECLARED_AT_OPEN = {};
   if (typeof DOOR_LINES_FOLD_OPEN !== "undefined") DOOR_LINES_FOLD_OPEN.clear();
   if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.clear(); Object.keys(DOOR_LINE_NOTE).forEach(k => { delete DOOR_LINE_NOTE[k]; }); }
-  if (typeof DOOR_PLATE_ITEM_ASK !== 'undefined') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.clear(); }
+  if (typeof DOOR_PLATE_ITEM_ASK !== 'undefined') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_ASKS = {}; DOOR_PLATE_ITEM_TO_NAME.clear(); }
   // S4a (D4): the words this meal opened with and its boxes then; a legacy edit (concMenuEdits) rebuilds as before.
   if (typeof _doorWordsAtOpen !== 'undefined') _doorWordsAtOpen = existing ? null : { key: mcMenuEditKey, text: String(dayData[period] || ''), slots: {} };
   if (typeof _doorWordsAtOpen !== 'undefined' && _doorWordsAtOpen && typeof DOOR_WORD_SLOT_IDS !== 'undefined') ['extras'].concat(DOOR_WORD_SLOT_IDS).forEach(id => { _doorWordsAtOpen.slots[id] = _slotText(MEAL_SLOT_STATE[id]); });
@@ -27047,25 +27125,54 @@ function doorAddListItem(base) {
   const inp = typeof document !== 'undefined' ? document.getElementById('slot-search-' + key) : null;
   if (inp && inp.focus) inp.focus();
 }
-// F1: a list box keeps its items numbered from the first with nothing between (after an item is taken out).
+// F1: a list box keeps its items numbered from the first with nothing between (after an item is taken out). An item
+// with words held in its box (SLOT_HELD) keeps its place. Returns { oldKey: newKey } for every item that moved, and
+// carries each moved item's open state with it (held words, #314 line defaults and notes, the plate-item question,
+// the words and answer it opened with, its open fold), so taking one item out touches no other item.
 function doorRenumberListBox(base) {
-  const keys = (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, [base]) : [base]).concat(Object.keys(MEAL_SLOT_STATE).filter(k => (typeof doorListItemBase === 'function' ? doorListItemBase(k) : null) === base));
-  const uniq = keys.filter((k, i) => keys.indexOf(k) === i);
-  const items = uniq.map(k => MEAL_SLOT_STATE[k]).filter(x => x && _slotText(x));
-  uniq.forEach(k => { if (k !== base) delete MEAL_SLOT_STATE[k]; });
-  MEAL_SLOT_STATE[base] = items[0] || null;
-  items.slice(1).forEach((x, i) => { MEAL_SLOT_STATE[(typeof doorListItemKey === 'function' ? doorListItemKey(base, i + 1) : base)] = x; });
+  const B = k => (typeof doorListItemBase === 'function' ? doorListItemBase(k) : null);
+  const num = k => k === base ? 1 : (Number(String(k).slice(base.length + 1)) || 0);
+  const held = typeof SLOT_HELD !== 'undefined' ? SLOT_HELD : {};
+  const keys = Object.keys(MEAL_SLOT_STATE).filter(k => B(k) === base).sort((a, b) => num(a) - num(b));
+  const keep = keys.filter(k => (MEAL_SLOT_STATE[k] && _slotText(MEAL_SLOT_STATE[k])) || held[k]);
+  const map = {};
+  keep.forEach((k, i) => { const to = typeof doorListItemKey === 'function' ? doorListItemKey(base, i) : base; if (to !== k) map[k] = to; });
+  const vals = keep.map(k => MEAL_SLOT_STATE[k] || null);
+  keys.forEach(k => { if (k !== base) delete MEAL_SLOT_STATE[k]; });
+  MEAL_SLOT_STATE[base] = null;
+  keep.forEach((k, i) => { MEAL_SLOT_STATE[typeof doorListItemKey === 'function' ? doorListItemKey(base, i) : base] = vals[i]; });
+  doorRekeyItemState(map);
+  return map;
+}
+// Moves every per-box store from each old key to its new key (in one step, so two moves never overwrite each other).
+function doorRekeyItemState(map) {
+  const from = Object.keys(map || {});
+  if (!from.length) return;
+  const moveObj = o => { if (!o || typeof o !== 'object') return; const got = {}; from.forEach(k => { if (Object.prototype.hasOwnProperty.call(o, k)) { got[k] = o[k]; delete o[k]; } }); from.forEach(k => { if (k in got) o[map[k]] = got[k]; }); };
+  const moveSet = (set, f) => { if (!set || typeof set.has !== 'function') return; const got = []; from.forEach(k => f(k).forEach(([a, b]) => { if (set.has(a)) { set.delete(a); got.push(b); } })); got.forEach(x => set.add(x)); };
+  if (typeof SLOT_HELD !== 'undefined') moveObj(SLOT_HELD);
+  if (typeof SLOT_TYPED_AT_OPEN !== 'undefined') moveObj(SLOT_TYPED_AT_OPEN);
+  if (typeof SLOT_DECLARED_AT_OPEN !== 'undefined') moveObj(SLOT_DECLARED_AT_OPEN);
+  if (typeof DOOR_LINE_NOTE !== 'undefined') moveObj(DOOR_LINE_NOTE);
+  if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined') { moveObj(DOOR_PLATE_ITEM_ASKS); Object.keys(DOOR_PLATE_ITEM_ASKS).forEach(k => { if (DOOR_PLATE_ITEM_ASKS[k]) DOOR_PLATE_ITEM_ASKS[k].from = k; }); }
+  if (typeof DOOR_LINE_AUTO !== 'undefined') moveSet(DOOR_LINE_AUTO, k => [[k + '-vegan', map[k] + '-vegan'], [k + '-halal', map[k] + '-halal']]);
+  if (typeof DOOR_LINES_FOLD_OPEN !== 'undefined') moveSet(DOOR_LINES_FOLD_OPEN, k => [[k, map[k]]]);
+  if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') moveSet(SLOT_FLAGS_EXPANDED, k => [['slot:' + k, 'slot:' + map[k]]]);
 }
 function slotClear(slotId) {
   MEAL_SLOT_STATE[slotId] = null;
-  const _base = typeof doorListItemBase === 'function' ? doorListItemBase(slotId) : null;
-  if (_base) {   // F1: taking an item out moves the ones after it up
-    if (typeof DOOR_LINE_AUTO !== 'undefined') Object.keys(MEAL_SLOT_STATE).filter(k => (typeof doorListItemBase === 'function' ? doorListItemBase(k) : null) === _base).forEach(k => { DOOR_LINE_AUTO.delete(k + '-vegan'); DOOR_LINE_AUTO.delete(k + '-halal'); delete DOOR_LINE_NOTE[k]; if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[k]; });
-    doorRenumberListBox(_base);
-  }
+  // the cleared box own state only; F1: another item of the list keeps its own
   if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.delete(slotId + '-vegan'); DOOR_LINE_AUTO.delete(slotId + '-halal'); delete DOOR_LINE_NOTE[slotId]; }
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];
+  if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined') delete DOOR_PLATE_ITEM_ASKS[slotId];
   SLOT_FLAGS_EXPANDED.delete('slot:' + slotId);
+  const _base = typeof doorListItemBase === 'function' ? doorListItemBase(slotId) : null;
+  if (_base) {   // F1: taking an item out moves the ones after it up, each with its own state
+    if (typeof SLOT_TYPED_AT_OPEN !== 'undefined') delete SLOT_TYPED_AT_OPEN[slotId];
+    if (typeof SLOT_DECLARED_AT_OPEN !== 'undefined') delete SLOT_DECLARED_AT_OPEN[slotId];
+    doorRenumberListBox(_base);
+    if (typeof doorPlateItemSync === 'function') doorPlateItemSync();
+  }
   renderSlots();
   updateSlotSummary();
 }

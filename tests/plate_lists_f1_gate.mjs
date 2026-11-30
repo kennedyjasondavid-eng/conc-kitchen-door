@@ -47,7 +47,7 @@ const listDay = (items) => { const d = SAT(); d.lunch_slots.platextras = J(items
 function box() {
   const c = { console, MEAL_SLOT_STATE: {}, mcMenuEditKey: '3-SATURDAY-lunch', _doorWordsAtOpen: null,
     DOOR_ANIMAL_FAMILIES: { milk: 1, dairy: 1, eggs: 1, egg: 1, fish: 1, shellfish: 1 },
-    renderSlots() {}, updateSlotSummary() {}, SLOT_FLAGS_EXPANDED: new Set(), SLOT_HELD: {},
+    renderSlots() {}, updateSlotSummary() {}, SLOT_FLAGS_EXPANDED: new Set(), SLOT_HELD: {}, SLOT_TYPED_AT_OPEN: {}, SLOT_DECLARED_AT_OPEN: {}, DOOR_LINES_FOLD_OPEN: new Set(),
     escapeHtml: (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     _escJsAttrCall: (n, a) => n + '(' + (a || []).join(',') + ')', _escAttr: (t) => String(t), showToast: (m) => { c.TOASTS.push(m); }, TOASTS: [], ASKED: [], ANSWER: true, doorAsk: null };
   c.doorAsk = async (q) => { c.ASKED.push(q); return c.ANSWER; };
@@ -70,7 +70,7 @@ function box() {
       'doorSharedSideReasons', 'doorSharedSideApply', 'doorSharedSideOnChange',
       'doorNameHoldsWhole', 'doorPlateItemShouldAsk', 'doorPlateItemNextKey', 'doorPlateItemOnAdd', 'doorPlateItemOpenAsk', 'doorPlateItemAskHTML',
       'doorPlateItemMove', 'doorPlateItemKeep', 'doorPlateItemSaveQuestion', 'flagsToAllergenStr', 'getVegAltSlotAllergenStr',
-      'doorTypedDishUnanswered', 'doorMealsTypedUnanswered', 'doorLeadDishes', 'doorRenumberListBox', 'slotClear', 'doorAddListItem',
+      'doorTypedDishUnanswered', 'doorMealsTypedUnanswered', 'doorLeadDishes', 'doorRenumberListBox', 'doorRekeyItemState', 'slotClear', 'doorAddListItem', 'doorPlateItemSync', 'doorPlateItemAnswered', 'doorPlateItemToName',
       'doorSlotRecipesToday', 'doorItemsOffList', 'doorItemsOffListHTML'].map(fn),
     'this.S = () => MEAL_SLOT_STATE; this.ASK = () => DOOR_PLATE_ITEM_ASK;',
     'this.open = (text, slots) => { MEAL_SLOT_STATE = {}; MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; }); _restoreSlotSnapshot(JSON.parse(JSON.stringify(slots))); const w = {}; ["extras"].concat(DOOR_WORD_SLOT_IDS).forEach(id => { w[id] = _slotText(MEAL_SLOT_STATE[id]); }); _doorWordsAtOpen = { key: mcMenuEditKey, text, slots: w, lines: { veg: { text: "", slots: doorLineWordMap("veg") } } }; DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.clear(); };',
@@ -192,18 +192,85 @@ test('F1-4 the readers read each item: typed answers, A7 lead, the off-list name
   assert.deepEqual(J(c.doorItemsOffList(D.lunch_slots)), []);
 });
 
-test('F1-5 A10 merges a list item by item: two computers changing two items keep both', () => {
+// Re-pinned 2026-11-30 (F1 independent review, P2): A10 knows an item by its recipe ID, else its words, never by its place.
+test('F1-5 A10 merges a list item by item, by identity: both additions kept, both removals kept, a clash held', () => {
   const c = vm.createContext({}); vm.runInContext(PV(), c);
+  const names = r => r.day.lunch_slots.platextras === undefined ? [] : [].concat(r.day.lunch_slots.platextras).map(x => x.recipeName || x.manual);
   const base = listDay([STRIPS, BUN]);
-  const mine = J(base); mine.lunch_slots.platextras[1] = Object.assign(J(BUN), { manual: 'Brioche bun' });
-  const theirs = J(base); theirs.lunch_slots.platextras.push(J(CHEESE));
-  const r = J(c.doorMergeMenuDay3(base, mine, theirs));
-  assert.equal(r.ok, true, JSON.stringify(r.items || []));
-  assert.deepEqual(r.day.lunch_slots.platextras.map(x => x.recipeName || x.manual), ['Fajita Chicken Strips', 'Brioche bun', 'Shredded Cheese']);
-  // the same item changed on both: held, naming the box
-  const t2 = J(base); t2.lunch_slots.platextras[1] = Object.assign(J(BUN), { manual: 'Kaiser bun' });
-  const r2 = J(c.doorMergeMenuDay3(base, mine, t2));
-  assert.equal(r2.ok, false);
+  // each computer adds a different item: both are kept
+  const m1 = J(base); m1.lunch_slots.platextras.push({ manual: 'Pickles', inName: false, flags: {} });
+  const t1 = J(base); t1.lunch_slots.platextras.push(J(CHEESE));
+  const r1 = J(c.doorMergeMenuDay3(base, m1, t1));
+  assert.equal(r1.ok, true, JSON.stringify(r1.items || []));
+  assert.deepEqual(names(r1), ['Fajita Chicken Strips', 'Sesame bun', 'Shredded Cheese', 'Pickles']);
+  // one removes item 1, the other item 2: neither comes back
+  const m2 = J(base); m2.lunch_slots.platextras = [J(BUN)];
+  const t2 = J(base); t2.lunch_slots.platextras = [J(STRIPS)];
+  const r2 = J(c.doorMergeMenuDay3(base, m2, t2));
+  assert.equal(r2.ok, true);
+  assert.deepEqual(names(r2), [], 'both removals stay');
+  // a relinked item (new words) is a removal and an addition; the other side added one: all of it kept
+  const m3 = J(base); m3.lunch_slots.platextras[1] = Object.assign(J(BUN), { manual: 'Brioche bun' });
+  const t3 = J(base); t3.lunch_slots.platextras.push(J(CHEESE));
+  const r3 = J(c.doorMergeMenuDay3(base, m3, t3));
+  assert.equal(r3.ok, true);
+  assert.deepEqual(names(r3), ['Fajita Chicken Strips', 'Shredded Cheese', 'Brioche bun']);
+  // the same item (one recipe ID) changed two ways on two computers: held, naming the box
+  const m4 = J(base); m4.lunch_slots.platextras[0] = Object.assign(J(STRIPS), { flags: { hasChicken: true, hasSoy: true } });
+  const t4 = J(base); t4.lunch_slots.platextras[0] = Object.assign(J(STRIPS), { flags: { hasChicken: true, hasCorn: true } });
+  const r4 = J(c.doorMergeMenuDay3(base, m4, t4));
+  assert.equal(r4.ok, false);
+  assert.ok(r4.items.some(x => /Also on the plate/.test(x.what) || /platextras/.test(x.what)), JSON.stringify(r4.items));
+  // removed on one computer, changed on the other: held, never silently lost or brought back
+  const m5 = J(base); m5.lunch_slots.platextras = [J(BUN)];
+  const r5 = J(c.doorMergeMenuDay3(base, m5, t4));
+  assert.equal(r5.ok, false);
+});
+
+test('F1-9 a question per box: a second side asked keeps the first; Save asks each once', async () => {
+  const c = box();
+  const D = SAT();
+  c.open(D.lunch, D.lunch_slots);
+  pick(c, 'xtra', { manual: 'Sesame bun', flags: { hasGluten: true } });
+  pick(c, 'vegside', { manual: 'Pickled Onions', flags: {} });
+  assert.match(c.doorPlateItemAskHTML('xtra'), /Sesame bun/, 'the first question stays under its box');
+  assert.match(c.doorPlateItemAskHTML('vegside'), /Pickled Onions/);
+  c.ANSWER = true;
+  assert.equal(await c.doorPlateItemSaveQuestion(), true);
+  assert.equal(c.ASKED.length, 2, 'each asked once');
+  assert.deepEqual(['platextras_2', 'platextras_3'].map(k => c.S()[k] && c.S()[k].manual).sort(), ['Pickled Onions', 'Sesame bun']);
+  assert.equal(c.ASK(), null);
+  // answering one under its box leaves the other open
+  const d = box(); d.open(D.lunch, D.lunch_slots);
+  pick(d, 'xtra', { manual: 'Sesame bun', flags: {} }); pick(d, 'vegside', { manual: 'Pickled Onions', flags: {} });
+  d.doorPlateItemKeep('xtra');
+  assert.equal(d.doorPlateItemAskHTML('xtra'), '');
+  assert.match(d.doorPlateItemAskHTML('vegside'), /Pickled Onions/);
+});
+
+test('F1-10 taking an item out keeps every other item own state, re-keyed to its new place', () => {
+  const c = box();
+  const D = listDay();
+  c.open(D.lunch, D.lunch_slots);
+  vm.runInContext('SLOT_HELD = { platextras_3: { typed: "Shredded Ch" } }; SLOT_TYPED_AT_OPEN = { platextras_2: "Sesame bun", platextras_3: "Shredded Cheese" }; SLOT_DECLARED_AT_OPEN = {}; DOOR_LINE_AUTO.add("platextras_3-vegan"); DOOR_LINE_NOTE.platextras_3 = { dish: "Shredded Cheese", set: { vegan: "names dairy" }, kept: {} };', c);
+  c.slotClear('platextras_2');
+  const st = J(vm.runInContext('({ held: SLOT_HELD, typed: SLOT_TYPED_AT_OPEN, auto: [...DOOR_LINE_AUTO], note: Object.keys(DOOR_LINE_NOTE) })', c));
+  assert.equal(c.S().platextras_2.manual, 'Shredded Cheese');
+  assert.deepEqual(st.held, { platextras_2: { typed: 'Shredded Ch' } }, 'held words moved with their item');
+  assert.deepEqual(st.typed, { platextras_2: 'Shredded Cheese' }, 'the words it opened with moved too');
+  assert.deepEqual(st.auto, ['platextras_2-vegan'], 'its #314 default moved, not cleared');
+  assert.deepEqual(st.note, ['platextras_2']);
+});
+
+test('F1-11 an item past a gap is never hidden: every key is read, and a list with an empty item opens numbered', () => {
+  const c = vm.createContext({}); vm.runInContext(PV(), c);
+  assert.deepEqual(J(c.doorIdsFor({ platextras: STRIPS, platextras_3: CHEESE }, ['platextras'])), ['platextras', 'platextras_3']);
+  const e = box();
+  const D = listDay([STRIPS, { manual: '', flags: {} }, CHEESE]);
+  e.open(D.lunch, D.lunch_slots);
+  assert.equal(e.S().platextras_2.manual, 'Shredded Cheese', 'the item after the empty one opens as item 2');
+  const snap = J(e._buildSlotSnapshot());
+  assert.deepEqual(snap.platextras.map(x => x.recipeName || x.manual), ['Fajita Chicken Strips', 'Shredded Cheese'], 'nothing dropped at Save');
 });
 
 // ── the plating sheet ──────────────────────────────────────────────────────────────────────────────────────────────────

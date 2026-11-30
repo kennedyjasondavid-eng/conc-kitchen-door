@@ -49,7 +49,9 @@ function box() {
     line('var DOOR_PLATE_ITEM_ASK'), line('const DOOR_PLATE_ITEM_TO_NAME'),
     // Re-pinned 2026-11-30 (plate final-state F1, v31-standard.169): the one-item refusal is gone; the list helpers are loaded.
     ...['doorListBoxIds', 'doorSlotIsList', 'doorListBoxItems', 'doorListItemKey', 'doorListItemBase', 'doorBaseSlotId', 'doorSlotsFlat',
-      'doorIdsFor', 'doorSlotsAt', 'doorBoxItems', 'doorSlotsCollapse', 'doorPlateItemNextKey'].map(fn),
+      'doorIdsFor', 'doorSlotsAt', 'doorBoxItems', 'doorSlotsCollapse', 'doorPlateItemNextKey',
+      // and (F1 review fold) a question per box
+      'doorPlateItemSync', 'doorPlateItemAnswered'].map(fn),
     ...['_slotText', 'doorWordPieces', 'doorFindDishRun', 'doorKeepMenuWords', 'doorKeepLineWords', 'doorEditedMealName', 'buildMealName',
       'buildSides', 'doorLinePieces', 'doorLineHasOwnSides', 'doorJoinLine', 'buildVegAlt', 'buildHalalLine', 'buildUnionFlags',
       '_unionPieceFlags', 'buildVegAltFlags', 'buildHalalAltFlags', '_buildSlotSnapshot', 'doorSlotsMatchText',

@@ -77,22 +77,31 @@ EXPO (identity shadow, menu hash, menu review). CODEX's readers follow in their 
   save, the Save-ask snapshot, What changes, Rex's import (plate check, kept model, known links, a kept list stays a list),
   `doorPlateBoxFor` / `doorMainKeepsMealTicks`, and the plating sheet line. The stale-slots guard reads only word boxes,
   unchanged. A linked item whose recipe left today's list is named on the meal in red (`doorItemsOffList`).
+- **Independent review (SHIP WITH FIXES), folded:** P2, A10 knew list items by their place, so two computers adding
+  different items held a clash and lost one, and a removed item came back; items are now known by recipe ID, else words
+  (`doorMergeListBox`): additions on both sides are a union, a removal stays, an item removed on one side and changed on
+  the other is held. P2, only one plate-item question could be open, so a second side typed dropped the first; each box
+  keeps its own (`DOOR_PLATE_ITEM_ASKS`, `doorPlateItemSync`), its buttons name their box, and Save asks each once. P2, a
+  browser gate for the item boxes. P3, taking out one item kept no other item's held words, #314 defaults or open words:
+  they move with their item (`doorRekeyItemState`); `doorIdsFor` reads every item key past a gap, and a list opens
+  numbered with nothing between (`_restoreSlotSnapshot`).
 - **Sandboxed gates:** every call to the new helpers outside the core is `typeof`-guarded with the old reading as its
   fallback, so the gates that load single functions run unchanged.
 - **Published output byte-identical:** every published meal's plating data, vegan and halal line pieces and section
   CONTAINS lines (84 meals, the published residents, CODEX's feed) hash the same on this build and `main` `823800d`; the
   menu and routing builders are untouched.
-- **Gate:** `tests/plate_lists_f1_gate.mjs` (8, red 8/8 on `main` `823800d`): the store and every published meal folding
+- **Gates:** `tests/plate_lists_f1_gate.mjs` (11, red on `main` `823800d`) and browser `tests/browser/plate_lists_f1.mjs`
+  (19 at 1280 and 390 px, in CI; stops at its first checks on `main`: + Add another item, a question per box, taking out a
+  middle item, an empty added box no change, Save and reopen): the store and every published meal folding
   back to itself, two and three items each asked with their line versions and saved as a list, allergens on every plate,
   the readers, A10 item by item, the plating sheet and label check, every published meal plating and saving as it was,
   Rex. Re-pinned with dated notes: `plate_list_guard_f1a_gate` (its listed meal is now an unreadable shape; a readable list
-  is no longer refused), `plate_items_p1_gate` P1-5c (a second item goes to the list). Suite: 1354 of 1356 pass, 1
+  is no longer refused), `plate_items_p1_gate` P1-5c (a second item goes to the list). Suite: 1357 of 1359 pass, 1
   skipped; the one failure (`recipe_changed_badge_gate`, reads the sibling CODEX clone) fails the same on `main`. 18
   browser gates that open, edit, sort, merge and plate meals pass (Playwright, headless): plate_cards_s4b,
   menu_edit_no_silent_change, line_words_kept, a3a, a3b, a4, save_questions_s5c, typed_dish_s3, editor_dirty_draft,
   what_changes_s5b, readable_themes, menu_words_kept_s4a, plate_summary_s2b, rex_week_moves_d1, rex_import_polish_d5,
-  save_in_view_s5a, library_recipe_lookup_boundary, plain_plate_options. The new item boxes are not driven in a browser
-  gate yet.
+  save_in_view_s5a, library_recipe_lookup_boundary, plain_plate_options. All pass again after the review fold.
 
 ## Recent (2026-11-30) — a meal holding a list from a newer DOOR is left alone (plate final-state F1a, `v31-standard.168`)
 HOUSE plate final-state plan `conc-kitchen-house/docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md` §5 F1a (status owner §0;
