@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.167';
+const DOOR_APP_VERSION = 'v31-standard.168';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -11894,6 +11894,38 @@ function buildRoutingByMealJSON() {
 }
 
 /* DOOR_TESTABLE_CORE_START publish-validation */
+// F1a (HOUSE plate final-state plan, conc-kitchen-house docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md): from F1 on, the
+// list boxes (Also on the plate, and the vegan and halal also-gets boxes) hold a list of items, an array or { items: [...] }.
+// This page reads each box as one item, so it would save the list away. A meal holding a list is left alone here: Edit
+// Menu does not open it, and no writer rebuilds its boxes. Reading and plating carry on, with a red note on the sheet.
+// Functions, not consts, so a writer that runs while the page is still loading never meets them unset.
+function doorListBoxIds() { return ['platextras', 'vegextras', 'halalextras']; }
+function doorNewerMealCopy() { return 'This meal was changed by a newer DOOR. Reload to edit it.'; }
+function doorSlotIsList(v) { return Array.isArray(v) || !!(v && typeof v === 'object' && Array.isArray(v.items)); }
+function doorMealHasListBox(slots) {
+  if (!slots || typeof slots !== 'object' || Array.isArray(slots)) return false;
+  return doorListBoxIds().some(id => doorSlotIsList(slots[id]));
+}
+// A day (or a meal copy in doorMealCopy shape, period '') holding a list in that meal.
+function doorDayMealHasList(day, period) {
+  return !!(day && typeof day === 'object') && doorMealHasListBox(day[(period || '') + '_slots']);
+}
+// The items of a list box, read as plain item records (a single record is a list of one). For readers only.
+function doorListBoxItems(v) {
+  if (Array.isArray(v)) return v.filter(x => x && typeof x === 'object');
+  if (v && typeof v === 'object' && Array.isArray(v.items)) return v.items.filter(x => x && typeof x === 'object');
+  return v && typeof v === 'object' ? [v] : [];
+}
+// A writer asks before it changes a meal: pairs is a list of [day, period] (a meal copy with period ''). True means
+// refused: the toast says so and nothing is written.
+function doorRefuseNewerMeal(pairs, what) {
+  const hit = (pairs || []).some(p => p && doorDayMealHasList(p[0], p[1]));
+  if (!hit) return false;
+  const msg = doorNewerMealCopy();
+  if (typeof console !== 'undefined') console.warn('[DOOR] F1a: ' + (what || 'a writer') + ' left a meal alone: it holds a list from a newer DOOR');
+  if (typeof showToast === 'function') showToast(msg);
+  return true;
+}
 // C4 (HOUSE walkthrough fix plan §5 C4; Jason 2026-11-29): one status shape across HOUSE. A change reads "Saved on
 // this computer" until it reaches the kitchen, then "In the kitchen hh:mm", or "Not sent: why". DOOR keeps its own
 // verbs (Save, Send to kitchen, Generate). Every send status line reads its words here.
@@ -12493,6 +12525,13 @@ function doorMergeMenuDay3(base, mine, theirs) {
   DOOR_MEAL_PERIODS.forEach(p => {
     const pick = d => Object.fromEntries(Object.keys(d).filter(k => doorMealPeriodOf(k) === p).map(k => [k, d[k]]));
     const b = pick(base), m = pick(mine), t = pick(theirs);
+    // F1a: a meal holding a list from a newer DOOR is never merged box by box here: the kitchen copy stays, whole. Only
+    // a list this computer holds over a kitchen meal nobody changed since the base is kept, as it is.
+    const listed = x => doorMealHasListBox(x[p + '_slots']);
+    if (listed(b) || listed(m) || listed(t)) {
+      const v = (!listed(t) && !listed(b) && doorMergeSame(t, b)) ? m : t;
+      put(clean, doorCloneJSON(v)); put(preferMine, doorCloneJSON(v)); put(preferTheirs, doorCloneJSON(v)); return;
+    }
     if (doorMergeSame(m, b) || doorMergeSame(m, t)) { put(clean, doorCloneJSON(t)); put(preferMine, doorCloneJSON(t)); put(preferTheirs, doorCloneJSON(t)); return; }
     if (doorMergeSame(t, b)) { put(clean, doorCloneJSON(m)); put(preferMine, doorCloneJSON(m)); put(preferTheirs, doorCloneJSON(m)); return; }
     const r = doorMergeMeal3(p, base, mine, theirs);
@@ -17693,6 +17732,7 @@ function doorSortList(menu) {
   ['1', '2', '3', '4'].forEach(wk => DAYS.forEach(day => ['lunch', 'dinner'].forEach(period => {
     const d = (m[wk] || {})[day];
     if (!d || !d[period]) return;
+    if (typeof doorDayMealHasList === 'function' && doorDayMealHasList(d, period)) return;   // F1a: a newer DOOR sorts it
     const r = doorSortMeal(d, period);
     if (r && (r.held.length || r.plate.length)) out.push(Object.assign({ week: wk, day, period, name: d[period] }, r));
   })));
@@ -17711,6 +17751,7 @@ function doorSortWrite(week, day, period, apply, what) {
   const dayData = (getMenuData()[String(week)] || {})[day] || {};
   const stored = dayData[period + '_slots'];
   if (!stored || typeof stored !== 'object') return false;
+  if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[dayData, period]], 'Sort the allergens')) return false;   // F1a
   const overlay = loadMenuBaseOverlay();
   const before = doorMealCopy(doorStoredMenuDay(overlay, week, day), period);
   if (!overlay[week]) overlay[week] = {};
@@ -18487,6 +18528,7 @@ async function makeSwapPermanentFromBanner(swapKey) {
   if (!overlay[String(week)]) overlay[String(week)] = {};
   if (!overlay[String(week)][dayName]) overlay[String(week)][dayName] = {};
   const whole = doorSwapWholeMeal(sw);
+  if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[doorStoredMenuDay(overlay, week, dayName), period], [whole, '']], 'Make Permanent')) return false;   // F1a
   if (whole) {
     // A rotation meal moved by Swap Slots (2026-11-04): written whole, every part of its own.
     doorWriteMealCopy(overlay[String(week)][dayName], period, whole);
@@ -18784,6 +18826,11 @@ function exitSlotSwapMode() {
 
 function executeSlotSwap(a, b) {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
+  if (typeof doorRefuseNewerMeal === 'function') {   // F1a: neither half is copied while it holds a list from a newer DOOR
+    const _md = s => ((getMenuData() || {})[String(s.week)] || {})[s.day];
+    const _sw = s => { const e = (typeof mealSwaps !== 'undefined' && mealSwaps) ? mealSwaps[s.week + '-' + s.day + '-' + s.period] : null; return e && e.meal ? e.meal : null; };
+    if (doorRefuseNewerMeal([[_md(a), a.period], [_md(b), b.period], [_sw(a), ''], [_sw(b), '']], 'Swap two meals')) return false;
+  }
   // Get data for both slots (respecting any existing custom swaps)
   function getSlotData(s) {
     const key = s.week+'-'+s.day+'-'+s.period;
@@ -19912,6 +19959,10 @@ function doorDeriveLineVersions(sides, lineSides, same) {
 }
 function doorRexBuildMeal(plan, door, ans, ctx) {
   const c = ctx || {}, a = ans || {}, p = plan.period, D = door || {};
+  // F1a: a meal holding a list from a newer DOOR is not rebuilt: nothing to write, marked so Save leaves it alone.
+  if (typeof doorDayMealHasList === 'function' && doorDayMealHasList(D, p)) {
+    return { newerList: true, text: D[p] || '', veg: D[p + '_veg'] || '', fields: {}, flags: Object.assign({}, D[p + '_flags'] || {}), slots: D[p + '_slots'] };
+  }
   const reg = plan.lines.reg, veg = plan.lines.veg;
   const text = reg.merged.join(', ');
   const vegText = veg.merged.join(', ');
@@ -21992,6 +22043,7 @@ function doorRexKeptFor(m, root, ctx) {
     const p = m.period, door = (((getMenuData() || {})[String(m.week)] || {})[m.day]) || {};
     const ans = doorRexKeptAnswers(m, root);
     const built = doorRexBuildMeal(m, doorRexBuildDay(m), ans, ctx);
+    if (built.newerList) return '<div class="rex-kept-body" style="margin-top:6px;font-size:12px;color:var(--red-text, #b91c1c);">' + escapeHtml(doorNewerMealCopy()) + ' Save leaves this meal as it is.</div>';   // F1a
     const bf = built.fields || {};
     const texts = { before: { reg: door[p] || '', veg: door[p + '_veg'] || '' }, after: { reg: bf[p] != null ? bf[p] : (door[p] || ''), veg: bf[p + '_veg'] != null ? bf[p + '_veg'] : (door[p + '_veg'] || '') } };
     const model = doorRexKeptModel(door[p + '_slots'] || {}, built.slots || {}, door[p + '_flags'] || {}, built.flags || {}, texts);
@@ -22268,7 +22320,7 @@ async function doorSaveRexWeek() {
   const overlay = loadMenuBaseOverlay();
   const swaps = loadMealSwaps();
   const remembered = loadRexWeekAnswers();
-  const done = { rotation: [], week: [], keep: [] };
+  const done = { rotation: [], week: [], keep: [], newer: [] };
   let overlayChanged = false, swapsChanged = false;
   // D1: a moved meal is copied whole from the day it came from, read before any meal of the week is written.
   const moved = {};
@@ -22287,6 +22339,8 @@ async function doorSaveRexWeek() {
     [memKey, m.key].forEach(k => { if (remembered[k] && remembered[k].answer === 'keep') remembered[k] = { answer: 'cleared', at: new Date().toISOString(), by: getOperatorName() || '' }; });
     const w = String(m.week), day = m.day, p = m.period;
     const built = doorRexBuildMeal(m, doorRexBuildDay(m, menu), a, ctx);
+    // F1a: the meal (or the one it moves from) holds a list from a newer DOOR, or its day here does: left as it is.
+    if (built.newerList || (typeof doorDayMealHasList === 'function' && doorDayMealHasList(((menu[w] || {})[day]) || {}, p))) { done.newer.push(m); return; }
     // The whole moved dish with Rex's words over it (its plates, halal and no-pork lines travel with it).
     const whole = moved[m.key] ? doorRexMovedMeal(moved[m.key], p, built) : null;
     if (choice === 'week' && m.date && p !== 'breakfast') {
@@ -22329,7 +22383,8 @@ async function doorSaveRexWeek() {
   _rexReview = null;
   if (typeof renderMenuConfig === 'function') renderMenuConfig();
   if (typeof renderTodayMealContext === 'function') renderTodayMealContext();
-  showToast(n ? 'Saved ' + n + ' meal' + (n === 1 ? '' : 's') + ' from Rex’s sheet — sending to the kitchen' : 'Nothing changed — DOOR’s answers are kept');
+  showToast((n ? 'Saved ' + n + ' meal' + (n === 1 ? '' : 's') + ' from Rex’s sheet — sending to the kitchen' : 'Nothing changed — DOOR’s answers are kept') +
+    (done.newer.length ? '. ' + done.newer.length + ' meal' + (done.newer.length === 1 ? ' was' : 's were') + ' left as they are: changed by a newer DOOR. Reload to change them.' : ''));
   if (n) publishAndSync('Rex’s week sheet');
   return true;
 }
@@ -23270,16 +23325,16 @@ const DOOR_LINE_EXTRAS = { vegan: 'vegextras', halal: 'halalextras' };
 function doorLinePieces(slots, line, ids) {
   const out = [];
   if (!slots || typeof slots !== 'object') return out;
-  (ids || ['veganalt'].concat(DOOR_LINE_SIDE_IDS)).forEach(id => {
-    const s = slots[id];
+  // F1a: a list from a newer DOOR is read item by item, so its allergens reach the plate (never written back here).
+  const each = (s, fn) => { if (typeof doorSlotIsList === 'function' && doorSlotIsList(s)) doorListBoxItems(s).forEach(fn); else fn(s); };
+  (ids || ['veganalt'].concat(DOOR_LINE_SIDE_IDS)).forEach(id => each(slots[id], s => {
     if (!s) return;
     const v = DOOR_LINE_SIDE_IDS.indexOf(id) >= 0 && s.lines && s.lines[line];
     if (v && v.mode === 'none') return;
     if (v && v.mode === 'swap' && (v.recipeName || v.manual)) { out.push(v); return; }
     if (s.recipeName || s.manual) out.push(s);
-  });
-  const ex = slots[DOOR_LINE_EXTRAS[line]];
-  if (ex && (ex.recipeName || ex.manual)) out.push(ex);
+  }));
+  each(slots[DOOR_LINE_EXTRAS[line]], ex => { if (ex && (ex.recipeName || ex.manual)) out.push(ex); });
   return out;
 }
 function doorLineHasOwnSides(slots, line) {
@@ -24872,6 +24927,8 @@ function doorJustOnNextTurn() {
   if (typeof updateSlotSummary === 'function') updateSlotSummary();
 }
 async function doorSaveJustOn(name, veg, flags) {
+  { const _k = String(mcMenuEditKey || '').split('-'); const _d = ((getMenuData() || {})[String(_k[0])] || {})[_k[1]];
+    if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[_d, _k[2]]], 'Just on')) return false; }   // F1a
   let t = doorJustOnTarget(mcMenuEditKey);
   if (t.refused) { showToast('Not saved: ' + t.refused, 'error'); if (typeof doorSetSaveStatus === 'function') doorSetSaveStatus('Not saved: ' + t.refused, true); return false; }
   // A7: a dish whose first step day has passed is asked about once: Save anyway, the next turn, or go back. A board
@@ -25219,6 +25276,9 @@ function doorSlotHeldQuestion(id, h) {
 async function saveMenuEdit() {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   if (!mcMenuEditKey) return;
+  // F1a: a list that reached this meal while it was open (a sync) is not saved over.
+  { const _k = mcMenuEditKey.split('-'); const _d = ((getMenuData() || {})[String(_k[0])] || {})[_k[1]];
+    if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[_d, _k[2]]], 'Edit Menu save')) return false; }
   // A reopened editor can have the same service key but a different draft.
   const editSession = typeof _doorMenuDraftBaseline !== 'undefined' ? _doorMenuDraftBaseline : null;
   if (!guardStandardMenuWrite('Edit Menu')) return;
@@ -25555,6 +25615,7 @@ function doorRepairMealTicks(repair) {
   if (!guardStandardMenuWrite('Edit Menu')) return;
   const parts = mcMenuEditKey.split('-');
   const week = parts[0], day = parts[1], period = parts[2];
+  if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[(getMenuData()[String(week)] || {})[day], period]], 'the label repair')) return false;   // F1a
   const overlay = loadMenuBaseOverlay();
   const before = doorMealCopy(doorStoredMenuDay(overlay, week, day), period);
   if (!overlay[week]) overlay[week] = {};
@@ -25600,6 +25661,7 @@ function doorWriteAnswersOnly(ids) {
   const week = parts[0], day = parts[1], period = parts[2];
   const dayData = (getMenuData()[String(week)] || {})[day] || {};
   const stored = dayData[period + '_slots'];
+  if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[dayData, period]], 'the answers save')) return false;   // F1a
   if (!stored || typeof stored !== 'object' || !ids.every(id => stored[id] && !stored[id].recipeName && String(stored[id].manual || '').trim() === String(MEAL_SLOT_STATE[id].manual).trim())) return null;
   const overlay = loadMenuBaseOverlay();
   const before = doorMealCopy(doorStoredMenuDay(overlay, week, day), period);
@@ -25625,6 +25687,7 @@ function doorWriteAnswersOnly(ids) {
 // S2b (Edit Menu redesign): what Save writes for the open meal, in one place, so the plate summary reads the meal exactly
 // as Save will write it.
 function doorWriteEditorMeal(target, period, name, veg, flags) {
+  if (typeof doorDayMealHasList === 'function' && doorDayMealHasList(target, period)) return target;   // F1a backstop: never rebuilt here
   target[period]              = name;
   target[period + '_veg']     = veg;
   const _halalLine = (typeof doorEditedHalalLine === 'function') ? doorEditedHalalLine() : null;   // 2026-11-20: kept words. W3b: the own sides of the halal line, as a full line the plating sheet uses whole
@@ -25810,6 +25873,8 @@ async function revertMenuEdit() {
   if (!ok || mcMenuEditKey !== editKey) return;
   // Read again: the question waited for an answer and a menu sync may have written meanwhile.
   const overlay = loadMenuBaseOverlay();
+  const _kept = doorSavedOriginal(overlay, week, day, period);
+  if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[doorStoredMenuDay(overlay, week, day), period], [_kept && _kept.meal, '']], 'Put back the first version')) return;   // F1a
   const done = doorRestoreMealOriginal(overlay, week, day, period);
   if (done) saveMenuBaseOverlay(overlay);
   if (existing) {
@@ -25880,6 +25945,7 @@ async function undoLastSave() {
   if (!overlay[wk]) overlay[wk] = {};
   if (!overlay[wk][day]) overlay[wk][day] = {};
   const node = overlay[wk][day];
+  if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[doorStoredMenuDay(overlay, week, day), period], [e.before, '']], 'Undo the last save')) return false;   // F1a
   doorWriteMealCopy(node, period, e.before);
   if (e.type === 'revert' && e.original) node[period + '_original'] = e.original;   // a put-back undone keeps its copy again
   else {
@@ -26095,6 +26161,8 @@ function openMenuEdit(week, day, period) {
   if (typeof doorMenuDraftIsDirty === 'function' && doorMenuDraftIsDirty()) { doorMenuDraftLeave(() => openMenuEdit(week, day, period)); return; }
   const wkData = getMenuData()[String(week)];
   const dayData = (wkData && wkData[day]) || {};
+  // F1a: a meal holding a list from a newer DOOR does not open here (this page would save the list away).
+  if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[dayData, period]], 'Edit Menu')) return false;
   const existing = getMenuEdit(week, day, period);
 
   mcMenuEditKey = week + '-' + day + '-' + period;
@@ -26375,6 +26443,7 @@ async function revertLastChange() {
     if (!overlay[wk]) overlay[wk] = {};
     if (!overlay[wk][last.day]) overlay[wk][last.day] = {};
     const node = overlay[wk][last.day];
+    if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[doorStoredMenuDay(overlay, last.week, last.day), last.period], [last.before, '']], 'Undo Last')) return;   // F1a
     doorWriteMealCopy(node, last.period, last.before);
     if (last.type === 'revert' && last.original) node[last.period + '_original'] = last.original;   // a put-back undone keeps its copy again
     else {
@@ -29879,6 +29948,7 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
     regCount, halalCount, veganCount, diabCount, ctx, sortR, regularNotes, dated,
     plateItems: typeof doorPlateItemsLine === 'function' ? doorPlateItemsLine(dayData, period) : ''
   };
+  { const _nm = typeof doorNewerMealPlatingLine === 'function' ? doorNewerMealPlatingLine(dayData, period) : ''; if (_nm) pd.newerMeal = _nm; }   // F1a
   // U3 S1: each resident breakfast note, checked against the plate they are seated on (breakfast only; display only).
   if (period === 'breakfast' && typeof doorPlatingBreakfastNotes === 'function') pd.breakfastNotes = doorPlatingBreakfastNotes(pd);
   return pd;
@@ -29922,8 +29992,15 @@ function doorPlatingNoteCellHTML(notes, bf) {
 // P1 (plate-items plan): the items Also on the plate, as one line under the meal (empty when there are none).
 function doorPlateItemsLine(dayData, period) {
   const s = dayData && dayData[period + '_slots'] && dayData[period + '_slots'].platextras;
-  const t = s ? String(s.displayText || s.manual || s.recipeName || '').trim() : '';
+  // F1a: a list from a newer DOOR is read item by item (a single record is a list of one), so no item is dropped.
+  const items = typeof doorListBoxItems === 'function' ? doorListBoxItems(s) : (s ? [s] : []);
+  const t = items.map(x => String(x.displayText || x.manual || x.recipeName || '').trim()).filter(Boolean).join(', ');
   return t ? 'Also on the plate: ' + t : '';
+}
+// F1a: the red line a plating sheet prints for a meal holding a list from a newer DOOR (empty otherwise).
+function doorNewerMealPlatingLine(dayData, period) {
+  if (typeof doorDayMealHasList !== 'function' || !doorDayMealHasList(dayData, period)) return '';
+  return 'Check this meal in a newer DOOR: it holds a list of plate items this page was not built for. Reload DOOR before service.';
 }
 function doorDatedMealLine(dated) {
   if (!dated) return '';
@@ -30117,6 +30194,7 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
   addMerged(mealName, F.stdB, 'FCE4D6', B.thin, 16);
   if (pd.dated) addMerged(doorDatedMealLine(pd.dated), F.stdB, 'FFF2CC', B.thin, 14);
   if (pd.plateItems) addMerged(pd.plateItems, F.stdB, 'FCE4D6', B.thin, 14);   // P1
+  if (pd.newerMeal) addMerged(pd.newerMeal, F.redB, 'FEE2E2', B.thin, 28);   // F1a
   addMerged('CONTAINS: '+(allergenStr||'\u2014'), F.redB, 'FCE4D6', B.thin, 14);
 
   // Stats
@@ -30854,6 +30932,7 @@ function buildPlatingHtml(pd, isTest) {
   h += `<tr><td colspan="3" class="ps-meal">${escapeHtml(mealName)}</td></tr>`;
   if (pd.dated) h += `<tr><td colspan="3" class="ps-meal ps-dated" style="background:#FFF2CC;">${escapeHtml(doorDatedMealLine(pd.dated))}</td></tr>`;
   if (pd.plateItems) h += `<tr><td colspan="3" class="ps-meal ps-plate-items">${escapeHtml(pd.plateItems)}</td></tr>`;   // P1
+  if (pd.newerMeal) h += `<tr><td colspan="3" class="ps-meal ps-allergen-unknown ps-newer-meal">${escapeHtml(pd.newerMeal)}</td></tr>`;   // F1a
   h += `<tr><td colspan="3" class="ps-allergen">CONTAINS: ${escapeHtml(allergenStr||'—')}</td></tr>`;
   h += `<tr><td></td><td class="ps-total">Total Meals</td><td class="ps-total-val">${REGISTRY_LIST.length}</td></tr>`;
   h += `<tr><td></td><td class="ps-total">Standard Meal</td><td class="ps-total-val">${regCount}</td></tr>`;
