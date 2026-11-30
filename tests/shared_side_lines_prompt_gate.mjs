@@ -93,7 +93,9 @@ test('SL-5 a vegan or halal version a person chose is never overwritten; a defau
 test('SL-6 opening a meal sets nothing: only a changed dish reaches the default', () => {
   const callers = [...html.matchAll(/function (\w+)\([^)]*\)\s*\{/g)].map(m => m[1])
     .filter(name => name !== 'doorSharedSideOnChange' && fn(name).includes('doorSharedSideOnChange('));
-  assert.deepEqual(callers.sort(), ['slotAutoSave', 'slotSelect']);
+  // Re-pinned 2026-11-30 (plate-items P1 review fold): the dropdown New dish row (slotSaveManual) takes the same defaults; it
+  // runs only on a person entering a dish, never on opening a meal.
+  assert.deepEqual(callers.sort(), ['slotAutoSave', 'slotSaveManual', 'slotSelect']);
   const open = fn('openMenuEdit');
   assert.ok(!/doorSharedSide(Apply|OnChange)\(/.test(open), 'openMenuEdit never sets a line version');
   assert.match(open, /DOOR_LINE_AUTO\.clear\(\)/, 'a meal opens with no defaults and no notes left over');

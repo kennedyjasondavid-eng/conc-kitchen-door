@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.166';
+const DOOR_APP_VERSION = 'v31-standard.167';
 const DOOR_BUILD_DATE = '2026-11-29';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -5499,6 +5499,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorResolveHeldDay: true,
   slotKeepOldWords: true,
   doorOpenLineChoice: true,   // 2026-11-30: open the vegan and halal choice under a shared side
+  doorPlateItemKeep: true,    // P1 plate items: part of the dish (keep the words)
+  doorPlateItemToName: true,  // P1 plate items: add it to the name
   slotLabelRead: true,
   doorSortTidy: true,
   doorSortMove: true,
@@ -16602,7 +16604,8 @@ function renderMenuConfig() {
       td.style.cssText = `padding:8px 6px;border-bottom:1px solid var(--border);vertical-align:top;cursor:pointer;min-width:120px;${specialBg}`;
       if (nextSpecial) td.style.outline = '1.5px solid #6ee7b7';
       const changedToday = typeof doorChangedToday === 'function' ? doorChangedToday(mcWeek, dayName, period) : '';
-      td.innerHTML = `<div style="font-size:12px;font-weight:500;margin-bottom:3px;line-height:1.3;">${escapeHtml(mealName)}</div>
+      const _plateItems = !swap && typeof doorPlateItemsLine === 'function' ? doorPlateItemsLine(dayData, period) : '';   // P1
+      td.innerHTML = `<div style="font-size:12px;font-weight:500;margin-bottom:3px;line-height:1.3;">${escapeHtml(mealName)}</div>${_plateItems ? '<div class="mc-plate-items" style="font-size:10px;color:var(--muted);margin:-2px 0 3px;">' + escapeHtml(_plateItems) + '</div>' : ''}
         <div style="font-size:10px;color:var(--muted);margin-bottom:4px;">${escapeHtml(mealVeg)}</div>
         <div>${flagBadges}${swapBadge}${editBadge}${softAltBadge}${specialBadge}</div>${specialNote}${changedToday ? '<div class="mc-changed-today" style="font-size:10px;color:var(--info-ink, #1d4ed8);margin-top:2px;">' + escapeHtml(changedToday) + '</div>' : ''}`;
       td.onclick = () => handleMealCellClick(mcWeek, dayName, period);
@@ -17532,10 +17535,10 @@ function doorPlatesLabelUnchecked(dayData, period, dated, byText) {
   };
   const at = ids => ids.map(id => slots[id]);
   const plates = {
-    regular: pick(at(['extras', 'main', 'starch', 'vegside', 'xtra'])),
+    regular: pick(at(['extras', 'main', 'starch', 'vegside', 'xtra', 'platextras'])),
     vegan: pick(doorLinePieces(slots, 'vegan')),
-    halal: pick(doorLinePieces(slots, 'halal', ['mainalt', 'starch', 'vegside', 'xtra'])),
-    nopork: pick(at(['noporkalt', 'starch', 'vegside', 'xtra']))
+    halal: pick(doorLinePieces(slots, 'halal', ['mainalt', 'starch', 'vegside', 'xtra', 'platextras'])),
+    nopork: pick(at(['noporkalt', 'starch', 'vegside', 'xtra', 'platextras']))
   };
   Object.keys(byText || {}).forEach(k => { if (plates[k]) (byText[k] || []).forEach(d => add(plates[k], d, null)); });
   // Call 3: the alternative plates. A plate the kitchen names is read from its own text (by exact recipe name, as a
@@ -17586,7 +17589,7 @@ function doorTypedDishUnanswered(state, slotId) {
   return !(typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).some(d => !d.mealLevel && f[d.key] === true && moved.indexOf(d.key) < 0);
 }
 // The slot boxes that are dishes (not the Event Name).
-const DOOR_TYPED_DISH_IDS = ['main', 'mainalt', 'noporkalt', 'veganalt', 'starch', 'vegside', 'xtra', 'vegextras', 'halalextras'];
+const DOOR_TYPED_DISH_IDS = ['main', 'mainalt', 'noporkalt', 'veganalt', 'starch', 'vegside', 'xtra', 'vegextras', 'halalextras', 'platextras'];
 // The typed dishes not answered on the menu: every meal, for the Menu Config list (one sitting).
 function doorMealsTypedUnanswered(menu) {
   const out = [];
@@ -17636,7 +17639,7 @@ function doorSyncAllergenTodo() {
 // with the dish DOOR can read as its owner, and a lead (Jason or a named lead, as for the allergen rules) sorts it: move
 // it to that dish, keep it on this dish, or take it off the plate. Meal marks (Spicy, Carb-swap, Halal-certified meat,
 // Processed Meat) are never asked about. The list goes once it is empty.
-const DOOR_SORT_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras'];
+const DOOR_SORT_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras', 'platextras'];
 // What a box names: its words as DOOR reads a dish name, and its CODEX recipe when the label is checked.
 function doorSortBoxNames(s) {
   const name = String((s && (s.displayText || s.recipeName || s.manual)) || '').trim();
@@ -19734,6 +19737,10 @@ function doorPlanRexWeek(rex, doorWeek, ctx) {
           // never starts on Clear; a meat it names that the new main does not is said in amber.
           plan.plateCheck.push({ alt: k, text: t, clear: odd.length > 0 && k !== 'anaphAlt', meats: odd });
         });
+        // P1 review fold: an item Also on the plate was chosen for the old main, so it is asked about too (Keep by default).
+        const _pe = (D[period + '_slots'] || {}).platextras;
+        const _peText = _pe ? String(_pe.displayText || _pe.manual || _pe.recipeName || '').trim() : '';
+        if (_peText) plan.plateCheck.push({ alt: 'platextras', text: _peText, clear: false, meats: [] });
       }
       // Allergens: added from the new dishes, offered for removal when only a dish that left named them.
       const recipeOf = (piece, role) => doorRexRecipeFor(piece, c.recipes, c.accept ? r => c.accept(role, r) : null, c.known);
@@ -19980,6 +19987,9 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
   if (halalText) slots.mainalt = (!plan.halal.changed && !plan.halal.ask && old.mainalt) ? old.mainalt : newSlot('halal', halalText, 'main');
   if (!plan.mainChanged && old.noporkalt) slots.noporkalt = old.noporkalt;
   if (old.extras) slots.extras = old.extras;
+  // P1 (plate-items plan): the items Also on the plate travel unchanged; no side of Rex ever goes in that box. With a
+  // new main they were asked about (Keep by default); Clear leaves them off.
+  if (old.platextras && !(plan.mainChanged && a.alts && a.alts.platextras === '')) slots.platextras = old.platextras;
   const sideIds = { starch: 'starch', veg: 'vegside', other: 'xtra' };
   // D3: one dish per box: the box for its kind, else the next free one; only past three sides does the last box list the rest
   // (it dropped them before).
@@ -20031,6 +20041,7 @@ function doorRexBuildMeal(plan, door, ans, ctx) {
   }
   // The kitchen's plates, as answered (the review asks about them when the main changes; D1: breakfast too).
   Object.keys(a.alts || {}).forEach(k => {
+    if (k === 'platextras') return;   // P1: a box, not a meal field (handled with the boxes above)
     const v = String(a.alts[k] || '').trim();
     // Review fold (2026-11-29): only a cleared soft plate is written; its plain entries stay as stored.
     if (k === 'softAlt') { fields[p + '_softAlt'] = v; if (!v) fields[p + '_altMeals'] = (Array.isArray(D[p + '_altMeals']) ? D[p + '_altMeals'] : []).filter(x => !x || x.type !== 'soft'); }
@@ -21873,7 +21884,7 @@ function doorRexFlagsList(keys) { return keys.map(doorRexFlagLabel).join(', '); 
 // and allergens. Review fold: it reads the slots and ticks doorRexBuildMeal builds from the answers on screen (what Save
 // writes), compares them with the meal as DOOR has it, plate by plate, and is drawn again whenever an answer changes.
 const DOOR_REX_KEPT_LINES = [
-  ['Regular plate', ['extras', 'main', 'starch', 'vegside', 'xtra'], 'reg'],
+  ['Regular plate', ['extras', 'main', 'starch', 'vegside', 'xtra', 'platextras'], 'reg'],
   ['Vegan plate', ['veganalt', 'vegextras'], 'veg'],
   ['Halal plate', ['mainalt', 'noporkalt', 'halalextras'], ''],
 ];
@@ -21894,6 +21905,7 @@ function doorRexPlateFallback(alt) {
   // Review fold (2026-11-29): what the plating sheet prints (doorAltMealText soft, computeSections): the soft section asks
   // the supervisor; on a pork meal soft residents join the halal plate; marked "no soft plate needed", the regular plate.
   if (alt === 'softAlt') return 'Not named: the plating sheet asks “[Supervisor: specify alternative meal]” for soft residents (on a pork meal they get the halal plate). Mark the meal “no soft plate needed” on the Menu page and they eat the regular plate, noted “soft”.';
+  if (alt === 'platextras') return 'It comes off the plate, with its allergens.';
   return (typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[alt]) || 'Not named: its residents eat another plate.';
 }
 // D1: a moved meal as Save writes it: the whole dish copied from the day it came from (doorMealCopy), Rex's words and
@@ -22085,7 +22097,7 @@ function doorRexQuestionHTML(m, idx, inGroup) {
 function doorRexPlateCheckHTML(m) {
   const pcs = m.plateCheck || [];
   if (!pcs.length) return '';
-  const labels = Object.assign({ softAlt: 'Soft' }, typeof DOOR_KITCHEN_ALT_LABELS !== 'undefined' ? DOOR_KITCHEN_ALT_LABELS : {});
+  const labels = Object.assign({ softAlt: 'Soft', platextras: 'Also on the plate' }, typeof DOOR_KITCHEN_ALT_LABELS !== 'undefined' ? DOOR_KITCHEN_ALT_LABELS : {});
   return '<div class="rex-note rex-plates" data-rex-plates="' + _escAttr(m.key) + '"><div>The kitchen’s plates were written for “' + escapeHtml((m.lines.reg.diffs[0] || {}).door || '') +
     '”. Do they still fit “' + escapeHtml(m.lines.reg.merged[0] || '') + '”? A cleared plate can be named after Save, on the Menu page.' +
     ((m.choices || []).indexOf('week') >= 0 ? ' These answers apply to Every cycle: a This week only swap leaves the plates as they are.' : '') + '</div>' +
@@ -22648,6 +22660,8 @@ const MEAL_SLOT_DEFS = [
   { id:'xtra',     label:'Extras',      required:false,                                        streams:null,            ph:'Dessert, condiment, special addition…', qp:['Dessert','Fruit Cup','Garlic Bread','Soup','Salad','Yogurt'] },
   { id:'vegextras',   label:'Vegan line also gets', required:false, list:true, streams:null, ph:'Only on the vegan line, e.g. Burger bun, Turmeric Quinoa…' },
   { id:'halalextras', label:'Halal line also gets', required:false, list:true, streams:null, ph:'Only on the halal line…' },
+  // P1 (HOUSE plate-items plan, 2026-11-30): items on the regular plate whose words are not in the menu name.
+  { id:'platextras',  label:'Also on the plate', required:false, list:true, streams:null, ph:'Part of the dish, kept out of the menu words, e.g. Fajita Chicken Strips…' },
   { id:'extras',   label:'Event Name',  required:false, manual:true,                           streams:null,            ph:'Named events only — e.g. Jerk Night, Thanksgiving Dinner. Leave blank if components describe the meal.' },
 ];
 
@@ -23044,12 +23058,12 @@ function renderSlots() {
 let _noPorkAltVisible = false;
 // S4b: the plates the boxes make, and each box in kitchen words. The saved meal and every box id are unchanged.
 const DOOR_PLATE_CARDS = [
-  { key: 'regular', title: 'Regular plate', note: 'What most residents get.', ids: ['main', 'starch', 'vegside', 'xtra', 'extras'] },
+  { key: 'regular', title: 'Regular plate', note: 'What most residents get.', ids: ['main', 'starch', 'vegside', 'xtra', 'platextras', 'extras'] },
   { key: 'vegan', title: 'Vegan plate', note: 'Gets the vegan main instead of the main. The sides are the same as the regular plate, unless a side there says otherwise.', ids: ['veganalt', 'vegextras'] },
   { key: 'halal', title: 'Halal plate', note: 'Gets the halal main instead of the main, and the regular sides unless a side says otherwise. A no-pork main, when there is one, is for No Pork residents who are not halal.', ids: ['mainalt', 'halalextras', 'noporkalt'] },
 ];
 const DOOR_SLOT_KITCHEN_LABEL = {
-  main: 'Main dish', starch: 'Side (starch)', vegside: 'Vegetable side', xtra: 'Also served', extras: 'Event name, if any',
+  main: 'Main dish', starch: 'Side (starch)', vegside: 'Vegetable side', xtra: 'Also served', platextras: 'Also on the plate', extras: 'Event name, if any',
   veganalt: 'Vegan main', vegextras: 'Only on the vegan plate', mainalt: 'Halal main', halalextras: 'Only on the halal plate', noporkalt: 'No-pork main',
   plate: 'On the plate but no dish names it',   // A3a review fold (P3): the A10 clash banner names it
 };
@@ -23247,7 +23261,11 @@ function buildSides() {
 // different, or not served, on the vegan or the halal line: slot.lines = { vegan|halal: { mode:'swap', recipeName |
 // manual, recipeId, flags } | { mode:'none' } }. Each line also has its own extras slot (vegextras / halalextras).
 // The line's text and its plate allergens are built from the same pieces; the regular plate never reads them.
-const DOOR_LINE_SIDE_IDS = ['starch', 'vegside', 'xtra'];
+// P1: platextras ("Also on the plate") is on every plate like a shared side, with its own vegan and halal choices, but
+// its words are never written into a line. DOOR_LINE_WORD_SIDES are the sides whose words a line holds.
+const DOOR_LINE_SIDE_IDS = ['starch', 'vegside', 'xtra', 'platextras'];
+const DOOR_LINE_WORD_SIDES = ['starch', 'vegside', 'xtra'];
+const DOOR_PLATE_ITEM_IDS = ['platextras'];
 const DOOR_LINE_EXTRAS = { vegan: 'vegextras', halal: 'halalextras' };
 function doorLinePieces(slots, line, ids) {
   const out = [];
@@ -23267,7 +23285,7 @@ function doorLinePieces(slots, line, ids) {
 function doorLineHasOwnSides(slots, line) {
   if (!slots) return false;
   const ex = slots[DOOR_LINE_EXTRAS[line]];
-  return !!((ex && (ex.recipeName || ex.manual)) || DOOR_LINE_SIDE_IDS.some(id => slots[id] && slots[id].lines && slots[id].lines[line]));
+  return !!((ex && (ex.recipeName || ex.manual)) || DOOR_LINE_WORD_SIDES.some(id => slots[id] && slots[id].lines && slots[id].lines[line]));
 }
 // A typed side or extra, linked when it is a recipe's exact name (its allergens with it), else read by its words.
 function doorMakeLineVersion(text) {
@@ -23313,7 +23331,7 @@ function doorReadInHalalMain(dayData, period) {
 }
 function doorReadInLineVersions(dayData, period) {
   const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const sides = DOOR_LINE_SIDE_IDS.map(id => ({ id, text: _slotText(MEAL_SLOT_STATE[id]) })).filter(x => x.text);
+  const sides = DOOR_LINE_WORD_SIDES.map(id => ({ id, text: _slotText(MEAL_SLOT_STATE[id]) })).filter(x => x.text);
   [['vegan', String((dayData || {})[period + '_veg'] || '')], ['halal', String((dayData || {})[period + '_halal'] || '')]].forEach(([line, text]) => {
     if (doorLineHasOwnSides(MEAL_SLOT_STATE, line)) return;
     if (line === 'halal' && text.indexOf(',') < 0) return;
@@ -23347,12 +23365,12 @@ function doorJoinLine(texts) {
   return out.join(', ');
 }
 function buildVegAlt() {
-  return doorJoinLine(doorLinePieces(MEAL_SLOT_STATE, 'vegan').map(_slotText));
+  return doorJoinLine(doorLinePieces(MEAL_SLOT_STATE, 'vegan', ['veganalt'].concat(DOOR_LINE_WORD_SIDES)).map(_slotText));
 }
 // The halal line as a full sentence, only when it differs from the shared sides (else the plating sheet adds them).
 function buildHalalLine() {
   if (!doorLineHasOwnSides(MEAL_SLOT_STATE, 'halal') || !_slotText(MEAL_SLOT_STATE['mainalt'])) return null;
-  return doorJoinLine(doorLinePieces(MEAL_SLOT_STATE, 'halal', ['mainalt'].concat(DOOR_LINE_SIDE_IDS)).map(_slotText));
+  return doorJoinLine(doorLinePieces(MEAL_SLOT_STATE, 'halal', ['mainalt'].concat(DOOR_LINE_WORD_SIDES)).map(_slotText));
 }
 
 function buildUnionFlags() {
@@ -23360,7 +23378,7 @@ function buildUnionFlags() {
   // own allergens and must not pollute the regular meal's CONTAINS line.
   const union = {};
   if (typeof FLAG_DEFS !== 'undefined') FLAG_DEFS.forEach(f => { union[f.key] = false; });
-  ['main','starch','vegside','xtra','extras'].forEach(id => {
+  ['main','starch','vegside','xtra','platextras','extras'].forEach(id => {
     const s = MEAL_SLOT_STATE[id];
     if (s && s.flags) Object.keys(union).forEach(k => { if (s.flags[k]) union[k] = true; });
   });
@@ -23434,6 +23452,8 @@ function _buildSlotSnapshot() {
       if (snap[d.id] && Array.isArray(s.confirmed)) { const kept = s.confirmed.filter(k => (s.flags || {})[k] === true); if (kept.length) snap[d.id].confirmed = kept; }
       if (snap[d.id] && s.manual && !s.recipeName && Array.isArray(s.moved) && s.moved.length) snap[d.id].moved = s.moved.filter(k => (s.flags || {})[k] === true);
       if (snap[d.id] && snap[d.id].moved && !snap[d.id].moved.length) delete snap[d.id].moved;
+      // P1: an item Also on the plate is never in the menu words; it says so on the saved box.
+      if (snap[d.id] && d.id === 'platextras') snap[d.id].inName = false;
       // W3b: a side's vegan / halal line version travels with it.
       if (snap[d.id] && s.lines && DOOR_LINE_SIDE_IDS.indexOf(d.id) >= 0 && Object.keys(s.lines).length) snap[d.id].lines = JSON.parse(JSON.stringify(s.lines));
     }
@@ -23447,7 +23467,7 @@ function _buildSlotSnapshot() {
 // A3a (W1, HOUSE walkthrough fix plan §3): every dish owns its allergens. The meal line is worked out from the regular
 // plate dish boxes, the words DOOR reads, the box "On the plate but no dish names it" (_slots.plate) and the meal marks
 // (Spicy, Carb-swap, Halal-certified meat, Processed Meat: FLAG_DEFS mealLevel; Jason 2026-11-29: Spicy is meal-level).
-const DOOR_PLATE_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras'];
+const DOOR_PLATE_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras', 'platextras'];
 // The ticks a meal holds that no regular-plate box holds: what the plate box starts with on a meal saved before it.
 function doorPlateBoxFor(flags, slots) {
   const held = {};
@@ -23693,7 +23713,7 @@ function getVegAltSlotAllergenStr(slots, ids, line) {
     }
   };
   // W3b: each side's vegan version (or none) and the vegan line's extras, as the vegan line is served.
-  const _ids = ids || ['veganalt', 'starch', 'vegside', 'xtra'];
+  const _ids = ids || ['veganalt', 'starch', 'vegside', 'xtra', 'platextras'];   // P1: a plate item and its vegan version
   (typeof doorLinePieces === 'function' ? doorLinePieces(slots, line || 'vegan', _ids) : _ids.map(id => slots[id])).forEach(s => {
     if (!s) return;
     if (!s.recipeName && !s.manual) return;
@@ -24025,10 +24045,117 @@ function doorSharedSideApply(id, next, prev, recipe, auto) {
   if (Object.keys(lines).length) next.lines = lines; else delete next.lines;
   return note;
 }
-function doorSharedSideOnChange(id, next, prev, recipe, sameRecipe) {
+function doorSharedSideOnChange(id, next, prev, recipe, sameRecipe, via) {
   if (!next || typeof DOOR_LINE_SIDE_IDS === 'undefined' || DOOR_LINE_SIDE_IDS.indexOf(id) < 0) return;
   if (sameRecipe) { if (prev && prev.lines) next.lines = prev.lines; return; }
   DOOR_LINE_NOTE[id] = doorSharedSideApply(id, next, prev, recipe, DOOR_LINE_AUTO);
+  if (typeof doorPlateItemOnAdd === 'function') doorPlateItemOnAdd(id, next, prev, via);
+}
+// P1 (HOUSE plate-items plan, 2026-11-30; review fold: asks whenever the words are not a whole piece of the name, never the
+// share-a-word test). A dish added to an empty side box whose words are not already a whole piece of the meal name is
+// asked about under its box: part of the dish (the primary, focused button: it moves to Also on the plate and Rex words
+// stay) or add it to the name (it stays, and Save adds its words as before). Nothing moves until someone answers; a
+// question still open at Save is asked there once, with the same two answers.
+var DOOR_PLATE_ITEM_ASK = null;            // { words, from }: the open question
+const DOOR_PLATE_ITEM_TO_NAME = new Set(); // words someone chose to add to the name this session (not asked again)
+function doorNameHoldsWhole(text, words) {
+  const n = x => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const w = n(words);
+  if (!w || !String(text || '').trim()) return false;
+  const tok = doorWordPieces(text);
+  return tok.pieces.some(x => n(x) === w) || !!doorFindDishRun(tok, words);
+}
+// Pure. Whether adding next (to box id, which held prev) asks the plate-item question against the meal name text.
+function doorPlateItemShouldAsk(id, next, prev, text) {
+  if (typeof DOOR_LINE_WORD_SIDES === 'undefined' || DOOR_LINE_WORD_SIDES.indexOf(id) < 0) return false;
+  const now = String(_slotText(next) || '').trim();
+  if (!now || String(_slotText(prev) || '').trim()) return false;   // an addition only: a replaced dish replaces its words
+  if (!String(text || '').trim()) return false;
+  if (DOOR_PLATE_ITEM_TO_NAME.has(now.toLowerCase())) return false;
+  return !doorNameHoldsWhole(text, now);
+}
+// Review fold (2026-11-30): the box holds one item for now. A second is refused with one plain line, and no item record
+// is ever rebuilt (a rebuilt record lost its recipe link and its label mark). A real list comes later (the chili cheese dogs).
+const DOOR_PLATE_ITEM_FULL = 'Also on the plate holds one item for now; put the other in a side box or ask Jason.';
+function doorPlateItemsFull(slots) {
+  const pe = (slots || {}).platextras;
+  return !!(pe && String(_slotText(pe) || '').trim());
+}
+function doorPlateItemOnAdd(id, next, prev, via) {
+  const o = typeof _doorWordsAtOpen !== 'undefined' ? _doorWordsAtOpen : null;
+  const text = o && o.key === mcMenuEditKey ? o.text : '';
+  if (!doorPlateItemShouldAsk(id, next, prev, text)) {
+    if (DOOR_PLATE_ITEM_ASK && DOOR_PLATE_ITEM_ASK.from === id) DOOR_PLATE_ITEM_ASK = null;   // the box changed again
+    return;
+  }
+  DOOR_PLATE_ITEM_ASK = { words: String(_slotText(next)).trim(), from: id, full: doorPlateItemsFull(MEAL_SLOT_STATE), via: via || '' };
+  if (typeof setTimeout === 'function' && typeof document !== 'undefined') setTimeout(() => {
+    const b = document.querySelector('.plate-item-keep');
+    if (b && b.focus) b.focus();
+  }, 0);
+}
+// The open question, when its box still holds the words it asked about (else it lapses).
+function doorPlateItemOpenAsk() {
+  const a = DOOR_PLATE_ITEM_ASK;
+  if (!a) return null;
+  const k = x => String(x || '').trim().toLowerCase();
+  if (k(_slotText(MEAL_SLOT_STATE[a.from])) !== k(a.words)) { DOOR_PLATE_ITEM_ASK = null; return null; }
+  return a;
+}
+function doorPlateItemAskHTML(id) {
+  const a = doorPlateItemOpenAsk();
+  if (!a || (id && a.from !== id)) return '';
+  if (a.full) return '<div class="plate-item-ask plate-item-full" role="note" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
+    + escapeHtml('“' + a.words + '” is not in the menu words. ' + DOOR_PLATE_ITEM_FULL) + '</div>';
+  return '<div class="plate-item-ask" role="group" aria-label="Part of the dish or in the name" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
+    + escapeHtml('“' + a.words + '” is not in the menu words. Is it part of the dish?')
+    + '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">'
+    + '<button type="button" class="btn btn-primary btn-sm plate-item-keep" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemKeep', []) + '">It’s part of the dish (keep Rex’s words)</button>'
+    + '<button type="button" class="btn btn-ghost btn-sm plate-item-to-name" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemToName', []) + '">Add it to the name</button>'
+    + '</div></div>';
+}
+// The answer "part of the dish": the dish moves from its box to Also on the plate, with its vegan and halal choices.
+function doorPlateItemMove(a) {
+  const item = MEAL_SLOT_STATE[a.from];
+  if (!item) return false;
+  if (doorPlateItemsFull(MEAL_SLOT_STATE)) { if (typeof showToast === 'function') showToast(DOOR_PLATE_ITEM_FULL, 'info'); return false; }
+  MEAL_SLOT_STATE.platextras = item;   // the item record as it is: its recipe link, label mark and answers travel with it
+  MEAL_SLOT_STATE[a.from] = null;
+  ['vegan', 'halal'].forEach(l => { if (DOOR_LINE_AUTO.delete(a.from + '-' + l)) DOOR_LINE_AUTO.add('platextras-' + l); });
+  if (DOOR_LINE_NOTE[a.from]) { DOOR_LINE_NOTE.platextras = DOOR_LINE_NOTE[a.from]; delete DOOR_LINE_NOTE[a.from]; }
+  return true;
+}
+function doorPlateItemKeep() {
+  const a = doorPlateItemOpenAsk();
+  DOOR_PLATE_ITEM_ASK = null;
+  if (a) doorPlateItemMove(a);
+  renderSlots(); updateSlotSummary();
+}
+function doorPlateItemToName() {
+  const a = doorPlateItemOpenAsk();
+  DOOR_PLATE_ITEM_ASK = null;
+  if (a) DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase());
+  renderSlots(); updateSlotSummary();
+}
+// Save asks an open question once, with the same two answers (part of the dish first). false: go back, save nothing.
+async function doorPlateItemSaveQuestion() {
+  const a = doorPlateItemOpenAsk();
+  if (!a) return true;
+  // A dish from the dropdown New dish row keeps its question under the box only (typed_dish_s3 saves such a dish as
+  // today); unanswered, it stays in its box and its words are added, as before this slice.
+  if (a.via === 'manual') return true;
+  if (a.full) {
+    const ok = await doorAsk({ title: '“' + a.words + '” is not in the menu words', lines: [DOOR_PLATE_ITEM_FULL, 'Save adds its words to the menu name.'],
+      goLabel: 'Add it to the name', cancelLabel: 'Go back' });
+    if (ok !== true) return false;
+    DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); return true;
+  }
+  const ans = await doorAsk({ title: 'Is “' + a.words + '” part of the dish?',
+    lines: ['“' + a.words + '” is not in the menu words. Part of the dish keeps Rex’s words and puts it under Also on the plate; Add it to the name adds its words to the menu.'],
+    goLabel: 'It’s part of the dish (keep Rex’s words)', altLabel: 'Add it to the name', cancelLabel: 'Go back' });
+  if (ans === true) { DOOR_PLATE_ITEM_ASK = null; return doorPlateItemMove(a); }
+  if (ans === 'alt') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.add(String(a.words).trim().toLowerCase()); return true; }
+  return false;
 }
 function doorSharedSideNoteHTML(id, same) {
   const n = DOOR_LINE_NOTE[id];
@@ -24179,6 +24306,7 @@ function renderSlotCard(def, ns) {
     ${_slotLinkSuggestionHTML(def, state, fn)}
     ${chipHtml}
     ${ns === 'slot' && hasValue && DOOR_LINE_SIDE_IDS.indexOf(def.id) >= 0 ? _slotLinesHTML(def.id) : ''}
+    ${ns === 'slot' && typeof doorPlateItemAskHTML === 'function' ? doorPlateItemAskHTML(def.id) : ''}
     ${qpHtml}
   </div>`;
 }
@@ -24641,7 +24769,7 @@ function doorSetEventName(val) {
 var _doorJustOnLater = 0;
 var _doorHubLeads = { state: 'idle' };
 const DOOR_HUB_LEADS_TTL_MS = 10 * 60 * 1000;
-const DOOR_LEAD_SLOT_IDS = ['main', 'veganalt', 'mainalt', 'noporkalt', 'starch', 'vegside', 'xtra', 'vegextras', 'halalextras'];
+const DOOR_LEAD_SLOT_IDS = ['main', 'veganalt', 'mainalt', 'noporkalt', 'starch', 'vegside', 'xtra', 'vegextras', 'halalextras', 'platextras'];
 function doorLoadHubLeads(force) {
   const h = _doorHubLeads;
   if (!force && (h.state === 'loading' || (h.state !== 'idle' && h.at && Date.now() - h.at < DOOR_HUB_LEADS_TTL_MS))) return;
@@ -24880,7 +25008,7 @@ function doorAllergenRemovals(editKey, flags) {
 // says to untick it on that dish instead. A typed owner takes the tick (Move); a linked owner does not (a tick its CODEX
 // recipe does not list is a second home doorLinkFlags drops at the next relink), so the allergen stays on the plate and
 // the question names the recipe to check. Returns { key: { id, name, linked, recipe, how } }.
-const DOOR_REGULAR_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras'];
+const DOOR_REGULAR_BOX_IDS = ['main', 'starch', 'vegside', 'xtra', 'extras', 'platextras'];
 function doorRemovalOwners(keys, slots) {
   const S = slots || (typeof MEAL_SLOT_STATE !== 'undefined' ? MEAL_SLOT_STATE : {});
   const out = {};
@@ -24953,7 +25081,7 @@ function doorSaveAskSnapshot() {
     .map(t => t.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))].sort().join('|');
   const at = ids => ids.map(id => (MEAL_SLOT_STATE || {})[id]).filter(Boolean);
   const line = l => (typeof doorLinePieces === 'function' ? doorLinePieces(MEAL_SLOT_STATE || {}, l, l === 'halal' ? ['mainalt'].concat(DOOR_LINE_SIDE_IDS) : undefined) || [] : []);
-  const pieces = ['regular:' + words(at(['main', 'starch', 'vegside', 'xtra', 'extras'])), 'halalmain:' + words(at(['mainalt'])),
+  const pieces = ['regular:' + words(at(['main', 'starch', 'vegside', 'xtra', 'extras', 'platextras'])), 'halalmain:' + words(at(['mainalt'])),
     'nopork:' + words(at(['noporkalt'])), 'vegan:' + words(line('vegan')), 'halal:' + words(line('halal'))].join('#');
   return { key: mcMenuEditKey, meat: { main: meat('main'), mainalt: meat('mainalt') }, dishes, pieces };
 }
@@ -25124,6 +25252,11 @@ async function saveMenuEdit() {
   // silently. Going back saves nothing.
   // S5c (D3, Jason 2026-11-19: "Follow lean"): held words are no longer a question. They stay out of the saved meal, the
   // note under the box says why and offers the choices, What changes lists them, and the saved line names them.
+  // P1 (plate-items plan): a part-of-the-dish question still open is asked once here; Save never moves a dish without it.
+  if (typeof doorPlateItemSaveQuestion === 'function') {
+    if (!(await doorPlateItemSaveQuestion())) return false;
+    if (editSession && editSession.key !== mcMenuEditKey) return false;   // another meal opened meanwhile
+  }
   const _heldNotSaved = Object.keys(SLOT_HELD).filter(id => SLOT_HELD[id]).map(id => '“' + SLOT_HELD[id].typed + '”');
 
   const name = doorEditedMealName();   // S4a (D4): the words that did not change stay as written
@@ -26070,6 +26203,7 @@ function openMenuEdit(week, day, period) {
   SLOT_TYPED_AT_OPEN = {}; SLOT_DECLARED_AT_OPEN = {};
   if (typeof DOOR_LINES_FOLD_OPEN !== "undefined") DOOR_LINES_FOLD_OPEN.clear();
   if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.clear(); Object.keys(DOOR_LINE_NOTE).forEach(k => { delete DOOR_LINE_NOTE[k]; }); }
+  if (typeof DOOR_PLATE_ITEM_ASK !== 'undefined') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_TO_NAME.clear(); }
   // S4a (D4): the words this meal opened with and its boxes then; a legacy edit (concMenuEdits) rebuilds as before.
   if (typeof _doorWordsAtOpen !== 'undefined') _doorWordsAtOpen = existing ? null : { key: mcMenuEditKey, text: String(dayData[period] || ''), slots: {} };
   if (typeof _doorWordsAtOpen !== 'undefined' && _doorWordsAtOpen && typeof DOOR_WORD_SLOT_IDS !== 'undefined') ['extras'].concat(DOOR_WORD_SLOT_IDS).forEach(id => { _doorWordsAtOpen.slots[id] = _slotText(MEAL_SLOT_STATE[id]); });
@@ -26432,7 +26566,7 @@ function doorRefusedExactRecipe(text, refuse) {
 }
 // The Edit Menu search: recipes that fit the box, then (regular boxes only) every other recipe, then up to three
 // refused ones with their reason. A box for a line (vegan, halal, no pork) relaxes nothing.
-const DOOR_REGULAR_SLOT_IDS = ['main', 'starch', 'vegside', 'xtra'];
+const DOOR_REGULAR_SLOT_IDS = ['main', 'starch', 'vegside', 'xtra', 'platextras'];
 function doorSlotSearchGroups(def, query, limit) {
   const out = { fit: [], other: [], refused: [] };
   if (!def || !isHubLoaded()) return out;
@@ -26942,6 +27076,8 @@ function slotSaveManual(slotId, val) {
   // A1: the grid loses the old dish meat marks no box carries any more (the new typed dish carries none yet).
   if (slotId === 'main' && _prev && _prev.flags && typeof doorClearGridMarks === 'function')
     doorClearGridMarks(doorDropOldMeatMarks(_prev.flags, val, _prev.displayText || _prev.recipeName || _prev.manual).dropped);
+  // P1 review fold: the shared-side vegan and halal defaults and the plate-item question, as for a pick (nothing moves until answered)
+  if (typeof doorSharedSideOnChange === 'function') doorSharedSideOnChange(slotId, MEAL_SLOT_STATE[slotId], _prev, null, false, 'manual');
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];
   renderSlots();
   updateSlotSummary();
@@ -29488,7 +29624,7 @@ function doorPlateFacts(dayData, period, opts) {
     && !Object.keys(halalSlots.mainalt.flags || {}).some(k => halalSlots.mainalt.flags[k] === true
       && (typeof DOOR_NOT_AN_ANSWER !== 'undefined' ? !DOOR_NOT_AN_ANSWER[k] : (k !== 'isSpicy' && k !== 'isCarb')))));
   const halalAllergenStr = _halalUnanswered ? null : (halalSlots && halalSlots.mainalt && (halalSlots.mainalt.recipeName || halalSlots.mainalt.manual))
-    ? mergeVegAltAllergenFloor(getVegAltSlotAllergenStr(halalSlots, ['mainalt', 'starch', 'vegside', 'xtra'], 'halal'),
+    ? mergeVegAltAllergenFloor(getVegAltSlotAllergenStr(halalSlots, ['mainalt', 'starch', 'vegside', 'xtra', 'platextras'], 'halal'),
         // A3b: an answered halal plate reads its own dishes; of the copied floor only what no regular dish plainly owns stays.
         (!dated && typeof doorPlateAnswered === 'function' && doorPlateAnswered(dayData, period, 'halal'))
           ? doorAnsweredPlateFloor(dayData, period, { ...mealFlags, hasPork: false }, 'halal')
@@ -29587,6 +29723,9 @@ function doorWhatChangesHTML(m) {
     + '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);">What changes (' + escapeHtml(m.whenLabel || 'every week') + ')</div>';
   if ((m.newUnchecked || []).length) h += row(doorIcon('warning') + ' Label not checked: ' + escapeHtml(m.newUnchecked.join(', ')) + '. Its allergens are unknown until someone reads the package.', 'color:var(--warn-ink, #92400e);font-weight:700;');
   else if (!m.plates.length) h += row('<span style="color:var(--muted);">No plate gains or loses an allergen.</span>');
+  // P1 (plate-items plan): the items on the plate that are not in the menu words are named, so they are not missed.
+  const _pe = typeof MEAL_SLOT_STATE !== 'undefined' && typeof _slotText === 'function' && MEAL_SLOT_STATE && MEAL_SLOT_STATE.platextras ? String(_slotText(MEAL_SLOT_STATE.platextras) || '').trim() : '';
+  if (_pe) h += row('Also on the plate: ' + escapeHtml(_pe) + ' (not in the menu words)', 'color:var(--muted);');
   m.plates.forEach(p => {
     h += row('<b>' + escapeHtml(p.plate) + ' plate:</b> ' + escapeHtml(p.before.length ? words(p.before) : 'nothing on the allergen list')
       + ' → ' + escapeHtml(p.after.length ? words(p.after) : 'nothing on the allergen list'));
@@ -29737,7 +29876,8 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
   const pd = {
     dayLabel, periodLabel, mealName, mealVeg, mealSoftAlt, mealFlags,
     allergenStr, vegAllergenStr, conflictRooms, anaphSect, sections,
-    regCount, halalCount, veganCount, diabCount, ctx, sortR, regularNotes, dated
+    regCount, halalCount, veganCount, diabCount, ctx, sortR, regularNotes, dated,
+    plateItems: typeof doorPlateItemsLine === 'function' ? doorPlateItemsLine(dayData, period) : ''
   };
   // U3 S1: each resident breakfast note, checked against the plate they are seated on (breakfast only; display only).
   if (period === 'breakfast' && typeof doorPlatingBreakfastNotes === 'function') pd.breakfastNotes = doorPlatingBreakfastNotes(pd);
@@ -29779,6 +29919,12 @@ function doorPlatingNoteCellHTML(notes, bf) {
 }
 
 // The line a plating sheet prints when the meal is a swap or a special meal for a date (2026-10-18).
+// P1 (plate-items plan): the items Also on the plate, as one line under the meal (empty when there are none).
+function doorPlateItemsLine(dayData, period) {
+  const s = dayData && dayData[period + '_slots'] && dayData[period + '_slots'].platextras;
+  const t = s ? String(s.displayText || s.manual || s.recipeName || '').trim() : '';
+  return t ? 'Also on the plate: ' + t : '';
+}
 function doorDatedMealLine(dated) {
   if (!dated) return '';
   const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -29970,6 +30116,7 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
   addMerged(dayLabel+' '+periodLabel, F.stdB, 'FFFF00', B.thin, 16);
   addMerged(mealName, F.stdB, 'FCE4D6', B.thin, 16);
   if (pd.dated) addMerged(doorDatedMealLine(pd.dated), F.stdB, 'FFF2CC', B.thin, 14);
+  if (pd.plateItems) addMerged(pd.plateItems, F.stdB, 'FCE4D6', B.thin, 14);   // P1
   addMerged('CONTAINS: '+(allergenStr||'\u2014'), F.redB, 'FCE4D6', B.thin, 14);
 
   // Stats
@@ -30706,6 +30853,7 @@ function buildPlatingHtml(pd, isTest) {
   h += `<tr><td colspan="3" class="ps-title">${escapeHtml(titlePrefix)}</td></tr>`;
   h += `<tr><td colspan="3" class="ps-meal">${escapeHtml(mealName)}</td></tr>`;
   if (pd.dated) h += `<tr><td colspan="3" class="ps-meal ps-dated" style="background:#FFF2CC;">${escapeHtml(doorDatedMealLine(pd.dated))}</td></tr>`;
+  if (pd.plateItems) h += `<tr><td colspan="3" class="ps-meal ps-plate-items">${escapeHtml(pd.plateItems)}</td></tr>`;   // P1
   h += `<tr><td colspan="3" class="ps-allergen">CONTAINS: ${escapeHtml(allergenStr||'—')}</td></tr>`;
   h += `<tr><td></td><td class="ps-total">Total Meals</td><td class="ps-total-val">${REGISTRY_LIST.length}</td></tr>`;
   h += `<tr><td></td><td class="ps-total">Standard Meal</td><td class="ps-total-val">${regCount}</td></tr>`;
