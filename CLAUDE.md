@@ -70,9 +70,14 @@ cap, and every sync merged the kitchen's whole `change_log.json` (351,514 charac
   read from `change_log.json` for that page only, never written back; the CSV takes the same list.
 - **Size:** today's `change_log.json` keeps 100 of 214 entries on a computer (271K of 351K; about 80K freed). The gate's
   fixed example: 56,033 → 25,143 characters.
-- **Gate:** `tests/change_log_90_days_q4_gate.mjs` (6), red 5/6 on `main` `68fd6fb` (4, Undo, is the lock). Kitchen
+- **Independent review, folded** (no P1): a write takes entries away only when its caller names them (↩ Undo Last), and
+  merges over what this computer holds now, so another computer's entry synced in while Undo's question is open stays; a
+  removal is remembered in `concChangeLogUndone` until the kitchen's copy lacks it, so an unread kitchen copy or a failed
+  local write can't bring the undone entry back; "Show older changes" lists only entries older than 90 days and is read
+  again after a sync; a no-key computer is told it isn't connected.
+- **Gate:** `tests/change_log_90_days_q4_gate.mjs` (7), red 6/7 on `main` `68fd6fb` (4, Undo, is the lock). Kitchen
   failure: a menu edit's log write throws on a full allowance, or a cap shortens the shared history for every computer.
-  Suite 1,368 pass, 9 skipped, 0 fail.
+  Suite 1,369 pass, 9 skipped, 0 fail.
 
 ## Recent (2026-11-30) — an offline Save stays Offline on the strip (B1 CI race, `v31-standard.172`)
 Browser `delivery_strip_b1`'s offline check failed now and then in CI: the footer said Offline while the strip said "the

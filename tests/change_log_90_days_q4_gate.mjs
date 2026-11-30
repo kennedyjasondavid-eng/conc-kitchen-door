@@ -20,7 +20,10 @@
 //   5. the Change log screen still shows an entry older than 90 days, read from the kitchen's change_log.json
 //   6. a kitchen copy that can't be read: a save sends nothing (the entry stays here for the next sync), and the boot
 //      sync's unread copy merges and sends nothing; the computer's own copy is still trimmed
-// Authored to fail on main 68fd6fb (1, 2, 3, 5, 6).
+//   7. independent review fold: Undo takes away only the entry it undid (another computer's entry merged in while Undo's
+//      question was open stays, here and in the sent file); an Undo whose send couldn't read the kitchen copy is
+//      remembered, so the next sync takes the entry off and sends the history without it
+// Authored to fail on main 68fd6fb (1, 2, 3, 5, 6, 7).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -75,7 +78,8 @@ function storage(seed, cap) {
   };
 }
 
-function makeBox({ local, kitchen, cap, seed, kitchenError } = {}) {
+function makeBox({ local, kitchen, cap, seed, kitchenError, onAsk } = {}) {
+  let kErr = !!kitchenError;
   const ls = storage({ ...(seed || {}), concMenuChangeLog: JSON.stringify(local || []) }, cap);
   const els = {};
   for (const id of ['mc-change-log', 'mc-log-filter', 'mc-log-count', 'mc-log-entries']) els[id] = { id, innerHTML: '', textContent: '', value: 'all', style: { display: 'block' } };
@@ -92,7 +96,7 @@ function makeBox({ local, kitchen, cap, seed, kitchenError } = {}) {
     doorReadKitchenFile: async (file) => {
       reads.push(file);
       if (file !== 'change_log.json') return { absent: true };
-      if (kitchenError) return { error: 'HTTP 500', status: 500 };
+      if (kErr) return { error: 'HTTP 500', status: 500 };
       return { ok: true, data: out(kitchenFile), via: 'key' };
     },
     PublishAuth: {
@@ -102,7 +106,7 @@ function makeBox({ local, kitchen, cap, seed, kitchenError } = {}) {
     doorStatusWords: () => '',
     getSelectedSite: () => 'rexdale', getOperatorName: () => 'Test Cook',
     doorIcon: () => '', formatShortDate: (d) => String(d),
-    doorAsk: async (o) => { asked.push(o); return true; },
+    doorAsk: async (o) => { asked.push(o); if (onAsk) await onAsk(box); return true; },
     doorTellNoSavedOriginal: async () => { asked.push({ title: 'no saved original' }); },
     loadMenuEdits: () => ({}), saveMenuEdits() {}, loadMealSwaps: () => ({}),
     dayLabel: (d) => d,
@@ -112,7 +116,7 @@ function makeBox({ local, kitchen, cap, seed, kitchenError } = {}) {
     doorSavedOriginal: () => null, publishAndSync() {}, renderMenuConfig() {},
   };
   const src = [EXP, fn('doorSetItemSafe'), constLine('DOOR_CHANGE_LOG_COPIES'), constLine('DOOR_CHANGE_LOG_KEEP_DAYS'),
-    core('change-log'), opt('doorWriteChangeLog'), opt('doorPushChangeLog'), opt('doorMergeKitchenChangeLog'),
+    core('change-log'), constLine('DOOR_CHANGE_LOG_UNDONE_KEY'), opt('doorChangeLogUndone'), opt('doorSetChangeLogUndone'), opt('doorWriteChangeLog'), opt('doorPushChangeLog'), opt('doorMergeKitchenChangeLog'),
     opt('doorChangeLogShowOlder'), opt('doorChangeLogShown'), opt('doorChangeLogOlderLine'),
     (html.match(/^let _doorChangeLogOlder[^\n]*/gm) || []).map((l) => l.replace(/^let /, 'var ')).join('\n'),
     fn('doorText'), fn('escapeHtml'),
@@ -122,6 +126,8 @@ function makeBox({ local, kitchen, cap, seed, kitchenError } = {}) {
   vm.runInContext(src, box, { filename: 'index.html#change-log-q4', timeout: 10000 });
   box.__ls = ls; box.__els = els; box.__pushed = pushed; box.__reads = reads; box.__written = written; box.__asked = asked;
   box.__kitchen = () => kitchenFile;
+  box.__setKitchen = (v) => { kitchenFile = out(v); };
+  box.__kitchenError = (v) => { kErr = v; };
   return box;
 }
 const stored = (box) => JSON.parse(box.__ls.getItem('concMenuChangeLog') || '[]');
@@ -227,3 +233,34 @@ test('6. a kitchen copy that can’t be read: nothing is sent that could shorten
   assert.equal(boot.__pushed.length, 0, 'the boot sync sends nothing when it couldn’t read the kitchen copy');
   assert.deepEqual(ids(stored(boot)), ids(NEWER), 'and still trims this computer’s copy');
 });
+
+test('7. review fold: Undo removes only its own entry, and an unsent Undo is finished by the next sync', async () => {
+  // (a) another computer's change arrives by sync while Undo's question is open
+  const other = { id: NOW - 3600000, timestamp: new Date(NOW - 3600000).toISOString(), site: 'rexdale', type: 'permanent_edit', week: 3, day: 'FRIDAY', period: 'lunch', oldName: 'x', newName: 'Other computer dish' };
+  const withOther = doorSorted([other, ...FIXTURE]);
+  const a = makeBox({ local: LOCAL, kitchen: FIXTURE, onAsk: async (b) => { b.__setKitchen(withOther); await b.pullSecondaryState('o/r'); } });
+  await a.pullSecondaryState('o/r');
+  await a.revertLastChange();
+  await flush();
+  assert.ok(ids(stored(a)).includes(other.id), 'the other computer’s entry stays on this computer');
+  const sentA = a.__pushed.filter((p) => p.path === 'change_log.json').pop();
+  assert.ok(ids(sentA.data).includes(other.id), 'and in the sent change_log.json');
+  assert.ok(!ids(sentA.data).includes(FIXTURE[0].id), 'only the undone entry leaves it');
+  // (b) the Undo's send can't read the kitchen copy: nothing is sent; the next sync takes the entry off and sends
+  const b = makeBox({ local: LOCAL, kitchen: FIXTURE });
+  await b.pullSecondaryState('o/r');
+  b.__kitchenError(true);
+  await b.revertLastChange();
+  await flush();
+  assert.equal(b.__pushed.length, 0, 'nothing sent while the kitchen copy is unread');
+  b.__kitchenError(false);
+  await b.pullSecondaryState('o/r');   // the kitchen still holds the undone entry
+  assert.ok(!ids(stored(b)).includes(FIXTURE[0].id), 'the sync does not bring the undone entry back');
+  const sentB = b.__pushed.filter((p) => p.path === 'change_log.json').pop();
+  assert.ok(sentB && !ids(sentB.data).includes(FIXTURE[0].id), 'the sync sends the history without it');
+  for (const e of OLDER) assert.ok(ids(sentB.data).includes(e.id), 'and with every old entry');
+  b.__pushed.length = 0;
+  await b.pullSecondaryState('o/r');   // the kitchen no longer holds it: nothing more to send
+  assert.equal(b.__pushed.length, 0, 'once the kitchen copy lacks it, the removal is done');
+});
+function doorSorted(a) { return a.slice().sort((x, y) => y.id - x.id); }

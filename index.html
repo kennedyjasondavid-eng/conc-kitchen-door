@@ -26573,7 +26573,7 @@ async function undoLastSave() {
   if (idx >= 0) log.splice(idx, 1);   // undone once only
   log.unshift({ id: Date.now(), timestamp: new Date().toISOString(), site: getSelectedSite(), type: 'undo', undid: e.type,
     description: 'last save of ' + mealLabel, by: (typeof getOperatorName === 'function') ? getOperatorName() : '' });
-  saveChangeLog(log);
+  saveChangeLog(log, { removed: idx >= 0 ? [e.id] : [] });
   closeMenuEdit(true);
   renderMenuConfig();
   publishAndSync('menu change undone');
@@ -26976,7 +26976,7 @@ async function doorPushChangeLog(local, removedIds, label, visible) {
     else if (!(r && r.absent)) {
       console.warn('[DOOR] change log not sent: the kitchen’s change_log.json could not be read (' + ((r && (r.error || (r.noKey && 'no key'))) || 'unknown') + ')');
       if (typeof PublishAuth !== 'undefined' && PublishAuth.showSidePublishResult) {
-        PublishAuth.showSidePublishResult(doorStatusWords('notSent', { what: label, why: 'couldn’t reach the kitchen', kept: true, next: 'It goes with the next sync.' }), 'var(--warn-ink, #92400e)', visible);
+        PublishAuth.showSidePublishResult(doorStatusWords('notSent', { what: label, why: r && r.noKey ? 'this computer isn’t connected' : 'couldn’t reach the kitchen', kept: true, next: 'It goes with the next sync.' }), 'var(--warn-ink, #92400e)', visible);
       }
       return { skipped: true, reason: 'error', error: 'the kitchen’s change_log.json could not be read' };
     }
@@ -26986,15 +26986,29 @@ async function doorPushChangeLog(local, removedIds, label, visible) {
   try { return await PublishAuth.sidePublish('change_log.json', JSON.stringify(merged, null, 2), label, visible); }
   catch (e) { return { skipped: true, reason: 'error' }; }
 }
-function saveChangeLog(arr) {
-  const prev = loadChangeLog();
-  const ids = new Set((Array.isArray(arr) ? arr : []).map(e => e && e.id));
-  const removed = prev.filter(e => e && e.id != null && !ids.has(e.id)).map(e => e.id);
-  doorWriteChangeLog(arr);
+// Review fold (2026-11-30, P2-1/2/3): a write takes entries away only when its caller says so (↩ Undo Last names the
+// entry it undid). Working it out from what this computer holds now would count another computer's entries, merged in
+// by a sync while Undo's question was open, as removed. A removal is remembered (concChangeLogUndone) until the
+// kitchen's copy no longer holds it, so an unread kitchen copy or a failed local write can't bring the entry back.
+const DOOR_CHANGE_LOG_UNDONE_KEY = 'concChangeLogUndone';
+function doorChangeLogUndone() {
+  try { const v = JSON.parse(localStorage.getItem(DOOR_CHANGE_LOG_UNDONE_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+function doorSetChangeLogUndone(ids) {
+  const list = Array.from(new Set(ids)).slice(-50);
+  if (!list.length) { try { localStorage.removeItem(DOOR_CHANGE_LOG_UNDONE_KEY); } catch (e) {} return; }
+  doorSetItemSafe(DOOR_CHANGE_LOG_UNDONE_KEY, JSON.stringify(list));
+}
+function saveChangeLog(arr, opts) {
+  const removed = (opts && Array.isArray(opts.removed) ? opts.removed : []).filter(id => id != null);
+  if (removed.length) doorSetChangeLogUndone(doorChangeLogUndone().concat(removed));
+  const drop = new Set(doorChangeLogUndone());
+  // What this computer holds now (a sync may have merged entries in since the caller loaded) under what the caller saves.
+  doorWriteChangeLog(doorChangeLogMerge(loadChangeLog(), arr).filter(e => !drop.has(e.id)));
   // Push to GitHub so other devices see the same history. Without this the
   // changelog is per-browser and a fresh device only shows entries it
   // recorded itself.
-  return doorPushChangeLog(arr, removed, 'Change log', true);
+  return doorPushChangeLog(arr, Array.from(drop), 'Change log', true);
 }
 // The sync merge (the boot sync and pullStateFromGitHub's secondary pull): the kitchen's copy wins an id both hold, as
 // before; this computer keeps the newest 90 days of the result; and when this computer holds entries the kitchen lacks,
@@ -27005,10 +27019,15 @@ function doorMergeKitchenChangeLog(remote) {
   const local = loadChangeLog();
   if (!Array.isArray(remote)) { doorWriteChangeLog(local); return; }
   const remoteArr = remote;
-  const merged = doorChangeLogMerge(local, remoteArr);
+  const undone = doorChangeLogUndone();
+  const drop = new Set(undone);
+  const merged = doorChangeLogMerge(local, remoteArr).filter(e => !drop.has(e.id));
   doorWriteChangeLog(merged);
   const remoteIds = new Set(remoteArr.map(e => e && e.id));
-  if (local.some(e => e && e.id != null && !remoteIds.has(e.id))) {
+  // A removal the kitchen's copy no longer holds is done; one it still holds is sent again with this merge.
+  doorSetChangeLogUndone(undone.filter(id => remoteIds.has(id)));
+  if (typeof _doorChangeLogOlder !== 'undefined') { _doorChangeLogOlder = null; _doorChangeLogOlderNote = ''; }   // read again when asked
+  if (local.some(e => e && e.id != null && !remoteIds.has(e.id)) || undone.some(id => remoteIds.has(id))) {
     try { PublishAuth.sidePublish('change_log.json', JSON.stringify(merged, null, 2), 'Change log sync', false); } catch(e) {}
   }
   const el = document.getElementById('mc-change-log');
@@ -27102,7 +27121,7 @@ async function revertLastChange() {
     revertSwapFromBanner(swapKey);
     log.shift();
     log.unshift({ id: Date.now(), timestamp: new Date().toISOString(), site: getSelectedSite(), type: 'undo', undid: 'one_date', description: 'one-date change for ' + when });
-    saveChangeLog(log);
+    saveChangeLog(log, { removed: [last.id] });
     renderMenuConfig();
     return;
   } else {
@@ -27170,7 +27189,7 @@ async function revertLastChange() {
     id: Date.now(), timestamp: new Date().toISOString(),
     site: getSelectedSite(), type: 'undo', undid: last.type, description
   });
-  saveChangeLog(log);
+  saveChangeLog(log, { removed: [last.id] });
   renderMenuConfig();
 }
 
@@ -27196,7 +27215,8 @@ async function doorChangeLogShowOlder() {
   try { r = await doorReadKitchenFile('change_log.json'); } catch (e) { r = { error: (e && e.message) || 'read failed' }; }
   if (r && r.ok && Array.isArray(r.data)) {
     const have = new Set(loadChangeLog().map(e => e && e.id));
-    _doorChangeLogOlder = r.data.filter(e => e && e.id != null && !have.has(e.id));
+    const cut = Date.now() - DOOR_CHANGE_LOG_KEEP_DAYS * 86400000;
+    _doorChangeLogOlder = r.data.filter(e => e && e.id != null && !have.has(e.id) && doorChangeLogTime(e) < cut);
     _doorChangeLogOlderNote = '';
   } else {
     _doorChangeLogOlder = null;
