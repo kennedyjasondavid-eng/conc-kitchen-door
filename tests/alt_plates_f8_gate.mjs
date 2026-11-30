@@ -26,7 +26,7 @@ const flagDefs = () => { const i = html.indexOf('const FLAG_DEFS = ['); assert.o
 
 function box() {
   const names = ['doorAltNorm', 'doorAltSlotAnswered', 'doorAltTypedAnswered', 'doorAltRegularItems', 'doorAltItemText', 'doorAltPlateText',
-    'doorAltPlateAnswer', 'doorAltPlateReadIn', 'doorAltSuggestions', 'doorAltSoftIndex', 'doorAltPlateStoredText', 'doorAltPlateAnswers',
+    'doorAltPlateAnswer', 'doorAltPlateFloor', 'doorAltPlateReadIn', 'doorAltSuggestions', 'doorAltSoftIndex', 'doorAltPlateStoredText', 'doorAltPlateAnswers',
     'doorSplitDishes', '_slotText', 'doorTypedDishUnanswered', 'doorListBoxIds', 'doorSlotIsList', 'doorListItemKey', 'doorListItemBase',
     'doorBaseSlotId', 'doorSlotsFlat', 'doorIdsFor', 'doorListBoxItems', 'flagsToAllergenStr', 'doorSectionAllergenStr'];
   const src = flagDefs() + ['DOOR_ALT_PLATE_KEYS', 'DOOR_ALT_REGULAR_IDS', 'DOOR_ALT_SECTION_PLATE'].map(constSrc).join('')
@@ -67,8 +67,13 @@ test('F8-2 plate logic suggests, naming what it replaces and why', () => {
   for (const k of ['soft', 'noProcessedAlt']) assert.deepEqual(out(A.doorAltSuggestions(k, SLOTS, {}))[0].items, ['Plain chicken leg', 'Plain rice', 'Plain stir-fried vegetables']);
   const an = out(A.doorAltSuggestions('anaphAlt', SLOTS, {}))[0];
   assert.ok(an.plain && an.items.every((w) => / \(prepared separately\)$/.test(w)) && /separately/.test(an.why));
-  // a fish meal suggests plain basa
-  assert.equal(out(A.doorAltSuggestions('soft', { main: { recipeName: 'Basa', flags: { hasFish: true } } }, {}))[0].items[0], 'Plain basa');
+  // Review fold (P2): never a protein in a family the meal carries; plain chicken, and the anaphylactic reason says to
+  // check the room allergens (a fish meal used to offer "Plain basa (prepared separately)").
+  for (const k of ['soft', 'noProcessedAlt', 'anaphAlt']) {
+    const sg = out(A.doorAltSuggestions(k, { main: { recipeName: 'Basa', flags: { hasFish: true } }, starch: { manual: 'Tofu', flags: { hasSoy: true } } }, { hasFish: true }))[0];
+    assert.ok(/^Plain chicken leg/.test(sg.items[0]) && !sg.items.some((w) => /basa|tofu/i.test(w)), k);
+  }
+  assert.match(an.why, /check the room allergens/);
 });
 
 test('F8-3 a plate is answered only when every item on it is: a typed main never answers, a label not read never does', () => {
@@ -86,6 +91,21 @@ test('F8-3 a plate is answered only when every item on it is: a typed main never
   assert.equal(A.doorAltPlateAnswer({ items: [{ mode: 'own', manual: '', flags: {} }, { mode: 'own', manual: 'Rice', declared: true }] }, SLOTS).answered, true);
   // a linked item whose label is not checked does not answer
   assert.equal(A.doorAltPlateAnswer({ items: [{ from: 'starch', mode: 'keep' }] }, { starch: { ...SLOTS.starch, labelUnchecked: true } }).answered, false);
+});
+
+test('F8-3b review fold (P1): what no item owns stays on an answered plate: the plate box and a meal tick no box holds', () => {
+  const A = box();
+  const slots = { ...SLOTS, plate: { flags: { hasSesame: true } } };
+  const meal = { hasChicken: true, hasGluten: true, isCarb: true, hasDairy: true, hasEgg: true, hasMustard: true, hasBrassicas: true, halalCertifiedMeat: true };
+  const floor = out(A.doorAltPlateFloor(meal, slots));
+  assert.deepEqual(Object.keys(floor).sort(), ['hasBrassicas', 'hasSesame'], 'brassicas read from the words, sesame in the plate box; nothing a box owns');
+  const plate = { items: [{ from: 'main', mode: 'swap', manual: 'Plain chicken leg', flags: {}, declared: true }, { from: 'starch', mode: 'swap', manual: 'Gluten-free Couscous', flags: {}, declared: true }, { from: 'vegside', mode: 'off' }] };
+  assert.deepEqual(Object.keys(out(A.doorAltPlateAnswer(plate, slots, floor)).flags).sort(), ['hasBrassicas', 'hasSesame'], 'the swapped and left-off items drop theirs, the floor stays');
+  const day = { dinner_flags: meal, dinner_gfAlt: 'Plain chicken leg, Gluten-free Couscous', dinner_slots: { ...slots, alts: { gfAlt: plate } } };
+  assert.deepEqual(Object.keys(out(A.doorAltPlateAnswers(day, 'dinner')).gfAlt).sort(), ['hasBrassicas', 'hasSesame'], 'the sheet reads it too');
+  // the soft plate is only a soft entry (review fold P2): a lone plain entry is not it
+  assert.equal(A.doorAltSoftIndex([{ type: 'plain', text: 'x' }]), -1);
+  assert.equal(A.doorAltSoftIndex([{ type: 'plain', text: 'x' }, { type: 'soft', text: 'y' }]), 1);
 });
 
 test('F8-4 the plating sheet reads saved items only when they still write the stored text and every item is answered', () => {
@@ -128,7 +148,15 @@ test('F8-6 the wiring: the card, the store, the read-in, the signature, Save, th
   assert.match(fnSrc('_buildSlotSnapshot'), /if \(alts\) snap\.alts = alts;/);
   assert.match(fnSrc('_restoreSlotSnapshot'), /k !== 'plate' && k !== 'alts'/);
   assert.match(fnSrc('doorMenuDraftSignature'), /altPlates: typeof doorAltPlatesSig === 'function'/);
-  assert.match(fnSrc('doorWriteEditorMeal'), /doorAltPlatesSync\(\);/);
+  // Review fold (P2): the sync runs at Save only, never in the draft preview (which calls doorWriteEditorMeal).
+  assert.ok(!/doorAltPlatesSync/.test(fnSrc('doorWriteEditorMeal')));
+  // the two Saves (every week and Just on) sync right before they write; nothing else does
+  const syncs = [...html.matchAll(/doorAltPlatesSync\(\);[^\n]*\n\s*doorWriteEditorMeal\(overlay\[week\]\[day\], period, name, veg, flags\);/g)];
+  assert.equal(syncs.length, 2);
+  assert.equal([...html.matchAll(/doorAltPlatesSync\(\);/g)].length, 2);
+  assert.match(fnSrc('doorRexBuildMeal'), /if \(old\.alts\) slots\.alts = old\.alts;/, 'Rex carries the items (review fold P2)');
+  assert.match(fnSrc('doorRenderAltPlate'), /door-alt-family/, 'a kept item holding the plate family is named');
+  assert.match(fnSrc('doorWhatChangesHTML'), /doorAltPlatesFollowing\(\)/, 'What changes names a kept item following its dish');
   assert.match(fnSrc('computePlatingData'), /_altAnswers: typeof doorAltPlateAnswers === 'function' \? doorAltPlateAnswers\(dayData, period\) : \{\}/);
   const sas = fnSrc('doorSectionAllergenStr');
   assert.ok(sas.indexOf('_altAns') > sas.indexOf('optedIn') && sas.indexOf('_altAns') < sas.indexOf("const at = s.rule.altType"), 'after the CODEX turnkey plate, before the old rules');

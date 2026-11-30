@@ -80,7 +80,14 @@ CODEX recipes"). DOOR's half; EXPO plans the items and HUB shows them in their o
 - **Published output byte-identical:** no published meal holds `alts`; the menu and routing builders' output and every
   meal's plating sheet and section CONTAINS (84 meals, the published residents, offline recipe list) hash the same on this
   build and `main` `6ebb656`. EXPO's identity shadow lists an `alts` box as unknown (as `plate`) until EXPO's F8 half.
-- **Gates:** `tests/alt_plates_f8_gate.mjs` (7, red 7/7 on `main` `6ebb656`) and browser `tests/browser/alt_plates_f8.mjs`
+- **Independent review (FIX FIRST), folded:** P1, an answered plate printed only its items, losing the plate box and
+  meal ticks no box holds (text-read brassicas): they are always on it now (`doorAltPlateFloor`); only a swapped or
+  left-off item drops its own. P1, the anaphylactic plate offered plain basa on a fish meal: the plain plate is always
+  plain chicken, and its reason says to check the room allergens. P2: Rex's import carries `alts`; only a `soft` entry
+  is the soft plate; the follow-the-regular-dish sync runs at Save only (never in the preview). P3: a kept item holding
+  the plate family is named on the card; What changes names a kept item following a renamed dish; an answered bland
+  plate now prints a CONTAINS line (it printed none).
+- **Gates:** `tests/alt_plates_f8_gate.mjs` (8, red 8/8 on `main` `6ebb656`) and browser `tests/browser/alt_plates_f8.mjs`
   (23 at 1280 and 390 px, in CI; stops at boot on `main`): every published lunch and dinner opens with its plates read in
   and nothing changed; add the gluten-free plate, take the Couscous suggestion, answer, Save, reopen; the sheet serves the
   plate and prints its answer. No re-pins.
