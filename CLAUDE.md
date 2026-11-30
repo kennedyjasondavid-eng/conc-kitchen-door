@@ -53,6 +53,15 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — Wk4 SUN dinner's pasta is Also on the plate (menu data, publication 77)
+Jason, 2026-11-30, on the White Chilli: "Pasta is a separate cook that serves both, sauce is bagged, heated and mixed with
+cooked hot pasta". HOUSE plate final-state plan §5 F6: EXPO's K6 added Rex's pasta from CODEX's served-with list for the
+vegan line only, and DOOR's plate named none. Through Edit Menu (typed in Also served, "It's part of the dish (keep Rex's
+words)", Gluten ticked, Save) and one publish (W6 method): `dinner_slots.platextras` holds typed "Pasta", Gluten,
+`inName:false`, no line version, so the regular and vegan plates both get it. Words, meal ticks (Gluten already on) and
+routing counts unchanged. EXPO plans one Rex pasta cook for both lines from it (conc-kitchen-expo #706, F6, merged first).
+Gate `tests/wk4_sun_pasta_gate.mjs` (3, red 1/3 on `main` `388bf1b`). After merge: republish EXPO once.
+
 ## Recent (2026-11-30) — DOOR carries HOUSE's storage alarm (A1, `v31-standard.174`)
 HOUSE shared storage plan 2026-11-30 §8, ruling Q-H (Jason: "Yes, all on leans"; "Open and merge PRs as needed to
 complete the work"). DOOR, EXPO, HUB and CODEX share one browser allowance; on 2026-11-30 it filled with no warning and a
