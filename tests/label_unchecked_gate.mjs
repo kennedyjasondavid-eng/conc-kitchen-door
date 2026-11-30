@@ -108,6 +108,10 @@ function harness(recipes, residents, menu) {
     between(html.includes('function doorSlotRecipesToday(') ? 'function doorSlotRecipesToday(' : 'function doorSlotRecipeToday(', 'function doorLabelUncheckedTagHTML('),
     fn('doorLabelUncheckedTagHTML'), fn('doorLabelUncheckedLinesHTML'), fn('doorText'), fn('escapeHtml'),
     lineOf('function _slotText('), between('const DOOR_LINE_SIDE_IDS', '\n') + '\n', between('const DOOR_LINE_EXTRAS', '\n') + '\n', fn('doorLinePieces'),
+    // 2026-11-30 (F4 data, #327 review fold): the published menu holds a list box (Wk1 THU lunch), so the list helpers
+    // the plate readers call are loaded too.
+    fn('doorListBoxIds'), fn('doorSlotIsList'), fn('doorListBoxItems'), fn('doorListItemKey'), fn('doorListItemBase'), fn('doorBaseSlotId'),
+    fn('doorSlotsFlat'), fn('doorIdsFor'), fn('doorSlotsAt'),
     fn('getVegAltAllergenStr'), fn('mergeVegAltAllergenFloor'), fn('getVegAltSlotAllergenStr'),
     between('const DOOR_DECLARED_FREE = ', '\n'), fn('stripDeclaredFreeAllergens'),
     'this.doorDatedMealFor = () => null;',
@@ -295,7 +299,9 @@ test('today: no recipe is unchecked (the C2 bought items list their allergens si
   walk(menu, '');
   // Re-pinned 2026-11-30 (plate-items P4 data): Wk3 SAT lunch's Fajita Chicken Strips, Also on the plate, carry the mark too
   // (CODEX #442: the label is not read yet); that meal lists them on the regular plate, never the vegan plate.
-  assert.deepEqual(marks, ['.2.THURSDAY.dinner_slots.mainalt', '.3.SATURDAY.lunch_slots.platextras']);
+  // Re-pinned 2026-11-30 (F4 data, publication 78, #327 review fold): Wk1 THU lunch's typed Toppings (Also on the plate, its
+  // second item) carries the mark (Jason's C3: kept vague); that meal lists it on the regular, vegan and halal plates.
+  assert.deepEqual(marks, ['.1.THURSDAY.lunch_slots.platextras.1', '.2.THURSDAY.dinner_slots.mainalt', '.3.SATURDAY.lunch_slots.platextras']);
   const withCheck = harness(fallback, state.residents.map((r) => ({ ...r })), menu);
   const without = harness(fallback, state.residents.map((r) => ({ ...r })), menu);
   without.doorPlatesLabelUnchecked = () => null;   // the build before this slice
@@ -308,6 +314,10 @@ test('today: no recipe is unchecked (the C2 bought items list their allergens si
     if (wk === '2' && day === 'THURSDAY' && period === 'dinner') {
       assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.halal)), ['Halal beef sausages']);
       assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.regular)), []);
+      continue;
+    }
+    if (wk === '1' && day === 'THURSDAY' && period === 'lunch') {
+      for (const plate of ['regular', 'vegan', 'halal']) assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked[plate])), ['Toppings'], plate);
       continue;
     }
     if (wk === '3' && day === 'SATURDAY' && period === 'lunch') {

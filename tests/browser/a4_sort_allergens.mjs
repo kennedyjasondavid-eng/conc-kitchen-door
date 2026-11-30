@@ -41,7 +41,10 @@ try {
     const list = doorSortList();
     const bad = [];
     list.forEach((x) => {
-      const sl = getMenuData()[x.week][x.day][x.period + '_slots'];
+      // Re-pinned 2026-11-30 (F4 data, publication 78): Wk1 THU lunch stores Also on the plate as a list; the sort list
+      // names each item by its key (platextras, platextras_2), so read the boxes flat.
+      const raw = getMenuData()[x.week][x.day][x.period + '_slots'];
+      const sl = typeof doorSlotsFlat === 'function' ? doorSlotsFlat(raw) : raw;
       x.held.forEach((h) => { if (marks.has(h.key) || doorSortBoxNames(sl[h.id])[h.key] || sl[h.id].flags[h.key] !== true) bad.push(x.week + x.day + h.id + h.key); });
       x.plate.forEach((pl) => { if (marks.has(pl.key)) bad.push('plate ' + pl.key); });
     });

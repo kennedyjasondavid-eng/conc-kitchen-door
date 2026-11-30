@@ -35,7 +35,9 @@ try {
           const el = document.getElementById('slot-search-' + id) || document.getElementById('slot-manual-' + id);
           if (!el) return;
           const card = el.closest('.door-plate-card');
-          if (!card || card.dataset.plate !== plateOf[id]) out.misplaced.push(tag + ' ' + id);
+          // Re-pinned 2026-11-30 (F4 data, publication 78): a list item (platextras_2 on Wk1 THU lunch) sits in its box's card.
+          const base = typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id;
+          if (!card || card.dataset.plate !== plateOf[base]) out.misplaced.push(tag + ' ' + id);
           const s = MEAL_SLOT_STATE[id];
           if (s && s.lines && (s.lines.vegan || s.lines.halal)) { const f = el.closest('div[style]').parentElement.querySelector('.slot-lines-fold'); if (f && !f.open) out.folds.push(tag + ' ' + id); }
         });
