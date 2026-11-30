@@ -67,6 +67,9 @@ cook's Save was the first sign.
   (`doorShowStorageBanner`, `role="alert"`, bottom of the page, Close), at most once a day per computer
   (`house_storage_alarm_shown`, shared by the four apps; never in a hidden tab), naming the three largest items.
   A refused save is still said as DOOR says it.
+- **Independent review, folded** (no P1; the copy's digest re-computed): DOOR also checks when the tab comes back
+  into view and once an hour (a kitchen tab stays open for days, and the boot check skips the on-screen line in a hidden
+  tab); the bar sits at z-index 150, under DOOR's dialogs (200), so it never hides a question's buttons.
 - **Owners:** the block's table puts HUB's `door_routing_cache`, `door_menu_<site>_current_cache` and the other HUB
   `door_*` copies under HUB (the 2026-11-19 correction).
 - **Gate:** `tests/house_storage_alarm_a1_gate.mjs` (6), red 6/6 on `main` `4b4af17`: the pinned block above DOOR's

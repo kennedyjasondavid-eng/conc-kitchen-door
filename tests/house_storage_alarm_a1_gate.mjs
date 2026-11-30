@@ -11,7 +11,8 @@
 //   4. at 90%: the line on the screen in use, naming the three largest items, once a day per computer; Settings shows
 //      it too; the next day it shows again
 //   5. the owner table puts the door_* items HUB writes under HUB, and DOOR's own under DOOR
-//   6. wiring: DOOR runs the check at boot and when Settings opens
+//   6. wiring: DOOR runs the check at boot, when Settings opens, when the tab comes back into view and hourly; the bar
+//      sits under DOOR's dialogs (review fold)
 // Authored to fail on main 4b4af17 (1–4, 6; 5 reads the block, so it fails there too).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -166,4 +167,8 @@ test('6. wiring: DOOR runs the check at boot and when Settings opens; Settings h
   assert.match(html, /<div id="settings-storage-note"[^>]*role="status"/, 'the Settings line’s place, announced politely');
   assert.match(html, /window\.addEventListener\('DOMContentLoaded', \(\) => setTimeout\(doorStorageAlarm, \d+\)\);/, 'the check runs at boot');
   assert.match(fnSrc('loadSettings'), /doorStorageAlarm\(\)/, 'and when Settings opens');
+  // Review fold: a long-open tab checks again when it comes back into view and hourly; the bar sits under DOOR's dialogs.
+  assert.match(html, /document\.addEventListener\('visibilitychange', function\(\) \{ if \(document\.visibilityState === 'visible'\) doorStorageAlarm\(\); \}\);/, 'again when the tab is in view');
+  assert.match(html, /setInterval\(doorStorageAlarm, 3600000\);/, 'and once an hour');
+  assert.match(fnSrc('doorShowStorageBanner'), /z-index:150;/, 'under DOOR’s dialogs (z-index 200)');
 });
