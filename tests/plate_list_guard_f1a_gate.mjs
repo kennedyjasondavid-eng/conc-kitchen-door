@@ -9,6 +9,11 @@
 // No published meal holds a list, so every published meal opens and saves as before (the byte-identical proof on today's
 // data, every meal's plating data, sheet HTML and line pieces against main, is in DOOR's CLAUDE.md Recent entry, not in
 // this gate). Authored red 10/10 on main 781cdf0.
+// Re-pinned 2026-11-30 (plate final-state F1, v31-standard.169): F1 reads and writes lists, so the guard now leaves alone
+// only a list box in a shape this build cannot read (a list holding something that is not an item record, a string, a
+// number). Every check below runs on such a shape (listDay: the two items and a stray string; the items shape: a vegan
+// item and a stray number); the readable items in it are still read by the plating sheet. A readable list (an array or
+// { items } of item records) is no longer refused: tests/plate_lists_f1_gate.mjs checks what F1 does with it.
 // Every resident here is made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,8 +43,8 @@ const STRIPS = { recipeName: 'Fajita Chicken Strips', recipeId: 'fajita-chicken-
 const BUN = { manual: 'Sesame bun', inName: false, flags: { hasGluten: true, hasSesame: true } };
 function listDay(shape) {
   const d = J(MENU['3'].SATURDAY);
-  if (shape === 'items') d.lunch_slots.vegextras = { items: [{ manual: 'Vegan pesto', flags: { hasTreeNuts: true } }] };
-  else d.lunch_slots.platextras = [J(STRIPS), J(BUN)];
+  if (shape === 'items') d.lunch_slots.vegextras = { items: [{ manual: 'Vegan pesto', flags: { hasTreeNuts: true } }, 7] };
+  else d.lunch_slots.platextras = [J(STRIPS), J(BUN), 'Pickles'];
   return d;
 }
 const listMenu = (shape) => { const m = J(MENU); m['3'].SATURDAY = listDay(shape); return m; };
@@ -57,12 +62,16 @@ function writerBox(menu, extra) {
 const pvSrc = () => PV() + '\n' + ['doorCopyValue', 'doorMealCopy', 'doorStoredMenuDay', 'doorMealSig'].map(fn).join('\n') +
   lineOf('const DOOR_KITCHEN_ALT_FIELDS = ') + between('const DOOR_DISH_PART_EMPTY = ', '\nfunction ') + '\n' + lineOf('const DOOR_MEAL_FIELDS = ');
 
-test('F1a-1 one predicate: a list (array or {items}) in any list box; never a single record; no published meal holds one', () => {
+test('F1a-1 one predicate: a list box this build cannot read; never a single record or a readable list; no published meal holds one', () => {
   const c = vm.createContext({}); vm.runInContext(PV(), c);
   assert.equal(typeof c.doorMealHasListBox, 'function', 'doorMealHasListBox is defined in the publish-validation core');
-  assert.equal(c.doorMealHasListBox({ platextras: [STRIPS] }), true);
-  assert.equal(c.doorMealHasListBox({ vegextras: { items: [] } }), true);
-  assert.equal(c.doorMealHasListBox({ halalextras: [] }), true);
+  assert.equal(c.doorMealHasListBox({ platextras: [STRIPS, 'x'] }), true);
+  assert.equal(c.doorMealHasListBox({ vegextras: { items: [null] } }), true);
+  assert.equal(c.doorMealHasListBox({ halalextras: 'Bun' }), true);
+  // F1: a readable list is read, not refused
+  assert.equal(c.doorMealHasListBox({ platextras: [STRIPS, BUN] }), false);
+  assert.equal(c.doorMealHasListBox({ vegextras: { items: [] } }), false);
+  assert.equal(c.doorMealHasListBox({ halalextras: [] }), false);
   assert.equal(c.doorMealHasListBox({ platextras: STRIPS, vegextras: { manual: 'Bun' } }), false, 'a single record is not a list');
   assert.equal(c.doorMealHasListBox({ main: [STRIPS] }), false, 'only the list boxes are read');
   assert.equal(c.doorMealHasListBox(null), false);
