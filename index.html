@@ -975,7 +975,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.170';
+const DOOR_APP_VERSION = 'v31-standard.171';
 const DOOR_BUILD_DATE = '2026-11-30';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -8614,6 +8614,7 @@ function doorDeviceCapabilityInput() {
     kitchenListUnreadable: (typeof doorKitchenListUnreadable === 'function') ? doorKitchenListUnreadable() : false,
     kitchenListReadAt: g('concKitchenListReadAt'),
     migrationNeeded: !!meta.migrationNeeded // 2026-11-07: disconnected by the F1 update, not a new computer
+    offline: (typeof doorIsOffline === 'function') ? doorIsOffline() : false // 2026-11-30: read live (B1 CI race)
   };
 }
 
@@ -24463,7 +24464,10 @@ function updateSlotSummary() {
     if (isOn && !cb.checked && !(f.mealLevel && wasOn)) {
       // Slot newly contributes this flag → auto-check global.
       cb.checked = true; cb.parentElement.style.background = f.color + '10';
-    } else if (wasOn && !isOn && cb.checked) {
+    } else if (wasOn && !isOn && cb.checked && !(f.mealLevel && typeof mcMenuEditKey !== 'undefined' && mcMenuEditKey)) {
+      // 2026-11-30 (found linking Wk1 THU dinner main, #321): in Edit Menu a meal mark (Halal-certified meat, Spicy,
+      // Carb-swap, Processed Meat) never comes off because a box stopped carrying it (a link takes the recipe ticks, which
+      // hold no marks). It stays until a person unticks it, and Save asks then (doorMealMarkRemovals, keep by default).
       // Slot used to contribute and no longer does (user toggled a slot
       // pill off, or removed a recipe) → auto-uncheck global. Manual
       // global flags that no slot ever contributed are unaffected because
@@ -25687,6 +25691,22 @@ function doorOwnerQuestion(keys, owners) {
   if (byWords) q.altLabel = keys.length === 1 ? '“' + owners[keys[0]].name + '” doesn’t have it: take it off' : 'Those dishes don’t have them: take them off';
   return q;
 }
+// 2026-11-30: the meal marks (FLAG_DEFS mealLevel) the stored meal carries that this save would take off. A dropped
+// Halal-certified mark on a meat meal opens a halal plate with no halal dish named, so none comes off unasked.
+function doorMealMarkRemovals(editKey, flags) {
+  const parts = String(editKey || '').split('-');
+  if (parts.length !== 3) return [];
+  const [week, day, period] = parts;
+  const saved = (((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {};
+  const stored = saved[period + '_flags'] || {};
+  return (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).filter(d => d.mealLevel && stored[d.key] === true && !(flags || {})[d.key]).map(d => d.key);
+}
+function doorMealMarkQuestion(keys) {
+  const label = k => { const f = (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).find(x => x.key === k); return f ? f.label : k; };
+  return { title: 'Take these marks off the meal?',
+    lines: ['The meal as saved has these marks, and this save would take them off. They decide the halal plate and other plates, so they stay unless you take them off:'],
+    items: keys.map(label), cancelLabel: 'Go back', altLabel: 'Take them off', goLabel: 'Keep them' };
+}
 function doorRemovalQuestion(keys) {
   const label = k => { const f = (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).find(x => x.key === k); return f ? f.label : k; };
   return { title: 'Take these allergens off the meal?',
@@ -25970,6 +25990,19 @@ async function saveMenuEdit() {
     _offTicks.forEach(k => { flags[k] = !takeOff; });
   }
 
+  // 2026-11-30: a meal mark the stored meal carries and this save would take off is asked about, keep being the default.
+  // A mark the main-changed question above already asked about is not asked again; a halal mark on a pork meal is the
+  // pork rule (doorPorkNeverHalal), not a removal; and when the meat it is about changed, the halal dialog below asks.
+  const _porkMain = mainProteins.some(m => m.flag === 'hasPork');
+  const _halalAsksBelow = (_porkMain ? altProteins : mainProteins).some(m => m.flag !== 'hasPork') && doorMeatChangedSinceOpen(_porkMain ? 'mainalt' : 'main');
+  const _marksOff = doorMealMarkRemovals(editKey, flags).filter(k => _offTicks.indexOf(k) < 0 && !(k === 'halalCertifiedMeat' && (flags.hasPork || _halalAsksBelow)));
+  if (_marksOff.length) {
+    const ans = await doorAsk(doorMealMarkQuestion(_marksOff));
+    if (mcMenuEditKey !== editKey) return;
+    if (editSession && _doorMenuDraftBaseline !== editSession) return;
+    if (!ans) return;
+    _marksOff.forEach(k => { flags[k] = ans !== 'alt'; });
+  }
   // S5c (D3) review fold (P1): any allergen the stored meal carries and this save would take off is asked about, keep
   // being the default, whatever the main did (a dish tag switched off, a side cleared or relinked).
   const _removedAll = doorAllergenRemovals(editKey, flags);

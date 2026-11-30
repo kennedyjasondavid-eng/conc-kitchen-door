@@ -80,7 +80,8 @@ test('1. saveMenuEdit asks through doorAsk — no browser confirm() left in Save
   // that dish (or stays), never offered off.
   // Re-pinned 2026-11-28 (A5): a sixth, a new main asks about the vegan and halal dishes; a seventh, inside the halal
   // dialog, asks what halal residents get when the meat is not halal-certified and no halal dish is named.
-  assert.equal((save.match(/await doorAsk\(/g) || []).length, 7, 'the seven questions use doorAsk');
+  // Re-pinned 2026-11-30 (meal marks kept): an eighth, a meal mark coming off (keep by default; browser meal_marks_kept).
+  assert.equal((save.match(/await doorAsk\(/g) || []).length, 8, 'the eight questions use doorAsk');
   assert.ok(!save.includes('doorRunOnSlots('), 'the run-on box is not a Save question');
 });
 
