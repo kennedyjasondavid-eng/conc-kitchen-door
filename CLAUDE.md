@@ -53,6 +53,34 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-11-30) — a meal holding a list from a newer DOOR is left alone (plate final-state F1a, `v31-standard.168`)
+HOUSE plate final-state plan `conc-kitchen-house/docs/HOUSE_PLATE_FINAL_STATE_PLAN_2026-11-30.md` §5 F1a (status owner §0;
+Jason, 2026-11-30: "follow leans on all calls, implement"). From F1 on, the list boxes (`platextras`, `vegextras`,
+`halalextras`) hold a list of items (an array, or `{items:[…]}`); a page on `.167` reads each box as one record and would
+save the list away (the review's P1). F1a ships one release first.
+- **One predicate** (publish-validation core): `doorMealHasListBox(slots)`, `doorDayMealHasList(day, period)`,
+  `doorListBoxItems` (readers only), and `doorRefuseNewerMeal(pairs, what)`, which says "This meal was changed by a newer
+  DOOR. Reload to edit it." (`doorNewerMealCopy`) and writes nothing.
+- **Refused:** Edit Menu does not open the meal (`openMenuEdit`); Save and Just on refuse a list that arrived while it was
+  open; `doorWriteEditorMeal` writes nothing over one (backstop); the label repair, the answers save, Sort the allergens
+  (and its list skips the meal), Swap two meals, Make Permanent, Put back the first version, Undo the last save and Undo
+  Last refuse before they copy. Rex's week sheet builds nothing for it (`doorRexBuildMeal` returns `newerList`), its review
+  says so and its Save leaves it, counted in the toast. A10's merge keeps the kitchen copy of such a meal whole (a list
+  this computer holds over a kitchen meal unchanged since the base stays as it is).
+- **Read:** `doorLinePieces` and `doorPlateItemsLine` read each item, so a list's allergens reach the vegan and halal
+  plates; the plating sheet (screen, print, XLSX) prints a red "Check this meal in a newer DOOR" line (`pd.newerMeal`,
+  `doorNewerMealPlatingLine`).
+- **No published meal holds a list:** every published meal's plating data, sheet HTML and vegan and halal line pieces
+  (84 meals, the published residents) are byte-identical to `main` `781cdf0`; the menu and routing builders are untouched
+  (routing reads the same plating data).
+- **Independent review (FIX FIRST), folded:** P1, the label check (`doorPlatesLabelUnchecked`) read a list box as one
+  record, so an unchecked item on a list lost "check label" on the regular and no-pork plates; it reads each item now. P3:
+  the re-save list (`doorMealsToResave`) reads each item; resolving a held day (`doorResolveHeldDay`) puts a listed meal
+  back from the kitchen copy before it writes.
+- **Gate:** `tests/plate_list_guard_f1a_gate.mjs` (13, red 13/13 on `main` `781cdf0`; `F1A_HTML=<file>` runs it against
+  another build: on main's own code 7, 11 and 12 fail in the merge and readers themselves, the rest on missing guards). No re-pins. Suite: the one failure
+  (`recipe_changed_badge_gate`, reads the sibling CODEX clone) fails the same on `main`.
+
 ## Recent (2026-11-30) — Wk3 SAT lunch's strips are Also on the plate (plate-items P4, menu data, publication 74)
 HOUSE plate-items plan P4 (after P1 here, EXPO P2 #701 and CODEX P3 #442). Through Edit Menu's own path (the pick in Also
 served, "It's part of the dish (keep Rex's words)", Save) and one publish (W6 method; a control run moved stamps only):
