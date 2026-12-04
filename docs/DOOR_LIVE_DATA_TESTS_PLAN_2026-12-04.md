@@ -1,91 +1,139 @@
 # DOOR live-data tests: stop the daily red check (plan, 2026-12-04)
 
 Jason, 2026-12-04: "review the source of continued failure of DOOR run tests I get notices about in my email", then
-"Put a plan of action together, and submit for agentic review". Status owner for this line: §6 of this file.
+"Put a plan of action together, and submit for agentic review". Status owner for this line: §7 of this file.
 
 ## 1. What is happening
 
-Since 2026-12-02 every DOOR publish commit on `main` turns the **DOOR tests** check red and GitHub emails Jason
-(runs 46908360261, 47123129721, 47352525709). The Pages deploy succeeds each time, so EXPO, HUB and staff get the new
-data. Each run fails the same 3 of 1,396 Node checks and nothing else:
+Since 2026-12-02, every DOOR publish commit on `main` has turned the **DOOR tests** check red, and GitHub emails
+Jason each time (runs 46908360261, 47123129721 and 47352525709). The Pages deploy succeeds each time, so EXPO, HUB and
+staff still get the new data. Each run fails the same 3 of 1,396 Node checks and nothing else:
 
-| Check | It asserts | Why it went red |
+| Check | What it asserts | Why it went red |
 |---|---|---|
-| `link_legs_green_beans_gate.mjs` LGB-4 | Wk1 THU dinner routing is exactly Regular 153 / Vegan 10 / GF 4 (and the Wk1 WED, Wk2 MON, Wk3 MON counts) | the Dec 2–4 resident list changes (513 discharged, more on Dec 3–4: 167 → 163 residents) |
-| `plate_items_p4_data_gate.mjs` P4D-3 | Wk3 SAT lunch routing and `_components` are exactly Regular 151 / Vegan 12 / Biscuit 163 … | the same |
-| `u3_breakfast_notes_data_gate.mjs` BN-2 | room 1007's section is Diabetic | Joan's Dec 2 import updated 1007 (Diabetic tag added); a diabetic resident on a meal with no diabetic plate is stored Regular (kitchen-alternatives ruling, 2026-10-19) |
+| `link_legs_green_beans_gate.mjs` LGB-4 | exact routing counts on four dinners (Wk1 THU: Regular 153, Vegan 10, GF 4; …) | the Dec 2–4 resident-list updates (513 and others discharged; 167 → 163 residents) |
+| `plate_items_p4_data_gate.mjs` P4D-3 | exact Wk3 SAT lunch counts and `_components` (Regular 151, Vegan 12, Biscuit 163, …) | the same |
+| `u3_breakfast_notes_data_gate.mjs` BN-2 | room 1007's stored section is Diabetic | Joan's Dec 2 import updated 1007 (added the Diabetic tag). A diabetic resident on a meal with no diabetic plate is stored as Regular (kitchen-alternatives ruling, 2026-10-19) |
 
-Each was written as a **receipt**: "this data change moved nobody", true on the day of its publication. Each reads the
-**live** published files, which DOOR's own publisher rewrites every time staff update the resident list. So a
-point-in-time fact was turned into a standing rule, and ordinary daily work breaks it.
+Each of these was written as a **receipt**: "this data change moved nobody", which was true on the day its data
+was published. But each reads the **live** published files, and DOOR's own publisher rewrites those files every time
+staff update the resident list. So a fact that was true at one point in time became a standing rule, and ordinary
+daily work breaks it.
 
-**Proven:** with the current code, the whole Node suite passes on the Dec 1 publication (`7cd1e4e`, every root JSON
-swapped in) and fails exactly these 3 on today's (`c797fde`). No app defect is involved.
+**Proven:** with the current code, the whole Node suite passes on the Dec 1 publication (`7cd1e4e`, with every root
+JSON swapped in) and fails exactly these 3 on today's publication (`c797fde`). The independent review reproduced
+this (1,393 pass, 3 fail, 9 skipped). No app defect is involved.
 
 ## 2. The rule this plan adds
 
-> A check on published data may assert either (a) **what a dated publication held**, read from that publication, or
-> (b) **an invariant** that must hold on any day's data (a relation between numbers, a safety rule). It never pins a
-> number, a room or a section that staff change through DOOR in the course of the day.
+> A check on DOOR's live published files asserts only **invariants**: relations that must hold on any day's data,
+> and safety rules. It never pins a number, a room, a section, a tag or a note that staff change through DOOR in the
+> course of the day. What a dated publication held is recorded in its receipt (and, where useful, a small fixture),
+> not re-asserted against today's files.
 
-Resident-driven values are: section counts, `_components` portions, which rooms exist, a resident's section, tags,
-restriction words or notes. Menu-driven values are discussed in §5 (call C1).
+Resident-driven values include section counts, `_components` portions, which rooms exist, a resident's section, tags,
+restriction words or notes, and who is on the anaphylactic list. Menu-driven values are discussed in §6 (call C1).
 
-## 3. Slices
+## 3. Slices (one test-only PR, #329)
 
-### S1. Re-pin the three red checks (test-only, one PR)
-- **LGB-4** becomes two checks:
-  - *LGB-4a (receipt, frozen):* the counts above, read from publication 75 itself
-    (`git show 4203903:routing_by_meal.json` through a small helper, `tests/helpers/published_at.mjs`). CI already
-    checks out with `fetch-depth: 0`. If the commit can't be read the check fails loud, never skips.
-  - *LGB-4b (invariant, live):* on today's file the plate still names the menu words and the counts agree with how
-    the dish is served: the Wk1 THU main's portions equal the Regular count; each Green Beans side (shared by the
-    regular and vegan lines) equals Regular + Vegan.
-- **P4D-3** the same: *P4D-3a* frozen at publication 74 (`781cdf0`); *P4D-3b* live: no component names the strips,
-  `Chicken a la King` = Regular, `Vegan Chicken a la King` = Vegan, `Sweet Potato Biscuit` = Regular + Vegan.
-- **BN-2** reads the breakfast notes' publication (publication 41; in `main`'s history the earliest commit holding
-  it is `fd2472f`), where its claim was made. Nothing about 1007's section
-  is checked live.
-- Each changed check carries a dated note naming this plan. Authored red-to-green: each new check is shown to pass on
-  today's data and on the Dec 1 data, and each frozen check is shown to fail if its publication is changed.
+### S1. The three red checks
+- **LGB-4 and P4D-3.** The exact numbers move into a dated note at the top of each file, naming publication 75
+  (`4203903`) and publication 74 (`781cdf0`). The live check that replaces each one tests how the dish is served,
+  which survives resident changes:
+  - the main's portions are at least the Regular count (`>=`, as `wk1_thu_halal_dog_gate.mjs` HD3 does). They can
+    be more, because the plates that eat the main meal (a modified-main, diabetic or bland plate with no dish of its
+    own; `_components`, `index.html` ~12593) add to the same component;
+  - a side shared by the regular and vegan lines (Green Beans, Sweet Potato Biscuit) has at least Regular + Vegan
+    portions;
+  - P4D-3 only: `Vegan Chicken a la King` equals the Vegan count, and no component names the strips (that part is
+    the real point of P4D-3);
+  - if the slot has a dated meal (`meal_swaps.json` or `special_meals.json`) on its next date, the routing file
+    holds that meal instead. The check then says so in its output and checks nothing on that slot. It is never a
+    silent pass.
+- **BN-2** is dropped. Its claim (a notes-only save moved nobody) is a fact about publication 41 (`40418b4`, PR #268),
+  so it moves to the dated note.
+- The review checked these relations against the last 20 routing publications, and every one held.
 
-### S2. Clear the same trap from checks that are green today but will go red
-A census of every test that reads `routing_by_meal.json`, `door_state.json` or `registry_summary.json` from the repo
-root (29 files). Found so far:
-- **BN-1** fails the day room 301a or 1007 leaves (it requires both rooms to hold their note).
-- **BN-3** fails the day staff enter any new breakfast note in DOOR (it says no other resident has one).
+### S2. Checks that are green today but will go red
+The review made ordinary resident-list changes on a copy of today's files and ran all 41 test files that read
+`door_state.json`, `registry_summary.json` or `routing_by_meal.json`. These went red (beyond S1):
+- **BN-1** (both rooms must hold their note) breaks when 301a or 1007 leaves. **BN-3** (no other resident has a note)
+  breaks when staff enter any new breakfast note. Both move to the dated note. A live invariant replaces them: every
+  breakfast note on the list is a non-empty string. **BN-4** (no file Pages serves holds a breakfast note) is a
+  privacy invariant and stays live.
+- **`anaph_recipe_bindings_gate.mjs` test 2** requires room 213 to be on the anaphylactic list with given tags. The
+  menu half (the coconut triggers) stays live. The resident half becomes an invariant: for every resident on the
+  list, an avoidance tag is never promoted into an anaphylactic tag (the test's real point, "noCorn is not
+  anaphylaxis").
+- **`anaph_trigger_flags_dc18_gate.mjs` test 5** requires `anaphylactic_residents_mapped === flags.anaphylactic`
+  and a non-empty flag list. This goes red the day someone is added to the anaphylactic list with no allergen
+  recorded, or with No Oats (the room-813 case). See call **C3**.
+- **`compliance_docs_c1_gate.mjs` test 11** requires 25–45 rooms on the Compliance Review screen. It becomes a
+  relation: the screen lists exactly the residents the reader (`doorDocState`) says need a note.
+- Cross-file checks (`corn_recipe_alignment_gate` :211, `w1b_safe_side_ticks_gate` :290: routing, state and
+  summary built from one publish) are invariants of a real publish and stay as they are.
 
-Both move to the publication-41 copy. BN-4 (no breakfast note on a file Pages serves) is an invariant and stays live.
-Any other pin the census finds is fixed the same way, in the same PR.
+### S3. A guard: a churn rehearsal
+`tests/resident_churn_gate.mjs` copies the repository's data and tests to a temporary folder and makes ordinary
+day-to-day changes to the resident list:
+- a resident discharged;
+- a restriction changed;
+- a breakfast note added;
+- a room added to the anaphylactic list, with an allergen.
 
-### S3. A guard so it doesn't come back
-`tests/live_data_reads_gate.mjs`: every test that reads one of the three resident files from the repo root is listed
-in the gate with a one-line reason ("invariant: …" or "reads publication X"). A new test that reads them and isn't
-listed fails, with a message pointing to §2. Plus a short footgun line in `CLAUDE.md` and `tests/README.md` (or the
-tests section of `README.md`).
+The changes keep the publish stamps coherent. The rehearsal then runs every test file that reads the resident files
+and expects them all green. A new test that pins resident data goes red there, on its own PR, instead of on a
+publish weeks later. The same rule goes in CLAUDE.md's footguns and in the tests readme.
+
+(The first draft proposed a hand-kept list of every reader. The review showed it would not catch a number pinned
+inside a listed file, so it was replaced.)
 
 ### S4. Confirm
-Full suite locally (node lane and browser) on today's data and on the Dec 1 data; one green CI run on the PR; after
-merge, the next daily publish's check is green.
+- Each changed check is authored to fail on `main`'s version of the test, then shown to pass on today's data and
+  on the Dec 1 data.
+- The churn rehearsal is shown red with LGB-4 put back as it is now.
+- Full suite runs locally (node lane and browser).
+- CI on the PR is green.
+- After merge, the next daily publish's check is green.
 
-Checked 2026-12-04: the LGB-4b and P4D-3b relations hold on publications 74 and 75, on Dec 1 (`7cd1e4e`) and on
-today's data (`c797fde`).
+## 4. Why not read the old publication with `git show`
+The first draft read each publication's files from git history. The review found two problems:
+- Cloud sessions clone with limited depth (50 commits), and publication 41 is already beyond that. The checks would
+  either fail in every fresh session or skip, and skipping is a silent pass (`f4_activation_gate.mjs` does this).
+- Re-reading a commit's own file can't fail, so it proves nothing.
 
-## 4. Out of scope
+The numbers are recorded, not re-checked.
+
+## 5. Out of scope
 - No change to `index.html`, the publisher or any published file.
-- No change to the workflow (the check still runs on every publish; the email still fires on a real failure).
+- No change to the workflow. The check still runs on every publish, and the email still fires on a real failure.
 
-## 5. Calls for Jason
+## 6. Calls for Jason
 
-**C1. Menu receipts.** 53 tests read the live menu files the same way. A menu change made in Edit Menu or from Rex's
-week sheet publishes straight to `main` and can turn one red until someone writes a dated re-pin (CLAUDE.md already
-records this for the Corn check). Less frequent than the resident list, but the same trap.
-*Lean:* the same rule, done over time: each menu receipt reads its own publication; live checks keep only safety
-invariants (pork never halal, every vegan plate's allergens, and so on). Not in this PR; a follow-up slice once you
-rule.
+**C1. Menu receipts.** 53 tests read the live menu files the same way. A change made in Edit Menu or from Rex's week
+sheet publishes straight to `main` and can turn one red until someone writes a dated re-pin (CLAUDE.md records this
+for the Corn check).
+*Lean:* apply the same rule over time. Each menu receipt records its publication, and live checks keep only safety
+invariants (pork never halal, vegan plate allergens, …) that can tell a dated swap from drift. This is a follow-up,
+not this PR.
 
-**C2. Whether a red publish should email at all.** *Lean:* keep it. After S1–S3 a red publish means a real problem
-again.
+**C2. Keep the email on a red publish.** *Lean:* keep it. After this PR, a red publish means a real problem again.
 
-## 6. Status
-- 2026-12-04: plan written; independent review requested.
+**C3. An anaphylactic resident whose allergen DOOR can't flag.** Today, that state turns the code check red, which
+is the wrong place for it: staff can't see GitHub, and it isn't a code fault. DOOR already asks at Generate when a
+room on the list names no allergen (`v31-standard.39`), and EXPO's badge stays loud until every anaphylactic
+resident is mapped.
+*Lean:* the check asserts consistency (the published summary agrees with the resident list, and
+`mapped <= anaphylactic`), not equality. A later slice can add an on-screen line in DOOR for "on the list with an
+allergen DOOR can't flag (No Oats)" if Generate's question doesn't already cover it.
+
+## 7. Status
+- 2026-12-04: plan written.
+- 2026-12-04: independent review (FIX FIRST, two P1) folded:
+  - P1-a: no `git show`; records, not re-reads (§4).
+  - P1-b: the frozen checks are dropped.
+  - P2-a: the invariants use `>=` and dated meals (S1).
+  - P2-b: three more red-in-waiting checks found (S2).
+  - P3: the churn rehearsal replaces the reader list (S3).
+  - The census counts 41 files, not 29.
+- Next: build S1–S4 on PR #329 once Jason confirms the leans (C1–C3).
