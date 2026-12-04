@@ -51,7 +51,11 @@ try {
     const n = list.reduce((t, x) => t + x.held.length + x.plate.length, 0);
     return { meals: list.length, n, bad, kinds: list.reduce((o, x) => { x.held.forEach((h) => { o[h.kind] = (o[h.kind] || 0) + 1; }); o.plate = (o.plate || 0) + x.plate.length; return o; }, {}) };
   });
-  check('1 the list follows the rule and names no meal mark (' + JSON.stringify(r1.kinds) + ' on ' + r1.meals + ' meals)', !r1.missing && r1.meals > 20 && r1.n > 50 && r1.bad.length === 0, r1);
+  // 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4; Jason: "Follow lean"): this check required more than 50
+  // allergens to sort on more than 20 meals, so it would go red as leads sort them. The list is whatever the rule gives,
+  // any size (0 included). Recorded 2026-12-04 from publication 2026-12-04T14:18:08.992Z (menu_current.json
+  // _meta.exported): 208 to sort on 52 meals (plate 16, none 154, already 22, owner 16; 205 at A4, 2026-11-29).
+  check('1 the list follows the rule and names no meal mark (' + r1.n + ': ' + JSON.stringify(r1.kinds) + ' on ' + r1.meals + ' meals)', !r1.missing && r1.bad.length === 0, r1);
   // 2. read-only without a lead
   const r2 = await p.evaluate(async () => {
     window.publishAndSync = () => {}; window.showToast = () => {};

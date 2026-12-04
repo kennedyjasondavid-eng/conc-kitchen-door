@@ -10,6 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { servedSlots, byWords, byDish, whileServed, where, plateOf } from './helpers/served_dish.mjs';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 const json = (f) => JSON.parse(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
@@ -281,55 +282,105 @@ test('both renderers draw the note through the one owner, red for an anaphylacti
   assert.match(fn('doorSectionLineNotes'), /doorLabelCheckNote\(r, doorSectionLabelPlate\(section, f\), f\)\.note/);
 });
 
-// ── 4. today's data is unchanged ─────────────────────────────────────────────────────────────────────────────────────
-test('today: no recipe is unchecked (the C2 bought items list their allergens since CODEX #384), and every published meal plates exactly as without the label check', () => {
-  const fallback = vm.runInNewContext(lineOf('const DOOR_RECIPE_DATA_FALLBACK = ') + ';DOOR_RECIPE_DATA_FALLBACK');
+// ── 4. today's data: the mark is checked by its effect ───────────────────────────────────────────────────────────────
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M3; Jason: "Follow lean"): this test pinned the exact list of
+// labelUnchecked marks on today's menu, so it went red whenever staff moved a marked meal or read a label. Recorded
+// 2026-12-04 from publication 2026-12-04T14:18:08.992Z (menu_current.json _meta.exported), no longer re-checked: the
+// marks were .1.THURSDAY.lunch_slots.platextras.1 (typed Toppings, listed on the regular, vegan and halal plates),
+// .2.THURSDAY.dinner_slots.mainalt (typed Halal beef sausages, the halal plate only) and .3.SATURDAY.lunch_slots.platextras
+// (Fajita Chicken Strips, the regular plate, never the vegan plate). What stays live: every marked item reads
+// "check label: <dish>" on each plate that serves it (made-up allergic residents), a plate without a marked item reads as
+// it would without the mark, and the three confirmed marks, while served, keep the mark or have an answer. Clearing a mark
+// through "Label read" is a staff answer, not a fault.
+const fallbackRecipes = () => vm.runInNewContext(lineOf('const DOOR_RECIPE_DATA_FALLBACK = ') + ';DOOR_RECIPE_DATA_FALLBACK');
+const siblingFeed = new URL('../../conc-recipe-hub/DOOR_RECIPE_DATA.json', import.meta.url);
+const MEAL_KEYS = [];
+for (const wk of ['1', '2', '3', '4']) for (const day of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const period of ['breakfast', 'lunch', 'dinner']) MEAL_KEYS.push([wk, day, period]);
+const marked = (menu) => servedSlots(menu, (it) => it.labelUnchecked === true);
+const hitWords = (h) => h.item.displayText || h.item.recipeName || h.item.manual || '';
+
+test('today: no recipe is unchecked (the C2 bought items list their allergens since CODEX #384), and a meal with no marked item plates exactly as without the label check', () => {
+  const fallback = fallbackRecipes();
   assert.deepEqual(J(fallback.filter((r) => sb.unchecked(r)).map((r) => r.recipeName)), []);
-  const sibling = new URL('../../conc-recipe-hub/DOOR_RECIPE_DATA.json', import.meta.url);
   // Re-pinned 2026-11-18 (CODEX #383, call C2): CODEX now lists four bought items whose label is not checked yet. DOOR reads
   // them by exact name in the regular, vegan and halal texts; today no such text names one, so every meal plates as before.
   // Re-pinned 2026-11-19 (CODEX #384, Jason: "follow lean"): the four now list their published allergens, so none is unchecked.
   // Re-pinned 2026-11-30 (CODEX #442, plate-items P3): Fajita Chicken Strips is a bought item whose label is not read yet, so its
   // allergens are null by design. It is the one recipe allowed to be unchecked; any other unchecked recipe still fails here.
-  if (fs.existsSync(sibling)) assert.deepEqual(JSON.parse(fs.readFileSync(sibling, 'utf8')).filter((r) => sb.unchecked(r)).map((r) => r.recipeName).sort().filter((n) => n !== 'Fajita Chicken Strips'), []);
+  if (fs.existsSync(siblingFeed)) assert.deepEqual(JSON.parse(fs.readFileSync(siblingFeed, 'utf8')).filter((r) => sb.unchecked(r)).map((r) => r.recipeName).sort().filter((n) => n !== 'Fajita Chicken Strips'), []);
   const menu = json('menu_current.json').menu, state = json('door_state.json');
-  // Re-pinned 2026-11-29 (A5 data, publication 64): one typed dish carries the mark, Wk2 THU dinner's Halal beef sausages
-  // (its label not read yet); that meal lists it on the halal plate, and every other meal plates as without the check.
-  const marks = []; const walk = (o, p) => { if (o && typeof o === 'object') Object.keys(o).forEach((k) => { if (k === 'labelUnchecked') marks.push(p); else walk(o[k], p + '.' + k); }); };
-  walk(menu, '');
-  // Re-pinned 2026-11-30 (plate-items P4 data): Wk3 SAT lunch's Fajita Chicken Strips, Also on the plate, carry the mark too
-  // (CODEX #442: the label is not read yet); that meal lists them on the regular plate, never the vegan plate.
-  // Re-pinned 2026-11-30 (F4 data, publication 78, #327 review fold): Wk1 THU lunch's typed Toppings (Also on the plate, its
-  // second item) carries the mark (Jason's C3: kept vague); that meal lists it on the regular, vegan and halal plates.
-  assert.deepEqual(marks, ['.1.THURSDAY.lunch_slots.platextras.1', '.2.THURSDAY.dinner_slots.mainalt', '.3.SATURDAY.lunch_slots.platextras']);
+  const hits = marked(menu);
   const withCheck = harness(fallback, state.residents.map((r) => ({ ...r })), menu);
   const without = harness(fallback, state.residents.map((r) => ({ ...r })), menu);
   without.doorPlatesLabelUnchecked = () => null;   // the build before this slice
   withCheck.anaphRooms.push(...state.anaphRooms); without.anaphRooms.push(...state.anaphRooms);
   let meals = 0;
-  for (const wk of ['1', '2', '3', '4']) for (const day of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const period of ['breakfast', 'lunch', 'dinner']) {
+  for (const [wk, day, period] of MEAL_KEYS) {
     const a = withCheck.computePlatingData(period, wk, day), b = without.computePlatingData(period, wk, day);
     if (!a) { assert.equal(b, null); continue; }
     meals++;
-    if (wk === '2' && day === 'THURSDAY' && period === 'dinner') {
-      assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.halal)), ['Halal beef sausages']);
-      assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.regular)), []);
+    const here = hits.filter((h) => h.week === wk && h.day === day && h.period === period);
+    const at = 'W' + wk + ' ' + day + ' ' + period;
+    if (here.length) {
+      // only the marked dishes are listed, each on its own plate; the seats do not move
+      const words = here.map((h) => hitWords(h).toLowerCase());
+      for (const [plate, list] of Object.entries(a.mealFlags._labelUnchecked || {})) for (const dish of dishesOf(list)) assert.ok(words.includes(String(dish).toLowerCase()), at + ': ' + plate + ' lists unmarked ' + dish);
+      for (const h of here) assert.ok(dishesOf(a.mealFlags._labelUnchecked[plateOf(h)]).some((d) => d.toLowerCase() === hitWords(h).toLowerCase()), where(h) + ': its plate does not list it');
+      const seats = (p) => p.sections.map((s) => s.rule.key + ':' + s.residents.map((r) => r.room).join(','));
+      assert.deepEqual(J(seats(a)), J(seats(b)), at + ': the seats do not move');
       continue;
     }
-    if (wk === '1' && day === 'THURSDAY' && period === 'lunch') {
-      for (const plate of ['regular', 'vegan', 'halal']) assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked[plate])), ['Toppings'], plate);
-      continue;
-    }
-    if (wk === '3' && day === 'SATURDAY' && period === 'lunch') {
-      assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.regular)), ['Fajita Chicken Strips']);
-      assert.deepEqual(J(dishesOf(a.mealFlags._labelUnchecked.vegan)), []);
-      continue;
-    }
-    assert.equal(a.mealFlags._labelUnchecked, undefined, 'W' + wk + ' ' + day + ' ' + period);
-    assert.equal(JSON.stringify([a.sections, a.regularNotes, a.anaphSect, a.allergenStr, a.vegAllergenStr]), JSON.stringify([b.sections, b.regularNotes, b.anaphSect, b.allergenStr, b.vegAllergenStr]));
-    assert.deepEqual(seatNotes(withCheck, a), seatNotes(without, b));
+    assert.equal(a.mealFlags._labelUnchecked, undefined, at);
+    assert.equal(JSON.stringify([a.sections, a.regularNotes, a.anaphSect, a.allergenStr, a.vegAllergenStr]), JSON.stringify([b.sections, b.regularNotes, b.anaphSect, b.allergenStr, b.vegAllergenStr]), at);
+    assert.deepEqual(seatNotes(withCheck, a), seatNotes(without, b), at);
   }
   assert.equal(meals, 84);
+});
+
+test('today: every marked item reads "check label: <dish>" for an allergic resident on each plate that serves it', (t) => {
+  const menu = json('menu_current.json').menu;
+  const hits = marked(menu);
+  // made-up residents: one allergen-restricted resident for the regular, vegan and halal plates, one unrestricted
+  const people = () => [R('9101', ['No Sesame']), R('9102', ['Vegan', 'No Sesame']), R('9103', ['Halal', 'No Sesame']), R('9104', ['Regular'])];
+  const c = harness(fallbackRecipes(), people(), menu);
+  whileServed(t, 'items marked label not checked', hits, (h) => {
+    const pd = c.computePlatingData(h.period, h.week, h.day);
+    const notes = {};
+    let named = false;
+    pd.sections.forEach((s) => s.residents.forEach((r) => {
+      const note = s.rule.key === 'regular' ? ((pd.regularNotes.find((n) => n.room === r.room) || {}).labelNote || '') : c.doorSectionLineNotes(r, s, pd.mealFlags, c.doorSectionAllergenStr(s, pd));
+      notes[r.room] = note;
+      const plate = c.doorSectionLabelPlate(s, pd.mealFlags);
+      const listed = (pd.mealFlags._labelUnchecked[plate] || []).filter((x) => !x.known).map((x) => x.dish);
+      if (r.room === '9104') { assert.doesNotMatch(note, /check label/, where(h) + ': an unrestricted resident gets no note'); return; }
+      if (!listed.length) assert.doesNotMatch(note, /check label/, where(h) + ': ' + plate + ' plate holds no marked item');
+      for (const d of listed) assert.ok(note.includes('check label: ') && note.includes(d), where(h) + ': ' + r.room + ' on the ' + plate + ' plate reads ' + JSON.stringify(note));
+      if (listed.some((d) => d.toLowerCase() === hitWords(h).toLowerCase())) named = true;
+    }));
+    assert.ok(named, where(h) + ': no allergic resident reads check label: ' + hitWords(h) + ' ' + JSON.stringify(notes));
+  });
+});
+
+test('the confirmed marks: while served, each keeps label not checked or has an answer', (t) => {
+  const menu = json('menu_current.json').menu;
+  const recipes = fallbackRecipes().concat(fs.existsSync(siblingFeed) ? JSON.parse(fs.readFileSync(siblingFeed, 'utf8')) : []);
+  const labelChecked = (item) => {
+    const rs = recipes.filter((r) => (item.recipeId && r.recipeId === item.recipeId) || (item.recipeName && String(r.recipeName).toLowerCase() === String(item.recipeName).toLowerCase()));
+    return rs.length > 0 && rs.every((r) => !sb.unchecked(r));
+  };
+  const DISHES = [
+    // generic words: also the box (Also on the plate) and a word of its meal (the chili cheese dogs)
+    ['Toppings', (h) => byWords('Toppings')(h.item) && h.box === 'platextras' && /chili|hot ?dog/i.test(String(h.meal[h.period] || ''))],
+    ['Halal beef sausages', (h) => byWords('Halal beef sausages')(h.item)],
+    ['Fajita Chicken Strips', (h) => byDish({ recipeId: 'fajita-chicken-strips', words: 'Fajita Chicken Strips' })(h.item)],
+  ];
+  const all = servedSlots(menu, () => true);
+  for (const [label, match] of DISHES) {
+    whileServed(t, label, all.filter(match), (h) => {
+      const answered = h.item.declared === true || labelChecked(h.item);
+      assert.ok(h.item.labelUnchecked === true || answered, where(h) + ': lost its label-not-checked mark with no answer');
+    });
+  }
 });
 
 // ── review fold (2026-11-18): the independent food-safety review of 8c07d54 said FIX FIRST ───────────────────────────
