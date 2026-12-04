@@ -54,6 +54,9 @@ const MENU_SRC = [CORE, PARTS_SRC, fn('doorEmptyDishParts'), fn('doorSetMealFlag
   // 2026-11-18 (back-on-track U4): _finishMenuSave's toast now comes from doorMenuSavedMessage; the box loads it too.
 
 const PUBLISHED = json('menu_current.json');
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4, review P2-f): the publish check runs on the live files,
+// so it edits a day the live overlay holds for this meal, not the fixed Wk3 TUE (staff can move or clear that one).
+const liveOverlayDay = (ov, period) => { for (const w of Object.keys(ov).filter((k) => /^[1-4]$/.test(k))) for (const d of Object.keys(ov[w] || {})) if (ov[w][d] && ov[w][d][period]) return [w, d]; throw new Error('the live overlay holds no ' + period); };
 const BASE = copy(historical.menu); // fixed incident; the real restore/export paths run on it
 const OVERLAY = copy(historical.overlay);
 const W = '3', D = 'TUESDAY', P = 'dinner';  // Caribbean Chicken Curry, Naan
@@ -335,7 +338,8 @@ test('6. the copy stays DOOR\'s: not in menu_current.json, no publish stop, edit
     assert.deepEqual(Object.keys(built.menu[wk][d]).filter((k) => /_original$/.test(k)), [], 'menu_current.json carries no copy (' + wk + ' ' + d + ')');
   // The publish check: the copy in the overlay is no contradiction.
   const liveWithCopy = out(json('menu_overlay.json'));
-  liveWithCopy[W][D][P + '_original'] = copy;
+  const [LW, LD] = liveOverlayDay(liveWithCopy, P);
+  liveWithCopy[LW][LD][P + '_original'] = copy;
   const res = box.validateDoorPublishArtifacts({ 'menu_current.json': PUBLISHED, 'registry_summary.json': json('registry_summary.json'),
     'routing_by_meal.json': json('routing_by_meal.json'), 'door_state.json': json('door_state.json'), 'menu_overlay.json': liveWithCopy });
   assert.deepEqual(out(res.stop), [], 'no publish stop');

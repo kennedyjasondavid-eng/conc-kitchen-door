@@ -24,6 +24,10 @@ import vm from 'node:vm';
 // main is the readers' and writers' own, not only a missing function: see the PR body for which checks fail there and why.
 const html = fs.readFileSync(process.env.F1A_HTML || new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 const MENU = JSON.parse(fs.readFileSync(new URL('../menu_current.json', import.meta.url), 'utf8')).menu;
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4): the meal these cases start from is a frozen copy
+// (Wk3 as published 2026-12-04), so staff moving or changing Wk3 SAT lunch never breaks them. Checks over every
+// published meal still read the live menu.
+const SEED = JSON.parse(fs.readFileSync(new URL('./fixtures/menu_seeds_2026-12-04.json', import.meta.url), 'utf8')).menu;
 function between(a, b) { const s = html.indexOf(a); assert.ok(s >= 0, 'missing ' + a); const e = html.indexOf(b, s); assert.ok(e > s, 'missing ' + b); return html.slice(s, e); }
 function fn(name) {
   const m = html.match(new RegExp('\\n(?:async )?function ' + name + '\\('));
@@ -42,7 +46,7 @@ const everyMeal = (fnc) => ['1', '2', '3', '4'].forEach(w => DAYS.forEach(d => P
 const STRIPS = { recipeName: 'Fajita Chicken Strips', recipeId: 'fajita-chicken-strips', inName: false, flags: { hasChicken: true, halalCertifiedMeat: true }, lines: { vegan: { mode: 'none' } } };
 const BUN = { manual: 'Sesame bun', inName: false, flags: { hasGluten: true, hasSesame: true } };
 function listDay(shape) {
-  const d = J(MENU['3'].SATURDAY);
+  const d = J(SEED['3'].SATURDAY);
   if (shape === 'items') d.lunch_slots.vegextras = { items: [{ manual: 'Vegan pesto', flags: { hasTreeNuts: true } }, 7] };
   else d.lunch_slots.platextras = [J(STRIPS), J(BUN), 'Pickles'];
   return d;
@@ -155,7 +159,7 @@ test('F1a-6 Rex week sheet builds nothing for a listed meal and its Save leaves 
 
 test('F1a-7 A10 merge keeps the kitchen copy of a listed meal whole, never box by box', () => {
   const c = vm.createContext({}); vm.runInContext(PV(), c);
-  const base = J(MENU['3'].SATURDAY);
+  const base = J(SEED['3'].SATURDAY);
   const mine = J(base); mine.lunch_slots.starch = { manual: 'Rice' };            // an older page changed a box
   const theirs = listDay();                                                     // a newer DOOR wrote a list
   const r = J(c.doorMergeMenuDay3(base, mine, theirs));

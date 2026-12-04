@@ -4,12 +4,17 @@
 // allergens (minus proteins) onto the vegan plate as a safety floor, so the regular line's soy labelled the soy-free
 // plate SOY. A vegan line that names itself soy-free now drops SOY from that copied floor. Nothing else moves: egg and
 // mustard (which decide whether No Egg residents join the vegan pool) are never cleared by a name.
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4, Jason: "Follow lean"): this tests a behaviour, so its
+// example meal is read from the frozen menu (tests/fixtures/menu_regressions_2026-11-06.json through historicalMenu), not
+// the live one, where staff may move or rename it. Recorded 2026-12-04 from menu_current.json of 2026-12-04T14:18:08Z:
+// the live Wk3 FRI dinner was the same meal, "Soy-Free Mushroom Fried Rice, Spring Roll, Bok Choy" with Soy ticked.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { historicalMenu } from './helpers/historical_menu.mjs';
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const menuCur = JSON.parse(fs.readFileSync(new URL('../menu_current.json', import.meta.url), 'utf8'));
+const { menu: frozenMenu } = historicalMenu(html);   // the frozen menu (2026-11-06), never the live one
 function between(a, b) { const s = html.indexOf(a); assert.ok(s >= 0, 'missing ' + a); const e = html.indexOf(b, s); assert.ok(e > s, 'missing ' + b); return html.slice(s, e); }
 function fn(name) { return between('function ' + name + '(', '\n}\n') + '\n}\n'; }
 const sb = vm.createContext({});
@@ -27,8 +32,8 @@ test('without a soy-free name the floor is unchanged', () => {
   for (const v of ['Mushroom Fried Rice', 'Soy Glazed Tofu', 'Teriyaki Tofu', '', null])
     assert.equal(strip('Wheat, SOY', v), 'Wheat, SOY', String(v));
 });
-test('Wk3 FRI dinner: the vegan plate floor no longer carries SOY, the regular meal still does', () => {
-  const d = menuCur.menu['3'].FRIDAY;
+test('the frozen Wk3 FRI dinner: the vegan plate floor no longer carries SOY, the regular meal still does', () => {
+  const d = frozenMenu['3'].FRIDAY;
   assert.match(d.dinner_veg, /Soy-Free/);
   assert.equal(d.dinner_flags.hasSoy, true, 'the regular line keeps its soy');
   const safe = { ...d.dinner_flags };

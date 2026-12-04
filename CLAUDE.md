@@ -2982,4 +2982,12 @@ The "Elegance" advisory stream's structural proposals are **retired**, not defer
   comment naming its publication; never read them back with `git show` (cloud clones are shallow). A slot with a dated
   meal is reported, not checked (`tests/helpers/live_data.mjs` `datedMealOnSlot`). `tests/resident_churn_gate.mjs`
   rehearses an ordinary day (discharges, a new breakfast note) on a copy and runs every reader: a new pin fails there.
+- **A check on the live menu protects a dish, not a day** (2026-12-04, `docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md`).
+  It finds the dish wherever it is served (`tests/helpers/served_dish.mjs`) and checks the warning where it acts: the
+  meal ticks for a regular-plate dish, the vegan or halal CONTAINS for a dish on those plates. Allergen and meat families
+  are "at least"; the meal marks (halal-certified, carb) never are. A dish no longer served is reported and passes
+  (Jason's ruling C1b); a served dish whose plate lost a confirmed warning fails. Words, full tick sets, links, counts and
+  kept originals go in a dated note. A test that only needs a meal to start from reads
+  `tests/fixtures/menu_seeds_2026-12-04.json`. `tests/menu_churn_gate.mjs` moves every meal a day later, replaces one,
+  adds a dated swap and special meal on a copy, and runs every reader: a new pin fails there.
 - Full reference: `README.md`.

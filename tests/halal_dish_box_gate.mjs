@@ -7,31 +7,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { servedSlots, byWords, whileServed, plateWarnings, warns, where, plateOf } from './helpers/served_dish.mjs';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 const menu = JSON.parse(fs.readFileSync(new URL('../menu_current.json', import.meta.url), 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync(new URL('../menu_overlay.json', import.meta.url), 'utf8'));
-const d = menu['2'].SUNDAY;
 function fn(name) {
   const s = html.indexOf('function ' + name + '('); assert.ok(s >= 0, 'missing ' + name);
   return html.slice(s, html.indexOf('\n}\n', s)) + '\n}\n';
 }
 
-test('HD-1 the halal plate has its own dish box, Halal Turkey Sausage, with the label families', () => {
-  const box = d.dinner_slots.mainalt;
-  assert.ok(box, 'no halal dish box on Wk2 SUN dinner');
-  assert.equal(box.manual, 'Halal Turkey Sausage');
-  for (const k of ['hasTurkey', 'hasCorn', 'hasGluten', 'hasBeans', 'hasProcessedMeat']) assert.equal(box.flags[k], true, k);
-  for (const k of ['hasPork', 'hasChicken', 'hasBeef']) assert.equal(box.flags[k], false, k + ' on a halal turkey dish');
-  assert.deepEqual(overlay['2'].SUNDAY.dinner_slots.mainalt, box, 'the shared overlay carries the same box');
-});
-test('HD-2 nothing else moves: the meal ticks (no Turkey on a pork meal), the words and the kept original', () => {
-  assert.equal(d.dinner_flags.hasTurkey, false, 'Turkey on the meal would open the halal triggers on the regular plate');
-  assert.equal(d.dinner_flags.hasPork, true);
-  assert.equal(d.dinner, 'Sausage and Vegetable Pasta');
-  assert.equal(d.dinner_halal, 'Halal Turkey Sausage');
-  const o = overlay['2'].SUNDAY.dinner_original;
-  assert.ok(o && o.meal && !((o.meal._slots || {}).mainalt), 'the kept original is the meal before these changes');
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M2; Jason: "Follow lean"): a check on the live menu protects a
+// dish, not a day. HD-1 finds Halal Turkey Sausage wherever it is served now and checks its halal plate CONTAINS through
+// DOOR's own plating code; a dish no longer served is reported and the test passes (ruling C1b).
+// Recorded 2026-12-04 from publication 2026-12-04T14:18:08.992Z (menu_current.json _meta.exported), no longer
+// re-checked (HD-1 and HD-2 asserted these): Wk2 SUN dinner mainalt manual "Halal Turkey Sausage", flags on hasTurkey
+// hasCorn hasGluten hasBeans hasProcessedMeat, hasPork / hasChicken / hasBeef false, the same box in menu_overlay.json;
+// the meal hasPork true and hasTurkey false; dinner "Sausage and Vegetable Pasta"; dinner_halal "Halal Turkey Sausage";
+// the kept dinner_original held no mainalt. "The meal Turkey stays off a pork meal" is a record, not an invariant: since
+// 2026-11-20 No Turkey warns nowhere, and an Edit Menu Save may tick the halal box meat on the meal (over-warns only).
+const pw = plateWarnings(menu);
+
+test('HD-1 Halal Turkey Sausage: wherever served, its plate names Corn, Gluten, Beans and Processed Meat, never Pork', (t) => {
+  whileServed(t, 'Halal Turkey Sausage', servedSlots(menu, byWords('Halal Turkey Sausage')), (h) => {
+    // hasTurkey prints no word on a CONTAINS line (pw.word is empty), so it is not read on the halal plate.
+    for (const k of ['hasCorn', 'hasGluten', 'hasBeans', 'hasProcessedMeat']) assert.ok(warns(pw, h, k), where(h) + ' no longer warns ' + k);
+    if (plateOf(h) === 'halal') assert.ok(!warns(pw, h, 'hasPork'), where(h) + ': the halal plate lists pork');
+  });
 });
 test('HD-3 the halal section notes read the halal dish box; other sections and the meal do not', () => {
   const c = {

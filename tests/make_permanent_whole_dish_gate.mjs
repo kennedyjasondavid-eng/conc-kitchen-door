@@ -55,6 +55,9 @@ const DISH_PARTS = ['_mainItem', '_mainAlt', '_sides', '_halal', '_softAlt', '_n
 const EMPTY = (k) => (k === '_altMeals' ? [] : k === '_altMealsNone' ? false : k === '_slots' ? null : '');
 
 const PUBLISHED = json('menu_current.json');
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4, review P2-f): the publish check runs on the live files,
+// so it edits a day the live overlay holds for this meal, not the fixed Wk3 TUE (staff can move or clear that one).
+const liveOverlayDay = (ov, period) => { for (const w of Object.keys(ov).filter((k) => /^[1-4]$/.test(k))) for (const d of Object.keys(ov[w] || {})) if (ov[w][d] && ov[w][d][period]) return [w, d]; throw new Error('the live overlay holds no ' + period); };
 const BASE = copy(historical.menu); // fixed whole-dish regression input
 const OVERLAY = copy(historical.overlay);
 const W = '3', D = 'TUESDAY', P = 'dinner';  // Caribbean Chicken Curry, Naan: linked slots, a halal plate, the kitchen's plates
@@ -207,11 +210,12 @@ test('5. the publish check: an older allergen line in the overlay stops nothing;
     'routing_by_meal.json': json('routing_by_meal.json'), 'door_state.json': json('door_state.json'), 'menu_overlay.json': overlay });
   const stops = (overlay) => out(core.validateDoorPublishArtifacts(artifacts(overlay)).stop || []).map((s) => s.code + ':' + (s.details || {}).field);
   assert.deepEqual(stops(json('menu_overlay.json')), [], 'the published files pass');
+  const [LW, LD] = liveOverlayDay(json('menu_overlay.json'), P);
   const older = json('menu_overlay.json');
-  older[W][D]['allergens_' + P] = 'gluten, dairy, tree nuts, sulphites, peanuts';
+  older[LW][LD]['allergens_' + P] = 'gluten, dairy, tree nuts, sulphites, peanuts';
   assert.deepEqual(stops(older), [], 'an older copy of a derived line is no contradiction');
   const contradictory = json('menu_overlay.json');
-  contradictory[W][D][P] = 'Contradictory dinner';
+  contradictory[LW][LD][P] = 'Contradictory dinner';
   assert.deepEqual(stops(contradictory), ['overlay-menu-conflict:' + P], 'a contradictory dish still stops the send');
 });
 

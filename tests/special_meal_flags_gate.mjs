@@ -87,9 +87,29 @@ test('no displaced entry is written: the every-week meal stays as it is', () => 
   assert.ok(!/saveMenuBaseOverlay\(/.test(fn('doorSaveJustOn')), 'the every-week meal is never written');
 });
 
-test('the Just on save writes the special meal, and the published special meals are unchanged', () => {
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4; Jason: "Follow lean"): this test required
+// special_meals.json to be empty, so it would go red the day staff save a special meal. Recorded 2026-12-04 from
+// publication 2026-12-04T14:18:08.992Z (menu_current.json _meta.exported): special_meals.json was {}. It now checks the
+// published file's shape: each key a date and a lunch or dinner (doorDateKey + '-' + period, the only periods
+// doorJustOnTarget allows), each entry an object its readers can read (doorDatedMealFor needs specialName; the flag
+// readers take allergens as a list and _flagsRaw as an object).
+test('the Just on save writes the special meal, and the published special meals have readable dated entries', () => {
   const save = fn('doorSaveJustOn');
   assert.match(save, /meals\[key\] = entry;[\s\S]*saveSpecialMeals\(meals\);/, 'a special meal with an event name');
   assert.match(save, /swaps\[key\] = entry;[\s\S]*saveMealSwaps\(swaps\);/, 'a one-date change without one');
-  assert.deepEqual(Object.keys(json('special_meals.json')), [], 'no special meal is published today');
+  const published = json('special_meals.json');
+  assert.ok(published && typeof published === 'object' && !Array.isArray(published), 'special_meals.json is an object');
+  for (const [key, entry] of Object.entries(published)) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})-(lunch|dinner)$/.exec(key);
+    assert.ok(m, 'a dated lunch or dinner key: ' + key);
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    assert.equal(d.toISOString().slice(0, 10), key.slice(0, 10), 'a real date: ' + key);
+    assert.ok(entry && typeof entry === 'object' && !Array.isArray(entry), key + ': an entry object');
+    assert.equal(typeof entry.specialName, 'string', key + ': specialName');
+    assert.ok(entry.specialName.trim(), key + ': specialName is not empty');
+    for (const f of ['veg', 'eventName']) if (entry[f] != null) assert.equal(typeof entry[f], 'string', key + ': ' + f);
+    if (entry.allergens != null) assert.ok(Array.isArray(entry.allergens) && entry.allergens.every((a) => typeof a === 'string'), key + ': allergens');
+    if (entry._flagsRaw != null) assert.ok(typeof entry._flagsRaw === 'object' && !Array.isArray(entry._flagsRaw), key + ': _flagsRaw');
+    assert.doesNotThrow(() => ctx.resolveFlags(entry), key + ': its flags read');
+  }
 });

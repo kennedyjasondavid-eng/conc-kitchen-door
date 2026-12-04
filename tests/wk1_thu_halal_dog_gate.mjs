@@ -4,45 +4,54 @@
 // "Halal Beef Hot Dog", in its own halal box, where DOOR used to plate 57 residents a made-up "Halal Chili Cheese Hot Dog".
 // Written through Edit Menu's Save and one publish through DOOR's publisher (W6 method). Receipt:
 // docs/receipts/door_wk1_thu_halal_dog_2026-11-24.md.
+//
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M2; Jason: "Follow lean"): a check on the live menu protects a
+// dish, not a day. Each dish is found wherever it is served now (tests/helpers/served_dish.mjs) and its confirmed
+// warnings are checked on the plate that serves it, through DOOR's own plating code; a dish no longer served is reported
+// and the test passes (ruling C1b).
+// Recorded 2026-12-04 from publication 2026-12-04T14:18:08.992Z (menu_current.json _meta.exported), no longer
+// re-checked (HD1 to HD3 asserted these): on Wk1 THU lunch, lunch "Chili Cheese Hot Dog, Seasonal Side", lunch_veg
+// "Vegan Chili Cheese Hotdog, Seasonal Side", lunch_halal and lunch_mainAlt "Halal Beef Hot Dog"; the mainalt box manual
+// "Halal Beef Hot Dog", flags hasBeef hasProcessedMeat, declared true; the main box manual "Chili Cheese Hot Dog".
+// routing_by_meal.json Wk1 THU lunch: Halal 56, Regular 91, _components "Halal Beef Hot Dog" 56, "Seasonal Side" 158,
+// "Chili Cheese Hot Dog" 91. The exact words, the answered mark, which day the meal is on and the counts moved here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { servedSlots, byWords, whileServed, plateWarnings, warns, where, plateOf } from './helpers/served_dish.mjs';
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
-const where = (menu) => {
-  // The meal is found by its words, wherever DOOR has it, so a later move does not redden this check.
-  for (const [wk, days] of Object.entries(menu)) for (const [day, d] of Object.entries(days)) if (/chili cheese hot ?dog/i.test(d.lunch || '')) return { wk, day, d };
-  return null;
-};
+const menu = read('menu_current.json').menu;
+const pw = plateWarnings(menu);
+const halalDog = () => servedSlots(menu, byWords('Halal Beef Hot Dog'));
+const regularDog = () => servedSlots(menu, (it) => byWords('Chili Cheese Hot Dog')(it) || byWords('Chili Cheese Hotdog')(it)).filter((h) => plateOf(h) === 'regular');
 
-test('HD1 the chili cheese dog lunch names its halal dish in its own halal box', () => {
-  const m = where(read('menu_current.json').menu);
-  assert.ok(m, 'the chili cheese dog lunch is on the menu');
-  assert.equal(m.d.lunch_halal, 'Halal Beef Hot Dog');
-  assert.equal(m.d.lunch_mainAlt, 'Halal Beef Hot Dog');
-  const box = m.d.lunch_slots && m.d.lunch_slots.mainalt;
-  assert.ok(box, 'a halal main box');
-  assert.equal(box.manual, 'Halal Beef Hot Dog');
-  assert.equal(box.flags.hasBeef, true, 'beef');
-  assert.equal(box.flags.hasProcessedMeat, true, 'processed meat');
-  assert.notEqual(box.flags.hasPork, true, 'never pork on the halal box');
-  assert.equal(box.declared, true, 'its allergens are answered');
+test('HD1 Halal Beef Hot Dog: wherever served, its plate names Beef and Processed Meat, never Pork', (t) => {
+  whileServed(t, 'Halal Beef Hot Dog', halalDog(), (h) => {
+    assert.ok(warns(pw, h, 'hasBeef'), where(h) + ' no longer warns beef');
+    assert.ok(warns(pw, h, 'hasProcessedMeat'), where(h) + ' no longer warns processed meat');
+    if (plateOf(h) === 'halal') assert.ok(!warns(pw, h, 'hasPork'), where(h) + ': the halal plate lists pork');
+  });
 });
 
-test('HD2 what must not move: the regular dog stays as ticked (R10), the words and the vegan line', () => {
-  const m = where(read('menu_current.json').menu);
-  const f = m.d.lunch_flags;
-  assert.equal(f.hasPork, true, 'R10: pork, as DOOR ticks it');
-  assert.equal(f.hasBeef, true);
-  assert.notEqual(f.halalCertifiedMeat, true, 'not halal-certified, so the halal plate stays its own plate');
-  assert.equal(m.d.lunch, 'Chili Cheese Hot Dog, Seasonal Side');
-  assert.equal(m.d.lunch_veg, 'Vegan Chili Cheese Hotdog, Seasonal Side');
+test('HD2 the meal that serves it is never halal-certified; the regular dog keeps Pork and Beef on its meal (R10)', (t) => {
+  whileServed(t, 'Halal Beef Hot Dog (its meal)', halalDog(), (h) => {
+    assert.notEqual((h.meal[h.period + '_flags'] || {}).halalCertifiedMeat, true, where(h) + ': a meal with its own halal dish is marked halal-certified');
+  });
+  whileServed(t, 'Chili Cheese Hot Dog (regular plate)', regularDog(), (h) => {
+    assert.ok(warns(pw, h, 'hasPork'), where(h) + ': R10, pork as DOOR ticks it');
+    assert.ok(warns(pw, h, 'hasBeef'), where(h) + ': beef');
+    assert.notEqual((h.meal[h.period + '_flags'] || {}).halalCertifiedMeat, true, where(h) + ': not halal-certified, so the halal plate stays its own plate');
+  });
 });
 
-test('HD3 the plating counts: the halal plate serves the named dish; no made-up name is left', () => {
-  const m = where(read('menu_current.json').menu);
-  const r = read('routing_by_meal.json').routing[m.wk][m.day].lunch;
-  assert.ok(Number.isInteger(r._components['Halal Beef Hot Dog']) && r._components['Halal Beef Hot Dog'] === r.Halal, 'every halal plate gets the named dish');
-  assert.equal(r._components['Halal Chili Cheese Hot Dog'], undefined, 'no made-up halal name');
-  assert.ok(r._components['Seasonal Side'] >= r.Halal + r.Regular, 'the halal plates keep the seasonal side');
+test('HD3 the plating counts: wherever the routing names Halal Beef Hot Dog, every halal plate gets it; no made-up name is left', () => {
+  const routing = read('routing_by_meal.json').routing || {};
+  for (const [wk, days] of Object.entries(routing)) for (const [day, periods] of Object.entries(days || {})) for (const [period, r] of Object.entries(periods || {})) {
+    const c = (r && r._components) || {};
+    assert.equal(c['Halal Chili Cheese Hot Dog'], undefined, 'Wk' + wk + ' ' + day + ' ' + period + ': a made-up halal name');
+    if (c['Halal Beef Hot Dog'] !== undefined) {
+      assert.ok(Number.isInteger(c['Halal Beef Hot Dog']) && c['Halal Beef Hot Dog'] === r.Halal, 'Wk' + wk + ' ' + day + ' ' + period + ': every halal plate gets the named dish');
+    }
+  }
 });

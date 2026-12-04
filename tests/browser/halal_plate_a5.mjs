@@ -43,16 +43,31 @@ try {
         if (!s.residents.length || (s.rule.altType !== 'vegan_alt' && s.rule.altType !== 'halal_alt')) return;
         out.served++;
         const str = doorSectionAllergenStr(s, pd), k = wk + ' ' + day.slice(0, 3) + ' ' + per + ' ' + s.rule.altType;
-        if (!str) out.missing.push(k); else if (/NOT RECORDED/.test(str)) out.unknown.push(k);
+        if (!str) out.missing.push(k);
+        else if (/NOT RECORDED/.test(str)) {
+          // 2026-12-04: what the plate's halal dish is, so 1b reads a rule, not a day
+          const box = s.rule.altType === 'halal_alt' ? (meal[per + '_slots'] || {}).mainalt : null;
+          const pl = doorPlatesLabelUnchecked(meal, per, null, null);
+          out.unknown.push({ k, typed: !!box && !box.recipeId && !box.recipeName && !!String(box.manual || '').trim(), name: box ? _slotText(box) : '',
+            unchecked: !!box && box.labelUnchecked === true, answered: !!box && box.declared === true,
+            listed: pl && pl.halal ? pl.halal.map((x) => x.dish) : [] });
+        }
         if (s.rule.altType === 'halal_alt' && /^Halal (?!.*,)/.test(getAltMeal('halal_alt', pd.ctx)) && !(pd.ctx.mealHalal || pd.ctx.mainAlt)) out.invented.push(k);
       });
     }
     return out;
   });
   check('1a every served vegan and halal plate prints a line (' + census.served + ' plates)', census.served > 20 && census.missing.length === 0, census.missing);
-  check('1b only the plate with nothing recorded reads "not recorded" (Wk2 THU dinner, its label not checked)', census.unknown.length === 1 && census.unknown[0] === '2 THU dinner halal_alt', census.unknown);
-  const lbl = await p.evaluate(() => { const d = getMenuData()['2'].THURSDAY; const pl = doorPlatesLabelUnchecked(d, 'dinner', null, null); return pl && pl.halal ? pl.halal.map((x) => x.dish) : null; });
-  check('1c the halal plate lists Halal beef sausages for a label check', Array.isArray(lbl) && lbl.indexOf('Halal beef sausages') >= 0, lbl);
+  // 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4; Jason: "Follow lean"): 1b and 1c named Wk2 THU dinner
+  // and its Halal beef sausages, so they went red when staff moved or answered that meal. Recorded 2026-12-04 from
+  // publication 2026-12-04T14:18:08.992Z (menu_current.json _meta.exported): exactly one plate read not recorded, Wk2 THU
+  // dinner halal_alt, its typed Halal beef sausages label not checked and listed for a label check. Now a rule: every plate
+  // that reads not recorded is a halal plate whose halal dish is typed with its label not checked (or no answer), and each
+  // such dish is named (a label-not-checked dish is listed for the label check).
+  const badUnknown = census.unknown.filter((u) => !(/ halal_alt$/.test(u.k) && u.typed && (u.unchecked || !u.answered) && u.name));
+  check('1b every plate that reads "not recorded" is a halal plate whose typed halal dish has its label not checked or no answer (' + census.unknown.length + ')', badUnknown.length === 0, census.unknown);
+  const unnamed = census.unknown.filter((u) => u.unchecked && !u.listed.some((d) => d.toLowerCase() === u.name.toLowerCase()));
+  check('1c each such dish is named: a label-not-checked dish is listed for a label check', unnamed.length === 0, census.unknown);
   const r = await p.evaluate(async () => {
     window.publishAndSync = () => {}; window.showToast = () => {};
     const asked = []; window.doorAsk = async (q) => { asked.push(q); return true; };
