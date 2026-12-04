@@ -18,6 +18,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(process.env.F1_HTML || path.join(ROOT, 'index.html'), 'utf8').replace(/\r\n?/g, '\n');
 const MENU = JSON.parse(fs.readFileSync(path.join(ROOT, 'menu_current.json'), 'utf8')).menu;
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4): the meal these cases start from is a frozen copy
+// (Wk3 as published 2026-12-04), so staff moving or changing Wk3 SAT lunch never breaks them. Checks over every
+// published meal still read the live menu.
+const SEED = JSON.parse(fs.readFileSync(new URL('./fixtures/menu_seeds_2026-12-04.json', import.meta.url), 'utf8')).menu;
 const J = (x) => JSON.parse(JSON.stringify(x));
 const fn = (name) => {
   const m = html.match(new RegExp('\\n(?:async )?function ' + name + '\\('));
@@ -40,7 +44,7 @@ const STRIPS = { recipeName: 'Fajita Chicken Strips', recipeId: 'fajita-chicken-
 const BUN = { manual: 'Sesame bun', inName: false, flags: { hasGluten: true, hasSesame: true }, lines: { vegan: { mode: 'swap', manual: 'Vegan bun', flags: { hasSoy: true } } } };
 const CHEESE = { manual: 'Shredded Cheese', inName: false, flags: { hasDairy: true }, lines: { vegan: { mode: 'none' }, halal: { mode: 'none' } } };
 // Wk3 SAT lunch as published (P4's strips Also on the plate), and with three items.
-const SAT = () => J(MENU['3'].SATURDAY);
+const SAT = () => J(SEED['3'].SATURDAY);
 const listDay = (items) => { const d = SAT(); d.lunch_slots.platextras = J(items || [STRIPS, BUN, CHEESE]); return d; };
 
 // ── the editor ─────────────────────────────────────────────────────────────────────────────────────────────────────────

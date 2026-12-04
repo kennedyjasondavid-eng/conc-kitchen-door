@@ -15,6 +15,10 @@ import { rexWeekBox, rexCtx } from './helpers/rex_week_box.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/\r\n?/g, '\n');
 const MENU = JSON.parse(fs.readFileSync(path.join(ROOT, 'menu_current.json'), 'utf8')).menu;
+// 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4): the meal these cases start from is a frozen copy
+// (Wk3 as published 2026-12-04), so staff moving or changing Wk3 SAT lunch never breaks them. Checks over every
+// published meal still read the live menu.
+const SEED = JSON.parse(fs.readFileSync(new URL('./fixtures/menu_seeds_2026-12-04.json', import.meta.url), 'utf8')).menu;
 const out = (x) => JSON.parse(JSON.stringify(x));
 const fn = (name) => {
   const m = html.match(new RegExp('\\n(?:async )?function ' + name + '\\('));
@@ -69,7 +73,7 @@ function box() {
 // loose Chicken tick in the plate box. These cases start from the meal as it was before P4 (8dcb6f9), so the strips are put
 // back in their box and the tick back in the plate box; P4D (tests/plate_items_p4_data_gate.mjs) checks the published data.
 const SAT = (() => {
-  const d = JSON.parse(JSON.stringify(MENU['3'].SATURDAY));
+  const d = JSON.parse(JSON.stringify(SEED['3'].SATURDAY));
   delete d.lunch_slots.platextras;
   d.lunch_slots.plate = { flags: { hasChicken: true } };
   return d;
@@ -251,7 +255,7 @@ test('P1-5d a plate item with its own vegan version reaches the vegan plate CONT
 
 test('P1-6 Rex week sheet for Wk3 keeps the strips and puts no side in their box', () => {
   const api = rexWeekBox(ROOT);
-  const D = out(MENU['3']);
+  const D = out(SEED['3']);
   D.SATURDAY.lunch_slots = P4();
   const days = {};
   Object.keys(D).forEach(day => { days[day] = {}; ['breakfast', 'lunch', 'dinner'].forEach(p => {
@@ -328,10 +332,15 @@ test('P1-8 every published meal opens and saves unchanged: no question, no word 
     const old = c.doorJoinLine(c.doorLinePieces(c.S(), 'vegan', ['veganalt', 'starch', 'vegside', 'xtra']).map(c._slotText));
     assert.equal(c.buildVegAlt(), old, wk + ' ' + day + ' ' + p + ' vegan line');
     const snap = out(c._buildSlotSnapshot());
-    // Re-pinned 2026-11-30 (P4 data): Wk3 SAT lunch is the one published meal with the box; it saves as published.
-    // Re-pinned 2026-11-30 (F6 data, publication 77): Wk4 SUN dinner carries typed Pasta in Also on the plate.
-    if ((wk === '3' && day === 'SATURDAY' && p === 'lunch') || (wk === '4' && day === 'SUNDAY' && p === 'dinner')) assert.deepEqual(snap.platextras, out(slots.platextras), 'P4 strips / F6 pasta saved as they were');
-    else assert.equal(snap.platextras, undefined, 'no other published meal carries the box yet');
+    // 2026-12-04 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md M4): which meals hold the box is read from the data, not
+    // named (it named Wk3 SAT lunch and Wk4 SUN dinner, 2026-11-30, publications 74 and 77). A meal holding one item
+    // saves it as it was. A meal holding a list (Wk1 THU lunch since publication 78) is not opened here: this sandbox
+    // has no list-box helpers, so it reads the list as no box. That is a coverage gap, recorded, left for its own slice;
+    // plate_lists_f1 and the browser census (plate_lists_f1) save lists.
+    const held = slots.platextras;
+    if (Array.isArray(held) || (held && Array.isArray(held.items))) { /* a list: see above */ }
+    else if (held) assert.deepEqual(snap.platextras, out(held), wk + day + p + ': its Also on the plate item saved as it was');
+    else assert.equal(snap.platextras, undefined, wk + day + p + ': a meal without the box gains none');
     const known = new Set(vm.runInContext('MEAL_SLOT_DEFS.map(d => d.id)', c));
     Object.keys(slots).filter(k => k !== 'plate' && known.has(k)).forEach(id => {   // an older box id (softalt) is not an editor box
       if (!slots[id] || !(slots[id].recipeName || slots[id].manual)) return;
