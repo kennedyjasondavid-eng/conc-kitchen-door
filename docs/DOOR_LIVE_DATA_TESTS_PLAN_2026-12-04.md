@@ -136,4 +136,21 @@ allergen DOOR can't flag (No Oats)" if Generate's question doesn't already cover
   - P2-b: three more red-in-waiting checks found (S2).
   - P3: the churn rehearsal replaces the reader list (S3).
   - The census counts 41 files, not 29.
-- Next: build S1–S4 on PR #329 once Jason confirms the leans (C1–C3).
+- 2026-12-04: Jason, "follow leans" (C1 later slice, C2 keep the email, C3 consistency).
+- 2026-12-04: S1–S4 built on PR #329:
+  - S1: LGB-4 and P4D-3 check how each dish is served (`>=`, dated meals reported by `datedMealOnSlot`); BN-2 is a
+    dated record.
+  - S2: BN-1 and BN-3 become one live rule (a note is one plain line, as DOOR writes it); BN-4 stays. The room-213
+    check becomes "every anaphylactic tag is an allergen the picker offers". The review's "every tag is one of the
+    resident's own restrictions" was dropped: a room kept on the list at Generate (v31-standard.39) can outlive its
+    restriction words, so that is a staff answer, not a code check. dc18 test 5 is consistency (C3), plus "the
+    published summary is the one this list builds". Compliance test 11: every room still needing a note is listed,
+    and no No Pork only room is.
+  - S3: `tests/resident_churn_gate.mjs`. It runs the 35 files that read the resident files (the review's 41 counted
+    broader matches) on a copy where two residents leave (one plain Regular, one anaphylactic) and one gains a
+    breakfast note, the summary is rebuilt with DOOR's own builder, and the routing file loses the Regular plate.
+    With `main`'s six test files put back it reports 5 red: LGB-4, P4D-3, BN-2, BN-3 and the room-213 check. BN-1,
+    dc18 5 and the compliance count are fixed directly; the rehearsal's day does not reach them.
+  - S4: node lane on today's data: 1,402 pass, and 1 fails as on `main` (`recipe_changed_badge_gate` reads the CODEX
+    clone beside DOOR; CI skips it). On Dec 1's data: green, apart from `f4_activation_gate`, which needs the git
+    history the copy lacks. A dated swap on Wk3 SAT lunch is reported "not checked" and nothing fails.

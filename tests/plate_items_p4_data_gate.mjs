@@ -8,10 +8,15 @@
 //   - the main stays linked to Garden a la King (call C2); no word field, meal tick or routing count moves.
 // Reads the published files; a later reviewed change to this meal re-pins this with a dated note. Authored red on main
 // 8dcb6f9. The plating check uses made-up residents (rooms 9xxx); the published list is counted, never named.
+// 2026-12-04 (docs/DOOR_LIVE_DATA_TESTS_PLAN_2026-12-04.md, Jason: "follow leans"): P4D-3 pinned the routing counts of
+// the day this was published, and every later resident change turned it red. The record of publication 74 (781cdf0):
+// Wk3 SAT lunch Regular 151, Vegan 12, GF 4; Chicken a la King 151, Vegan Chicken a la King 12, Sweet Potato Biscuit
+// 163, the GF plate's two dishes 4 each. P4D-3 now checks how each dish is served, on any day's resident list.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { datedMealOnSlot } from './helpers/live_data.mjs';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 const json = (f) => JSON.parse(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
@@ -61,11 +66,15 @@ test('P4D-2 the main stays linked to Garden a la King; no word field and no meal
   for (const k of Object.keys(SAT)) if (typeof SAT[k] === 'string') assert.doesNotMatch(SAT[k], /fajita|strips/i, k);
 });
 
-test('P4D-3 routing counts unchanged (the strips are not a component: the words are Rex and the counts are the plating engine)', () => {
-  const r = json('routing_by_meal.json').routing['3'].SATURDAY.lunch;
-  assert.deepEqual(J(r), { 'Vegan / Vegetarian': 12, 'Gluten Free': 4, Regular: 151, _components: {
-    'Vegan Chicken a la King': 12, 'Sweet Potato Biscuit': 163, 'Plain Roasted Chicken & Veg Stirfry (no soy sauce/broccoli/cauliflower)': 4,
-    'Steamed rice': 4, 'Chicken a la King': 151 } });
+test('P4D-3 the strips are not a component (the words are Rex and the counts are the plating engine); each dish is counted for the plates that get it', (t) => {
+  const dated = datedMealOnSlot('3', 'SATURDAY', 'lunch');
+  if (dated) { t.diagnostic('Wk3 SAT lunch not checked: ' + dated + ' replaces it in the routing file'); return; }
+  const r = json('routing_by_meal.json').routing['3'].SATURDAY.lunch, c = r._components;
+  assert.deepEqual(Object.keys(c).filter((k) => /fajita|strips/i.test(k)), [], 'no component names the strips');
+  const reg = r.Regular || 0, veg = r['Vegan / Vegetarian'] || 0;
+  assert.ok(c['Chicken a la King'] >= reg && reg > 0, 'Chicken a la King ' + c['Chicken a la King'] + ' covers Regular ' + reg);
+  assert.ok(c['Vegan Chicken a la King'] >= veg, 'Vegan Chicken a la King ' + c['Vegan Chicken a la King'] + ' covers Vegan ' + veg);
+  assert.ok(c['Sweet Potato Biscuit'] >= reg + veg, 'the shared biscuit ' + c['Sweet Potato Biscuit'] + ' covers Regular + Vegan ' + (reg + veg));
 });
 
 function harness(recipes, residents, menu) {

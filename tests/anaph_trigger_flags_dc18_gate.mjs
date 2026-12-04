@@ -9,7 +9,8 @@
 //   2  each flag is one the lockout itself contains on (anaphTagMealFlags), and a resident not anaphylactic adds nothing;
 //   3  anaphTags scope it (a resident anaphylactic to Tree Nuts only publishes hasTreeNuts, not every allergen tag);
 //   4  no room or resident field rides along (the file is served on Pages);
-//   5  today's published resident list gives a non-empty set (the four listed rooms have allergens recorded);
+//   5  the published summary is the one the published resident list builds, and its counts are consistent (re-pinned
+//      2026-12-04, call C3: no longer requires every anaphylactic resident to be mapped);
 //   6  anaphylactic_residents_mapped counts the anaphylactic residents whose every allergen became a meal flag, so EXPO
 //      can tell a complete list from one that left a resident out (No Oats has no flag; no allergen recorded at all).
 // Authored to fail on main 54b6c75 (v31-standard.73).
@@ -70,15 +71,25 @@ test('4 no room or resident field rides along', () => {
   for (const v of s.anaphylactic_trigger_tags) assert.ok(Object.prototype.hasOwnProperty.call(c.__map, v), v + ' is an allergen tag');
 });
 
-test('5 today\'s resident list publishes the trigger flags of its anaphylactic residents', () => {
+test('5 the published resident list and summary agree on the anaphylactic trigger flags and counts', () => {
   const c = ctxFor(state.residents, (state.anaphRooms || []).slice());
   const s = c.buildRegistrySummaryJSON();
   const anaph = state.residents.filter(r => c.doorIsAnaphResident(r));
   const want = new Set();
   for (const r of anaph) for (const l of c.getAnaphDisplayAllergens(r)) for (const f of c.anaphTagMealFlags(l)) want.add(f);
   assert.deepEqual(JSON.parse(JSON.stringify(s.anaphylactic_trigger_flags)), [...want].sort());
-  assert.ok(s.anaphylactic_trigger_flags.length > 0, 'today\'s anaphylactic residents have allergens recorded');
-  assert.equal(s.anaphylactic_residents_mapped, s.flags.anaphylactic, 'every anaphylactic resident today has every allergen as a meal flag');
+  // 2026-12-04 (docs/DOOR_LIVE_DATA_TESTS_PLAN_2026-12-04.md, call C3, Jason: "follow leans"): this asked that today's
+  // list be non-empty and that every anaphylactic resident's allergens be meal flags (true on 2026-11-16: 3 of 3). That
+  // turns the code check red the day staff add a room with No Oats or no allergen recorded: a kitchen fact staff answer
+  // at Generate (v31-standard.39) and EXPO's badge reports, not a code fault. What must hold on any day: the count is
+  // consistent, and the published summary is the one this resident list builds.
+  assert.ok(Number.isInteger(s.anaphylactic_residents_mapped) && s.anaphylactic_residents_mapped >= 0, 'a count');
+  assert.ok(s.anaphylactic_residents_mapped <= s.flags.anaphylactic, 'mapped never exceeds the anaphylactic residents');
+  assert.equal(s.flags.anaphylactic, anaph.length, 'the summary counts every anaphylactic resident');
+  if (!anaph.length) assert.deepEqual(JSON.parse(JSON.stringify(s.anaphylactic_trigger_flags)), [], 'no resident, no trigger');
+  const pub = JSON.parse(fs.readFileSync(new URL('../registry_summary.json', import.meta.url), 'utf8'));
+  for (const k of ['anaphylactic_trigger_flags', 'anaphylactic_trigger_tags', 'anaphylactic_residents_mapped'])
+    assert.deepEqual(pub[k], JSON.parse(JSON.stringify(s[k])), 'published ' + k + ' is what this resident list builds');
 });
 
 test('6 anaphylactic_residents_mapped counts only residents whose every allergen became a meal flag', () => {

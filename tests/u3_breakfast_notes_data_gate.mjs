@@ -2,34 +2,26 @@
 // repository confirmed 2026-11-20), entered through DOOR's resident editor (the notes-only save) and published through DOOR's
 // publisher. Reads the published door_state.json; a later reviewed resident change that touches these notes re-pins this
 // with a dated note.
+// 2026-12-04 (docs/DOOR_LIVE_DATA_TESTS_PLAN_2026-12-04.md, Jason: "follow leans"): BN-1 to BN-3 pinned who held a note
+// and room 1007's section on the day of publication 41 (40418b4, PR #268), and the next resident change turned them red
+// (1007 was updated on Dec 2; BN-1 would fail when 301a or 1007 leaves, BN-3 when staff enter a new note). The record of
+// publication 41: 301a "oat milk only", section Vegan / Vegetarian, tags GF, Lactose Intolerant, Vegetarian, No Beans;
+// 1007 "smaller breakfast starch portion plus extra protein", section Diabetic, tags Low Sodium, Low Carb; no other note.
+// Live checks now hold on any day's resident list: a note is a plain, non-empty string, and no served file carries one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const state = JSON.parse(fs.readFileSync('door_state.json', 'utf8'));
-const byRoom = new Map(state.residents.map((r) => [r.room, r]));
 const NOTES = { '301a': 'oat milk only', '1007': 'smaller breakfast starch portion plus extra protein' };
 
-test('BN-1 the two confirmed notes are on their residents, as written', () => {
-  for (const [room, note] of Object.entries(NOTES)) {
-    assert.ok(byRoom.has(room), room + ' is on the resident list');
-    assert.equal(byRoom.get(room).breakfastNote, note, room);
+test('BN-1 every breakfast note on the resident list is a plain, non-empty line, as DOOR writes it', () => {
+  for (const r of state.residents) {
+    if (!('breakfastNote' in r)) continue;
+    assert.equal(typeof r.breakfastNote, 'string', 'a breakfast note is text');
+    assert.ok(r.breakfastNote.trim().length > 0, 'an empty note is left off the record, not saved empty');
+    assert.equal(r.breakfastNote, r.breakfastNote.replace(/\s+/g, ' ').trim(), 'one line, as doorApplyBreakfastNote writes it');
   }
-});
-
-test('BN-2 a note alone moved nobody: both keep their section and restriction words', () => {
-  // The notes-only save writes only the notes (the full save re-routed 1007 to Regular in the dry run).
-  assert.equal(byRoom.get('1007').section, 'Diabetic');
-  assert.equal(byRoom.get('301a').section, 'Vegan / Vegetarian');
-  assert.equal(byRoom.get('301a').rawRestriction, 'GF, Lactose Intolerant, Vegetarian, No Beans');
-  assert.deepEqual(byRoom.get('301a').tags, ['GF', 'Lactose Intolerant', 'Vegetarian', 'No Beans']);
-  assert.equal(byRoom.get('1007').rawRestriction, 'Low Sodium, Low Carb');
-  assert.deepEqual(byRoom.get('1007').tags, ['Low Sodium', 'Low Carb']);
-});
-
-test('BN-3 no other resident carries a breakfast note', () => {
-  const others = state.residents.filter((r) => r.breakfastNote && !(r.room in NOTES)).map((r) => r.room);
-  assert.deepEqual(others, []);
 });
 
 test('BN-4 no file Pages serves holds a breakfast note', () => {
