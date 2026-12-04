@@ -18,13 +18,24 @@ test('six approved non-vegetarian defaults resolve uniquely to canonical CODEX p
   if(protein==='basa')assert.ok(matches[0].door.allergens.some(x=>x.startsWith('Fish')));
  }
 });
+// 2026-12-04 (docs/DOOR_LIVE_DATA_TESTS_PLAN_2026-12-04.md, Jason: "follow leans"): this check named room 213 and its
+// tags as published on 2026-11-16, so it would turn red the day 213 leaves or its tags change. The record of that
+// publication: 213 on the anaphylactic list, anaphTags noCoconut and noTreeNuts, tags Soft Meals and No Corn, No Corn
+// not anaphylactic. What must hold on any day: every anaphylactic tag is an allergen the picker can offer, so an avoidance
+// such as No Corn is never promoted. (Whether the resident still holds that restriction is a staff answer at Generate,
+// v31-standard.39, not a code check.)
+const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8').replace(/\r\n?/g,'\n');
+const literal=(start)=>{const s=html.indexOf(start);assert.ok(s>=0,'missing '+start);return html.slice(s,html.indexOf('\n}',s)+2);};
+const TAG_LABELS=new Function(literal('const TAG_LABELS_MAP = {')+';return TAG_LABELS_MAP;')();
+const ALLERGEN=new Function(html.slice(html.indexOf('const ALLERGEN_TAGS = new Set(['),html.indexOf(']);',html.indexOf('const ALLERGEN_TAGS = new Set(['))+3)+'\n'+html.slice(html.indexOf('const ANAPH_ROUTING_ALLERGEN_TAGS'),html.indexOf('\n',html.indexOf('const ANAPH_ROUTING_ALLERGEN_TAGS')))+';return l=>ALLERGEN_TAGS.has(l)||ANAPH_ROUTING_ALLERGEN_TAGS.includes(l);')();
 test('separate meal naming retains positive coconut triggers and resident-specific anaphylactic scope',()=>{
  for(const [week,day]of definitions)assert.equal(menu.menu[week][day].dinner_flags.hasCoconut,true,`W${week} ${day} trigger`);
- const state=read('door_state.json'),r=state.residents.find(x=>x.room==='213');
- assert.ok(state.anaphRooms.includes('213'));
- assert.ok(r.anaphTags.includes('noCoconut')&&r.anaphTags.includes('noTreeNuts'));
- assert.ok(!r.anaphTags.includes('noCorn'),'avoidance is not promoted into anaphylaxis');
- assert.ok(r.tags.includes('Soft Meals')&&r.tags.includes('No Corn'));
+ const state=read('door_state.json');
+ assert.ok(!ALLERGEN('No Corn'),'No Corn is an avoidance, never offered as anaphylactic');
+ for(const r of state.residents)for(const k of r.anaphTags||[]){
+  const label=TAG_LABELS[k];
+  assert.ok(label&&ALLERGEN(label),'an anaphylactic tag is an allergen the picker offers: '+k);
+ }
 });
 test('the binding data change remains a coherent publication without a schema extension',()=>{
  const flow=menu._meta.flow;

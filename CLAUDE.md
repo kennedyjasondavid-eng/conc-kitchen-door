@@ -2975,4 +2975,11 @@ The "Elegance" advisory stream's structural proposals are **retired**, not defer
 - localStorage is the user's data; architect changes via seeds, user edits in-app.
 - Push: `KitchenDOOR_Push.hta` (Save → Sync → push; auto-detects home/work OneDrive path). **OneDrive-only working folder — no second clone.**
 - Future **HOUSE Phase 5:** SharePoint integration via Microsoft Graph API (post-renovation) — persistence layers are structured to swap to SharePoint calls one function at a time.
+- **A check on the live published files asserts only relations and safety rules, never a count, room, section, tag or
+  note** (2026-12-04, `docs/DOOR_LIVE_DATA_TESTS_PLAN_2026-12-04.md`). DOOR's publisher rewrites `door_state.json`,
+  `registry_summary.json` and `routing_by_meal.json` every time staff send the day's resident changes, so a pinned
+  number turns the check red on the next publish (Dec 2–4: LGB-4, P4D-3, BN-2). A receipt's numbers go in a dated
+  comment naming its publication; never read them back with `git show` (cloud clones are shallow). A slot with a dated
+  meal is reported, not checked (`tests/helpers/live_data.mjs` `datedMealOnSlot`). `tests/resident_churn_gate.mjs`
+  rehearses an ordinary day (discharges, a new breakfast note) on a copy and runs every reader: a new pin fails there.
 - Full reference: `README.md`.

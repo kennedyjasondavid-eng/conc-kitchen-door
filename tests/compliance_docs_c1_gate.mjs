@@ -225,6 +225,13 @@ test('11. today\'s list: the screen shows the rest, and 801 (resolved May 3) is 
   const unexpected = moved.filter((x) => !porkOnly.has(x.split(':')[0]));
   assert.ok(unexpected.length <= 1, 'besides the No Pork rooms, at most 801 changes status: ' + unexpected);
   out(c.__state()).filter((r) => porkOnly.has(r.room)).forEach((r) => assert.equal(r.confirm, 'Confirmed', 'No Pork only: ' + r.room));
-  const n = onScreen(c).length;
-  assert.ok(n >= 25 && n <= 45, 'about 36 on the screen: ' + n);
+  // 2026-12-04 (docs/DOOR_LIVE_DATA_TESTS_PLAN_2026-12-04.md): was "25 to 45 rooms on the screen" (36 on Nov 22), a count
+  // that ordinary turnover moves. Now what must hold on any day: every room still needing a note is listed, anaphylactic
+  // rooms included, and no room whose only restrictions need no note (No Pork, Halal, ...) is.
+  const shown = new Set(onScreen(c));
+  for (const r of c.__state()) {
+    const st = c.doorComplianceStateOf(r);
+    if (st.needs.length || st.anaphNoAllergen) assert.ok(shown.has(r.room), 'a room still needing a note is listed (' + (st.anaph ? 'anaphylactic' : st.group) + ')');
+  }
+  for (const room of porkOnly) assert.ok(!shown.has(room), 'a No Pork only room is not listed');
 });
