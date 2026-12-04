@@ -33,15 +33,23 @@ sausage is served. Those can't simply become records.
 
 ## 2. The rule
 
-> A check on DOOR's live menu protects a **dish**, not a day. It finds the dish wherever it is served now (by recipe ID,
-> else its exact words) and checks what was confirmed for it: its allergen ticks (at least those; more only
-> over-warns), its recipe link, its plate, and the label mark's effect on the plates. If the dish is no longer served,
-> the check says so in its output ("not on the menu now; nothing checked") and passes. A dish still served that has lost
-> a confirmed warning or link fails. Exact words, full tick sets, counts, kept originals and stamps are recorded in a
-> dated note, not re-checked against today's files.
+> A check on DOOR's live menu protects a **dish**, not a day. It finds the dish wherever it is served now and checks
+> the **warning where it acts**: the regular plate's meal ticks for a regular-plate dish, and the vegan or halal plate's
+> CONTAINS (DOOR's own plating code) for a dish on those plates. Allergen and meat families are checked as "at least
+> these" (more only over-warns). The meal marks are never "at least": a meal that names a halal dish is never
+> halal-certified, on any meal. If the dish is no longer served, the check says so in its output ("not on the menu now;
+> nothing checked") and passes. A served dish whose plate lost a confirmed warning fails. Its box ticks, recipe link,
+> exact words, full tick sets, counts, kept originals and stamps are recorded in a dated note, not re-checked.
 
-A staff removal of a confirmed tick (Save asks, and the answer was "take it off") also fails the check. That is
-intended: a warning coming off a served dish is the one menu change worth an email, and the re-pin records who decided.
+Why the plate and not the box (review P1-b): A3a and A4 move ticks between a dish's box, the plate box and the meal
+while the plate stays the same, and one recipe can sit in two meals with different box ticks. A box check would go red
+when a lead sorts allergens, with no warning lost. A relink to the dish's own record is ordinary work, so a link change
+fails only if the plate loses a warning (review P2-b).
+
+A staff removal of a confirmed warning (Save asks, the answer was "take it off") fails the check. That is intended: a
+warning coming off a served dish is the one menu change worth an email, and the re-pin records who decided. The label
+mark is treated the same way (review P2-c): while a dish confirmed as "label not checked" is served, it keeps the mark or
+now has an answer (`declared`, or a link to a checked recipe); otherwise the check fails.
 
 ## 3. Slices (one test-only PR)
 
@@ -50,28 +58,39 @@ intended: a warning coming off a served dish is the one menu change worth an ema
 - `servedSlots(menu, match)` walks every week, day and meal, and every box of `<meal>_slots`, list boxes included (an
   array or `{items}`). It returns each item `match` accepts, with where it is.
 - Matchers: `byRecipeId(id)`, and `byWords(words)`, which compares `manual`, `displayText` and `recipeName` exactly,
-  ignoring case and repeated spaces.
+  ignoring case and repeated spaces. A typed dish with generic words (Pasta, Toppings, Rice, Green Beans) is also
+  matched by its box role and one other word of its meal's line (review P2-a): `byWords("Pasta")` alone also finds
+  Wk3 SUN dinner's starch.
+- `plateWarnings(menu)` runs DOOR's plating code (`tests/helpers/corn_gate_runtime.mjs` `engine`) over the live menu
+  with no residents, and returns each meal's regular ticks and its vegan and halal CONTAINS. `warns(plate, flag)` reads
+  the word DOOR prints for a flag from DOOR's own `flagsToAllergenStr`.
 - `whileServed(t, label, hits, check)` runs `check` on each hit, or writes the diagnostic when there are none. It never
   skips silently.
 - `datedMealOnSlot` (`tests/helpers/live_data.mjs`) still covers routing checks. The menu files hold the rotation, so the
   finder needs no swap logic.
 
 ### M2. The safety receipts become "while served" checks
-For each dish the 14 data receipts confirmed:
-- **ticks:** the box's ticks include the confirmed ones;
-- **link:** the recipe ID (and name) is the confirmed one;
-- **plate:** list items stay in their box (`platextras`, `vegextras`, `halalextras`), and line versions (`none`) stay;
-- **the meal:** a regular-plate dish's meal ticks include its confirmed ticks (the W1b rule; a vegan- or halal-only dish
-  adds nothing to the meal);
-- **halal:** a halal box dish is never pork, and a pork meal is never halal-certified (already an invariant; kept).
+For each dish a data receipt confirmed, wherever it is served:
+- **a regular-plate dish:** its meal's ticks include its confirmed allergen and meat families;
+- **a vegan or halal dish:** that plate's CONTAINS names them;
+- **a list item** (`platextras`, `vegextras`, `halalextras`) and a line version (`none`) are part of where the dish is
+  served: the item's plates are the ones checked;
+- **the label mark:** as in §2.
 
-Exact full tick sets become "at least". Words, originals, stamps, slot key lists and routing numbers move to each
-file's dated note.
+Across every meal (invariants, not receipts):
+- a meal that names a halal dish (`_slots.mainalt`, `_halal` or `_mainAlt`) is never halal-certified (review P1-a; it
+  holds on all 56 lunches and dinners today);
+- a pork meal is never halal-certified (kept);
+- a meal that ticks coconut, or another anaphylactic trigger a listed resident's tags name, names an anaphylactic plate
+  (review P3; replaces `anaph_recipe_bindings`' six named dinners).
+
+Becomes a dated record in each file: exact words, full tick sets, box flags, recipe links and names, kept originals,
+stamps, slot key lists and routing numbers. Each file's note says which of its assertions moved there.
 
 Files: `a5_halal_dishes_data`, `sausage_labels_ticks`, `veg_chili_mushroom`, `u1_side_answers`, `u1_split_boxes`,
 `vegan_pot_relink`, `wk1_thu_chili_dogs`, `wk4_sun_pasta`, `link_legs_green_beans` (LGB-1 to 3),
-`plate_items_p4_data` (P4D-1, 2 and 4), `halal_dish_box`, `anaph_recipe_bindings` (each coconut dinner found by its
-dish: the coconut tick and a named anaphylactic plate), `wk1_thu_halal_dog`, and `tue_vegan_oat_milk`:
+`plate_items_p4_data` (P4D-1, 2 and 4), `halal_dish_box`, `anaph_recipe_bindings`, `wk1_thu_halal_dog`, and
+`tue_vegan_oat_milk`. The two breakfast receipts state their own text rule, because 22 breakfasts have no dish boxes:
 - wherever a breakfast's regular line serves cereal and milk, its vegan line names oat milk;
 - Wk2's moved breakfast keeps its gluten-free plate with no pork (TO-7);
 - the kept originals become records.
@@ -85,17 +104,28 @@ a fault.
 ### M4. Tests that only use a live meal as a starting point
 `plate_items_p1`, `plate_lists_f1`, `plate_list_guard_f1a`, `make_permanent_whole_dish` test 5 and
 `restore_original` test 6 build on a live slot, and throw if it moves. Their starting meals move to a small frozen
-fixture, `tests/fixtures/menu_seeds_2026-12-04.json` (Wk3 SAT lunch and the Wk3 TUE overlay day, as published today).
+fixture, `tests/fixtures/menu_seeds_2026-12-04.json` (Wk3 SAT lunch as published today). The two overlay tests validate
+an overlay against the live menu, so a frozen overlay day beside a later menu would conflict (review P2-f): they take
+any day the live overlay holds for that period instead.
 
 Two more need attention:
 - `declared_free_vegan` tests a behaviour (a soy-free vegan line keeps its floor). It reads Wk3 FRI dinner from the
   frozen fixture instead.
 - `plate_items_p1` P1-8 names the meals that hold an "Also on the plate" item. It works that list out from the data
-  (W1 THU lunch has held a list since publication 78 and is missing from it). Why the check still passes without it
-  is looked at during the build, and fixed or reported.
+  (W1 THU lunch has held a list since publication 78 and is missing from it). Its sandbox reads
+  `snap.platextras === undefined` for that meal (`plate_items_p1_gate.mjs:330`), so it doesn't open list boxes: a
+  coverage gap, recorded in the file and left for its own slice.
 
 `special_meal_flags`' last test requires `special_meals.json` to be empty, so it goes red the day staff save a special
 meal. It checks the file's shape instead: dated keys and readable entries.
+
+**Browser gates CI runs (review P2-e):** `tests/browser/halal_plate_a5.mjs` (:53, only Wk2 THU dinner reads "not
+recorded"; :55 names Halal beef sausages) and `tests/browser/a4_sort_allergens.mjs` (:54, more than 50 allergens to
+sort) pin live data. `ci_door_scope.mjs` skips browser gates on data commits, so they would go red on the next app PR.
+They get the same treatment: every "not recorded" halal plate is one whose halal dish is typed with its label not
+checked, and the sort list is whatever the rule gives (any size). `tests/browser/*` is surveyed the same way.
+
+`tests/advisory/menu-decisions.mjs` pins days too. It doesn't block CI; it is left as it is and named here.
 
 ### M5. A menu rehearsal
 `tests/menu_churn_gate.mjs`, beside `tests/resident_churn_gate.mjs`. It works on a temporary copy and never writes the
@@ -105,10 +135,15 @@ repository:
 - one receipt dish's meal is replaced by another meal, so that dish leaves the menu;
 - a swap and a special meal are saved for future dates.
 
-The publication is rebuilt as DOOR publishes it: the menu exporter, the plating engine's routing, the summary and the
-`builtFromMenu` stamps (the code C2a's probe `tests/checks/c2a_variation.mjs` runs, moved into a shared helper the
-probe and the rehearsal both use). It then runs every test file that reads the menu files, and expects them all
-green. With `main`'s versions of the 22 files put back, it must report red.
+The files stay one coherent publication (review P2-d). When two meals trade days, their menu and overlay records
+(kept originals included) and their `routing_by_meal.json` entries and `flow.rotation` counts trade too: the residents
+are unchanged, so the routing for a meal is the same wherever it is served. The replaced meal takes the other meal's
+routing. Every `_meta.flow` stays as it is; `builtFromMenu` is restamped with DOOR's own content hash, as C2a's probe
+does. A full rebuild through `routingFor` is not used: it builds a fresh `_meta` with no flow, and it plates from the
+built-in recipe list, so seats could move for reasons other than the swap.
+
+It then runs every test file that reads the menu files (and the browser gates CI runs, where a browser is available),
+and expects them all green. With `main`'s versions of the converted files put back, it must report red.
 
 ### M6. Tidy and confirm
 - The four unused put-back files go: `tests/helpers/menu_changes_2026-10-31.mjs` and its fixture,
@@ -135,3 +170,8 @@ goes here.
 
 ## 7. Status
 - 2026-12-04: plan written from the 22-file survey.
+- 2026-12-04: independent review (SHIP WITH FIXES) folded: P1-a (meal marks are never "at least"; a meal naming a halal
+  dish is never halal-certified), P1-b (check the plate, not the box), P2-a (generic words matched with their box and
+  meal), P2-b (a link change is a record), P2-c (the label mark kept or answered), P2-d (the rehearsal trades routing
+  and flow with the meal), P2-e (two browser gates), P2-f (overlay tests take a live overlay day), P3s (the
+  anaphylactic plate as a rule over all meals; the P1-8 gap named; the advisory check named).

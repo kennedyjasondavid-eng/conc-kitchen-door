@@ -70,3 +70,40 @@ export function missingFlags(flags, want) {
   const names = Array.isArray(want) ? want : Object.keys(want).filter((k) => want[k] === true);
   return names.filter((k) => !(flags && flags[k] === true));
 }
+
+// plateWarnings(menu): what each meal's plates warn, read through DOOR's own plating code (no residents needed).
+//   { 'wk|DAY|period': { regular: <meal flags>, vegan: '<CONTAINS words>', halal: '<CONTAINS words>' } }
+// word(flag): the word DOOR prints on a CONTAINS line for a flag (its own flagsToAllergenStr).
+// warns(plates, hit, flag): true when the plate the hit is served on warns of flag. A regular-plate dish reads its
+// meal's ticks; a vegan or halal dish (its box, its line version or its list) reads that plate's CONTAINS.
+import fs from 'node:fs';
+import { liftCornDoor } from './corn_gate_runtime.mjs';
+
+const VEGAN_BOXES = new Set(['veganalt', 'vegextras']);
+const HALAL_BOXES = new Set(['mainalt', 'halalextras', 'noporkalt']);
+export const plateOf = (h) => (h.line ? h.line : VEGAN_BOXES.has(h.box) ? 'vegan' : HALAL_BOXES.has(h.box) ? 'halal' : 'regular');
+
+export function plateWarnings(menu, htmlPath = new URL('../../index.html', import.meta.url)) {
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const { out, ctx } = liftCornDoor(html).engine(menu, null, []);
+  const plates = {};
+  for (const [key, v] of Object.entries(out)) {
+    const [wk, day, period] = key.split('|');
+    plates[key] = { regular: (menu[wk] && menu[wk][day] && menu[wk][day][period + '_flags']) || {}, vegan: v.veg, halal: v.halal };
+  }
+  const word = (flag) => String(ctx.flagsToAllergenStr({ [flag]: true }) || '').trim().toUpperCase();
+  return { plates, word };
+}
+
+export function warns({ plates, word }, h, flag) {
+  const p = plates[h.week + '|' + h.day + '|' + h.period];
+  if (!p) return false;
+  const plate = plateOf(h);
+  if (plate === 'regular') return p.regular[flag] === true;
+  const w = word(flag);
+  return !!w && String(p[plate] || '').toUpperCase().split(/\s*,\s*/).includes(w);
+}
+
+// The meal marks: never "at least" (review P1-a). Every other flag is an allergen or meat family, where more only
+// over-warns.
+export const MEAL_MARKS = new Set(['halalCertifiedMeat', 'isCarb']);
