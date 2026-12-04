@@ -175,3 +175,24 @@ goes here.
   meal), P2-b (a link change is a record), P2-c (the label mark kept or answered), P2-d (the rehearsal trades routing
   and flow with the meal), P2-e (two browser gates), P2-f (overlay tests take a live overlay day), P3s (the
   anaphylactic plate as a rule over all meals; the P1-8 gap named; the advisory check named).
+- 2026-12-04: built (M1 to M6), test-only:
+  - M1: `tests/helpers/served_dish.mjs` (finder, plate reader; a vegan or halal CONTAINS names gluten as WHEAT or GLUTEN).
+  - M2 and M3: 20 receipt files find their dish wherever it is served and check its plate. New invariants: a meal naming
+    a halal dish is never halal-certified (12 meals today); every meal ticking a listed resident's trigger (coconut,
+    tree nuts, peanuts: 10 meals) names an anaphylactic plate. LGB-4 and P4D-3 read the routing of wherever the dish is.
+    Each file's dated note lists what moved to the record.
+  - M4: `tests/fixtures/menu_seeds_2026-12-04.json` (Wk3 as published 2026-12-04) for the three plate-item tests; the
+    two overlay tests take a live overlay day. P1-8's list sandbox gap is recorded in the file.
+  - M5: `tests/menu_churn_gate.mjs` with `tests/helpers/menu_churn.mjs`. It moves all 84 meals a day later with their
+    overlay and routing, replaces the Vegetarian Chili lunch, adds a swap and a special meal ahead, and restamps the
+    flow receipt with DOOR's flow core (DOOR's own `validatePublishedFlow` accepts the result). 63 files, 611 checks
+    green; with `main`'s 22 files put back, 50 red.
+  - M6: the four unused put-back files removed; CLAUDE.md's live-data rule gains the menu half.
+  - Fault checks (per file, on scratch copies): taking a confirmed warning off where the dish is served, or clearing a
+    confirmed label mark, turns its check red; moving the meal to another day keeps it green.
+  - Node lane: 1,392 pass, 1 fails as on `main` (`recipe_changed_badge_gate` reads the CODEX clone; CI skips it).
+  - **Left for its own slice:** about 119 places in `tests/browser/*` load the live menu into the page and act out a
+    scenario on a named meal (e.g. `halal_plate_a5` 2a, 2d, 3, 5, 6; `a4_sort_allergens` 2 to 8). They don't run on a
+    staff publish (`scripts/ci_door_scope.mjs` skips browser contracts on data commits), so they send no email, but a
+    menu change turns them red on the next app PR. The fix is one frozen copy of the published files the browser gates
+    load. `halal_plate_a5` 1b and 1c and `a4_sort_allergens` 1 are converted here.
