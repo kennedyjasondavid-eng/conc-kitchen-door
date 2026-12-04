@@ -101,7 +101,10 @@ export function warns({ plates, word }, h, flag) {
   const plate = plateOf(h);
   if (plate === 'regular') return p.regular[flag] === true;
   const w = word(flag);
-  return !!w && String(p[plate] || '').toUpperCase().split(/\s*,\s*/).includes(w);
+  // A vegan or halal CONTAINS line names gluten as WHEAT (flagsToAllergenStr) or GLUTEN (a recipe label read by name).
+  const words = flag === 'hasGluten' ? [w, 'GLUTEN'] : [w];
+  const said = String(p[plate] || '').toUpperCase().split(/\s*,\s*/);
+  return !!w && words.some((x) => said.includes(x));
 }
 
 // The meal marks: never "at least" (review P1-a). Every other flag is an allergen or meat family, where more only
