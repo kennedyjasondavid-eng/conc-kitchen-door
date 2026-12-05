@@ -36,9 +36,15 @@ async function boot(width) {
     localStorage.setItem('concUploadedMenu', JSON.stringify(m)); localStorage.setItem('concMenuBase', '{}');
     localStorage.setItem('concAltFlagSweepV1', 'done'); localStorage.setItem('concOperatorName', 'QA');
     window.Chart = function () { return { destroy() {}, update() {} }; };
+    // Flake fix (2026-12-05): the recipe loader and the shared Library loader each end by rebuilding DOOR_RECIPE_DATA
+    // (_doorApplySharedRecipes), and each apply sets window.__DOOR_SHARED_RECIPES__. Count the applies so boot waits
+    // for both before it adds the Audit recipes; a loader that settled later used to drop them.
+    let receipt = null; window.__doorRecipeApplies = 0;
+    Object.defineProperty(window, '__DOOR_SHARED_RECIPES__', { configurable: true, get() { return receipt; },
+      set(v) { receipt = v; window.__doorRecipeApplies++; } });
   }, menu);
   await p.goto(pathToFileURL(source).href);
-  await p.waitForFunction(() => typeof openMenuEdit === 'function');
+  await p.waitForFunction(() => typeof openMenuEdit === 'function' && window.__doorRecipeApplies >= 2, null, { timeout: 30000 });
   await p.evaluate(() => {
     DOOR_RECIPE_DATA = DOOR_RECIPE_DATA.concat([{ recipeName: 'Audit Lime Chicken', recipeId: 'audit-lime-chicken', allergens: ['Sulphites (Lime)'], category: 'protein', stream: 'regular' },
       { recipeName: 'Audit Stew', recipeId: 'audit-stew', allergens: ['Peanuts (Sauce)'], category: 'stew_main', stream: 'regular' }]);
