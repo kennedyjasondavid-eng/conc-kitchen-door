@@ -53,6 +53,17 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — the meal editor keeps Close in view and closes on a click off (`v31-standard.177`)
+Jason, 2026-12-06: the meal editor needs a close X when scrolled down, and should close when you click off it, asking to
+save changes. The meal name and **✕ Close** now stay at the top of the meal as it scrolls (`#mc-menu-edit-head`, sticky:
+in its own panel on a phone or wide screen it is lifted over the panel padding; in the page, 769–1499 px, it sits under
+the Menu page header, `--mc-head-top` from `doorPlaceMealPanel`). On a wide screen (the side panel) a click on the page
+beside the meal closes it through `closeMenuEdit`, which asks "Save menu changes?" when it has unsaved changes
+(`doorMealPanelClickOff`). A click on a meal card opens that meal, a click on any other button, link, box or menu does its
+own job, and a press that starts inside the meal never closes it. In the page and on a phone a click off does nothing.
+Browser gate `tests/browser/meal_close_offclick.mjs` (16 at 2000, 1280 and 390 px, in CI; stops at its first check on
+`main` `2d599ae`).
+
 ## Recent (2026-11-30) — DOOR's recipe and Library copies live in HOUSE's shared store (K3, `v31-standard.176`)
 HOUSE shared storage plan 2026-11-30 §4.4 (Jason: "Open and merge PRs as needed to complete the work"). DOOR kept its
 copies of CODEX's recipe list and shared Library in the 5M browser storage DOOR, EXPO, HUB and CODEX share, the first
