@@ -62,7 +62,8 @@ test('the badge says so, with Add them, in both editors', () => {
   assert.match(html, /const binding = doorSlotBinding\(state\);/);
   const card = fn('doorSlotBinding');
   assert.match(card, /doorSlotRecipeChanged\(state, ids\[0\]\)/);
-  assert.match(card, /return \{ok:true, label:'Linked to CODEX', changed: changed\.length \? changed : null\}/, 'the link stays linked');
+  // Re-pinned 2026-12-06 (calmer meal panel, slice f): a good link reads "From the recipe book" in grey; still ok:true.
+  assert.match(card, /return \{ok:true, label:'From the recipe book', changed: changed\.length \? changed : null\}/, 'the link stays linked');
   const note = between('const changedBtn', 'const borderColor');
   assert.match(note, /'CODEX lists ' \+ binding\.changed\.map\(doorFlagLabel\)\.join\(', '\) \+ ', not ticked here'/);
   assert.match(note, /fn \+ 'AddCodexTicks\('/);

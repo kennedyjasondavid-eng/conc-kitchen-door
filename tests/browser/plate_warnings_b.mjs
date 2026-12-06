@@ -82,9 +82,9 @@ const compare = () => {
   const warnRgb = new Set(['var(--warn-ink, #92400e)', 'var(--danger-ink, #991b1b)', 'var(--danger-ink, #b91c1c)', 'var(--red-text, #b91c1c)', 'var(--amber-text, #92400e)', '#92400e', '#991b1b', '#b91c1c', '#dc2626', '#d97706', '#b45309'].map(probe));
   const allowed = (e) => {
     if (e.closest('[data-door-warn]') || e.querySelector('[data-door-warn]')) return true;   // a warning, or the lead-in to its tagged parts
-    if (e.closest('.amber-panel-title')) return true;   // a panel title, not a warning
-    if (/^Unlinked \(manual\)$/.test(e.textContent.trim())) return true;   // a typed box (slice f quiets it)
-    if (/^Restrictions \(\d+\)$/.test(e.textContent.trim())) return true;   // a button label
+    // Re-pinned 2026-12-06 (calmer meal panel, slice f): the meal box is no amber panel any more and a typed box carries
+    // no "Unlinked (manual)" badge, so neither is allowed here now; the soft plate allergen button reads "Contains (n)".
+    if (/^Contains \(\d+\)$/.test(e.textContent.trim())) return true;   // a button label
     const card = e.closest('.door-alt-plate');
     if (card && card.querySelector('[data-door-warn="alt-unanswered"]') && /Not answered yet$/.test(e.textContent.trim())) return true;   // counted by its card
     if (e.closest('#mc-slot-name-preview') && /: label not checked$/.test(e.textContent.trim())) return true;   // repeats a box tag; line versions are label-summary
