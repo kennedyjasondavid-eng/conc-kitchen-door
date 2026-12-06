@@ -48,6 +48,9 @@ try {
 
     const noList = await p.evaluate(() => ['door-alt-feedback-gfAlt', 'door-alt-feedback-0'].map((id) => (document.getElementById(id) || {}).textContent || ''));
     check(width + ' with no resident list a plate never says 0 residents', noList.every((t) => t && !/\b0 residents\b/.test(t) && /not available/.test(t)), noList);
+    // Review fold: an unnamed anaphylactic plate with no list still says to check the anaphylactic list.
+    const anaph = await p.evaluate(() => { doorAddPlateRow('anaphAlt'); updateSlotSummary(); const el = document.getElementById('door-alt-feedback-anaphAlt'); return el ? el.textContent : ''; });
+    check(width + ' with no resident list an unnamed anaphylactic plate says to check the list', /not available/.test(anaph) && /NOT READY/.test(anaph) && /Check the anaphylactic list/.test(anaph), anaph);
 
     await p.evaluate(() => {
       REGISTRY_LIST.push({ room: '901a', name: 'Audit Resident', tags: ['GF'], section: 'Gluten Free', accommodations: [], allergens: [] });

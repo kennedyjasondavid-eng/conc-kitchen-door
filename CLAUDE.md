@@ -65,7 +65,7 @@ their allergen buttons, (e) Other plates as one list, (f) words and type size, (
   capitals at the foot of a tall row).
 - The date chooser reads "Or pick a date:" in sentence case (was ANOTHER DATE).
 - On a phone the meal head leaves room on its left for the ☰ button, which covered the meal title.
-- Gate: browser `tests/browser/meal_panel_small_fixes.mjs` (14 at 2000 and 390 px, in CI), red 9/14 on `main` `64290ce`.
+- Gate: browser `tests/browser/meal_panel_small_fixes.mjs` (16 at 2000 and 390 px, in CI), red 11/16 on `main` `64290ce`. Independent review: SHIP; P3s folded (an unnamed anaphylactic plate with no list says "Check the anaphylactic list before service.", in amber; the phone padding names the button it clears).
 
 ## Recent (2026-12-06) — the meal editor keeps Close in view and closes on a click off (`v31-standard.177`)
 Jason, 2026-12-06: the meal editor needs a close X when scrolled down, and should close when you click off it, asking to

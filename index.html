@@ -3028,6 +3028,7 @@ function updateCODEXBadge() {
           margin: -20px -20px 8px; padding: 12px 20px; border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; }
         .mc-close-btn::before { content: "\2715"; margin-right: 6px; font-weight: 700; }
         /* A panel that scrolls itself keeps a sticky head below its top padding: the head is lifted by that padding. */
+        /* On a phone the head leaves 62 px on its left for #mobile-menu-btn (left 11 px, up to 44 px wide): change both together. */
         @media (max-width: 768px) { #mc-menu-edit-panel { --mc-head-top: -16px; } #mc-menu-edit-head { margin: -16px -16px 8px; padding: 10px 16px 10px 62px; border-radius: 0; } }
         @media (min-width: 1500px) { #mc-menu-edit-panel.mc-open { --mc-head-top: -20px; } #mc-menu-edit-panel.mc-open #mc-menu-edit-head { border-radius: 0; } }
       </style>
@@ -17169,7 +17170,8 @@ function doorRenderAltEditorFeedback(flags) {
     const _anaphMissing = !o.text && o.target === 'anaphAlt' && n > 0;
     // Small fixes slice (2026-12-06): with no resident list on this computer the count is unknown, not zero (U4, S5b).
     const _noList = !Array.isArray(REGISTRY_LIST) || REGISTRY_LIST.length === 0;
-    if (_noList) h += '<span class="door-alt-nolist">Resident counts are not available: there is no resident list on this computer.</span>' + (!o.text ? ' ' + escapeHtml((typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target]) || '') : '');
+    if (_noList) h += '<span class="door-alt-nolist">Resident counts are not available: there is no resident list on this computer.</span>' + (!o.text ? ' ' + escapeHtml((typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target]) || '') : '')
+      + (!o.text && o.target === 'anaphAlt' ? ' <span class="door-alt-nolist-anaph" style="color:var(--warn-ink, #92400e);font-weight:600;">Check the anaphylactic list before service.</span>' : '');
     else h += o.text ? '<strong>' + who + ' get' + (n === 1 ? 's' : '') + ' this plate</strong>' + (rooms ? ' (' + escapeHtml(rooms) + ')' : '') + '.'
       : (_anaphMissing ? '<span style="color:var(--danger-ink, #991b1b);font-weight:700;">' : '') + '<strong>' + who + (DOOR_KITCHEN_ALT_LABELS[o.target] ? ' would get this plate' : '') + '</strong>' + (rooms ? ' (' + escapeHtml(rooms) + ')' : '') + '. ' + escapeHtml((typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target]) || '');
     if (_anaphMissing) h += '</span>';
