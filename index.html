@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.186';
+const DOOR_APP_VERSION = 'v31-standard.187';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -6348,6 +6348,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorToggleEveryBox: true,    // rise to meet slice h: Show every box opens the full editor
   doorAddBox: true,            // rise to meet slice i: + Side and the rest add a box the meal does not use yet
   doorFocusBox: true,          // rise to meet slice i: a quick pick puts the cursor back in its box
+  doorDishToggle: true,        // rise to meet slice j: Change opens a dish line, Done closes it
   doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
@@ -19250,11 +19251,12 @@ function slotDeclareNothing(slotId) {
   const s = MEAL_SLOT_STATE[slotId];
   if (!s || s.recipeName || !s.manual) return;
   s.declared = true;
+  if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.delete(slotId); DOOR_DISH_DONE.add(slotId); }   // slice j: answered, the dish reads as one line
   renderSlots(); updateSlotSummary();
   // Slice d review fold P3-2: the box folds; the cursor goes to its Change button.
   if (typeof document !== 'undefined') {
     const card = document.querySelector('[data-slot="' + String(slotId).replace(/"/g, '') + '"]');
-    const b = card && card.querySelector('.slot-flags-change');
+    const b = card && (card.querySelector('.slot-dish-change') || card.querySelector('.slot-flags-change'));
     if (b && b.focus) b.focus();
   }
 }
@@ -24138,7 +24140,9 @@ function initSlotState() {
     if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.clear();   // slice d: each meal opens with answered dishes folded
     if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.clear();     // slice e: and each alternative plate folded
     if (typeof DOOR_BOX_ADDED !== 'undefined') DOOR_BOX_ADDED.clear();             // slice i: and with only the boxes that hold something
+    if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.clear(); DOOR_DISH_DONE.clear(); }   // slice j: and every settled dish as one line
   }
+  if (typeof DOOR_DISH_AT_OPEN !== 'undefined') DOOR_DISH_AT_OPEN = null;   // slice j: taken again once this meal is drawn
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
   ALT_MEALS = [{text:'', type:'plain', flags:{}}];
   ALT_MEALS_NONE = false;
@@ -24550,6 +24554,71 @@ function renderSlots() {
   if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();
 }
 let _noPorkAltVisible = false;
+// Rise to meet, slice j (2026-12-06): a dish that is settled reads as one line: what it is, where its allergens come
+// from, what it contains (ticks added here marked), a vegan or halal version, and Change. Change opens every control of
+// the box, as before, with Done. A box opens by itself while it holds anything to look at (any warning, rule R3), words
+// held back, or a dish picked or typed since the meal opened (until Done). Show every box opens them all.
+const DOOR_DISH_OPEN = new Set();   // opened with Change
+const DOOR_DISH_DONE = new Set();   // a changed dish the cook closed with Done
+let DOOR_DISH_AT_OPEN = null;       // each box words when the meal opened
+// Could this box be one line: it holds a dish and nothing in it asks for a look (Done is offered exactly then).
+function doorDishCanFold(id) {
+  const st = MEAL_SLOT_STATE[id];
+  if (!st || !_slotText(st)) return false;
+  if (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn()) return false;
+  if (typeof SLOT_HELD !== 'undefined' && SLOT_HELD[id]) return false;
+  if (typeof doorSlotWarnings === 'function' && (doorSlotWarnings(id) || []).length) return false;
+  if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined' && DOOR_PLATE_ITEM_ASKS[id]) return false;
+  return true;
+}
+function doorDishFolded(id) {
+  if (!doorDishCanFold(id)) return false;
+  if (DOOR_DISH_OPEN.has(id)) return false;
+  const st = MEAL_SLOT_STATE[id];
+  const changed = DOOR_DISH_AT_OPEN && Object.prototype.hasOwnProperty.call(DOOR_DISH_AT_OPEN, id) && DOOR_DISH_AT_OPEN[id] !== _slotText(st);
+  if (changed && !DOOR_DISH_DONE.has(id)) return false;
+  return true;
+}
+function doorDishContainsWords(id) {
+  const st = MEAL_SLOT_STATE[id] || {};
+  const f = st.flags || {};
+  const rec = st.recipeName && typeof DOOR_RECIPE_DATA !== 'undefined' ? (DOOR_RECIPE_DATA || []).find(r => r.recipeName === st.recipeName) : null;
+  const fromRecipe = rec && typeof hubAllergenToFlags === 'function' ? (hubAllergenToFlags(rec.allergens) || {}) : null;
+  const defs = FLAG_DEFS.filter(fd => !fd.mealLevel && f[fd.key] === true);
+  if (!defs.length) return st.recipeName ? 'No allergens ticked' : 'Nothing to declare';
+  return 'Contains: ' + doorDishContainsList(defs, fromRecipe);
+}
+function doorDishContainsList(defs, fromRecipe) {
+  const mine = fromRecipe ? defs.filter(fd => !fromRecipe[fd.key]) : [];
+  const theirs = defs.filter(fd => mine.indexOf(fd) < 0);
+  return (theirs.length ? doorEditorAllergenWords(theirs.map(fd => fd.label)) : '')
+    + (mine.length ? (theirs.length ? '; ' : '') + 'added here: ' + doorEditorAllergenWords(mine.map(fd => fd.label)) : '');
+}
+function doorDishLineHTML(def, state, label, binding) {
+  const words = _slotText(state);
+  const src = state.recipeName
+    ? 'Recipe book' + (String(state.recipeName).trim().toLowerCase() !== String(words).trim().toLowerCase() ? ': ' + state.recipeName : '')
+    : 'Typed';
+  const lineWord = line => { const v = (state.lines || {})[line]; if (!v) return ''; return (line === 'vegan' ? 'Vegan plate ' : 'Halal plate ') + (v.mode === 'none' ? 'doesn’t get it' : 'gets ' + (_slotText(v) || 'something else') + ' instead'); };
+  const lines = ['vegan', 'halal'].map(lineWord).filter(Boolean).join(' · ');
+  return '<div class="slot-dish-line" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;">'
+    + '<div style="min-width:0;"><div style="font-size:12px;color:var(--text-2, var(--muted));">' + escapeHtml(label) + '</div>'
+    + '<div class="slot-dish-words" style="font-weight:600;">' + escapeHtml(words) + '</div>'
+    + '<div class="slot-dish-facts" style="font-size:12px;color:var(--text-2, var(--muted));">' + escapeHtml(src + ' · ' + doorDishContainsWords(def.id)) + '</div>'
+    + (lines ? '<div class="slot-dish-lines" style="font-size:12px;color:var(--text-2, var(--muted));">' + escapeHtml(lines) + '</div>' : '')
+    + '</div>'
+    + '<button type="button" class="btn btn-ghost btn-sm slot-dish-change" aria-expanded="false" aria-label="' + _escAttr('Change ' + (words || label)) + '" onclick="' + _escJsAttrCall('doorDishToggle', [def.id]) + '">Change</button>'
+    + '</div>';
+}
+function doorDishToggle(id) {
+  const opening = doorDishFolded(id);   // Change on a folded line opens it; Done on an open box folds it, however it opened
+  if (opening) { DOOR_DISH_OPEN.add(id); DOOR_DISH_DONE.delete(id); }
+  else { DOOR_DISH_OPEN.delete(id); DOOR_DISH_DONE.add(id); if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.delete('slot:' + id); }
+  renderSlots(); updateSlotSummary();
+  const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
+  const el = box ? (opening ? box.querySelector('.slot-dish-done, input[type="text"]') : (box.querySelector('.slot-dish-change') || box.querySelector('input[type="text"]'))) : null;
+  if (el && el.focus) el.focus();
+}
 // Rise to meet, slice i (2026-12-06): an optional box that holds nothing is out of sight until the cook adds it. It stays
 // in the page, hidden (review rule R1: Save, the summary and the draft signature read the page), so hiding it changes
 // nothing that is saved or that reads as a change. A box holds something when it has words or a link, words held back,
@@ -26219,7 +26288,13 @@ function renderSlotCard(def, ns) {
         ${state._replaced ? `<div class="slot-replaced" data-door-warn="replaced" style="margin-top:3px;font-size:11px;color:var(--ink-mid);">Replaces “${escapeHtml(state._replaced)}” on the menu. <button type="button" onclick="${_escJsAttrCall('slotKeepOldWords', [def.id])}" style="font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Keep the old words</button></div>` : ''}
       </div>`
     : '';
-  return `<div data-slot="${_escAttr(def.id)}" style="padding:10px 12px;border:1px solid ${borderColor};border-radius:8px;background:var(--paper);">
+  // Rise to meet, slice j (2026-12-06): a dish that is settled reads as one line with Change; its controls stay drawn.
+  const _dishFolded = ns === 'slot' && typeof doorDishFolded === 'function' && doorDishFolded(def.id);
+  const _dishOpenByChange = ns === 'slot' && hasValue && !_dishFolded && typeof doorDishCanFold === 'function' && doorDishCanFold(def.id);   // Done whenever the box could be one line
+  return `<div data-slot="${_escAttr(def.id)}"${_dishFolded ? ' data-dish-folded="1"' : ''} style="padding:10px 12px;border:1px solid ${borderColor};border-radius:8px;background:var(--paper);">
+    ${_dishFolded ? doorDishLineHTML(def, state, kitchenLabel, binding) : ''}
+    <div class="slot-dish-body"${_dishFolded ? ' hidden' : ''}>
+    ${_dishOpenByChange ? '<div style="display:flex;justify-content:flex-end;margin-bottom:4px;"><button type="button" class="btn btn-primary btn-sm slot-dish-done" aria-expanded="true" aria-label="' + _escAttr('Done with ' + (_slotText(state) || kitchenLabel)) + '" onclick="' + _escJsAttrCall('doorDishToggle', [def.id]) + '">Done</button></div>' : ''}
     <div style="font-size:12px;font-weight:600;color:var(--text-2, var(--muted));margin-bottom:6px;display:flex;align-items:center;flex-wrap:wrap;">
       ${escapeHtml(kitchenLabel)}${optLabel}${matchBadge}${changedBtn}${labelTag}
       ${hasValue ? `<button onclick="${_escAttr(fn + 'Clear(' + _jsArgLiteral(def.id) + ')')}" class="slot-clear" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:14px;color:var(--muted);padding:0;line-height:1;" title="Clear" aria-label="Clear ${_escAttr(def.label)}">×</button>` : ''}
@@ -26245,6 +26320,7 @@ function renderSlotCard(def, ns) {
     ${ns === 'slot' && typeof doorPlateItemAskHTML === 'function' ? doorPlateItemAskHTML(def.id) : ''}
     ${ns === 'slot' && typeof doorServedWithHTML === 'function' ? doorServedWithHTML(def.id) : ''}
     ${qpHtml}
+    </div>
   </div>`;
 }
 
@@ -26332,8 +26408,9 @@ function doorSlotContainsWords(slotId, flags) {
 function slotManualFlagRow(slotId, currentFlags, ns) {
   const f = currentFlags || {};
   const fn = 'slotToggleFlag';
-  const expanded = SLOT_FLAGS_EXPANDED.has(ns + ':' + slotId);
-  const answered = ns === 'slot' && doorSlotAnswered(slotId);
+  const _byChange = ns === 'slot' && typeof doorDishCanFold === 'function' && doorDishCanFold(slotId) && !doorDishFolded(slotId);   // slice j: an open box that has its own Done shows its buttons
+  const expanded = SLOT_FLAGS_EXPANDED.has(ns + ':' + slotId) || _byChange;
+  const answered = ns === 'slot' && doorSlotAnswered(slotId) && !_byChange;
   const btnStyle = 'font-size:11px;padding:2px 10px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;';
   const st0 = MEAL_SLOT_STATE[slotId] || {};
   const dishName = String(st0.displayText || st0.recipeName || st0.manual || '').trim();
@@ -26390,6 +26467,7 @@ function slotToggleFlag(slotId, key) {
   MEAL_SLOT_STATE[slotId].flags[key] = !MEAL_SLOT_STATE[slotId].flags[key];
   // Slice d: buttons someone is working stay open until Done, even once the ticks answer the dish.
   if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.add('slot:' + slotId);
+  if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.add(slotId); DOOR_DISH_DONE.delete(slotId); }   // slice j: and so does its box
   // S3: setting the allergens of a typed dish by hand answers what it contains (an untick back to none stays answered).
   if (!MEAL_SLOT_STATE[slotId].recipeName && MEAL_SLOT_STATE[slotId].manual) { MEAL_SLOT_STATE[slotId].declared = true; delete MEAL_SLOT_STATE[slotId]._carried; }
   renderSlots(); updateSlotSummary();
@@ -28320,6 +28398,7 @@ function openMenuEdit(week, day, period) {
   Object.keys(MEAL_SLOT_STATE).forEach(id => { const x = MEAL_SLOT_STATE[id]; if (x && !x.recipeName && x.manual) { SLOT_TYPED_AT_OPEN[id] = String(x.manual).trim(); if (x.declared === true) SLOT_DECLARED_AT_OPEN[id] = true; } });
   renderSlots();
   updateSlotSummary();
+  if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_AT_OPEN = {}; Object.keys(MEAL_SLOT_STATE).forEach(id => { DOOR_DISH_AT_OPEN[id] = _slotText(MEAL_SLOT_STATE[id]); }); }   // slice j
   if (typeof doorApplyEveryBox === 'function') {   // slice h: a meal opens with every box when the switch is on; after a Save it keeps what the cook left open
     if (doorEveryBoxOn()) doorApplyEveryBox(true, { keepOpen: typeof _doorReopenAfterSave !== 'undefined' && !!_doorReopenAfterSave });
     else { const _eb = document.getElementById('mc-show-every-box'); if (_eb) _eb.setAttribute('aria-pressed', 'false'); }

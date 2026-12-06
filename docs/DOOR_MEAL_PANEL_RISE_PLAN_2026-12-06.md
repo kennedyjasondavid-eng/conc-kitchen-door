@@ -95,8 +95,8 @@ Plan-wide rules added:
 ## Status (owner of this line's status)
 | Slice | What | State |
 |---|---|---|
-| h | Show every box | PR #341 |
-| i | Empty boxes absent, "+ Side" adds them | built, in review |
-| j | A dish is one line with Change | planned |
+| h | Show every box | merged, #341 |
+| i | Empty boxes absent, "+ Side" adds them | PR #342 |
+| j | A dish is one line with Change | built, in review |
 | k | When and the whole meal as one line each | planned |
 | l | Split a box holding several dishes | to be rewritten (review), last, own food-safety review |

@@ -96,7 +96,9 @@ try {
         if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); }
         openMenuEdit(w, d, per);
         DOOR_PLATE_CARDS.forEach((pc) => doorSetPlateCardOpen(pc.key, true));
-        const a = EXPECT().find((x) => x.answered && x.id !== 'main');
+        // Re-pinned 2026-12-06 (rise to meet, slice j): an answered dish with nothing to look at is one line; its Change
+        // and Done are the box ones (slotExpandFlags folds only inside a box opened for a warning).
+        const a = EXPECT().find((x) => x.answered && x.id !== 'main' && document.querySelector('[data-slot="' + x.id + '"][data-dish-folded]'));
         if (a) return { w, d, per, id: a.id };
       }
       return null;
@@ -104,32 +106,31 @@ try {
     check(width + ' 2 a meal with an answered side box to try', !!two, two);
     if (two) {
       const sel = '#mc-menu-edit-panel [data-slot="' + two.id + '"]';
-      await p.click(sel + ' .slot-flags-change');
-      const opened = await p.evaluate((s) => { const c = document.querySelector(s); return { pills: c.querySelectorAll('.slot-pill').length, done: !!c.querySelector('.slot-flags-done'), focus: document.activeElement && document.activeElement.className, dirty: doorMenuDraftIsDirty() }; }, sel);
-      check(width + ' 2 Change opens the buttons with Done, focus on Done, nothing changed', opened.pills > 5 && opened.done && opened.focus === 'slot-flags-done' && !opened.dirty, opened);
+      await p.click(sel + ' .slot-dish-change');
+      const opened = await p.evaluate((s) => { const c = document.querySelector(s); return { pills: c.querySelectorAll('.slot-pill').length, done: !!c.querySelector('.slot-dish-done'), focus: document.activeElement && document.activeElement.className, dirty: doorMenuDraftIsDirty() }; }, sel);
+      check(width + ' 2 Change opens the buttons with Done, focus on Done, nothing changed', opened.pills > 5 && opened.done && /slot-dish-done/.test(opened.focus || '') && !opened.dirty, opened);
       await p.keyboard.press('Enter');
-      const back = await p.evaluate((s) => { const c = document.querySelector(s); return { folded: !!c.querySelector('.slot-contains'), focus: document.activeElement && document.activeElement.className, dirty: doorMenuDraftIsDirty() }; }, sel);
-      check(width + ' 2 Done (Enter) folds again, focus on Change, nothing changed', back.folded && back.focus === 'slot-flags-change' && !back.dirty, back);
+      const back = await p.evaluate((s) => { const c = document.querySelector(s); return { folded: c.hasAttribute('data-dish-folded'), focus: document.activeElement && document.activeElement.className, dirty: doorMenuDraftIsDirty() }; }, sel);
+      check(width + ' 2 Done (Enter) folds again, focus on Change, nothing changed', back.folded && /slot-dish-change/.test(back.focus || '') && !back.dirty, back);
       // a tick keeps the buttons open, and Done shows the new words
       const tick = await p.evaluate((id) => {
-        slotExpandFlags(id);
+        doorDishToggle(id);
         const key = FLAG_DEFS.find((fd) => !fd.mealLevel && !(MEAL_SLOT_STATE[id].flags || {})[fd.key]).key;
         slotToggleFlag(id, key);
         const c = () => document.querySelector('#mc-menu-edit-panel [data-slot="' + id + '"]');
-        const stillOpen = c().querySelectorAll('.slot-pill').length > 5 && !c().querySelector('.slot-contains');
-        slotExpandFlags(id);
+        const stillOpen = c().querySelectorAll('.slot-pill').length > 5 && !c().hasAttribute('data-dish-folded');
+        doorDishToggle(id);
         const label = FLAG_DEFS.find((fd) => fd.key === key).label;
-        const words = c().querySelector('.slot-contains-words');
+        const words = c().querySelector('.slot-dish-facts');
         return { stillOpen, words: words && words.textContent, label, dirty: doorMenuDraftIsDirty() };
       }, two.id);
       check(width + ' 2 a tick keeps the buttons open; Done names the new allergen; the meal now differs', tick.stillOpen && tick.words && tick.words.indexOf(tick.label === 'Wheat' ? 'Gluten' : tick.label) >= 0 && tick.dirty, tick);
       const reset = await p.evaluate(({ two }) => {
-        slotExpandFlags(two.id);
         _doorMenuDraftBaseline = null; closeMenuEdit(true);
         openMenuEdit(two.w, two.d, two.per);
         DOOR_PLATE_CARDS.forEach((pc) => doorSetPlateCardOpen(pc.key, true));
         const c = document.querySelector('#mc-menu-edit-panel [data-slot="' + two.id + '"]');
-        return { folded: !!c.querySelector('.slot-contains'), size: SLOT_FLAGS_EXPANDED.size };
+        return { folded: c.hasAttribute('data-dish-folded'), size: SLOT_FLAGS_EXPANDED.size + DOOR_DISH_OPEN.size };
       }, { two });
       check(width + ' 2 the meal opens again with the box folded', reset.folded && reset.size === 0, reset);
     }
@@ -144,18 +145,19 @@ try {
       const c = () => document.querySelector('#mc-menu-edit-panel [data-slot="xtra"]');
       const open0 = c().querySelectorAll('.slot-pill').length > 5 && !c().querySelector('.slot-contains') && !!c().querySelector('.slot-typed-note');
       slotToggleFlag('xtra', 'hasMustard');
-      const open1 = c().querySelectorAll('.slot-pill').length > 5 && !c().querySelector('.slot-contains') && !!c().querySelector('.slot-flags-done');
-      slotExpandFlags('xtra');
-      const w1 = c().querySelector('.slot-contains-words');
+      // Re-pinned 2026-12-06 (rise to meet, slice j): the box is the fold; its Done folds it to one line.
+      const open1 = c().querySelectorAll('.slot-pill').length > 5 && !c().querySelector('.slot-contains') && !!c().querySelector('.slot-dish-done');
+      doorDishToggle('xtra');
+      const w1 = c().querySelector('.slot-dish-facts');
       MEAL_SLOT_STATE.xtra = { manual: 'Made-up Pickles' };
       SLOT_FLAGS_EXPANDED.clear();
       renderSlots(); updateSlotSummary();
       slotDeclareNothing('xtra');
-      const w2 = c().querySelector('.slot-contains-words');
+      const w2 = c().querySelector('.slot-dish-facts');
       return { open0, open1, w1: w1 && w1.textContent, w2: w2 && w2.textContent };
     });
     check(width + ' 3 a typed dish stays open until answered, a first tick keeps it open, Done and Nothing to declare fold',
-      three.open0 && three.open1 && three.w1 === 'Contains: Mustard' && three.w2 === 'Nothing to declare', three);
+      three.open0 && three.open1 && /Contains: Mustard$/.test(three.w1 || '') && /Nothing to declare$/.test(three.w2 || ''), three);
 
     // 4 a link that does not resolve, and a label not checked, stay open
     const four = await p.evaluate(() => {
@@ -189,7 +191,7 @@ try {
     check(width + ' 4 a link whose CODEX list names allergens not ticked keeps its buttons and never reads as none (' + fold.name + ')',
       fold.changed.binding && fold.changed.binding.ok && fold.changed.binding.changed && fold.changed.pills > 5 && !fold.changed.folded && !fold.changed.calm, fold.changed);
     check(width + ' 4 words held in the box keep the buttons open', fold.held.pills > 5 && !fold.held.folded, fold.held);
-    check(width + ' 4 Nothing to declare moves the cursor to Change, which names its dish', fold.focus === 'slot-flags-change' && fold.aria === 'Change allergens for Made-up Flatbread', fold);
+    check(width + ' 4 Nothing to declare moves the cursor to Change, which names its dish', /slot-dish-change/.test(fold.focus || '') && fold.aria === 'Change Made-up Flatbread', fold);
     await p.evaluate(() => { _doorMenuDraftBaseline = null; closeMenuEdit(true); });
     await p.close();
   }
