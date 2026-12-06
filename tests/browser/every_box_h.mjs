@@ -10,7 +10,10 @@
 //   3 the switch is remembered on this computer: the next meal and a new page open with every box;
 //   4 while it is on, a dish picked later opens its allergens too;
 //   5 the head keeps the title, the switch and Close side by side on screen at 320 px; Enter on the switch toggles it;
-//   6 no uncaught browser errors.
+//   6 review fold: the same warnings and the same Save snapshot with it on and off; no kitchen plate row hidden while on,
+//     and the same rows after off; a card head and a line choice closed by hand stay closed; after a Save the meal keeps
+//     what the cook left open; off puts back what was open before;
+//   7 no uncaught browser errors.
 // Made-up changes only; no network, nothing sent or saved.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
@@ -52,8 +55,11 @@ try {
       };
       for (const w of [1, 2, 3, 4]) for (const d of DAYS) for (const per of ['breakfast', 'lunch', 'dinner']) {
         const key = w + '-' + d + '-' + per;
-        localStorage.removeItem('concMenuShowEveryBox');
+        if (doorEveryBoxOn()) doorToggleEveryBox();
         reopen(w, d, per); meals++;
+        const warnOff = JSON.stringify(Object.fromEntries(Object.entries(doorPlateWarnings()).map(([k, v]) => [k, v.length])));
+        const snapOff = JSON.stringify(_buildSlotSnapshot());
+        const rowsOff = Array.from(document.querySelectorAll('#mc-kitchen-alt-fields .mc-kalt-row')).map((r) => r.style.display).join(',');
         const b = document.getElementById('mc-show-every-box');
         if (!b || b.tagName !== 'BUTTON' || b.getAttribute('aria-pressed') !== 'false' || !document.getElementById('mc-menu-edit-head').contains(b)) { bad.push([key, 'switch']); continue; }
         // by hand: open every fold the cook can open
@@ -71,15 +77,22 @@ try {
         const closedLines = document.querySelector('details.slot-lines-fold:not([open])');
         const closedAlt = document.querySelector('.door-alt-folded');
         if (closedCard || folded || closedLines || closedAlt) bad.push([key, 'something stays folded', !!closedCard, !!folded, !!closedLines, !!closedAlt]);
-        const missing = [...byHand.hs].filter((h) => h !== 'slotExpandFlags' && !on.hs.has(h));
+        // Done on an allergen list and the add-a-plate picker are the two things it leaves out: nothing folds, and every
+        // kitchen plate row already shows.
+        const missing = [...byHand.hs].filter((h) => h !== 'slotExpandFlags' && h !== 'doorAddPlateRow' && !on.hs.has(h));
         if (missing.length) bad.push([key, 'handlers missing with the switch on', missing]);
-        const dones = byHand.n - document.querySelectorAll('#mc-menu-edit-panel .slot-flags-change, #mc-menu-edit-panel .slot-flags-done').length;
-        if (on.n < byHand.n - Object.keys(MEAL_SLOT_STATE).filter((id) => doorSlotAnswered(id)).length) bad.push([key, 'fewer controls than by hand', on.n, byHand.n, dones]);
+        if (on.n < byHand.n - Object.keys(MEAL_SLOT_STATE).filter((id) => doorSlotAnswered(id)).length) bad.push([key, 'fewer controls than by hand', on.n, byHand.n]);
+        if (document.querySelector('#mc-kitchen-alt-fields .mc-kalt-row[style*="none"]')) bad.push([key, 'a kitchen plate row hidden while on']);
+        const warnOn = JSON.stringify(Object.fromEntries(Object.entries(doorPlateWarnings()).map(([k, v]) => [k, v.length])));
+        if (warnOn !== warnOff) bad.push([key, 'warnings differ', warnOff, warnOn]);
+        if (JSON.stringify(_buildSlotSnapshot()) !== snapOff) bad.push([key, 'Save snapshot differs']);
         b.click();
+        const rowsBack = Array.from(document.querySelectorAll('#mc-kitchen-alt-fields .mc-kalt-row')).map((r) => r.style.display).join(',');
+        if (rowsBack !== rowsOff) bad.push([key, 'kitchen rows not as before', rowsOff, rowsBack]);
         if (doorMenuDraftIsDirty()) bad.push([key, 'dirty after off']);
         if (b.getAttribute('aria-pressed') !== 'false') bad.push([key, 'not off again']);
       }
-      localStorage.removeItem('concMenuShowEveryBox');
+      if (doorEveryBoxOn()) doorToggleEveryBox();
       return { bad, meals };
     }, DAYS);
     check(width + ' 1+2 every published meal: the switch is a button in the head; on, nothing is folded and no control is lost; on and off is no change (' + census.meals + ' meals)',
@@ -101,13 +114,39 @@ try {
 
     // 4 a dish picked later opens its allergens
     const later = await p.evaluate(() => {
-      const recipe = (DOOR_RECIPE_DATA || []).find((r) => r.recipeName && Array.isArray(r.allergens));
+      const def = MEAL_SLOT_DEFS.find((d) => d.id === 'starch');
+      const recipe = (DOOR_RECIPE_DATA || []).find((r) => r.recipeName && Array.isArray(r.allergens) && r.allergens.some((a) => a && a !== 'None') && recipeMatchesSlotDef(r, def));
       if (!recipe) return { skipped: true };
       slotClear('starch'); slotSelect('starch', recipe.recipeName);
       const card = document.querySelector('[data-slot="starch"]');
       return { folded: !!(card && card.querySelector('.slot-contains')), pills: card ? card.querySelectorAll('.slot-pill').length : 0, done: card ? card.querySelectorAll('.slot-flags-done').length : -1 };
     });
     check(width + ' 4 while on, a dish picked later shows its allergens, with no Done to fold it', !later.skipped && !later.folded && later.pills > 0 && later.done === 0, later);
+
+    // 6 review fold: closing by hand while on, Save keeps what was left open, off puts back what was open before
+    const fold = await p.evaluate(() => {
+      const out = {};
+      _doorMenuDraftBaseline = null; if (mcMenuEditKey) closeMenuEdit(true);
+      if (doorEveryBoxOn()) doorToggleEveryBox();
+      openMenuEdit(1, 'FRIDAY', 'dinner');
+      doorTogglePlateCard('vegan');                                   // opened by hand before the switch
+      const before = doorPlateCardIsOpen('halal');
+      doorToggleEveryBox();                                           // on
+      doorTogglePlateCard('regular');                                 // closed by hand while on
+      const det = document.querySelector('details.slot-lines-fold');
+      if (det) { det.open = false; doorNoteFoldToggle(det); }
+      const detId = det && det.getAttribute('data-fold');
+      renderSlots(); updateSlotSummary();
+      out.cardStaysClosed = !doorPlateCardIsOpen('regular');
+      out.lineStaysClosed = !detId || !document.querySelector('details.slot-lines-fold[data-fold="' + detId + '"]').open;
+      _doorReopenAfterSave = true; try { openMenuEdit(1, 'FRIDAY', 'dinner'); } finally { _doorReopenAfterSave = false; }
+      out.saveKeeps = !doorPlateCardIsOpen('regular') && doorEveryBoxOn();
+      doorToggleEveryBox();                                           // off
+      out.offRestores = doorPlateCardIsOpen('vegan') && doorPlateCardIsOpen('halal') === before;
+      out.dirty = doorMenuDraftIsDirty();
+      return out;
+    });
+    check(width + ' 6 closed by hand stays closed; Save keeps it; off puts back what was open', fold.cardStaysClosed && fold.lineStaysClosed && fold.saveKeeps && fold.offRestores && !fold.dirty, fold);
 
     // 5 the head at this width; Enter toggles
     const head = await p.evaluate(() => {
@@ -117,6 +156,7 @@ try {
     });
     const overlap = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
     check(width + ' 5 the switch and Close sit on screen in the head without covering each other or the title', head.sw.r <= head.vw && head.close.r <= head.vw && head.sw.l >= 0 && !overlap(head.sw, head.close) && !overlap(head.sw, head.title) && head.title.w >= 60, head);
+    await p.evaluate(() => { if (!doorEveryBoxOn()) doorToggleEveryBox(); });
     await p.focus('#mc-show-every-box');
     await p.keyboard.press('Enter');
     const afterEnter = await p.evaluate(() => ({ pressed: document.getElementById('mc-show-every-box').getAttribute('aria-pressed'), stored: localStorage.getItem('concMenuShowEveryBox'), focus: document.activeElement && document.activeElement.id }));
@@ -127,7 +167,7 @@ try {
 } finally {
   await browser.close();
 }
-check('6 no uncaught browser errors', errors.length === 0, errors.slice(0, 5));
+check('7 no uncaught browser errors', errors.length === 0, errors.slice(0, 5));
 const failed = results.filter((r) => !r.pass);
 console.log(results.length - failed.length + '/' + results.length + ' passed');
 process.exit(failed.length ? 1 : 0);

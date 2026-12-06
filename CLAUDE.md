@@ -64,10 +64,17 @@ conc-kitchen-house `INSIGHTS.md`, "A surface rises to meet the need"). **Owner o
   hand; `renderSlots` keeps a dish picked later open, and an allergen list shows no Done while it is on). Off, as before.
   Remembered on this computer (`concMenuShowEveryBox`, through `doorSetItemSafe`); a meal opens with it applied before its
   draft baseline. Nothing saved, published or printed changes.
-- **Gate:** browser `tests/browser/every_box_h.mjs` (21 at 2000, 820, 390 and 320 px, in CI), stops at its first check on
+- **Gate:** browser `tests/browser/every_box_h.mjs` (25 at 2000, 820, 390 and 320 px, in CI), stops at its first check on
   `main` `29786eb`: on all 84 published meals the switch is a button in the head, on and off is no change, nothing stays
-  folded, and every control and handler reachable by opening each fold by hand is drawn; remembered across meals and
-  pages; a dish picked later stays open; the head fits at 320 px; Enter toggles it.
+  folded, every control and handler reachable by opening each fold by hand is drawn, the warnings and the Save snapshot
+  are the same on and off; remembered across meals and pages; a dish picked later opens; the head fits at 320 px; Enter
+  toggles it; the review cases below.
+- **Independent review (SHIP WITH FIXES), folded:** P2, the switch left the kitchen plates not made hidden; while it is
+  on their boxes show (`doorEveryBoxShowRows`, marked `data-every-box`: not counted as a plate named, and a warning drawn
+  in one is not counted), and they hide again after, if still empty. P3: the switch opens each dish once (a dish closed
+  by hand stays closed; a new dish in the box opens); after Save the meal keeps what the cook left open; off puts back
+  what was open before; the switch is held in the page (`DOOR_EVERY_BOX`, seeded at load), so a full storage never leaves
+  it half on; at 420 px and under it reads "Every box".
 
 ## Recent (2026-12-06) — one check view; the footer names every plate a change moves (calmer meal panel, slice g, `v31-standard.184`)
 Slice g, the last of the calmer meal panel (slice a's entry below; proposal item F). On screen only: what is saved and
