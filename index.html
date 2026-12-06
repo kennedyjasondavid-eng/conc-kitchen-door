@@ -1583,8 +1583,8 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.176';
-const DOOR_BUILD_DATE = '2026-11-30';
+const DOOR_APP_VERSION = 'v31-standard.177';
+const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
   menu_reno: 2,
@@ -2956,16 +2956,21 @@ function updateCODEXBadge() {
 
     <!-- ===== EDIT MENU PANEL ===== -->
     <div id="mc-menu-edit-panel" style="display:none;margin-top:20px;background:var(--paper);border:1.5px solid #2563eb;border-radius:10px;padding:20px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-        <div>
+      <!-- 2026-12-06 (Jason: a close X when scrolled down, and close on a click off, asking to save): the meal name and
+           Close stay at the top of the meal while it scrolls (#mc-menu-edit-head, sticky). Close asks about unsaved
+           changes (closeMenuEdit), and so does a click outside the side panel (doorMealPanelClickOff). -->
+      <div id="mc-menu-edit-head" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <div style="min-width:0;">
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--info-ink, #1d4ed8);font-weight:700;" id="mc-menu-edit-context"></div>
           <div style="font-size:16px;font-weight:700;margin-top:2px;" id="mc-menu-edit-title"></div>
-          <!-- D1: filled by openMenuEdit when this meal is still read from the menu text -->
-          <div id="mc-menu-edit-legacy"></div>
-          <!-- S6a (Edit Menu redesign, D1): Every week or Just on the next date -->
-          <div id="mc-when-choice" style="margin-top:8px;"></div>
         </div>
-        <button class="btn btn-ghost btn-sm" onclick="closeMenuEdit()">Close</button>
+        <button class="btn btn-ghost btn-sm mc-close-btn" onclick="closeMenuEdit()" aria-label="Close this meal" title="Close this meal (asks first if it has unsaved changes)">Close</button>
+      </div>
+      <div style="margin-bottom:16px;">
+        <!-- D1: filled by openMenuEdit when this meal is still read from the menu text -->
+        <div id="mc-menu-edit-legacy"></div>
+        <!-- S6a (Edit Menu redesign, D1): Every week or Just on the next date -->
+        <div id="mc-when-choice" style="margin-top:8px;"></div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
         <div>
@@ -3016,6 +3021,15 @@ function updateCODEXBadge() {
           #mc-menu-edit-panel { padding-bottom: 96px !important; }
         }
         #mc-menu-save-btn:disabled { opacity: .55; cursor: not-allowed; }
+        /* 2026-12-06: the head stays in view as the meal scrolls (under the Menu page header when the meal is in the page:
+           doorPlaceMealPanel sets --mc-head-top). It covers the panel padding edge to edge. */
+        #mc-menu-edit-panel { --mc-head-top: 0px; }
+        #mc-menu-edit-head { position: sticky; top: var(--mc-head-top); z-index: 45; background: var(--paper);
+          margin: -20px -20px 8px; padding: 12px 20px; border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; }
+        .mc-close-btn::before { content: "\2715"; margin-right: 6px; font-weight: 700; }
+        /* A panel that scrolls itself keeps a sticky head below its top padding: the head is lifted by that padding. */
+        @media (max-width: 768px) { #mc-menu-edit-panel { --mc-head-top: -16px; } #mc-menu-edit-head { margin: -16px -16px 8px; padding: 10px 16px; border-radius: 0; } }
+        @media (min-width: 1500px) { #mc-menu-edit-panel.mc-open { --mc-head-top: -20px; } #mc-menu-edit-panel.mc-open #mc-menu-edit-head { border-radius: 0; } }
       </style>
     </div>
 
@@ -19991,6 +20005,11 @@ function doorPlaceMealPanel() {
   // B1 (2026-11-29): the header's bottom edge, not its height: the delivery strip can sit above it.
   else if (window.matchMedia('(min-width: 1500px)').matches) panel.style.top = (top ? Math.ceil(Math.max(0, top.getBoundingClientRect().bottom) / doorScreenScale()) : 0) + 'px';
   else panel.style.top = '';
+  // 2026-12-06: in the page (769 to 1499 px) the meal head sticks under the Menu page header. In its own panel (a phone,
+  // a wide screen) the panel scrolls itself, and the CSS lifts the head over the panel top padding.
+  const inPage = !window.matchMedia('(max-width: 768px)').matches && !window.matchMedia('(min-width: 1500px)').matches;
+  if (inPage) panel.style.setProperty('--mc-head-top', (top ? top.offsetHeight : 0) + 'px');
+  else panel.style.removeProperty('--mc-head-top');
 }
 if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { if (typeof doorPlaceMealPanel === 'function') doorPlaceMealPanel(); });
 // B1 review (P3-8): the header's bottom edge moves as the page scrolls past the delivery strip; the panel follows it.
@@ -19998,6 +20017,36 @@ if (typeof window !== 'undefined' && window.addEventListener) window.addEventLis
 // S7: the day a phone shows on the Menu page.
 var mcPhoneDay = null, mcPhoneDayWeek = null;
 function mcSetPhoneDay(i) { mcPhoneDay = i; mcPhoneDayWeek = mcWeek; renderMenuConfig(); }
+// 2026-12-06 (Jason: close the meal when you click off it, asking to save first). On a wide screen the meal is a side
+// panel over the week; a click on the page beside it closes the meal through closeMenuEdit, which asks about unsaved
+// changes (Save changes / Discard changes / Stay and keep editing). A click on a meal card still opens that meal, and a
+// click on any other button, link, box or menu does its own job: only a click on the page itself closes. Only the side
+// panel: in the page (below 1500 px) the meal sits under the week, and on a phone it fills the screen. A press that
+// starts inside the meal (selecting words, dragging) never closes it.
+var _doorMealPressInside = false;
+function doorMealPanelClickOff(target) {
+  if (typeof document === 'undefined' || typeof window === 'undefined' || !window.matchMedia) return false;
+  const panel = document.getElementById('mc-menu-edit-panel');
+  if (!panel || !panel.classList || !panel.classList.contains('mc-open') || !mcMenuEditKey) return false;
+  if (!window.matchMedia('(min-width: 1500px)').matches) return false;
+  if (!target || !target.closest || panel.contains(target)) return false;
+  if (target.closest('button, a, input, select, textarea, label, summary, details, [onclick], [role="button"], [contenteditable], .modal-overlay, .door-ask, dialog, #door-toast, .toast')) return false;
+  // A meal card (and anything else) whose handler was set in code, not as an attribute, does its own job too.
+  for (let el = target; el && el !== document.body; el = el.parentElement) if (typeof el.onclick === 'function') return false;
+  if (!document.body.contains(target)) return false;   // a node a click handler already took away
+  closeMenuEdit();
+  return true;
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('pointerdown', e => {
+    const panel = document.getElementById('mc-menu-edit-panel');
+    _doorMealPressInside = !!(panel && e && e.target && panel.contains(e.target));
+  }, true);
+  document.addEventListener('click', e => {
+    if (_doorMealPressInside) { _doorMealPressInside = false; return; }
+    if (e && e.button === 0 && typeof doorMealPanelClickOff === 'function') doorMealPanelClickOff(e.target);
+  });
+}
 function handleMealCellClick(week, day, period) {
   if (!slotSwapMode) {
     openMenuEdit(week, day, period);
