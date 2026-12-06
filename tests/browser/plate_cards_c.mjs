@@ -143,6 +143,45 @@ try {
     });
     check(width + ' 4 doorRevealSlot, Name their meal now and + Add a plate open the card and put the cursor in the box',
       reveal.r1.was && reveal.r1.ok && !reveal.r1.now && /veganalt/.test(reveal.r1.focused || '') && reveal.r2.was && !reveal.r2.now && reveal.r2.focused === 'mc-kalt-anaphAlt' && !reveal.r3.now && reveal.r3.focused === 'mc-kalt-gfAlt', reveal);
+    // 3b (review fold P1): a card a red warning opened stays open while the cook fixes it. A made-up anaphylactic
+    // resident makes the Other plates card red (the anaphylactic meal not named); typing the meal into its box keeps the
+    // card open and every letter in the box; the same after Name their meal now.
+    const redMeal = await p.evaluate(() => {
+      REGISTRY_LIST.length = 0;
+      REGISTRY_LIST.push({ room: '101z', tags: ['Regular'] }, { room: '900z', tags: ['No Peanuts', 'No Tree Nuts', 'No Coconut', 'No Sesame', 'No Fish', 'No Dairy', 'GF', 'No Eggs'], isAnaph: true });
+      anaphRooms = ['900z'];
+      for (const w of [1, 2, 3, 4]) for (const d of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const per of ['lunch', 'dinner']) {
+        if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); }
+        openMenuEdit(w, d, per);
+        if ((doorPlateWarnings().other || []).some((x) => x.kind === 'anaph-missing')) return { w, d, per, open: !document.getElementById('door-plate-body-other').hidden };
+      }
+      return null;
+    });
+    let typed = null, typed2 = null;
+    if (redMeal) {
+      await p.locator('#mc-kalt-anaphAlt').click();
+      await p.keyboard.type('Plain chicken', { delay: 20 });
+      await pause(p);
+      typed = await p.evaluate(() => ({ open: !document.getElementById('door-plate-body-other').hidden, val: document.getElementById('mc-kalt-anaphAlt').value, active: document.activeElement && document.activeElement.id }));
+      await p.evaluate((m) => { _doorMenuDraftBaseline = null; closeMenuEdit(true); openMenuEdit(m.w, m.d, m.per); doorGoNameAnaphMeal(); }, redMeal);
+      await p.keyboard.type('Plain chicken', { delay: 20 });
+      await pause(p);
+      typed2 = await p.evaluate(() => ({ open: !document.getElementById('door-plate-body-other').hidden, val: document.getElementById('mc-kalt-anaphAlt').value }));
+    }
+    await p.evaluate(() => { REGISTRY_LIST.length = 0; anaphRooms = []; });
+    check(width + ' 3b a card a red warning opened stays open while its box is filled (typed, and after Name their meal now)',
+      redMeal && redMeal.open && typed && typed.open && typed.val === 'Plain chicken' && typed.active === 'mc-kalt-anaphAlt' && typed2 && typed2.open && typed2.val === 'Plain chicken', { redMeal, typed, typed2 });
+
+    // 3c (review fold P3-1): after Save the same meal opens again with the cards as the cook left them.
+    const afterSave = await p.evaluate(async () => {
+      _doorMenuDraftBaseline = null; closeMenuEdit(true); openMenuEdit(3, 'SATURDAY', 'lunch');
+      doorSetPlateCardOpen('vegan', true); doorSetPlateCardOpen('regular', false);
+      _doorReopenAfterSave = true;
+      try { openMenuEdit(3, 'SATURDAY', 'lunch'); } finally { _doorReopenAfterSave = false; }
+      return { vegan: !document.getElementById('door-plate-body-vegan').hidden, regular: !document.getElementById('door-plate-body-regular').hidden };
+    });
+    check(width + ' 3c after Save the meal opens again with the cards as they were', afterSave.vegan === true && afterSave.regular === false, afterSave);
+
     if (width === 390) {
       const fit = await p.evaluate(() => Array.from(document.querySelectorAll('.door-plate-head')).map((h) => { const r = h.getBoundingClientRect(); return r.right <= window.innerWidth + 1 && r.left >= -1; }));
       check('390 the card heads fit the phone screen', fit.length === 4 && fit.every(Boolean), fit);

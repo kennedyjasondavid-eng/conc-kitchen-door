@@ -64,10 +64,15 @@ from slice b's list (`doorRefreshPlateCards`, after every `renderSlots` and `upd
 hides that a warning is there. The boxes stay drawn and keep their ids. Whatever points the cook at a box opens its card
 first (`doorOpenPlateCardFor`: `doorRevealSlot`, Name their meal now, + Add a plate for, + Add another item, the vegan and
 halal choice, the plate-item question, the save issue under the kitchen plates). Nothing saved or published changes.
-- **Gate:** browser `tests/browser/plate_cards_c.mjs` (10 at 2000 and 390 px, in CI), red on `main` `a59ad8d`: on all 84
+- **Gate:** browser `tests/browser/plate_cards_c.mjs` (14 at 2000 and 390 px, in CI), red on `main` `a59ad8d`: on all 84
   published meals the cards open as above, each closed card's count equals the list, every box is drawn and opening
   changes nothing; click, Enter and Space; kept while the meal is open, reset for the next; a red warning opens its card;
   the openers. Re-pinned with a dated note: browser `plate_warnings_b` (opens every card before it compares).
+- **Independent review (FIX FIRST), folded:** P1, a card a red warning opened shut again as soon as the warning cleared,
+  so typing the anaphylactic meal into its box closed the card after one letter and lost the rest; such a card is now
+  pinned open, a card holding the cursor is never closed by a redraw, and every opener records the card open. P3: after
+  Save the meal opens again with the cards as they were (`_doorReopenAfterSave`); the soft question's Go back and add one
+  opens Other plates at the plain / soft panel. Gate 14 (3b, 3c red on the pre-fold build).
 
 ## Recent (2026-12-06) — one list of what the meal panel asks about (calmer meal panel, slice b, `v31-standard.179`)
 Slice b of the calmer meal panel (the entry below). Nothing on screen changes: the panel's text and height are identical

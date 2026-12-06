@@ -24059,7 +24059,9 @@ function initSlotState() {
   SLOT_OFFERED = {}; SLOT_HELD = {};
   if (typeof DOOR_SERVED_WITH_ASKS !== 'undefined') { DOOR_SERVED_WITH_ASKS = {}; DOOR_SERVED_WITH_NOTES = {}; }   // F6: a suggestion lasts while this meal is open
   DOOR_ALT_FEEDBACK_WARN = {}; DOOR_ALT_CARD_WARN = {}; DOOR_SUMMARY_WARN = []; DOOR_ALT_REQUIRED = false; DOOR_LAST_ALT_FLAGS = null;   // slice b: drawn again for this meal
-  DOOR_PLATE_OPEN = {};   // slice c: each meal opens with the regular plate open and the others closed
+  // slice c: each meal opens with the regular plate open and the others closed; after Save the same meal opens again
+  // with the cards as the cook left them (review fold P3-1).
+  if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) DOOR_PLATE_OPEN = {};
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
   ALT_MEALS = [{text:'', type:'plain', flags:{}}];
   ALT_MEALS_NONE = false;
@@ -25880,7 +25882,11 @@ function doorRefreshPlateCards() {
     const sec = body && body.closest('[data-plate-card]');
     const head = sec && sec.querySelector('.door-plate-head');
     if (!body || !head) return;
-    const open = doorPlateCardIsOpen(key, pw);
+    let open = doorPlateCardIsOpen(key, pw);
+    // Review fold P1: a card that opened by itself (a red warning) stays open once the warning clears, so it never shuts
+    // under the cook while they fix it; a card holding the cursor is never closed by a redraw.
+    if (!open && body.contains(doc.activeElement)) open = true;
+    if (open && key !== 'regular' && !Object.prototype.hasOwnProperty.call(DOOR_PLATE_OPEN, key)) DOOR_PLATE_OPEN[key] = true;
     body.hidden = !open;
     head.setAttribute('aria-expanded', open ? 'true' : 'false');
     const sum = doc.getElementById('door-plate-sum-' + key), badge = doc.getElementById('door-plate-badge-' + key);
@@ -25908,7 +25914,7 @@ function doorOpenPlateCardFor(el) {
   const sec = el && el.closest ? el.closest('[data-plate-card]') : null;
   const key = sec && sec.getAttribute('data-plate-card');
   if (!key) return null;
-  if (!doorPlateCardIsOpen(key)) doorSetPlateCardOpen(key, true);
+  doorSetPlateCardOpen(key, true);   // review fold P1: always recorded, so the card stays open while the box is filled
   return key;
 }
 // Takes the cook to a box: its card scrolls into view and its words box takes the cursor. Slice c opens the plate card
@@ -27040,7 +27046,12 @@ async function saveMenuEdit() {
     });
     if (mcMenuEditKey !== editKey) return;
     if (editSession && _doorMenuDraftBaseline !== editSession) return;
-    if (!ok) return;
+    if (!ok) {
+      // Review fold P3-2: the plain / soft panel sits in the Other plates card; going back opens it there.
+      const altsEl = typeof document !== 'undefined' ? document.getElementById('mc-alt-meals') : null;
+      if (altsEl && typeof doorOpenPlateCardFor === 'function') { doorOpenPlateCardFor(altsEl); if (altsEl.scrollIntoView) altsEl.scrollIntoView({ block: 'center' }); }
+      return;
+    }
     ALT_MEALS_NONE = true;
     renderAltMealsSection();
   }
