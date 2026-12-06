@@ -37,7 +37,8 @@ async function boot(width) {
   return p;
 }
 const open = async (p) => { await p.evaluate(() => openMenuEdit(3, 'SUNDAY', 'dinner')); await pause(p); };
-const makeChange = async (p) => { await p.locator('#slot-showas-main').fill('Audit renamed chili'); await p.locator('#slot-showas-main').dispatchEvent('change'); await pause(p); };
+/* Re-pinned 2026-12-06 (rise to meet, slice j): a settled dish is one line; Change opens its controls first. */
+const makeChange = async (p) => { await p.evaluate(() => { if (document.querySelector('[data-slot="main"][data-dish-folded]')) doorDishToggle('main'); }); await p.locator('#slot-showas-main').fill('Audit renamed chili'); await p.locator('#slot-showas-main').dispatchEvent('change'); await pause(p); };
 // The page beside the panel: the subtitle under the Menu Config title (plain text, no handler).
 const offSpot = (p) => p.locator('#screen-menu-config .topbar-sub');
 

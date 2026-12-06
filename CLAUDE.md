@@ -72,7 +72,9 @@ Slice j of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). O
   folded box, its words and Change are drawn and its controls kept, and the Save snapshot, signature and warnings equal
   those with every box shown; Change and Done with focus; a dish picked later stays open until Done; a tick added here is
   marked. Re-pinned with dated notes: `answered_fold_d` (check 2 to 4 use the box Change and Done; the line carries the
-  words), `every_box_h` (no dish line folds while every box shows).
+  words), `every_box_h` (no dish line folds while every box shows), and four browser gates that type into a settled
+  dish (`editor_dirty_draft`, `meal_close_offclick`, `plating_definition_feedback`, `unchanged_alt_metadata`) press its
+  Change first.
 - **Independent review (SHIP WITH FIXES), folded:** P2, the gate checks 3 and 4 passed without testing (the recipe they
   picked was never quiet); they now pick a fresh dish for the vegan main that is quiet after the pick and assert Done and
   "added here" outright. P3: a vegan or halal version whose label is not checked keeps its box open; "added here" reads
