@@ -3069,6 +3069,13 @@ function updateCODEXBadge() {
         #mc-menu-edit-panel input[type="text"], #mc-menu-edit-panel input[type="date"], #mc-menu-edit-panel input:not([type]),
         #mc-menu-edit-panel textarea:not([hidden]), #mc-menu-edit-panel select:not([multiple]) { font-size: 14px !important; }
         #mc-menu-edit-panel .door-plate-head .door-plate-title { font-size: 16px; }
+        /* Slice f review fold (P1): the larger type must not widen the meal. A list or a grid column may shrink below its
+           longest option, and a long button label wraps, so nothing runs past the screen edge at 320 to 820 px. */
+        #mc-menu-edit-panel select { max-width: 100% !important; }
+        /* Buttons keep their own size: on a phone or touch screen each is at least 44 px (redesign S7). */
+        #mc-menu-edit-panel [style*="display:grid"] > :not(button), #mc-menu-edit-panel [style*="display: grid"] > :not(button),
+        #mc-menu-edit-panel [style*="display:flex"] > :not(button), #mc-menu-edit-panel [style*="display: flex"] > :not(button) { min-width: 0; }
+        #mc-menu-edit-panel button { white-space: normal !important; overflow-wrap: anywhere; }
       </style>
     </div>
 
@@ -24256,7 +24263,7 @@ function renderAltMealsSection() {
   h += '</div>';
   h += '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap;">';
   h += ('<button onclick="addAltMeal(\'plain\')" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">+ Add another plate</button>');
-  h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">No soft plate needed</button>';
+  h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">No soft or plain plate needed</button>';
   h += '</div>';
   h += '<div id="door-alt-plate-soft"></div>';   // F8: the soft plate as a card of items
   h += '</div>';
@@ -26069,7 +26076,7 @@ function renderSlotCard(def, ns) {
   // manual (unbound) + SM cards. The bound recipe check (state.recipeName) excludes both.
   const showAsHtml = (ns === 'slot' && hasValue && state.recipeName)
     ? `<div style="margin-top:6px;">
-        <label for="slot-showas-${_escAttr(def.id)}" style="font-size:10px;color:var(--muted);display:block;margin-bottom:2px;">Shown on menu as <span style="font-style:italic;">(recipe: “${escapeHtml(state.recipeName)}”)</span></label>
+        <label for="slot-showas-${_escAttr(def.id)}" style="font-size:10px;color:var(--muted);display:block;margin-bottom:2px;">Shown on menu as <span style="font-style:italic;">(recipe: “${escapeHtml(state.recipeName)}”; its allergens stay)</span></label>
         <input type="text" id="slot-showas-${_escAttr(def.id)}" value="${_escAttr(state.displayText || state.recipeName)}"
           oninput="${_escAttr('slotSetDisplayText(' + _jsArgLiteral(def.id) + ',this.value)')}"
           style="width:100%;padding:4px 8px;border:${heldTyped && heldTyped.kind === 'rename' ? '2px solid #d97706' : '1px dashed var(--border)'};border-radius:6px;font-size:12px;box-sizing:border-box;">
@@ -27133,13 +27140,13 @@ async function saveMenuEdit() {
     const ok = await doorAsk(_soft ? {
       title: 'No soft plate for ' + _soft + ' resident' + (_soft === 1 ? '' : 's') + '?',
       lines: [_soft + ' resident' + (_soft === 1 ? ' eats' : 's eat') + ' soft meals, and no soft or plain plate is named for this meal.',
-        'Add one, or save with \u201Cnone required\u201D if the regular meal is soft enough for them.'],
-      cancelLabel: 'Go back and add one', goLabel: 'Save with \u201Cnone required\u201D', cancelPrimary: true
+        'Add one, or save with \u201CNone needed\u201D if the regular meal is soft enough for them.'],
+      cancelLabel: 'Go back and add one', goLabel: 'Save with \u201CNone needed\u201D', cancelPrimary: true
     } : {
       title: 'No soft or plain alternative?',
       lines: ['No soft/plain alternative meals are specified.',
         'Confirm that no resident requires a soft or plain alternative for this meal — the standard meal already covers every dietary need.'],
-      cancelLabel: 'Go back and add one', goLabel: 'Save with “none required”'
+      cancelLabel: 'Go back and add one', goLabel: 'Save with “None needed”'
     });
     if (mcMenuEditKey !== editKey) return;
     if (editSession && _doorMenuDraftBaseline !== editSession) return;

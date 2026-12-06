@@ -98,7 +98,8 @@ try {
       (document.querySelectorAll('#mc-alt-meals-list input') || []).forEach((i) => { i.value = ''; });
       slotSaveManual('xtra', 'Audit Cookie'); MEAL_SLOT_STATE.xtra.declared = true; updateSlotSummary();
       const esc = await window.__save(/^No soft/, 'Escape');
-      const none = await window.__save(/^No soft/, 'Save with “none required”');
+      // Re-pinned 2026-12-06 (calmer meal panel, slice f): the answer reads None needed, as the soft plate badge does.
+      const none = await window.__save(/^No soft/, 'Save with “None needed”');
       return { esc, none };
     });
     const primary = (soft.esc.buttons || []).find((b) => b.primary);

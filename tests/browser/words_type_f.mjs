@@ -1,12 +1,13 @@
 // tests/browser/words_type_f.mjs — 2026-12-06. Calmer meal panel, slice f (Jason: "Follow leans on all four ... Review at
 // each slice. Let's just ensure we aren't losing any important functionality"): words and type size in the open meal.
-// Checks, at 2000 px (side panel) and 390 px (phone):
+// Checks, at 2000 px (side panel), 820 px (tablet), 390 px and 320 px (phones):
 //   1 on every published meal, with every plate card and every alternative plate open and every allergen row shown:
-//     no text in capitals, nothing under 13 px, every box and list a cook types in or picks from at 14 px or more; opening changes nothing;
+//     no text in capitals, nothing under 13 px, every box and list a cook types in or picks from at 14 px or more, and
+//     nothing runs past the right edge of the screen (review fold P1); opening changes nothing;
 //   2 a typed dish carries no badge; a good recipe link reads "From the recipe book" in grey, never amber; a link that
-//     does not resolve keeps its amber warning, tagged for the warning collector; the shown-on-menu label still names
-//     the recipe;
-//   3 the soft and plain words: "No soft plate needed", then "None needed" and "Add a plate instead"; the meal box is no
+//     does not resolve keeps its amber warning, tagged for the warning collector, and so do a label not checked and
+//     CODEX listing allergens not ticked (review fold P2); the shown-on-menu label still names the recipe;
+//   3 the soft and plain words: "No soft or plain plate needed", then "None needed" and "Add a plate instead"; the meal box is no
 //     amber panel and says what it is for;
 //   4 no uncaught browser errors.
 // Made-up changes only; no network, nothing sent.
@@ -33,7 +34,7 @@ async function boot(width) {
 const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
 try {
-  for (const width of [2000, 390]) {
+  for (const width of [2000, 820, 390, 320]) {
     const p = await boot(width);
     const census = await p.evaluate((DAYS) => {
       const bad = []; let meals = 0, texts = 0;
@@ -60,11 +61,15 @@ try {
         root.querySelectorAll('input[type="text"], input[type="date"], input:not([type]), textarea, select').forEach((i) => {
           if (i.getClientRects().length && parseFloat(getComputedStyle(i).fontSize) < 14) bad.push([key, 'box', i.id, getComputedStyle(i).fontSize]);
         });
+        const edge = document.documentElement.clientWidth + 1;
+        const past = [...root.querySelectorAll('*')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > edge && getComputedStyle(e).position !== 'fixed');
+        if (past.length) bad.push([key, 'past the edge', past.length, (past[0].className || past[0].tagName) + ' ' + Math.round(past[0].getBoundingClientRect().right)]);
+        if (root.scrollWidth > root.clientWidth + 1) bad.push([key, 'scrolls sideways', root.scrollWidth, root.clientWidth]);
         if (dirty0) bad.push([key, 'dirty on open']);
       }
       return { bad, meals, texts };
     }, DAYS);
-    check(width + ' 1 every published meal: no capitals, nothing under 13 px, dish and plate boxes 14 px, nothing changed (' + census.meals + ' meals, ' + census.texts + ' texts)',
+    check(width + ' 1 every published meal: no capitals, nothing under 13 px, boxes 14 px, nothing past the screen edge, nothing changed (' + census.meals + ' meals, ' + census.texts + ' texts)',
       census.bad.length === 0 && census.meals === 84, census.bad.slice(0, 6));
 
     const badges = await p.evaluate(() => {
@@ -76,10 +81,18 @@ try {
       MEAL_SLOT_STATE.xtra = { manual: 'Made-up Flatbread', declared: true, flags: {} };
       MEAL_SLOT_STATE.vegside = { recipeName: r.recipeName, recipeId: r.recipeId, flags: hubAllergenToFlags(r.allergens) };
       MEAL_SLOT_STATE.starch = { recipeName: 'Made-up Recipe Not In The Book', recipeId: 'made-up-none', flags: {} };
+      MEAL_SLOT_STATE.main = { manual: 'Made-up Crackers', declared: true, labelUnchecked: true, flags: {} };
+      const rc = DOOR_RECIPE_DATA.find((x) => x.recipeId && !doorRecipeLabelUnchecked(x) && Object.values(hubAllergenToFlags(x.allergens) || {}).some(Boolean)
+        && DOOR_RECIPE_DATA.filter((y) => String(y.recipeName).toLowerCase() === String(x.recipeName).toLowerCase()).length === 1
+        && DOOR_RECIPE_DATA.filter((y) => y.recipeId === x.recipeId).length === 1 && doorSlotRecipeChanged({ recipeName: x.recipeName, recipeId: x.recipeId, flags: {} }, x).length);
+      MEAL_SLOT_STATE.mainalt = { recipeName: rc.recipeName, recipeId: rc.recipeId, flags: {} };
       renderSlots(); updateSlotSummary();
       const c = (id) => document.querySelector('#mc-menu-edit-panel [data-slot="' + id + '"]');
       const warnInk = (() => { const x = document.createElement('span'); x.style.color = 'var(--warn-ink, #92400e)'; document.body.appendChild(x); const v = getComputedStyle(x).color; x.remove(); return v; })();
       const book = c('vegside').querySelector('.slot-from-book');
+      const amberOf = (el) => !!el && getComputedStyle(el).color === warnInk;
+      const tag = c('main').querySelector('[data-door-warn="label"]');
+      const lists = c('mainalt') && c('mainalt').querySelector('[data-door-warn="codex-lists"]');
       const lbl = c('vegside').querySelector('label[for="slot-showas-vegside"]');
       return {
         typedText: c('xtra').textContent, typedWarn: !!c('xtra').querySelector('[data-door-warn="binding"]'),
@@ -87,6 +100,8 @@ try {
         bookWarn: !!c('vegside').querySelector('[data-door-warn="binding"]'),
         label: lbl && lbl.textContent, recipe: r.recipeName,
         bad: (c('starch').querySelector('[data-door-warn="binding"]') || {}).textContent || '',
+        labelTag: tag && tag.textContent, labelAmber: amberOf(tag),
+        lists: lists && lists.textContent, listsAmber: amberOf(lists),
         badAmber: c('starch').querySelector('[data-door-warn="binding"]') ? getComputedStyle(c('starch').querySelector('[data-door-warn="binding"]')).color === warnInk : false,
       };
     });
@@ -94,6 +109,7 @@ try {
     check(width + ' 2 a good link reads "From the recipe book" in grey, and the shown-on-menu label names its recipe',
       badges.book === 'From the recipe book' && badges.bookAmber === false && !badges.bookWarn && badges.label && badges.label.includes(badges.recipe) && !/captured/.test(badges.label), badges);
     check(width + ' 2 a link that does not resolve keeps its amber, tagged warning', /review link/.test(badges.bad) && badges.badAmber, badges);
+    check(width + ' 2 a label not checked and CODEX listing allergens not ticked stay amber', !!badges.labelTag && badges.labelAmber && /CODEX lists/.test(badges.lists || '') && badges.listsAmber, badges);
 
     const soft = await p.evaluate((DAYS) => {
       for (const w of [1, 2, 3, 4]) for (const d of DAYS) for (const per of ['lunch', 'dinner']) {
@@ -102,7 +118,7 @@ try {
         if (ALT_MEALS_NONE) continue;
         doorSetPlateCardOpen('other', true);
         const el = document.getElementById('mc-alt-meals');
-        const none = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'No soft plate needed');
+        const none = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'No soft or plain plate needed');
         const add = [...el.querySelectorAll('button')].some((b) => b.textContent.trim() === '+ Add another plate');
         if (!none) return { key: w + d + per, none: false, add, text: el.textContent.slice(0, 200) };
         none.click();

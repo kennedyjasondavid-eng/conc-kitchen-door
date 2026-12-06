@@ -17,7 +17,8 @@ try{
  await page.evaluate(recipes=>{DOOR_RECIPE_DATA=recipes;showScreen('menu-config');openMenuEdit(3,'SUNDAY','dinner');},recipes);
  const setMain=async(state,catalog=recipes)=>{await page.evaluate(({state,catalog})=>{DOOR_RECIPE_DATA=catalog;initSlotState();MEAL_SLOT_STATE.main=state;renderSlots();updateSlotSummary();},{state,catalog});};
  const card=()=>page.locator('#slot-search-main').locator('..').locator('..');
- const validText=t=>/recipe matched|linked to codex|recipe linked|linked recipe/i.test(t)&&!/unavailable|missing recipe|ambiguous|review link/i.test(t);
+ // Re-pinned 2026-12-06 (calmer meal panel, slice f): a good link reads "From the recipe book" (was "Linked to CODEX").
+ const validText=t=>/recipe matched|linked to codex|from the recipe book|recipe linked|linked recipe/i.test(t)&&!/unavailable|missing recipe|ambiguous|review link/i.test(t);
  await setMain({recipeName:'Audit Chili Beans',recipeId:'audit-chili-beans',displayText:'Kitchen bean plate',flags:{hasBeans:false,hasDairy:true}});
  check('valid unique stable identity is visibly linked',validText(await card().innerText()),await card().innerText());
  check('recipe search has an accessible name',await page.locator('#slot-search-main').evaluate(e=>!!(e.getAttribute('aria-label')||e.getAttribute('aria-labelledby')||e.labels?.length)));
