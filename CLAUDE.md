@@ -53,6 +53,29 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — one check view; the footer names every plate a change moves (calmer meal panel, slice g, `v31-standard.184`)
+Slice g, the last of the calmer meal panel (slice a's entry below; proposal item F). On screen only: what is saved and
+what the plating sheets read are unchanged.
+- **One check view** (`#mc-check`, "Check before saving"): What changes, then the plates as served ("The menu will read",
+  was "Will save as"), then "Who gets which plate" (the routing preview, was "Section Preview"; its heading hides over an
+  empty preview). Every id is kept; the live region is unchanged.
+- **The footer line** (`doorFooterSummaryText`, `doorRefreshFooterSummary`, redrawn by `doorRenderWhatChanges` and
+  `doorRefreshSaveBar`): with nothing changed, "Regular plate contains: …" as before; with a change, every plate that
+  gains or loses an allergen ("Regular plate gains Eggs · Vegan plate loses Soy"), from the same model What changes draws.
+  A new label not checked leads the line beside the plate changes; an added allergen, held words, a label not checked or
+  an anaphylactic room moving turn the line amber, and anything waiting adds "N to look at in Check before saving", so
+  "No plate gains or loses an allergen" is said only when nothing waits.
+- **Check plates** (`#mc-check-btn`, `doorShowCheck`, allowlisted) brings the check view into the screen and gives it the
+  cursor (on a phone it sits below every plate). Not built: opening it by itself when Save asks a question.
+- **Gate:** browser `tests/browser/check_view_g.mjs` (29 at 2000, 820, 390 and 320 px, in CI), stops at Check plates on
+  slice f's build: on all 84 published meals the check view in order, Check plates and the regular plate line, nothing
+  changed on open; an egg, a vegan change, a label not checked, both together, held words; Check plates in view.
+- **Independent review (SHIP WITH FIXES), folded:** P2, a new label not checked hid every plate change on the footer (the
+  phone sees only the footer); both are on the line now. P3: no all-clear while something waits; a gain reads amber; no
+  heading over an empty preview; the gate covers both together, held words and 320 px (the fold's checks red on the
+  pre-fold build). Noted, not changed: the footer can grow to about 128 px on a phone with a long line
+  (`doorWatchFooterRoom` keeps the meal clear of it).
+
 ## Recent (2026-12-06) — the meal panel reads in sentence case at readable sizes; quiet recipe badges (calmer meal panel, slice f, `v31-standard.183`)
 Slice f of the calmer meal panel (slice a's entry below; proposal item G). On screen only: what is saved and what the
 plating sheets read are unchanged.

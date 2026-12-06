@@ -3001,7 +3001,7 @@ function updateCODEXBadge() {
           <h3 id="mc-check-title" style="font-weight:700;margin:0 0 8px;font-size:15px;color:var(--ink);">Check before saving</h3>
           <div id="mc-what-changes" role="status" aria-live="polite" style="display:none;"></div>
           <div id="mc-slot-name-preview" style="margin-bottom:12px;padding:12px;background:var(--cream);border-radius:8px;font-size:13px;display:none;"></div>
-          <div style="font-weight:600;margin:0 0 6px;font-size:13px;color:var(--ink);">Who gets which plate</div>
+          <div id="mc-check-who" style="font-weight:600;margin:0 0 6px;font-size:13px;color:var(--ink);">Who gets which plate</div>
           <div id="mc-menu-edit-preview"></div>
         </section>
       </div>
@@ -25391,6 +25391,8 @@ function updateSlotSummary() {
   const prevId = 'mc-menu-edit-preview';
   const prev = document.getElementById(prevId);
   if (prev && typeof renderSectionPreviewInto === 'function') renderSectionPreviewInto(flags, prev);
+  const _who = document.getElementById('mc-check-who');   // slice g review fold (P3): no heading over an empty preview
+  if (_who && prev) _who.style.display = prev.textContent.trim() ? '' : 'none';
   if (typeof doorRenderAltEditorFeedback === 'function') doorRenderAltEditorFeedback(flags);
   // Slice b review fold (P2-1): the red "not on the recipe list" line follows the boxes, not only the meal as it opened.
   const _legacyEl = document.getElementById('mc-menu-edit-legacy');
@@ -27915,11 +27917,22 @@ if (typeof document !== 'undefined' && document.addEventListener) ['input', 'cha
 function doorFooterSummaryText(f, m) {
   const words = a => doorEditorAllergenWords(a);
   if (m) {
-    if ((m.newUnchecked || []).length) return { text: 'Label not checked: ' + m.newUnchecked.join(', '), warn: true };
-    const plates = (m.plates || []).map(x => x.plate + ' plate' + (x.added.length ? ' gains ' + words(x.added.join(', ')) : '')
-      + (x.added.length && x.removed.length ? ',' : '') + (x.removed.length ? ' loses ' + words(x.removed.join(', ')) : ''));
-    if (plates.length) return { text: plates.join(' · '), warn: false };
-    return { text: 'No plate gains or loses an allergen', warn: false };
+    // Review fold (P2): a new label not checked never hides a plate change; both are on the line. (P3) A gain is amber,
+    // and the all-clear is said only when nothing waits: held words, a label not checked, an anaphylactic room moving.
+    const parts = [];
+    if ((m.newUnchecked || []).length) parts.push('Label not checked: ' + m.newUnchecked.join(', '));
+    let gains = false;
+    (m.plates || []).forEach(x => {
+      if (x.added.length) gains = true;
+      parts.push(x.plate + ' plate' + (x.added.length ? ' gains ' + words(x.added.join(', ')) : '')
+        + (x.added.length && x.removed.length ? ',' : '') + (x.removed.length ? ' loses ' + words(x.removed.join(', ')) : ''));
+    });
+    const oldUnchecked = (m.unchecked || []).filter(d => !(m.newUnchecked || []).includes(d));
+    const anaphMoves = (m.anaph || []).filter(a => a.before !== a.after).length;
+    const look = (m.held || []).length + oldUnchecked.length + anaphMoves;
+    if (!parts.length) parts.push(look ? 'No plate gains or loses an allergen yet' : 'No plate gains or loses an allergen');
+    if (look) parts.push(look + ' to look at in Check before saving');
+    return { text: parts.join(' · '), warn: !!((m.newUnchecked || []).length || gains || look) };
   }
   return { text: f ? 'Regular plate contains: ' + (f.allergenStr ? words(f.allergenStr) : 'nothing on the allergen list') : '', warn: false };
 }

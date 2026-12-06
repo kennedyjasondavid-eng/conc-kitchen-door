@@ -1,11 +1,12 @@
 // tests/browser/check_view_g.mjs — 2026-12-06. Calmer meal panel, slice g (Jason: "Follow leans on all four ... Review at
 // each slice. Let's just ensure we aren't losing any important functionality"): one check view and the footer.
-// Checks, at 2000 px (side panel), 820 px (tablet) and 390 px (phone):
+// Checks, at 2000 px (side panel), 820 px (tablet), 390 px and 320 px (phones):
 //   1 on every published meal the check view is one section, "Check before saving", holding What changes, the plates as
 //     served and who gets which plate, in that order; no "Section Preview"; the footer has Check plates and, with nothing
 //     changed, reads what the regular plate contains; opening changes nothing;
-//   2 a change names every plate it moves on the footer line: an egg on the main (regular plate gains Egg), the vegan
-//     main losing its allergens (vegan plate loses ...), a typed dish whose label is not checked (amber);
+//   2 a change names every plate it moves on the footer line: an egg on the main (regular plate gains Eggs, in amber),
+//     the vegan main losing its allergens (vegan plate loses ...), a typed dish whose label is not checked (amber), and
+//     review fold: a new label not checked beside a gain names both; held words never read as an all-clear;
 //   3 Check plates brings the check view into the screen and gives it the cursor;
 //   4 no uncaught browser errors.
 // Made-up changes only; no network, nothing sent.
@@ -32,7 +33,7 @@ async function boot(width) {
 const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
 try {
-  for (const width of [2000, 820, 390]) {
+  for (const width of [2000, 820, 390, 320]) {
     const p = await boot(width);
     const census = await p.evaluate((DAYS) => {
       const bad = []; let meals = 0;
@@ -69,7 +70,11 @@ try {
         const st = MEAL_SLOT_STATE.main;
         if (!st || !(st.recipeName || st.manual) || (st.flags || {}).hasEgg || (window.__DOOR_PLATE_SUMMARY__ || {}).allergenStr && /egg/i.test(window.__DOOR_PLATE_SUMMARY__.allergenStr)) continue;
         slotToggleFlag('main', 'hasEgg'); updateSlotSummary();
-        out.egg = { key: w + d + per, ...foot() };
+        out.egg = { key: w + d + per, ...foot(), amber: foot().warnInk === ink };
+        // review fold P2: a new label not checked beside the gain; both on the line
+        MEAL_SLOT_STATE.xtra = { manual: 'Made-up Crackers', declared: true, labelUnchecked: true, flags: {} };
+        renderSlots(); updateSlotSummary();
+        out.both = foot().text;
       }
       // the vegan main emptied on a meal whose vegan plate lists something only it holds
       for (const w of [1, 2, 3, 4]) for (const d of DAYS) for (const per of ['lunch', 'dinner']) {
@@ -86,10 +91,18 @@ try {
       MEAL_SLOT_STATE.xtra = { manual: 'Made-up Crackers', declared: true, labelUnchecked: true, flags: {} };
       renderSlots(); updateSlotSummary();
       out.label = { ...foot(), amber: foot().warnInk === ink };
+      // review fold P3: held words never read as an all-clear
+      reopen(1, 'MONDAY', 'lunch');
+      SLOT_HELD.main = { typed: 'Chick', kind: 'partial', recipe: 'Made-up' };
+      updateSlotSummary();
+      out.held = { ...foot(), amber: foot().warnInk === ink };
+      delete SLOT_HELD.main;
       out.ink = ink;
       return out;
     }, DAYS);
-    check(width + ' 2 an egg on the main: the footer says the regular plate gains Egg', changes.egg && /Regular plate gains Egg/.test(changes.egg.text), changes.egg);
+    check(width + ' 2 an egg on the main: the footer says the regular plate gains Eggs, in amber', changes.egg && /Regular plate gains Eggs/.test(changes.egg.text) && changes.egg.amber, changes.egg);
+    check(width + ' 2 a new label not checked beside a gain: the footer names both', /Label not checked: Made-up Crackers/.test(changes.both || '') && /Regular plate gains Eggs/.test(changes.both || ''), changes.both);
+    check(width + ' 2 held words: no all-clear, the footer says something waits', changes.held && !/^No plate gains or loses an allergen$/.test(changes.held.text) && /to look at/.test(changes.held.text) && changes.held.amber, changes.held);
     check(width + ' 2 a vegan change: the footer names the vegan plate', changes.vegan && /Vegan plate (gains|loses) /.test(changes.vegan.text), changes.vegan);
     check(width + ' 2 a dish whose label is not checked: the footer says so in amber', changes.label && /Label not checked: Made-up Crackers/.test(changes.label.text) && changes.label.amber, changes.label);
 
