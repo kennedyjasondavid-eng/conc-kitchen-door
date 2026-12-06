@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.187';
+const DOOR_APP_VERSION = 'v31-standard.188';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -3001,9 +3001,16 @@ function updateCODEXBadge() {
           </div>
           </section>
           <div class="door-whole-meal" style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:8px;">
-            <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:4px;">The whole meal</div>
-            <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Dishes linked to a recipe set their own allergens. Tick here only the meal marks and anything no dish names.</div>
+            <!-- Rise to meet, slice k (2026-12-06): one line naming what is ticked, with Change; the grid stays drawn. -->
+            <div id="mc-whole-meal-line" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <div style="flex:1;min-width:12em;"><span style="font-size:14px;font-weight:700;color:var(--ink);">The whole meal</span>
+                <div id="mc-whole-meal-words" style="font-size:13px;color:var(--text-2, var(--muted));"></div></div>
+              <button type="button" class="btn btn-ghost btn-sm" id="mc-whole-meal-toggle" aria-expanded="false" aria-controls="mc-whole-meal-body" onclick="doorToggleWholeMeal()">Change</button>
+            </div>
+            <div id="mc-whole-meal-body" hidden>
+            <div style="font-size:12px;color:var(--muted);margin:8px 0;">Dishes linked to a recipe set their own allergens. Tick here only the meal marks and anything no dish names.</div>
             <div id="mc-edit-flag-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px;"></div>
+            </div>
           </div>
         </div>
         <!-- Calmer meal panel, slice g (2026-12-06): one place to check a change before Save. What changes, then the plates
@@ -6355,6 +6362,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorAddBox: true,            // rise to meet slice i: + Side and the rest add a box the meal does not use yet
   doorFocusBox: true,          // rise to meet slice i: a quick pick puts the cursor back in its box
   doorDishToggle: true,        // rise to meet slice j: Change opens a dish line, Done closes it
+  doorToggleWhen: true,        // rise to meet slice k: Change when opens the When row
+  doorToggleWholeMeal: true,   // rise to meet slice k: Change opens the whole meal ticks
   doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
@@ -25610,6 +25619,7 @@ function updateSlotSummary() {
   }
   if (typeof doorAltPlatesRefresh === 'function') doorAltPlatesRefresh();   // F8: a plate box changed outside its card
   if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();   // slice c: the closed cards say what they hold
+  if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal();   // slice k
 }
 
 document.addEventListener('click', function(e) {
@@ -26117,6 +26127,7 @@ function doorApplyEveryBox(on, opts) {
   if (typeof renderSlots === 'function') renderSlots();
   if (typeof ALT_PLATE_ITEMS !== 'undefined' && typeof doorRenderAltPlate === 'function') Object.keys(ALT_PLATE_ITEMS || {}).forEach(k => doorRenderAltPlate(k));
   doorEveryBoxShowRows(on);
+  if (typeof doorRenderWhenChoice === 'function') doorRenderWhenChoice();   // slice k
   if (typeof updateSlotSummary === 'function') updateSlotSummary();
 }
 function doorToggleEveryBox() {
@@ -26584,6 +26595,7 @@ function renderEditFlagGrid(currentFlags, plateFlags) {
     });
   });
   grid.innerHTML = h;
+  if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal();   // slice k
 }
 
 function renderSectionPreviewInto(flags, el) {
@@ -26777,13 +26789,54 @@ function doorRenderWhenChoice() {
     + '<input type="text" id="mc-event-name" maxlength="60" placeholder="e.g. Christmas dinner" value="' + escapeHtml(_doorEventName || '')
     + '" oninput="doorSetEventName(this.value)" style="font-size:12px;width:16em;"></label>'
     + '<div style="font-size:11px;color:var(--muted);margin-top:2px;">With an event name it is saved as a special meal; without one, as a one-date change.</div></div>';
-  el.innerHTML = '<div style="font-size:12px;color:var(--text-2, var(--muted));margin-bottom:4px;">This change is for:</div>'
+  // Rise to meet, slice k (2026-12-06): Every week reads as one line with Change when; the full row is drawn (hidden).
+  // A one-date change always shows the full row, with its lead-time and carried-dishes lines (review rule R5).
+  const _whenOpen = _doorSaveWhen === 'date' || (typeof DOOR_WHEN_OPEN !== 'undefined' && DOOR_WHEN_OPEN) || (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn());
+  const _whenLine = '<div class="door-when-line" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--text-2, var(--muted));">'
+    + '<span>This change is for: <strong style="color:var(--ink);">Every week</strong>' + (t.refused ? ' <span class="door-when-refused">(' + escapeHtml(t.refused) + ')</span>' : '') + '</span>'
+    + '<button type="button" class="btn btn-ghost btn-sm door-when-toggle" aria-expanded="' + _whenOpen + '" onclick="doorToggleWhen()">' + (_whenOpen ? 'Done' : 'Change when') + '</button></div>';
+  el.innerHTML = (_doorSaveWhen === 'date' ? '' : _whenLine) + '<div class="door-when-body"' + (_whenOpen ? '' : ' hidden') + '>'
+    + '<div style="font-size:12px;color:var(--text-2, var(--muted));margin:4px 0;">This change is for:</div>'
     + btn('week', 'Every week', false) + btn('date', t.label ? 'Just on ' + t.label : 'Just on one date', !!t.refused) + other
     + (t.refused ? '<div class="door-when-refused" style="font-size:11px;color:var(--muted);margin-top:4px;">' + escapeHtml(t.refused) + '</div>'
       : _doorSaveWhen === 'date' ? '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Only ' + escapeHtml(t.label) + ' changes. The every-week meal stays as it is.</div>'
         + (typeof _doorCarriedFrom !== 'undefined' && _doorCarriedFrom ? '<div class="door-when-carried" style="font-size:11px;color:var(--info-ink, #1d4ed8);margin-top:4px;">The dishes you entered on ' + escapeHtml(_doorCarriedFrom)
           + ' are carried to ' + escapeHtml(t.label) + '; ' + escapeHtml(_doorCarriedFrom) + ' itself is unchanged. The other plates are this meal’s own.</div>' : '')
-        + event + (typeof doorLeadPanelHTML === 'function' ? doorLeadPanelHTML(t) : '') : '');
+        + event + (typeof doorLeadPanelHTML === 'function' ? doorLeadPanelHTML(t) : '') : '') + '</div>';
+}
+// Slice k: whether the cook opened the When row and the whole meal (reset when a meal opens).
+var DOOR_WHEN_OPEN = false, DOOR_WHOLE_MEAL_OPEN = false;
+function doorToggleWhen() {
+  DOOR_WHEN_OPEN = !DOOR_WHEN_OPEN;
+  doorRenderWhenChoice();
+  const b = typeof document !== 'undefined' ? document.querySelector('#mc-when-choice .door-when-toggle') : null;
+  if (b && b.focus) b.focus();
+}
+function doorWholeMealWords() {
+  const on = k => { const cb = typeof document !== 'undefined' ? document.getElementById('mc-edit-flag-' + k) : null; return !!(cb && cb.checked); };
+  const marks = FLAG_DEFS.filter(fd => fd.mealLevel && on(fd.key)).map(fd => fd.label);
+  const plate = FLAG_DEFS.filter(fd => !fd.mealLevel && on(fd.key)).map(fd => fd.label);
+  const parts = [];
+  if (marks.length) parts.push('Marked ' + marks.join(', '));
+  if (plate.length) parts.push('On the plate, no dish names it: ' + doorEditorAllergenWords(plate));
+  return parts.length ? parts.join(' · ') : 'No meal marks, and nothing on the plate that no dish names';
+}
+function doorRefreshWholeMeal() {
+  if (typeof document === 'undefined') return;
+  const words = document.getElementById('mc-whole-meal-words'), body = document.getElementById('mc-whole-meal-body'), b = document.getElementById('mc-whole-meal-toggle');
+  if (!words || !body || !b) return;
+  const open = DOOR_WHOLE_MEAL_OPEN || (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn());
+  const w = doorWholeMealWords();
+  if (words.textContent !== w) words.textContent = w;
+  body.hidden = !open;
+  b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  b.textContent = open ? 'Done' : 'Change';
+}
+function doorToggleWholeMeal() {
+  DOOR_WHOLE_MEAL_OPEN = !DOOR_WHOLE_MEAL_OPEN;
+  doorRefreshWholeMeal();
+  const b = typeof document !== 'undefined' ? document.getElementById('mc-whole-meal-toggle') : null;
+  if (b && b.focus) b.focus();
 }
 function doorSetSaveWhen(val) {
   if (val !== 'date') { _doorJustOnLater = 0; _doorJustOnDate = null; }
@@ -28410,6 +28463,7 @@ function openMenuEdit(week, day, period) {
     mainAlt: { text: String(dayData[period + '_mainAlt'] || ''), slots: doorLineWordMap('mainAlt') },
   };
   _doorSaveWhen = 'week';   // S6a: every meal opens on Every week
+  if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) { DOOR_WHEN_OPEN = false; DOOR_WHOLE_MEAL_OPEN = false; }   // slice k
   _doorJustOnDate = null; _doorEventName = ''; if (typeof _doorCarriedFrom !== 'undefined') _doorCarriedFrom = '';   // A8: and on the next date, with no event name
   _doorJustOnLater = 0;   // A7: and on the next date
   if (typeof doorRenderWhenChoice === 'function') doorRenderWhenChoice();

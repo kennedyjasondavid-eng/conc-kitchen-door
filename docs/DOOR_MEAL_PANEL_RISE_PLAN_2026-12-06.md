@@ -98,5 +98,5 @@ Plan-wide rules added:
 | h | Show every box | merged, #341 |
 | i | Empty boxes absent, "+ Side" adds them | merged, #342 |
 | j | A dish is one line with Change | PR open |
-| k | When and the whole meal as one line each | planned |
+| k | When and the whole meal as one line each | PR open (`v31-standard.188`, gate `when_meal_k`) |
 | l | Split a box holding several dishes | to be rewritten (review), last, own food-safety review |
