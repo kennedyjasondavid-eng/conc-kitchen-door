@@ -111,6 +111,30 @@ try {
     const shut = await p.evaluate(() => ({ hidden: document.getElementById('mc-whole-meal-body').hidden, focus: document.activeElement && document.activeElement.id }));
     check(width + ' 3 the whole meal: Change opens the grid, a tick shows on the line and is a change, Done folds it with the cursor kept', meal.opened && meal.namesSpicy && meal.dirty && shut.hidden && shut.focus === 'mc-whole-meal-toggle', { meal, shut });
 
+    // 3b review fold (P3-1): with every box on, Done folds each section, and turning every box off keeps them folded.
+    // P3-2: a press on Every week inside the open row keeps the cursor in the row.
+    const fold = await p.evaluate(() => {
+      if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); }
+      openMenuEdit(2, 'MONDAY', 'lunch');
+      doorToggleEveryBox();
+      const out = { onWhen: !document.getElementById('mc-when-body').hidden, onMeal: !document.getElementById('mc-whole-meal-body').hidden };
+      document.querySelector('#mc-when-choice .door-when-toggle').click();
+      document.getElementById('mc-whole-meal-toggle').click();
+      out.doneWhen = document.getElementById('mc-when-body').hidden;
+      out.doneMeal = document.getElementById('mc-whole-meal-body').hidden;
+      doorToggleEveryBox();
+      out.offWhen = document.getElementById('mc-when-body').hidden;
+      out.offMeal = document.getElementById('mc-whole-meal-body').hidden;
+      document.querySelector('#mc-when-choice .door-when-toggle').click();
+      const wk = Array.from(document.querySelectorAll('#mc-when-body button')).find((b) => b.textContent === 'Every week');
+      wk.focus(); wk.click();
+      const a = document.activeElement;
+      out.focusKept = !!(a && document.getElementById('mc-when-choice').contains(a));
+      out.dirty = doorMenuDraftIsDirty();
+      return out;
+    });
+    check(width + ' 3b with every box on, Done folds each section and they stay folded after; the cursor stays in the When row', fold.onWhen && fold.onMeal && fold.doneWhen && fold.doneMeal && fold.offWhen && fold.offMeal && fold.focusKept && !fold.dirty, fold);
+
     const edge = await p.evaluate(() => { const pnl = document.getElementById('mc-menu-edit-panel'); const vw = document.documentElement.clientWidth; const over = ['mc-whole-meal-toggle'].map((id) => document.getElementById(id)).concat(Array.from(document.querySelectorAll('.door-when-toggle'))).filter((b) => b && b.getBoundingClientRect().right > vw + 1).length; return { over, scroll: pnl.scrollWidth - pnl.clientWidth }; });
     check(width + ' 4 the two lines and their buttons stay on screen', edge.over === 0 && edge.scroll <= 1, edge);
     await p.evaluate(() => { _doorMenuDraftBaseline = null; if (mcMenuEditKey) closeMenuEdit(true); });

@@ -26127,6 +26127,7 @@ function doorApplyEveryBox(on, opts) {
   if (typeof renderSlots === 'function') renderSlots();
   if (typeof ALT_PLATE_ITEMS !== 'undefined' && typeof doorRenderAltPlate === 'function') Object.keys(ALT_PLATE_ITEMS || {}).forEach(k => doorRenderAltPlate(k));
   doorEveryBoxShowRows(on);
+  if (typeof DOOR_WHEN_SHUT !== 'undefined') { DOOR_WHEN_SHUT = false; DOOR_WHOLE_MEAL_SHUT = false; }   // slice k fold: the switch opens both again
   if (typeof doorRenderWhenChoice === 'function') doorRenderWhenChoice();   // slice k
   if (typeof updateSlotSummary === 'function') updateSlotSummary();
 }
@@ -26791,23 +26792,38 @@ function doorRenderWhenChoice() {
     + '<div style="font-size:11px;color:var(--muted);margin-top:2px;">With an event name it is saved as a special meal; without one, as a one-date change.</div></div>';
   // Rise to meet, slice k (2026-12-06): Every week reads as one line with Change when; the full row is drawn (hidden).
   // A one-date change always shows the full row, with its lead-time and carried-dishes lines (review rule R5).
-  const _whenOpen = _doorSaveWhen === 'date' || (typeof DOOR_WHEN_OPEN !== 'undefined' && DOOR_WHEN_OPEN) || (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn());
+  const _whenOpen = typeof doorWhenIsOpen === 'function' ? doorWhenIsOpen() : _doorSaveWhen === 'date';
+  const _hadFocus = typeof document !== 'undefined' && document.activeElement && el.contains(document.activeElement);   // review fold P3-2
   const _whenLine = '<div class="door-when-line" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--text-2, var(--muted));">'
     + '<span>This change is for: <strong style="color:var(--ink);">Every week</strong>' + (t.refused ? ' <span class="door-when-refused">(' + escapeHtml(t.refused) + ')</span>' : '') + '</span>'
-    + '<button type="button" class="btn btn-ghost btn-sm door-when-toggle" aria-expanded="' + _whenOpen + '" onclick="doorToggleWhen()">' + (_whenOpen ? 'Done' : 'Change when') + '</button></div>';
-  el.innerHTML = (_doorSaveWhen === 'date' ? '' : _whenLine) + '<div class="door-when-body"' + (_whenOpen ? '' : ' hidden') + '>'
-    + '<div style="font-size:12px;color:var(--text-2, var(--muted));margin:4px 0;">This change is for:</div>'
+    + '<button type="button" class="btn btn-ghost btn-sm door-when-toggle" aria-expanded="' + _whenOpen + '" aria-controls="mc-when-body" onclick="doorToggleWhen()">' + (_whenOpen ? 'Done' : 'Change when') + '</button></div>';
+  el.innerHTML = (_doorSaveWhen === 'date' ? '' : _whenLine) + '<div class="door-when-body" id="mc-when-body"' + (_whenOpen ? '' : ' hidden') + '>'
+    + (_doorSaveWhen === 'date' ? '<div style="font-size:12px;color:var(--text-2, var(--muted));margin:4px 0;">This change is for:</div>' : '<div style="margin-top:4px;"></div>')
     + btn('week', 'Every week', false) + btn('date', t.label ? 'Just on ' + t.label : 'Just on one date', !!t.refused) + other
-    + (t.refused ? '<div class="door-when-refused" style="font-size:11px;color:var(--muted);margin-top:4px;">' + escapeHtml(t.refused) + '</div>'
+    + (t.refused ? ''   // review fold P3-3: the line already says why
       : _doorSaveWhen === 'date' ? '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Only ' + escapeHtml(t.label) + ' changes. The every-week meal stays as it is.</div>'
         + (typeof _doorCarriedFrom !== 'undefined' && _doorCarriedFrom ? '<div class="door-when-carried" style="font-size:11px;color:var(--info-ink, #1d4ed8);margin-top:4px;">The dishes you entered on ' + escapeHtml(_doorCarriedFrom)
           + ' are carried to ' + escapeHtml(t.label) + '; ' + escapeHtml(_doorCarriedFrom) + ' itself is unchanged. The other plates are this meal’s own.</div>' : '')
         + event + (typeof doorLeadPanelHTML === 'function' ? doorLeadPanelHTML(t) : '') : '') + '</div>';
+  if (_hadFocus) {   // review fold P3-2: a press inside the row keeps the cursor in it after the redraw
+    const back = el.querySelector('.door-when-body:not([hidden]) button[aria-pressed="true"]') || el.querySelector('.door-when-toggle') || el.querySelector('button:not([disabled])');
+    if (back && back.focus) back.focus();
+  }
 }
 // Slice k: whether the cook opened the When row and the whole meal (reset when a meal opens).
 var DOOR_WHEN_OPEN = false, DOOR_WHOLE_MEAL_OPEN = false;
+var DOOR_WHEN_SHUT = false, DOOR_WHOLE_MEAL_SHUT = false;   // review fold P3-1: closed by hand while every box shows
+function doorWhenIsOpen() {
+  if (_doorSaveWhen === 'date') return true;   // rule R5
+  if (DOOR_WHEN_SHUT) return false;
+  return DOOR_WHEN_OPEN || (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn());
+}
+function doorWholeMealIsOpen() {
+  if (DOOR_WHOLE_MEAL_SHUT) return false;
+  return DOOR_WHOLE_MEAL_OPEN || (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn());
+}
 function doorToggleWhen() {
-  DOOR_WHEN_OPEN = !DOOR_WHEN_OPEN;
+  if (doorWhenIsOpen()) { DOOR_WHEN_OPEN = false; DOOR_WHEN_SHUT = true; } else { DOOR_WHEN_OPEN = true; DOOR_WHEN_SHUT = false; }
   doorRenderWhenChoice();
   const b = typeof document !== 'undefined' ? document.querySelector('#mc-when-choice .door-when-toggle') : null;
   if (b && b.focus) b.focus();
@@ -26825,7 +26841,7 @@ function doorRefreshWholeMeal() {
   if (typeof document === 'undefined') return;
   const words = document.getElementById('mc-whole-meal-words'), body = document.getElementById('mc-whole-meal-body'), b = document.getElementById('mc-whole-meal-toggle');
   if (!words || !body || !b) return;
-  const open = DOOR_WHOLE_MEAL_OPEN || (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn());
+  const open = doorWholeMealIsOpen();
   const w = doorWholeMealWords();
   if (words.textContent !== w) words.textContent = w;
   body.hidden = !open;
@@ -26833,7 +26849,7 @@ function doorRefreshWholeMeal() {
   b.textContent = open ? 'Done' : 'Change';
 }
 function doorToggleWholeMeal() {
-  DOOR_WHOLE_MEAL_OPEN = !DOOR_WHOLE_MEAL_OPEN;
+  if (doorWholeMealIsOpen()) { DOOR_WHOLE_MEAL_OPEN = false; DOOR_WHOLE_MEAL_SHUT = true; } else { DOOR_WHOLE_MEAL_OPEN = true; DOOR_WHOLE_MEAL_SHUT = false; }
   doorRefreshWholeMeal();
   const b = typeof document !== 'undefined' ? document.getElementById('mc-whole-meal-toggle') : null;
   if (b && b.focus) b.focus();
@@ -28463,7 +28479,7 @@ function openMenuEdit(week, day, period) {
     mainAlt: { text: String(dayData[period + '_mainAlt'] || ''), slots: doorLineWordMap('mainAlt') },
   };
   _doorSaveWhen = 'week';   // S6a: every meal opens on Every week
-  if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) { DOOR_WHEN_OPEN = false; DOOR_WHOLE_MEAL_OPEN = false; }   // slice k
+  if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) { DOOR_WHEN_OPEN = false; DOOR_WHOLE_MEAL_OPEN = false; DOOR_WHEN_SHUT = false; DOOR_WHOLE_MEAL_SHUT = false; }   // slice k
   _doorJustOnDate = null; _doorEventName = ''; if (typeof _doorCarriedFrom !== 'undefined') _doorCarriedFrom = '';   // A8: and on the next date, with no event name
   _doorJustOnLater = 0;   // A7: and on the next date
   if (typeof doorRenderWhenChoice === 'function') doorRenderWhenChoice();

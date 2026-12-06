@@ -62,9 +62,13 @@ Slice k of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). O
   names it: Sesame", or "No meal marks…", `doorWholeMealWords`) with **Change** (`doorToggleWholeMeal`); the grid stays
   in the page inside `#mc-whole-meal-body` (rule R1: Save reads its boxes), and the line redraws from `renderEditFlagGrid`
   and `updateSlotSummary` (`doorRefreshWholeMeal`). Both reset when a meal opens (kept after Save); Show every box opens both.
-- **Gate:** browser `tests/browser/when_meal_k.mjs` (17 at 2000, 820, 390 and 320 px, in CI), stops at its first check on
+- **Gate:** browser `tests/browser/when_meal_k.mjs` (21 at 2000, 820, 390 and 320 px, in CI), stops at its first check on
   slice j's build: on all 84 published meals both lines, their controls kept, the line true to the ticks, and the Save
   snapshot, signature, warnings and ticks equal those with every box shown; Change when, Just on, Done; a tick on the line.
+- **Independent review (SHIP WITH FIXES), folded:** P3, Done did nothing while Show every box was on; a section closed by
+  hand now stays closed (`DOOR_WHEN_SHUT`, `DOOR_WHOLE_MEAL_SHUT`, `doorWhenIsOpen`, `doorWholeMealIsOpen`) and the switch
+  opens both again; a press inside the When row keeps the cursor there after its redraw; the toggle names its body
+  (`aria-controls`, `#mc-when-body`), and the open row no longer repeats "This change is for" or the refusal.
 
 ## Recent (2026-12-06) — a settled dish is one line with Change (rise to meet, slice j, `v31-standard.187`)
 Slice j of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). On screen only.
