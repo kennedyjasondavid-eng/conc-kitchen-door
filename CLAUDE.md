@@ -53,6 +53,21 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — an answered dish folds its allergen buttons (calmer meal panel, slice d, `v31-standard.181`)
+Slice d of the calmer meal panel (slice a's entry below). A dish box whose allergens are answered shows one line,
+"Contains: Gluten, Dairy" (or "Nothing to declare" for a typed dish, "No allergens listed" for a recipe), with **Change**
+(`slotManualFlagRow`, `doorSlotAnswered`, `doorSlotContainsWords`). Answered means a recipe link that resolves with its
+label checked (`doorSlotBinding` ok), or a typed dish someone answered (not `doorTypedDishUnanswered`). Change opens every
+allergen button with **Done** (`slotExpandFlags`, allowlisted; the cursor moves to Done, then back to Change); a tick keeps
+the buttons open until Done, so a typed dish never folds after its first tick. A dish not answered yet, a label not
+checked and a link that does not resolve keep the buttons open. The choice resets when another meal opens and is kept
+after Save (`initSlotState`). Every warning (link, CODEX lists, label, typed, held words) stays drawn beside the box;
+nothing saved or published changes.
+- **Gate:** browser `tests/browser/answered_fold_d.mjs` (17 at 2000 and 390 px, in CI), red on slice c's build
+  `9b23583`: on all 84 published meals each box is folded exactly when answered (276 boxes: 90 folded, 186 open) with
+  words naming its ticks, the rest show every button, and opening changes nothing; Change, a tick, Done and Enter; reset
+  for the next meal; a typed dish; a link that does not resolve and a label not checked.
+
 ## Recent (2026-12-06) — the plate cards open and close (calmer meal panel, slice c, `v31-standard.180`)
 Slice c of the calmer meal panel (slice a's entry below). Regular, Vegan, Halal and **Other plates** (the plain / soft
 panel and the kitchen plates, now one card) each open and close on their head (`.door-plate-head`, a button with

@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.180';
+const DOOR_APP_VERSION = 'v31-standard.181';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -6306,6 +6306,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   slotSaveManual: true,
   doorAddListItem: true,   // F1 plate lists: + Add another item
   doorTogglePlateCard: true,   // calmer meal panel slice c: a plate card opens and closes
+  slotExpandFlags: true,       // calmer meal panel slice d: an answered dish shows its allergen buttons on Change
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
 
@@ -24061,7 +24062,10 @@ function initSlotState() {
   DOOR_ALT_FEEDBACK_WARN = {}; DOOR_ALT_CARD_WARN = {}; DOOR_SUMMARY_WARN = []; DOOR_ALT_REQUIRED = false; DOOR_LAST_ALT_FLAGS = null;   // slice b: drawn again for this meal
   // slice c: each meal opens with the regular plate open and the others closed; after Save the same meal opens again
   // with the cards as the cook left them (review fold P3-1).
-  if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) DOOR_PLATE_OPEN = {};
+  if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) {
+    DOOR_PLATE_OPEN = {};
+    if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.clear();   // slice d: each meal opens with answered dishes folded
+  }
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
   ALT_MEALS = [{text:'', type:'plain', flags:{}}];
   ALT_MEALS_NONE = false;
@@ -26110,11 +26114,36 @@ function splitVegAltIntoSlots(vegAlt) {
   }
 }
 
+// Calmer meal panel slice d (2026-12-06): a dish whose allergens are answered (a recipe that resolves and whose label is
+// checked, or a typed dish someone answered) shows what it contains in one line with Change; its allergen buttons open on
+// Change and fold again on Done. A dish not answered yet, a label not checked and a link that does not resolve keep the
+// buttons open, so nothing that needs an answer waits behind a fold.
+function doorSlotAnswered(slotId) {
+  const st = (typeof MEAL_SLOT_STATE !== 'undefined') ? MEAL_SLOT_STATE[slotId] : null;
+  if (!st || !(st.recipeName || st.manual)) return false;
+  if (typeof doorSlotLabelUnchecked === 'function' && doorSlotLabelUnchecked(st)) return false;
+  if (st.recipeName) { const b = doorSlotBinding(st); return !!(b && b.ok); }
+  return !doorTypedDishUnanswered(st, slotId);
+}
+function doorSlotContainsWords(slotId, flags) {
+  const f = flags || {};
+  const st = (typeof MEAL_SLOT_STATE !== 'undefined') ? MEAL_SLOT_STATE[slotId] : null;
+  const on = FLAG_DEFS.filter(fd => !fd.mealLevel && f[fd.key] === true).map(fd => fd.label);
+  if (on.length) return 'Contains: ' + doorEditorAllergenWords(on);
+  return st && !st.recipeName ? 'Nothing to declare' : 'No allergens listed';
+}
 function slotManualFlagRow(slotId, currentFlags, ns) {
   const f = currentFlags || {};
   const fn = 'slotToggleFlag';
-  const expandFn = 'slotExpandFlags';
   const expanded = SLOT_FLAGS_EXPANDED.has(ns + ':' + slotId);
+  const answered = ns === 'slot' && doorSlotAnswered(slotId);
+  const btnStyle = 'font-size:11px;padding:2px 10px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;';
+  if (answered && !expanded) {
+    return '<div class="slot-contains" style="margin-top:5px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--ink-mid, var(--muted));">'
+      + '<span class="slot-contains-words">' + escapeHtml(doorSlotContainsWords(slotId, f)) + '</span>'
+      + '<button type="button" class="slot-flags-change" aria-expanded="false" onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="' + btnStyle + '">Change</button>'
+      + '</div>';
+  }
   const allergenFlags = FLAG_DEFS.filter(fd => !fd.mealLevel);
   const primary = allergenFlags.filter(fd => fd.primary);
   const secondary = allergenFlags.filter(fd => !fd.primary);
@@ -26131,10 +26160,11 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
   }
   const primaryPills = primary.map(pill).join('');
   const secondaryPills = secondary.map(pill).join('');
-  const morePill = '';
-  return '<div style="margin-top:5px;">'
+  const doneBtn = answered
+    ? '<button type="button" class="slot-flags-done" aria-expanded="true" onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="margin-left:6px;' + btnStyle + '">Done</button>' : '';
+  return '<div class="slot-flags" style="margin-top:5px;">'
     + '<div style="font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:4px;">Allergens — click to set</div>'
-    + '<div style="display:flex;flex-wrap:wrap;gap:3px;">'+primaryPills+secondaryPills+morePill+'</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:3px;align-items:center;">'+primaryPills+secondaryPills+doneBtn+'</div>'
     + '</div>';
 }
 
@@ -26142,15 +26172,24 @@ const SLOT_FLAGS_EXPANDED = new Set();
 
 function slotExpandFlags(slotId) {
   const k = 'slot:' + slotId;
-  if (SLOT_FLAGS_EXPANDED.has(k)) SLOT_FLAGS_EXPANDED.delete(k);
-  else SLOT_FLAGS_EXPANDED.add(k);
+  const opening = !SLOT_FLAGS_EXPANDED.has(k);
+  if (opening) SLOT_FLAGS_EXPANDED.add(k);
+  else SLOT_FLAGS_EXPANDED.delete(k);
   renderSlots(); updateSlotSummary();
+  // Slice d: the cursor stays with the dish (Done after Change, Change after Done).
+  if (typeof document !== 'undefined') {
+    const card = document.querySelector('[data-slot="' + String(slotId).replace(/"/g, '') + '"]');
+    const b = card && card.querySelector(opening ? '.slot-flags-done' : '.slot-flags-change');
+    if (b && b.focus) b.focus();
+  }
 }
 
 function slotToggleFlag(slotId, key) {
   if (!MEAL_SLOT_STATE[slotId]) MEAL_SLOT_STATE[slotId] = { manual: '' };
   if (!MEAL_SLOT_STATE[slotId].flags) MEAL_SLOT_STATE[slotId].flags = {};
   MEAL_SLOT_STATE[slotId].flags[key] = !MEAL_SLOT_STATE[slotId].flags[key];
+  // Slice d: buttons someone is working stay open until Done, even once the ticks answer the dish.
+  if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.add('slot:' + slotId);
   // S3: setting the allergens of a typed dish by hand answers what it contains (an untick back to none stays answered).
   if (!MEAL_SLOT_STATE[slotId].recipeName && MEAL_SLOT_STATE[slotId].manual) { MEAL_SLOT_STATE[slotId].declared = true; delete MEAL_SLOT_STATE[slotId]._carried; }
   renderSlots(); updateSlotSummary();
