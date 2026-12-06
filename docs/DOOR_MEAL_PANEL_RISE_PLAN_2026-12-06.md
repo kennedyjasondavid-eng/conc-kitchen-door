@@ -97,6 +97,51 @@ Plan-wide rules added:
 |---|---|---|
 | h | Show every box | merged, #341 |
 | i | Empty boxes absent, "+ Side" adds them | merged, #342 |
-| j | A dish is one line with Change | PR open |
-| k | When and the whole meal as one line each | PR open (`v31-standard.188`, gate `when_meal_k`) |
-| l | Split a box holding several dishes | to be rewritten (review), last, own food-safety review |
+| j | A dish is one line with Change | merged, #343 |
+| k | When and the whole meal as one line each | PR open, #344 (`v31-standard.188`, gate `when_meal_k`) |
+| l | Split a box holding several dishes | rewritten below (2026-12-06); food-safety review of the spec next |
+
+## Slice l, rewritten (2026-12-06, before it is built)
+**What the census found.** On the 84 published meals, 66 boxes read like several dishes (`doorRunOnSlots`): 56 are
+breakfast main and vegan main boxes read from the menu words ("Pancakes & turkey bacon & fruit & yoghurt"), 7 are side
+mixes that are one dish ("Peas & Carrots", "Zucchini & Carrot", "Cauliflower & Green Bean", "Garlic corn & Bean"), 2 are
+linked recipes (a wrap with its tortilla, the BBQ vegan meatloaf plate), and one is the case Jason raised: Wk3 SUN lunch,
+main "Coronation Chicken Salad Sandwich & Fruit and Chips" (vegan main "Roasted Vegetable Sandwich, Fruit and Chips").
+
+**The rule.**
+1. **Only a main box is offered a split:** the main, the vegan main and the halal main, typed (never linked), not marked
+   "Keep as one". A side box holding "A & B" is a mix the kitchen makes as one (Peas & Carrots) and is never offered.
+2. **Parts:** the words split on DOOR's separators between dishes (", ", " & ", "; ", " + "), never on "and" (Cereal and
+   milk, Fruit and Chips stay one), and a part that is not a dish on its own (D3 `standsAsDish`: a recipe name, any
+   wording `doorRexSameDish` reads as one, or a whole piece of any line of the week) joins the part before it. Mac &
+   Cheese, Rice & Peas, Fish & Chips stay one. Fewer than two parts left: nothing is offered.
+3. **Where each part goes** (the first part stays in its box with every tick it had):
+   - from the main box: the box of its kind when it is free (starch, vegetable side, Also served: the kind words
+     `parseMealNameIntoSlots` uses), else Also served when free. Never Also on the plate (a plate item is asked about
+     separately) and never the Event name.
+   - from the vegan main: "Only on the vegan plate" (`vegextras`, a list); from the halal main: "Only on the halal plate"
+     (`halalextras`). Each part was only on that plate before, and stays only on it.
+   - a part with no free box: the offer says which part has no box and offers no Split (split by hand).
+4. **Each moved part** is a typed dish with no ticks (a tick DOOR cannot attribute stays on the first part), so it shows
+   S3's "What does … contain?" question and, when its words are a recipe, the existing "Link to …?" offer. A part moved to
+   a shared side goes through `doorSharedSideOnChange` (the vegan and halal defaults, with their line) like any dish added
+   there.
+5. **The menu words never change.** Split is offered only when a dry run of it on a copy leaves the regular line, the
+   vegan line, the halal line and the sides text exactly as they read (the D4 / 2026-11-20 word keeping, with the word
+   baseline moved with the parts). When a line would read differently the offer says so in one line and offers no Split.
+6. **Keep as one** is saved on the box (`_slots.<id>.oneDish: true`, additive; EXPO, HUB and CODEX never read it): the
+   offer and Save's run-on line no longer ask about it. Clearing or retyping the box drops it.
+7. **Opening a meal never splits** and never shows the offer as a change; the offer is amber, sits in the box (which then
+   stays open, rule R3), and Split is a draft change like any edit (Save asks its usual questions).
+
+**What it must never do (the food-safety review checks these):** take an allergen, a meat mark or a line version off any
+plate; put a dish on a plate that did not have it before, except a shared side reaching the vegan or halal plate through
+the same defaults and line choice as any added side; change what a plating sheet prints for any resident on the day the
+split is saved without Save's usual questions; move a part into Also on the plate.
+
+**Gate (when built):** on all 84 published meals at four widths, the offer shows on exactly the boxes the rule names, never
+on a side, linked or kept box; opening changes nothing. Split on every offered box: the four lines read the same, every
+plate keeps every allergen and meat mark (the Save snapshot of each plate is a superset), each moved part is unanswered,
+nothing lands in Also on the plate. Keep as one saves and reopens without the offer. Wk3 SUN lunch: the sandwich stays in
+the main box, Fruit and Chips goes to Also served and "Only on the vegan plate", the words unchanged.
+
