@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.182';
+const DOOR_APP_VERSION = 'v31-standard.183';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2989,9 +2989,9 @@ function updateCODEXBadge() {
           </div>
           </div>
           </section>
-          <div class="amber-panel" style="margin-top:14px;padding:12px;background:var(--warn-faint, #fefce8);border:1px solid #fde68a;border-radius:8px;">
-            <div class="amber-panel-title" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--warn-ink, #92400e);margin-bottom:4px;">Meal Allergens &amp; Flags</div>
-            <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Recipe-matched items auto-set flags. Check any additional allergens present in this meal.</div>
+          <div class="door-whole-meal" style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:8px;">
+            <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:4px;">The whole meal</div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Dishes linked to a recipe set their own allergens. Tick here only the meal marks and anything no dish names.</div>
             <div id="mc-edit-flag-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px;"></div>
           </div>
         </div>
@@ -3053,6 +3053,29 @@ function updateCODEXBadge() {
         .door-plate-badge-offer { color: var(--muted); font-weight: 400; }
         .door-plate-body[hidden] { display: none !important; }
         @media (hover: none), (pointer: coarse) { .door-plate-head { min-height: 44px; } }
+        /* Calmer meal panel, slice f (2026-12-06): sentence case and readable sizes inside the open meal. No label is in
+           capitals; nothing a cook reads is under 13 px; the dish boxes and plate notes a cook types are 14 px. The rules
+           read the inline sizes the panel is drawn with (9 to 12 px), so every text drawn later follows too. */
+        #mc-menu-edit-panel, #mc-menu-edit-panel * { text-transform: none !important; }
+        #mc-menu-edit-panel [style*="text-transform:uppercase"], #mc-menu-edit-panel [style*="text-transform: uppercase"],
+        #mc-menu-edit-panel label { letter-spacing: normal !important; }
+        #mc-menu-edit-panel [style*="font-size:9px"], #mc-menu-edit-panel [style*="font-size: 9px"],
+        #mc-menu-edit-panel [style*="font-size:10px"], #mc-menu-edit-panel [style*="font-size: 10px"],
+        #mc-menu-edit-panel [style*="font-size:11px"], #mc-menu-edit-panel [style*="font-size: 11px"],
+        #mc-menu-edit-panel [style*="font-size:11.5px"], #mc-menu-edit-panel [style*="font-size: 11.5px"],
+        #mc-menu-edit-panel [style*="font-size:12px"], #mc-menu-edit-panel [style*="font-size: 12px"],
+        #mc-menu-edit-panel label, #mc-menu-edit-panel .door-plate-sum, #mc-menu-edit-panel .door-plate-badge,
+        #mc-menu-edit-panel .btn { font-size: 13px !important; }
+        #mc-menu-edit-panel input[type="text"], #mc-menu-edit-panel input[type="date"], #mc-menu-edit-panel input:not([type]),
+        #mc-menu-edit-panel textarea:not([hidden]), #mc-menu-edit-panel select:not([multiple]) { font-size: 14px !important; }
+        #mc-menu-edit-panel .door-plate-head .door-plate-title { font-size: 16px; }
+        /* Slice f review fold (P1): the larger type must not widen the meal. A list or a grid column may shrink below its
+           longest option, and a long button label wraps, so nothing runs past the screen edge at 320 to 820 px. */
+        #mc-menu-edit-panel select { max-width: 100% !important; }
+        /* Buttons keep their own size: on a phone or touch screen each is at least 44 px (redesign S7). */
+        #mc-menu-edit-panel [style*="display:grid"] > :not(button), #mc-menu-edit-panel [style*="display: grid"] > :not(button),
+        #mc-menu-edit-panel [style*="display:flex"] > :not(button), #mc-menu-edit-panel [style*="display: flex"] > :not(button) { min-width: 0; }
+        #mc-menu-edit-panel button { white-space: normal !important; overflow-wrap: anywhere; }
       </style>
     </div>
 
@@ -17144,8 +17167,8 @@ function doorAltEditorOutcomes(flags, values, altMeals, registry = REGISTRY_LIST
     if (choices.length === 1) return true;
     const pick = choices.find(a => a.type === ((r.tags || []).includes('Soft Meals') ? 'soft' : 'plain')) || choices[0];
     return pick === a;
-  }).concat(a === controlling ? nonProcessed : []),'A plain or soft label does not define a clinical texture.'+
-    (a === controlling && nonProcessed.length ? ' This row also supplies the non-processed plate.' : '')));
+  }).concat(a === controlling ? nonProcessed : []),'Plain or soft names the plate, not a texture.'+
+    (a === controlling && nonProcessed.length ? ' This plate is also the non-processed plate.' : '')));
   return outcomes;
 }
 function doorTurnkeyAltLabel(alt) {
@@ -24189,18 +24212,18 @@ function renderAltMealsSection() {
   h += '<div class="door-soft-row-title" style="font-size:13px;font-weight:600;color:var(--ink);">';
   h += (doorAltOptionsEnabled() ? 'Soft and plain plates</div>' : 'Soft and plain alternatives</div>');
   DOOR_ALT_REQUIRED = !hasAny && !ALT_MEALS_NONE;   // slice b review fold: for the warning collector
-  if (!hasAny && !ALT_MEALS_NONE) h += '<span data-door-warn="alt-required" style="font-size:10px;font-weight:600;color:var(--danger-ink, #b91c1c);background:var(--danger-faint, #fee2e2);padding:1px 6px;border-radius:4px;">REQUIRED</span>';
-  if (ALT_MEALS_NONE) h += '<span style="font-size:10px;font-weight:600;color:var(--ok-ink, #166534);background:var(--ok-faint, #dcfce7);padding:1px 6px;border-radius:4px;">NONE REQUIRED</span>';
+  if (!hasAny && !ALT_MEALS_NONE) h += '<span data-door-warn="alt-required" style="font-size:10px;font-weight:600;color:var(--danger-ink, #b91c1c);background:var(--danger-faint, #fee2e2);padding:1px 6px;border-radius:4px;">Required</span>';
+  if (ALT_MEALS_NONE) h += '<span style="font-size:10px;font-weight:600;color:var(--ok-ink, #166534);background:var(--ok-faint, #dcfce7);padding:1px 6px;border-radius:4px;">None needed</span>';
   h += '</div>';
   if (ALT_MEALS_NONE) {
     h += '<div style="font-size:12px;color:var(--ok-ink, #166534);background:var(--ok-faint, #f0fdf4);border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;margin-bottom:8px;">No soft/plain alternative needed — the standard meal already covers every resident\'s needs.</div>';
-    h += '<button onclick="setAltMealsNone(false)" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">Add Alternative Instead</button>';
+    h += '<button onclick="setAltMealsNone(false)" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">Add a plate instead</button>';
     h += '</div>';
     el.innerHTML = h;
     return;
   }
   h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Specify plain and/or soft alternatives for residents who cannot eat the standard meal.</div>';
-  if (doorAltOptionsEnabled()) h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Optional CODEX plates: choose chicken, basa or tofu with rice, yams or no starch. Carrot/zucchini is included. Choosing a plate changes this draft only; Save applies it. Keep all resident preparation instructions.</div>';
+  if (doorAltOptionsEnabled()) h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Plates from the recipe book: choose chicken, basa or tofu with rice, yams or no starch. Carrot and zucchini come with it. Nothing changes until Save. Keep every resident preparation instruction.</div>';
   ALT_MEALS.forEach((alt, i) => {
     const af = alt.flags || {};
     const activeCount = FLAG_DEFS.filter(fd => af[fd.key]).length;
@@ -24211,7 +24234,7 @@ function renderAltMealsSection() {
     h += '<option value="soft"'+(alt.type==='soft'?' selected':'')+'>Soft</option>';
     h += '</select>';
     h += '<input value="'+_escAttr(alt.text||'')+'" placeholder="e.g. Plain Chicken Leg, Rice & Veg…" onblur="updateAltMealText('+i+',this.value)" onkeydown="if(event.key===\'Enter\'){this.blur();}" style="flex:1;padding:6px 8px;border:1px solid var(--border);border-radius:5px;font-size:12px;">';
-    const restrLabel = activeCount ? ('Restrictions ('+activeCount+')') : '+ Restrictions';
+    const restrLabel = activeCount ? ('Contains ('+activeCount+')') : '+ What it contains';
     const restrBg = activeCount ? 'var(--danger-faint, #fee2e2)' : 'var(--cream)';
     const restrColor = activeCount ? '#991b1b' : '#7c3aed';
     h += '<button onclick="toggleAltMealFlagsPanel('+i+')" title="Set allergens for this alternative" style="font-size:10px;padding:3px 8px;border:1px solid '+(activeCount?'#fecaca':'#d6d3d1')+';border-radius:5px;background:'+restrBg+';color:'+restrColor+';font-weight:600;cursor:pointer;white-space:nowrap;">'+restrLabel+'</button>';
@@ -24220,7 +24243,7 @@ function renderAltMealsSection() {
     if (doorAltOptionsEnabled()) h += doorPlainPlatePickerHTML(i)+'<div id="door-alt-feedback-'+i+'" style="margin-bottom:8px;"></div>';
     if (expanded) {
       h += '<div style="margin:0 0 8px 66px;padding:8px;background:var(--warn-faint, #fffbeb);border:1px solid #fde68a;border-radius:6px;">';
-      h += '<div style="font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--warn-ink, #92400e);margin-bottom:4px;font-weight:700;">Allergens for this alternative — click to toggle</div>';
+      h += '<div style="font-size:12px;color:var(--ink-mid, var(--muted));margin-bottom:4px;font-weight:600;">What this plate contains: tap each one</div>';
       h += '<div style="display:flex;flex-wrap:wrap;gap:3px;">';
       FLAG_DEFS.filter(fd => !fd.mealLevel).forEach(fd => {
         const active = !!af[fd.key];
@@ -24239,8 +24262,8 @@ function renderAltMealsSection() {
   });
   h += '</div>';
   h += '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap;">';
-  h += ('<button onclick="addAltMeal(\'plain\')" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">+ Add Another Alternative</button>');
-  h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">Mark None Required</button>';
+  h += ('<button onclick="addAltMeal(\'plain\')" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">+ Add another plate</button>');
+  h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">No soft or plain plate needed</button>';
   h += '</div>';
   h += '<div id="door-alt-plate-soft"></div>';   // F8: the soft plate as a card of items
   h += '</div>';
@@ -25982,7 +26005,7 @@ function doorSlotBinding(state) {
     // ticked is said beside it (the recipe changed since the link, or someone unticked it here; the saved ticks cannot
     // tell which). Adding the ticks is a person pressing Add them; nothing is added or taken off by itself.
     const changed = typeof doorSlotRecipeChanged === 'function' ? doorSlotRecipeChanged(state, ids[0]) : [];
-    return {ok:true, label:'Linked to CODEX', changed: changed.length ? changed : null};
+    return {ok:true, label:'From the recipe book', changed: changed.length ? changed : null};
   }
   return names.length === 1
     ? {ok:false, label:'Linked by name — confirm recipe'}
@@ -26032,9 +26055,12 @@ function renderSlotCard(def, ns) {
   // A saved recipe label is not proof that its identity still resolves. Rendering
   // checks current catalogue identity without altering captured facts or shown words.
   const binding = doorSlotBinding(state);
-  const badgeText = binding ? binding.label : 'Unlinked (manual)';
-  const matchBadge = hasValue
-    ? '<span' + (binding && !binding.ok ? ' data-door-warn="binding"' : '') + ' style="font-size:10px;padding:1px 6px;background:' + (binding && binding.ok ? 'var(--ok-faint, #d1fae5)' : 'var(--amber-pale)') + ';color:' + (binding && binding.ok ? 'var(--ok-ink, #065f46)' : 'var(--warn-ink, #92400e)') + ';border-radius:8px;font-weight:600;margin-left:6px;">' + doorIcon(binding && binding.ok ? 'check' : 'warning') + ' ' + escapeHtml(badgeText) + '</span>' : '';
+  // Calmer meal panel, slice f: a typed dish is normal and carries no badge; a good link reads quietly in grey; only a
+  // link that needs a look is amber (amber is for something to do).
+  const matchBadge = !hasValue || !binding ? ''
+    : binding.ok
+      ? '<span class="slot-from-book" style="font-size:12px;color:var(--muted);font-weight:400;margin-left:8px;">' + escapeHtml(binding.label) + '</span>'
+      : '<span data-door-warn="binding" style="font-size:10px;padding:1px 6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);border-radius:8px;font-weight:600;margin-left:6px;">' + doorIcon('warning') + ' ' + escapeHtml(binding.label) + '</span>';
   const changedBtn = binding && binding.changed
     ? '<span class="door-codex-lists" data-door-warn="codex-lists" style="font-size:10px;padding:1px 6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);border-radius:8px;font-weight:600;margin-left:6px;text-transform:none;letter-spacing:0;">'
       + escapeHtml('CODEX lists ' + binding.changed.map(doorFlagLabel).join(', ') + ', not ticked here') + '</span>'
@@ -26050,7 +26076,7 @@ function renderSlotCard(def, ns) {
   // manual (unbound) + SM cards. The bound recipe check (state.recipeName) excludes both.
   const showAsHtml = (ns === 'slot' && hasValue && state.recipeName)
     ? `<div style="margin-top:6px;">
-        <label for="slot-showas-${_escAttr(def.id)}" style="font-size:10px;color:var(--muted);display:block;margin-bottom:2px;">Shown on menu as <span style="font-style:italic;">(saved recipe: “${escapeHtml(state.recipeName)}”; captured ingredient flags are kept)</span></label>
+        <label for="slot-showas-${_escAttr(def.id)}" style="font-size:10px;color:var(--muted);display:block;margin-bottom:2px;">Shown on menu as <span style="font-style:italic;">(recipe: “${escapeHtml(state.recipeName)}”; its allergens stay)</span></label>
         <input type="text" id="slot-showas-${_escAttr(def.id)}" value="${_escAttr(state.displayText || state.recipeName)}"
           oninput="${_escAttr('slotSetDisplayText(' + _jsArgLiteral(def.id) + ',this.value)')}"
           style="width:100%;padding:4px 8px;border:${heldTyped && heldTyped.kind === 'rename' ? '2px solid #d97706' : '1px dashed var(--border)'};border-radius:6px;font-size:12px;box-sizing:border-box;">
@@ -26202,7 +26228,7 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
   const doneBtn = answered
     ? '<button type="button" class="slot-flags-done" aria-expanded="true"' + aria('Done with') + ' onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="margin-left:6px;' + btnStyle + '">Done</button>' : '';
   return '<div class="slot-flags" style="margin-top:5px;">'
-    + '<div style="font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:4px;">Allergens — click to set</div>'
+    + '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Allergens: tap each one this dish contains</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:3px;align-items:center;">'+primaryPills+secondaryPills+doneBtn+'</div>'
     + '</div>';
 }
@@ -27114,13 +27140,13 @@ async function saveMenuEdit() {
     const ok = await doorAsk(_soft ? {
       title: 'No soft plate for ' + _soft + ' resident' + (_soft === 1 ? '' : 's') + '?',
       lines: [_soft + ' resident' + (_soft === 1 ? ' eats' : 's eat') + ' soft meals, and no soft or plain plate is named for this meal.',
-        'Add one, or save with \u201Cnone required\u201D if the regular meal is soft enough for them.'],
-      cancelLabel: 'Go back and add one', goLabel: 'Save with \u201Cnone required\u201D', cancelPrimary: true
+        'Add one, or save with \u201CNone needed\u201D if the regular meal is soft enough for them.'],
+      cancelLabel: 'Go back and add one', goLabel: 'Save with \u201CNone needed\u201D', cancelPrimary: true
     } : {
       title: 'No soft or plain alternative?',
       lines: ['No soft/plain alternative meals are specified.',
         'Confirm that no resident requires a soft or plain alternative for this meal — the standard meal already covers every dietary need.'],
-      cancelLabel: 'Go back and add one', goLabel: 'Save with “none required”'
+      cancelLabel: 'Go back and add one', goLabel: 'Save with “None needed”'
     });
     if (mcMenuEditKey !== editKey) return;
     if (editSession && _doorMenuDraftBaseline !== editSession) return;

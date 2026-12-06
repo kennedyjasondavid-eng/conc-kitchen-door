@@ -53,6 +53,32 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — the meal panel reads in sentence case at readable sizes; quiet recipe badges (calmer meal panel, slice f, `v31-standard.183`)
+Slice f of the calmer meal panel (slice a's entry below; proposal item G). On screen only: what is saved and what the
+plating sheets read are unchanged.
+- **Type** (one CSS block scoped to `#mc-menu-edit-panel`): no text in capitals; nothing under 13 px; every box and list a
+  cook types in or picks from 14 px. The rules read the inline sizes the panel is drawn with (9 to 12 px), so text drawn
+  later follows. A list or grid column may shrink below its longest option and a long button label wraps, so nothing
+  runs past the screen edge; buttons keep their 44 px touch size (S7).
+- **Badges:** a typed dish carries none (it said "Unlinked (manual)" in amber); a good link reads "From the recipe book"
+  in grey (`doorSlotBinding` `ok:true`, was "Linked to CODEX"); every link that needs a look keeps its amber, tagged
+  warning, and so do "label not checked" and "CODEX lists …, not ticked here".
+- **Words:** "Allergens: tap each one this dish contains"; "Shown on menu as (recipe: “X”; its allergens stay)"; the soft
+  and plain plates read "Required" / "None needed", "No soft or plain plate needed" (it clears plain plates too), "+ Add
+  another plate", "Add a plate instead", and their allergen button "+ What it contains" / "Contains (n)"; Save's soft
+  question answers "Save with “None needed”"; the amber "Meal Allergens & Flags" panel is a plain "The whole meal" box
+  saying to tick only the meal marks and anything no dish names.
+- **Gate:** browser `tests/browser/words_type_f.mjs` (25 at 2000, 820, 390 and 320 px, in CI), red on slice e's build: on
+  all 84 published meals with every card and allergen row open, no capitals, nothing under 13 px, boxes 14 px, nothing
+  past the screen edge, nothing changed on open; the badges; the soft words. Re-pinned with dated notes:
+  `recipe_changed_badge_gate`, browser `plate_warnings_b` (no amber panel title or "Unlinked (manual)" to allow; "Contains
+  (n)"), `editor_identity_picker` (the link words), `save_asks_b4` (the Save answer).
+- **Independent review (FIX FIRST), folded:** P1, the 14 px lists widened the meal so it scrolled sideways on every phone
+  (497 px at 390) and pushed the tablet preview off screen; fixed as above, and the gate now checks the edge at four widths
+  (red on the pre-fold build). P2: "No soft plate needed" also clears plain plates, so it names both; the gate checks the
+  label and CODEX warnings stay amber. P3: Save's soft question uses the new words; the "Shown on menu as" bracket keeps
+  that the recipe allergens stay.
+
 ## Recent (2026-12-06) — Other plates is one list; each alternative plate folds (calmer meal panel, slice e, `v31-standard.182`)
 Slice e of the calmer meal panel (slice a's entry below). On screen only: what is saved and what the plating sheets read
 are unchanged.
