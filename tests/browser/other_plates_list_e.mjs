@@ -7,6 +7,7 @@
 //     opening a meal changes nothing;
 //   2 Change items opens a card (its items and suggestions shown, focus on Done) and changes nothing; Done folds it
 //     (focus on Change items); a change made in the open card still counts; the meal opens again folded;
+//     words typed in an open card count before the box is left, and one click on Save saves them (review fold P2);
 //   3 a plate someone adds opens its card at once and changes nothing until an item changes;
 //   4 no uncaught browser errors.
 // Made-up changes only; no network, nothing sent.
@@ -90,6 +91,26 @@ try {
         return { dirty, stillOpen, reopenFolded: !!(again && again.classList.contains('door-alt-folded')), size: DOOR_ALT_CARD_OPEN.size };
       }, m);
       check(width + ' 2 a change in the open card counts and keeps it open; the meal opens again folded', changed.dirty && changed.stillOpen && changed.reopenFolded && changed.size === 0, changed);
+    }
+
+    // review fold P2: words typed in an open card count before the box is left; one real click on Save saves
+    if (m) {
+      await p.evaluate((m) => { _doorMenuDraftBaseline = null; if (mcMenuEditKey) closeMenuEdit(true); openMenuEdit(m.w, m.d, m.per); doorSetPlateCardOpen('other', true); doorAltCardToggle(m.k);
+        const it = ALT_PLATE_ITEMS[m.k].items.findIndex((x) => x && x.from); doorAltPlateAct(m.k, 'mode', it, 'swap'); }, m);
+      // commit that change first by saving it, so the typing below is the only change
+      await p.evaluate(async () => { await saveMenuEdit(); });
+      await p.waitForTimeout(300);
+      const box = p.locator('#door-alt-plate-' + m.k + ' .door-alt-words').first();
+      const has = await box.count();
+      if (has) {
+        await box.click(); await p.keyboard.type(' XYZ');
+        const typing = await p.evaluate(() => ({ dirty: doorMenuDraftIsDirty(), disabled: document.getElementById('mc-menu-save-btn').disabled }));
+        await p.click('#mc-menu-save-btn');
+        await p.waitForTimeout(400);
+        const after = await p.evaluate((m) => ({ dirty: doorMenuDraftIsDirty(), saved: JSON.stringify(((getMenuData()[m.w][m.d][m.per + '_slots'] || {}).alts || {})[m.k] || null).includes('XYZ') }), m);
+        check(width + ' 2 words typed in an open card make Save ready, and one click on Save saves them', typing.dirty && !typing.disabled && !after.dirty && after.saved, { typing, after });
+      } else check(width + ' 2 an open card has a words box to type in', false, m);
+      await p.evaluate(() => { _doorMenuDraftBaseline = null; if (mcMenuEditKey) closeMenuEdit(true); });
     }
 
     // 3 a plate someone adds opens its card at once, and changes nothing until an item changes

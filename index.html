@@ -27788,9 +27788,16 @@ function doorMenuDraftSignature() {
   const panel = document.getElementById('mc-menu-edit-panel');
   if (!panel) return '';
   // A8: the date picker and the event name box are not boxes of the meal; the event name counts only in date mode.
-  // Slice e: the controls of an alternative plate card are left out (they show only while it is open); its items are in
-  // altPlates below, so a change to them still counts.
-  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && !(e.closest && e.closest('.door-alt-plate'))).map(e => [   // S8: the add-plate picker is not part of the meal
+  // Slice e: the controls of an alternative plate card are left out while they hold what they were drawn with (they show
+  // only while it is open); its items are in altPlates below. A control edited and not yet committed (words typed, the
+  // box not left) still counts, so Save is ready and leaving the page asks (review fold P2).
+  const altUntouched = e => {
+    if (!(e.closest && e.closest('.door-alt-plate'))) return false;
+    if (e.type === 'checkbox' || e.type === 'radio') return e.checked === e.defaultChecked;
+    if (e.tagName === 'SELECT') return Array.from(e.options).every(o => o.selected === o.defaultSelected);
+    return e.value === e.defaultValue;
+  };
+  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
     e.id || e.getAttribute('data-slot-line') || e.getAttribute('data-slot-line-text') || e.name || '',
     e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value
   ]).filter(f => !(f[1] === '' && /_\d+$/.test(String(f[0])) && /extras_\d+$/.test(String(f[0]))));   // F1: an empty added item box is no change

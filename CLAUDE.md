@@ -66,10 +66,15 @@ are unchanged.
   someone adds (+ Add a plate for) opens its card at once.
 - **The draft signature leaves out the card controls** (`doorMenuDraftSignature`): they show only while a card is open, and
   the items are in `doorAltPlatesSig`, so opening a card is no change and changing an item still is.
-- **Gate:** browser `tests/browser/other_plates_list_e.mjs` (13 at 2000 and 390 px, in CI), red on slice d's build: on all
+- **Gate:** browser `tests/browser/other_plates_list_e.mjs` (15 at 2000 and 390 px, in CI), red on slice d's build: on all
   84 published meals the soft row is in the list and every card (410) opens folded with its warnings and contains line,
   nothing changed; Change items and Done (Enter), focus, a change counts, reset; a plate just added opens. Re-pinned with a
   dated note: browser `plate_warnings_b` (the soft row, inside the list, is read once).
+- **Independent review (SHIP WITH FIXES), folded:** P2, leaving the card controls out of the signature made Save stay grey
+  while words were typed in a card (and leaving the page did not ask), so the first click on Save was lost; a card control
+  that differs from how it was drawn counts again (gate check: type, then one real click on Save saves; red on the
+  pre-fold build). Noted, not changed: a folded card counts its suggestions (they show on Change items); Done pressed
+  while words are being typed commits them on the press, so it can take a second press.
 
 ## Recent (2026-12-06) — an answered dish folds its allergen buttons (calmer meal panel, slice d, `v31-standard.181`)
 Slice d of the calmer meal panel (slice a's entry below). A dish box whose allergens are answered shows one line,
