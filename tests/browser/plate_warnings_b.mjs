@@ -63,7 +63,10 @@ const compare = () => {
     const got = kinds(sec);
     if (JSON.stringify(want) !== JSON.stringify(got)) bad.push({ plate: key, want, got });
   });
-  const otherRoots = ['mc-kitchen-alts', 'mc-alt-meals'].map((id) => document.getElementById(id)).filter(Boolean);
+  // Re-pinned 2026-12-06 (calmer meal panel, slice e): the soft and plain panel (mc-alt-meals) now sits inside the list of
+  // other plates (mc-kitchen-alts), so a root held by another root is read once, through it.
+  const otherRoots = ['mc-kitchen-alts', 'mc-alt-meals'].map((id) => document.getElementById(id)).filter(Boolean)
+    .filter((r, i, all) => !all.some((o) => o !== r && o.contains(r)));
   const otherGot = otherRoots.flatMap((r) => kinds(r)).sort();
   const otherWant = res.other.map((w) => w.kind).sort();
   if (JSON.stringify(otherWant) !== JSON.stringify(otherGot)) bad.push({ plate: 'other', want: otherWant, got: otherGot });

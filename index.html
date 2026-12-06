@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.181';
+const DOOR_APP_VERSION = 'v31-standard.182';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2979,11 +2979,12 @@ function updateCODEXBadge() {
           <section class="door-plate-fold" data-plate-card="other" style="margin-top:10px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-alt, var(--cream));">
           <button type="button" class="door-plate-head" aria-expanded="false" aria-controls="door-plate-body-other" onclick="doorTogglePlateCard('other')"><span class="door-plate-chev" aria-hidden="true"></span><span class="door-plate-title">Other plates</span><span class="door-plate-sum" id="door-plate-sum-other"></span><span class="door-plate-badge" id="door-plate-badge-other"></span></button>
           <div class="door-plate-body" id="door-plate-body-other" hidden>
-          <div id="mc-alt-meals" style="margin-top:10px;"></div>
-          <!-- The kitchen's alternatives (2026-10-19, the plating review): the dish each plate gets. -->
-          <div id="mc-kitchen-alts" style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:8px;">
-            <div id="mc-kitchen-alts-title" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--forest-mid-text);margin-bottom:4px;">Alternatives the kitchen makes</div>
-            <div id="mc-kitchen-alts-help" style="font-size:11px;color:var(--muted);margin-bottom:8px;">The dish each plate gets. Leave a box empty when the kitchen makes no such plate: diabetics then eat the regular plate ("extra veg less starch"), No Dairy residents the vegan plate, and No Spicy residents the regular plate, noted "No Spicy".</div>
+          <!-- The kitchen's alternatives (2026-10-19, the plating review): the dish each plate gets. Calmer meal panel, slice e
+               (2026-12-06): the soft and plain plates are the first row of the same list. -->
+          <div id="mc-kitchen-alts" style="margin-top:10px;">
+            <div id="mc-kitchen-alts-title" style="font-size:13px;font-weight:700;color:var(--forest-mid-text);margin-bottom:2px;">Alternatives the kitchen makes</div>
+            <div id="mc-kitchen-alts-help" style="font-size:12px;color:var(--muted);margin-bottom:8px;">The dish each plate gets. Leave a box empty when the kitchen makes no such plate: diabetics then eat the regular plate ("extra veg less starch"), No Dairy residents the vegan plate, and No Spicy residents the regular plate, noted "No Spicy".</div>
+            <div id="mc-alt-meals" class="door-other-row" style="padding:8px 0 10px;border-bottom:1px solid var(--border);margin-bottom:10px;"></div>
             <div id="mc-kitchen-alt-fields" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:start;font-size:12px;"></div>
           </div>
           </div>
@@ -6307,6 +6308,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorAddListItem: true,   // F1 plate lists: + Add another item
   doorTogglePlateCard: true,   // calmer meal panel slice c: a plate card opens and closes
   slotExpandFlags: true,       // calmer meal panel slice d: an answered dish shows its allergen buttons on Change
+  doorAltCardToggle: true,     // calmer meal panel slice e: an alternative plate shows its items on Change items
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
 
@@ -17280,6 +17282,7 @@ function doorAddPlateRow(k) {
   const row = document.querySelector('.mc-kalt-row[data-kalt="' + k + '"]');
   if (!row) return;
   row.style.display = 'contents';
+  if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') { DOOR_ALT_CARD_OPEN.add(k); if (typeof doorRenderAltPlate === 'function') doorRenderAltPlate(k); }   // slice e: a plate just added opens its items
   if (typeof doorRenderAddPlate === "function") doorRenderAddPlate();
   const input = document.getElementById('mc-kalt-' + k);
   if (typeof doorOpenPlateCardFor === 'function') doorOpenPlateCardFor(input);
@@ -17643,10 +17646,32 @@ function doorRenderAltPlate(k) {
     .concat(keptBad.map(r => ({ kind: 'alt-family', level: 'todo', text: r.text + ' is kept on this plate.' })));
   const follow = P.edited && made && doorAltPlateText(P, MEAL_SLOT_STATE) !== doorAltEditorText(k)
     ? '<div class="door-alt-follow" style="font-size:11px;color:var(--muted);">Save writes: ' + escapeHtml(doorAltPlateText(P, MEAL_SLOT_STATE)) + ' (it follows the regular plate).</div>' : '';
-  el.innerHTML = '<section class="door-plate-card door-alt-plate" data-plate="alt-' + _escAttr(k) + '" style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface-alt, var(--cream));margin:4px 0 6px;">'
-    + '<div style="font-size:13px;font-weight:700;">' + escapeHtml(DOOR_ALT_PLATE_TITLE[k] || k) + '</div>'
-    + '<div style="font-size:11px;color:var(--muted);margin-bottom:4px;">The regular plate with changes: keep, swap or leave off each item, and add its own. Typed items only, never a CODEX recipe.</div>'
-    + famWarn + follow + rows + '<div><button type="button" class="btn btn-ghost btn-sm door-alt-add" onclick="doorAltPlateAct(' + K + ',\'add\',0)">+ Add an item</button></div>' + sug + contains + '</section>';
+  // Calmer meal panel, slice e (2026-12-06): the card folds to one line naming its changes, what the sheet prints, any
+  // item still to answer and its suggestions; Change items opens it. Every warning stays on the line.
+  const open = DOOR_ALT_CARD_OPEN.has(k);
+  const changes = P.items.filter(x => x && (!x.from || x.mode !== 'keep')).length;
+  const sugN = (sug.match(/class="door-alt-suggestion"/g) || []).length;
+  const toggle = '<button type="button" class="btn btn-ghost btn-sm door-alt-toggle" aria-expanded="' + open + '" aria-label="' + _escAttr((open ? 'Done with the items of the ' : 'Change the items of the ') + (DOOR_ALT_PLATE_TITLE[k] || k)) + '" onclick="' + _escJsAttrCall('doorAltCardToggle', [k]) + '">' + (open ? 'Done' : 'Change items') + '</button>';
+  const head = '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:13px;font-weight:700;">' + escapeHtml(DOOR_ALT_PLATE_TITLE[k] || k) + '</span>'
+    + (open ? '' : '<span class="door-alt-changes" style="font-size:12px;color:var(--muted);">' + escapeHtml(!made ? 'starts as the regular plate' : changes === 1 ? '1 change from the regular plate' : changes + ' changes from the regular plate') + (sugN ? escapeHtml(' · ' + (sugN === 1 ? '1 suggestion' : sugN + ' suggestions')) : '') + '</span>')
+    + '<span style="margin-left:auto;">' + toggle + '</span></div>';
+  el.innerHTML = '<section class="door-plate-card door-alt-plate' + (open ? '' : ' door-alt-folded') + '" data-plate="alt-' + _escAttr(k) + '" style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface-alt, var(--cream));margin:4px 0 6px;">'
+    + head
+    + (open
+      ? '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">The regular plate with changes: keep, swap or leave off each item, and add its own. Typed items only, never a CODEX recipe.</div>'
+        + famWarn + follow + rows + '<div><button type="button" class="btn btn-ghost btn-sm door-alt-add" onclick="doorAltPlateAct(' + K + ',\'add\',0)">+ Add an item</button></div>' + sug + contains
+      : famWarn + follow + contains)
+    + '</section>';
+}
+// Slice e: which alternative plate cards are open while this meal is open (reset by initSlotState, kept after Save).
+const DOOR_ALT_CARD_OPEN = new Set();
+function doorAltCardToggle(k) {
+  const opening = !DOOR_ALT_CARD_OPEN.has(k);
+  if (opening) DOOR_ALT_CARD_OPEN.add(k); else DOOR_ALT_CARD_OPEN.delete(k);
+  doorRenderAltPlate(k);
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+  const b = typeof document !== 'undefined' ? document.querySelector('#door-alt-plate-' + k + ' .door-alt-toggle') : null;
+  if (b && b.focus) b.focus();
 }
 
 function computeSections(mealFlags, registry) {
@@ -24071,6 +24096,7 @@ function initSlotState() {
   if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) {
     DOOR_PLATE_OPEN = {};
     if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.clear();   // slice d: each meal opens with answered dishes folded
+    if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.clear();     // slice e: and each alternative plate folded
   }
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
   ALT_MEALS = [{text:'', type:'plain', flags:{}}];
@@ -24157,10 +24183,11 @@ function renderAltMealsSection() {
   const el = document.getElementById(containerId);
   if (!el) return;
   const hasAny = ALT_MEALS.some(a => a.text);
-  let h = '<div class="amber-panel" style="padding:12px;background:var(--warn-faint, #fefce8);border:1px solid #fde68a;border-radius:8px;">';
+  // Calmer meal panel, slice e: one row of the list of other plates, in the same look as the rows under it.
+  let h = '<div class="door-soft-row">';
   h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">';
-  h += '<div class="amber-panel-title" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--warn-ink, #92400e);">';
-  h += (doorIcon('warning') + (doorAltOptionsEnabled() ? ' Plain / Soft Alternatives</div>' : ' Alternative Meals</div>'));
+  h += '<div class="door-soft-row-title" style="font-size:13px;font-weight:600;color:var(--ink);">';
+  h += (doorAltOptionsEnabled() ? 'Soft and plain plates</div>' : 'Soft and plain alternatives</div>');
   DOOR_ALT_REQUIRED = !hasAny && !ALT_MEALS_NONE;   // slice b review fold: for the warning collector
   if (!hasAny && !ALT_MEALS_NONE) h += '<span data-door-warn="alt-required" style="font-size:10px;font-weight:600;color:var(--danger-ink, #b91c1c);background:var(--danger-faint, #fee2e2);padding:1px 6px;border-radius:4px;">REQUIRED</span>';
   if (ALT_MEALS_NONE) h += '<span style="font-size:10px;font-weight:600;color:var(--ok-ink, #166534);background:var(--ok-faint, #dcfce7);padding:1px 6px;border-radius:4px;">NONE REQUIRED</span>';
@@ -27761,7 +27788,9 @@ function doorMenuDraftSignature() {
   const panel = document.getElementById('mc-menu-edit-panel');
   if (!panel) return '';
   // A8: the date picker and the event name box are not boxes of the meal; the event name counts only in date mode.
-  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name').map(e => [   // S8: the add-plate picker is not part of the meal
+  // Slice e: the controls of an alternative plate card are left out (they show only while it is open); its items are in
+  // altPlates below, so a change to them still counts.
+  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && !(e.closest && e.closest('.door-alt-plate'))).map(e => [   // S8: the add-plate picker is not part of the meal
     e.id || e.getAttribute('data-slot-line') || e.getAttribute('data-slot-line-text') || e.name || '',
     e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value
   ]).filter(f => !(f[1] === '' && /_\d+$/.test(String(f[0])) && /extras_\d+$/.test(String(f[0]))));   // F1: an empty added item box is no change
