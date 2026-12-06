@@ -29106,7 +29106,7 @@ function doorSplitPlan(id) {
       taken.add(to);
       // review P1-2: the vegan and halal plates keep what they had: this part reaches one only when its line names it
       // Review fold P1: the split choice is kept as chosen (never in DOOR_LINE_AUTO), so retyping the part keeps it off the
-      // plates it was not on; P3-1: the vegan and halal word rules of an added side (#314) still apply to the part.
+      // plates it was not on; P3-1: the vegan and halal word rules of an added side (the vegan and halal line defaults) still apply to the part.
       const lines = {};
       const why = typeof doorSharedSideReasons === 'function' ? (doorSharedSideReasons({ manual: part }, null) || {}) : {};
       [['vegan', '_veg'], ['halal', '_halal']].forEach(([line, f]) => {
