@@ -53,6 +53,29 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — Other plates is one list; each alternative plate folds (calmer meal panel, slice e, `v31-standard.182`)
+Slice e of the calmer meal panel (slice a's entry below). On screen only: what is saved and what the plating sheets read
+are unchanged.
+- **One list.** The soft and plain panel (`#mc-alt-meals`, "Soft and plain plates") is the first row of the list of other
+  plates (`#mc-kitchen-alts`), in the same look as the rows under it. It is no longer an amber panel: amber is for a thing
+  to do, and its REQUIRED badge keeps the warning.
+- **Each alternative plate card folds** (`doorRenderAltPlate`; `DOOR_ALT_CARD_OPEN`, reset by `initSlotState`, kept after
+  Save). A folded card is one line: its name, how many changes it makes to the regular plate, how many suggestions,
+  **Change items** (`doorAltCardToggle`, allowlisted; the cursor moves to Done and back). The line keeps every warning
+  (an item not answered, a kept item holding the plate family), what the sheet prints, and the "Save writes" note. A plate
+  someone adds (+ Add a plate for) opens its card at once.
+- **The draft signature leaves out the card controls** (`doorMenuDraftSignature`): they show only while a card is open, and
+  the items are in `doorAltPlatesSig`, so opening a card is no change and changing an item still is.
+- **Gate:** browser `tests/browser/other_plates_list_e.mjs` (15 at 2000 and 390 px, in CI), red on slice d's build: on all
+  84 published meals the soft row is in the list and every card (410) opens folded with its warnings and contains line,
+  nothing changed; Change items and Done (Enter), focus, a change counts, reset; a plate just added opens. Re-pinned with a
+  dated note: browser `plate_warnings_b` (the soft row, inside the list, is read once).
+- **Independent review (SHIP WITH FIXES), folded:** P2, leaving the card controls out of the signature made Save stay grey
+  while words were typed in a card (and leaving the page did not ask), so the first click on Save was lost; a card control
+  that differs from how it was drawn counts again (gate check: type, then one real click on Save saves; red on the
+  pre-fold build). Noted, not changed: a folded card counts its suggestions (they show on Change items); Done pressed
+  while words are being typed commits them on the press, so it can take a second press.
+
 ## Recent (2026-12-06) — an answered dish folds its allergen buttons (calmer meal panel, slice d, `v31-standard.181`)
 Slice d of the calmer meal panel (slice a's entry below). A dish box whose allergens are answered shows one line,
 "Contains: Gluten, Dairy" (or "Nothing to declare" for a typed dish, "No allergens ticked" for a recipe), with **Change**
