@@ -41,6 +41,7 @@ async function boot(width, data) {
   await p.addInitScript((m) => { localStorage.removeItem('concMenuShowEveryBox'); localStorage.setItem('concUploadedMenu', JSON.stringify(m)); localStorage.setItem('concMenuBase', '{}'); localStorage.setItem('concAltFlagSweepV1', 'done'); window.Chart = function () { return { destroy() {}, update() {} }; }; }, data || menu);
   await p.goto(pathToFileURL(source).href);
   await p.waitForFunction(() => typeof openMenuEdit === 'function');
+  await p.waitForFunction(() => typeof DOOR_RECIPE_DATA !== 'undefined' && Array.isArray(DOOR_RECIPE_DATA) && DOOR_RECIPE_DATA.length > 0);   // review note: the known dishes read the recipe list
   await p.evaluate(() => showScreen('menu-config'));
   await p.waitForTimeout(400);
   return p;
@@ -156,6 +157,28 @@ try {
     return { offer: true, note, carried: carried.list, r, asked: window._asked, pork: f.hasPork, processed: f.hasProcessedMeat, slots: getMenuData()['1'].MONDAY.dinner_slots };
   }, ANSWER.toString());
   check('4 review P1-1: a split main whose first part names no meat: Save asks nothing about the old dish, and Pork and Processed Meat stay', gen.offer && gen.r === true && gen.pork === true && gen.processed === true && !(gen.asked || []).some((x) => /warnings/i.test(x)), gen);
+  // Review fold (P1, P2): retyping the moved part keeps it off the plates it was not on; a label not checked follows
+  // every part.
+  const fold = await p.evaluate(() => {
+    _doorMenuDraftBaseline = null; closeMenuEdit(true);
+    openMenuEdit(1, 'MONDAY', 'dinner');
+    const before = getMenuData()['1'].MONDAY.dinner_slots;   // as saved by check 4
+    // start again from the glued box, label not checked
+    slotSaveManual('xtra', ''); slotClear('xtra');
+    MEAL_SLOT_STATE.main = { manual: 'Fried Rice & Pork Belly', flags: { hasSoy: true }, labelUnchecked: true };
+    _doorSplitOfferMemo = {};
+    renderSlots(); updateSlotSummary();
+    const offered = !!document.querySelector('[data-slot="main"] .slot-split-go');
+    if (offered) doorSplitBox('main');
+    const label = !!(MEAL_SLOT_STATE.xtra && MEAL_SLOT_STATE.xtra.labelUnchecked) && !!MEAL_SLOT_STATE.main.labelUnchecked;
+    slotAutoSave('xtra', 'Lechon Kawali');
+    const x = MEAL_SLOT_STATE.xtra || {};
+    const veg = doorLinePieces(MEAL_SLOT_STATE, 'vegan').map(_slotText), hal = doorLinePieces(MEAL_SLOT_STATE, 'halal').map(_slotText);
+    return { saved: !!before, offered, label, lines: x.lines, veg, hal };
+  });
+  check('4b review fold: after a split, retyping the moved part keeps it off the vegan and halal plates; a label not checked follows every part',
+    fold.offered && fold.label && fold.lines && fold.lines.vegan && fold.lines.vegan.mode === 'none' && fold.lines.halal && fold.lines.halal.mode === 'none'
+    && fold.veg.indexOf('Lechon Kawali') < 0 && fold.hal.indexOf('Lechon Kawali') < 0, fold);
   check('5 the moved part asks what it contains and names the box it came from', /What does “Pork Belly” contain\? It was part of “Fried Rice & Pork Belly”/.test(gen.note || ''), gen.note);
   await p.close();
 } finally {

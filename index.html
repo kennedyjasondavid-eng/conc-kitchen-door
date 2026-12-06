@@ -29040,7 +29040,9 @@ const DOOR_SPLIT_KIND = {
 var DOOR_SPLIT_KEPT = new Set();   // Keep as one, while this meal is open
 let _doorSplitCache = null;
 function doorSplitKnownWholes() {
-  const key = String(mcMenuEditKey || '') + '|' + ((typeof DOOR_RECIPE_DATA !== 'undefined' && DOOR_RECIPE_DATA) ? DOOR_RECIPE_DATA.length : 0);
+  const _recs = (typeof DOOR_RECIPE_DATA !== 'undefined' && DOOR_RECIPE_DATA) || [];
+  const _wk = ((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[String(mcMenuEditKey || '').split('-')[0]] || {};
+  const key = String(mcMenuEditKey || '') + '|' + _recs.length + '|' + _recs.map(r => (r && r.recipeName) || '').join('|').length + '|' + JSON.stringify(_wk).length;   // review fold P3-3
   if (_doorSplitCache && _doorSplitCache.key === key) return _doorSplitCache.set;
   const set = new Set();
   const wk = t => doorRexTokens(t).slice().sort().join(' ');
@@ -29103,14 +29105,18 @@ function doorSplitPlan(id) {
       if (!to) return null;   // no box for this part: no offer (split by hand)
       taken.add(to);
       // review P1-2: the vegan and halal plates keep what they had: this part reaches one only when its line names it
-      const lines = {}, auto = [];
+      // Review fold P1: the split choice is kept as chosen (never in DOOR_LINE_AUTO), so retyping the part keeps it off the
+      // plates it was not on; P3-1: the vegan and halal word rules of an added side (#314) still apply to the part.
+      const lines = {};
+      const why = typeof doorSharedSideReasons === 'function' ? (doorSharedSideReasons({ manual: part }, null) || {}) : {};
       [['vegan', '_veg'], ['halal', '_halal']].forEach(([line, f]) => {
-        if (!doorNameHoldsWhole(day[per + f] || '', part)) { lines[line] = { mode: 'none' }; auto.push(to + '-' + line); }
+        if (why[line] || !doorNameHoldsWhole(day[per + f] || '', part)) lines[line] = { mode: 'none' };
       });
-      moves.push({ text: part, to, lines, auto });
+      moves.push({ text: part, to, lines });
     } else {
       // review P2-3: a part the vegan plate already gets through a shared side is not served twice
-      const shared = (DOOR_LINE_SIDE_IDS || []).some(b => { const x = MEAL_SLOT_STATE[b]; return x && doorSplitNorm(_slotText(x)) === doorSplitNorm(part) && !(x.lines && x.lines.vegan && x.lines.vegan.mode === 'none'); });
+      const _vm = doorLineWordMap('veg');   // review fold P3-2: what the vegan line gets from each shared side, a swap included
+      const shared = ['starch', 'vegside', 'xtra'].some(b => doorSplitNorm(_vm[b]) === doorSplitNorm(part));
       if (shared) { moves.push({ text: part, drop: true }); continue; }
       const keys = doorIdsFor(MEAL_SLOT_STATE, ['vegextras']);
       let to = keys.find(x => !String(_slotText(MEAL_SLOT_STATE[x]) || '').trim() && !taken.has(x));
@@ -29137,9 +29143,9 @@ function doorSplitApply(plan) {
   plan.moves.forEach(m => {
     if (m.drop) return;
     const part = { manual: m.text, _splitFrom: plan.id, _splitWhole: whole, _splitTicks: ticks };
-    if (m.lines && Object.keys(m.lines).length) part.lines = m.lines;
+    if (st.labelUnchecked) part.labelUnchecked = true;   // review fold P2: any part may be the one whose label is unread
+    if (m.lines && Object.keys(m.lines).length) part.lines = JSON.parse(JSON.stringify(m.lines));
     MEAL_SLOT_STATE[m.to] = part;
-    (m.auto || []).forEach(a => DOOR_LINE_AUTO.add(a));
     involved.push(m.to);
   });
   // The word baseline moves with the parts (the dishes are the same; the dry run checks the words still read so).
@@ -29162,7 +29168,8 @@ function doorSplitTry(id) {
   const t = v => (v == null ? '' : String(v).trim());
   const fields = () => [doorEditedMealName(), doorEditedVegLine(), doorEditedHalalLine(), doorEditedSides(), doorEditedMainItem(), doorEditedMainAlt()].map(t);
   const stored = ['', '_veg', '_halal', '_sides', '_mainItem', '_mainAlt'].map(f => t(day[per + f]));
-  const keepState = JSON.stringify(MEAL_SLOT_STATE);
+  const touched = [plan.id].concat(plan.moves.filter(m => !m.drop).map(m => m.to));   // review fold P3-5
+  const keepState = touched.map(x => [x, Object.prototype.hasOwnProperty.call(MEAL_SLOT_STATE, x), MEAL_SLOT_STATE[x]]);
   const keepWords = (typeof _doorWordsAtOpen !== 'undefined' && _doorWordsAtOpen) ? JSON.stringify(_doorWordsAtOpen) : null;
   const keepAuto = new Set(DOOR_LINE_AUTO);
   let ok = false;
@@ -29173,7 +29180,7 @@ function doorSplitTry(id) {
     ok = after.every((v, i) => v === before[i] || v === stored[i]);
   } catch (e) { ok = false; }
   finally {
-    { const back = JSON.parse(keepState); Object.keys(MEAL_SLOT_STATE).forEach(x => { delete MEAL_SLOT_STATE[x]; }); Object.assign(MEAL_SLOT_STATE, back); }   // in place: the same object
+    keepState.forEach(([x, had, obj]) => { if (had) MEAL_SLOT_STATE[x] = obj; else delete MEAL_SLOT_STATE[x]; });   // the same objects back
     if (keepWords) _doorWordsAtOpen = JSON.parse(keepWords);
     DOOR_LINE_AUTO.clear(); keepAuto.forEach(x => DOOR_LINE_AUTO.add(x));
   }
