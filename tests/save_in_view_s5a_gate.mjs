@@ -22,11 +22,13 @@ function fnBlock(name) {
   return html.slice(start + 1, i);
 }
 
+// Re-pinned 2026-12-06 (rise to meet slice k): Save keeps the cursor in a dish box on press, so a box that grows as
+// it loses focus can never move Save from under the click; Save commits the box words itself (_commitLiveSlotInputs).
 test('S5a-1 one footer, pinned, with Save and Put back the original; Close stays by the title', () => {
   assert.match(html, /<div id="mc-menu-edit-footer" style="position:sticky;bottom:0;/);
   assert.match(html, /#mc-menu-edit-footer \{ position: fixed !important;/, 'fixed on a phone, where sticky does not stick');
   const footer = html.slice(html.indexOf('<div id="mc-menu-edit-footer"'), html.indexOf('</style>', html.indexOf('<div id="mc-menu-edit-footer"')));
-  assert.match(footer, /id="mc-menu-save-btn" onclick="saveMenuEdit\(\)">Save</);
+  assert.match(footer, /id="mc-menu-save-btn" onmousedown="event\.preventDefault\(\)" onclick="saveMenuEdit\(\)">Save</);
   // Re-pinned 2026-11-29 (B3): the footer offers Undo the last save; the first-version restore is under the more menu.
   assert.match(footer, /id="mc-menu-undo-save-btn"[^>]*>Undo the last save</);
   assert.match(footer, /id="mc-menu-more"[\s\S]*?id="mc-menu-revert-btn"[^>]*>Put back the first version</);

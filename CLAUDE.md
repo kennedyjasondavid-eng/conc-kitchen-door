@@ -69,6 +69,10 @@ Slice k of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). O
   hand now stays closed (`DOOR_WHEN_SHUT`, `DOOR_WHOLE_MEAL_SHUT`, `doorWhenIsOpen`, `doorWholeMealIsOpen`) and the switch
   opens both again; a press inside the When row keeps the cursor there after its redraw; the toggle names its body
   (`aria-controls`, `#mc-when-body`), and the open row no longer repeats "This change is for" or the refusal.
+- **Found by the full run:** with the grid folded the meal is shorter, so at 1280 px its end (and Save) sat on screen,
+  not pinned; typing in a dish box then pressing Save grew the box as it lost focus (35 px) and the click landed beside
+  Save. Save now keeps the cursor in the box on press (`onmousedown` preventDefault) and commits the box words itself
+  (`_commitLiveSlotInputs`, as before). Re-pinned with a dated note: `save_in_view_s5a_gate` S5a-1.
 
 ## Recent (2026-12-06) — a settled dish is one line with Change (rise to meet, slice j, `v31-standard.187`)
 Slice j of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). On screen only.

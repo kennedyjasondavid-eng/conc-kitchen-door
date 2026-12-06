@@ -3040,7 +3040,7 @@ function updateCODEXBadge() {
           </div>
         </details>
         <button class="btn btn-ghost btn-sm" id="mc-check-btn" onclick="doorShowCheck()" aria-controls="mc-check">Check plates</button>
-        <button class="btn btn-primary btn-sm" id="mc-menu-save-btn" onclick="saveMenuEdit()">Save</button>
+        <button class="btn btn-primary btn-sm" id="mc-menu-save-btn" onmousedown="event.preventDefault()" onclick="saveMenuEdit()">Save</button>
       </div>
       <style>
         /* S5a: on a phone the page scrolls inside the layout, where a sticky footer does not stick; it is fixed to the
