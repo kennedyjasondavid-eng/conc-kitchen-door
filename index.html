@@ -27387,6 +27387,11 @@ function doorSlotHeldQuestion(id, h) {
 async function saveMenuEdit() {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   if (!mcMenuEditKey) return;
+  // Slice k (found by CI): Save keeps the cursor in place on press, so a box still holding the cursor is left first: its
+  // own change handlers commit what was typed (a dish box, an alternative plate item), before anything is read.
+  { const _ae = typeof document !== 'undefined' ? document.activeElement : null;
+    const _pn = typeof document !== 'undefined' ? document.getElementById('mc-menu-edit-panel') : null;
+    if (_ae && _pn && _pn.contains(_ae) && _ae.id !== 'mc-menu-save-btn' && typeof _ae.blur === 'function') _ae.blur(); }
   // F1a: a list that reached this meal while it was open (a sync) is not saved over.
   { const _k = mcMenuEditKey.split('-'); const _d = ((getMenuData() || {})[String(_k[0])] || {})[_k[1]];
     if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[_d, _k[2]]], 'Edit Menu save')) return false; }
