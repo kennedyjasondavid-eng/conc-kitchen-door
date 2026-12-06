@@ -98,8 +98,8 @@ Plan-wide rules added:
 | h | Show every box | merged, #341 |
 | i | Empty boxes absent, "+ Side" adds them | merged, #342 |
 | j | A dish is one line with Change | merged, #343 |
-| k | When and the whole meal as one line each | PR open, #344 (`v31-standard.188`, gate `when_meal_k`) |
-| l | Split a box holding several dishes | built (`v31-standard.189`, gate `split_box_l`); spec food-safety review folded below |
+| k | When and the whole meal as one line each | merged, #344 (`v31-standard.188`, gate `when_meal_k`) |
+| l | Split a box holding several dishes | merged, #345 (`v31-standard.189`, gate `split_box_l`); spec food-safety review folded below. The line is complete. |
 
 ## Slice l, rewritten (2026-12-06, before it is built)
 **What the census found.** On the 84 published meals, 66 boxes read like several dishes (`doorRunOnSlots`): 56 are
