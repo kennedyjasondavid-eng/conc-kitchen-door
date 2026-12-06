@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.179';
+const DOOR_APP_VERSION = 'v31-standard.180';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2975,6 +2975,10 @@ function updateCODEXBadge() {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
         <div>
           <div id="mc-slot-panel" style="display:flex;flex-direction:column;gap:10px;"></div>
+          <!-- Calmer meal panel, slice c (2026-12-06): Other plates is a card that opens and closes, like the plate cards. -->
+          <section class="door-plate-fold" data-plate-card="other" style="margin-top:10px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-alt, var(--cream));">
+          <button type="button" class="door-plate-head" aria-expanded="false" aria-controls="door-plate-body-other" onclick="doorTogglePlateCard('other')"><span class="door-plate-chev" aria-hidden="true"></span><span class="door-plate-title">Other plates</span><span class="door-plate-sum" id="door-plate-sum-other"></span><span class="door-plate-badge" id="door-plate-badge-other"></span></button>
+          <div class="door-plate-body" id="door-plate-body-other" hidden>
           <div id="mc-alt-meals" style="margin-top:10px;"></div>
           <!-- The kitchen's alternatives (2026-10-19, the plating review): the dish each plate gets. -->
           <div id="mc-kitchen-alts" style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:8px;">
@@ -2982,6 +2986,8 @@ function updateCODEXBadge() {
             <div id="mc-kitchen-alts-help" style="font-size:11px;color:var(--muted);margin-bottom:8px;">The dish each plate gets. Leave a box empty when the kitchen makes no such plate: diabetics then eat the regular plate ("extra veg less starch"), No Dairy residents the vegan plate, and No Spicy residents the regular plate, noted "No Spicy".</div>
             <div id="mc-kitchen-alt-fields" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:start;font-size:12px;"></div>
           </div>
+          </div>
+          </section>
           <div class="amber-panel" style="margin-top:14px;padding:12px;background:var(--warn-faint, #fefce8);border:1px solid #fde68a;border-radius:8px;">
             <div class="amber-panel-title" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--warn-ink, #92400e);margin-bottom:4px;">Meal Allergens &amp; Flags</div>
             <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Recipe-matched items auto-set flags. Check any additional allergens present in this meal.</div>
@@ -3031,6 +3037,21 @@ function updateCODEXBadge() {
         /* On a phone the head leaves 62 px on its left for #mobile-menu-btn (left 11 px, up to 44 px wide): change both together. */
         @media (max-width: 768px) { #mc-menu-edit-panel { --mc-head-top: -16px; } #mc-menu-edit-head { margin: -16px -16px 8px; padding: 10px 16px 10px 62px; border-radius: 0; } }
         @media (min-width: 1500px) { #mc-menu-edit-panel.mc-open { --mc-head-top: -20px; } #mc-menu-edit-panel.mc-open #mc-menu-edit-head { border-radius: 0; } }
+        /* Calmer meal panel, slice c (2026-12-06): a plate card opens and closes on its head; a closed card says how many
+           things in it need a look (doorRefreshPlateCards). */
+        .door-plate-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; width: 100%; min-height: 32px;
+          padding: 2px 0; margin: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+        .door-plate-head .door-plate-title { font-size: 14px; font-weight: 700; }
+        .door-plate-chev::before { content: "\25B8"; display: inline-block; width: 12px; color: var(--muted); }
+        .door-plate-head[aria-expanded="true"] .door-plate-chev::before { content: "\25BE"; }
+        .door-plate-sum { font-size: 12px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+        .door-plate-badge { font-size: 12px; font-weight: 600; margin-left: auto; }
+        .door-plate-badge:empty { display: none; }
+        .door-plate-badge-danger { color: var(--danger-ink, #b91c1c); }
+        .door-plate-badge-todo { color: var(--warn-ink, #92400e); }
+        .door-plate-badge-offer { color: var(--muted); font-weight: 400; }
+        .door-plate-body[hidden] { display: none !important; }
+        @media (hover: none), (pointer: coarse) { .door-plate-head { min-height: 44px; } }
       </style>
     </div>
 
@@ -6284,6 +6305,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   slotDropHeld: true,   // S1 review fold: put a refused box back
   slotSaveManual: true,
   doorAddListItem: true,   // F1 plate lists: + Add another item
+  doorTogglePlateCard: true,   // calmer meal panel slice c: a plate card opens and closes
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
 
@@ -17141,7 +17163,7 @@ function doorCheckNewPlainChoices(flags) {
   if (el) {
     el.textContent = issues.length ? 'Not saved — review the new alternative: '+issues.join('; ')+'. Choose a compatible plate or review the resident instructions.' : '';
     el.style.display = issues.length ? 'block' : 'none';
-    if (issues.length) { el.focus(); el.scrollIntoView({block:'nearest'}); }
+    if (issues.length) { if (typeof doorOpenPlateCardFor === 'function') doorOpenPlateCardFor(el); el.focus(); el.scrollIntoView({block:'nearest'}); }
   }
   if (issues.length && !el) showToast('Not saved — '+issues.join('; '));
   return !issues.length;
@@ -17259,6 +17281,7 @@ function doorAddPlateRow(k) {
   row.style.display = 'contents';
   if (typeof doorRenderAddPlate === "function") doorRenderAddPlate();
   const input = document.getElementById('mc-kalt-' + k);
+  if (typeof doorOpenPlateCardFor === 'function') doorOpenPlateCardFor(input);
   if (input && input.focus) input.focus();
 }
 // The editor's preview opens the plates the sheet will (2026-10-19): the kitchen's alternatives and "none needed".
@@ -24036,6 +24059,7 @@ function initSlotState() {
   SLOT_OFFERED = {}; SLOT_HELD = {};
   if (typeof DOOR_SERVED_WITH_ASKS !== 'undefined') { DOOR_SERVED_WITH_ASKS = {}; DOOR_SERVED_WITH_NOTES = {}; }   // F6: a suggestion lasts while this meal is open
   DOOR_ALT_FEEDBACK_WARN = {}; DOOR_ALT_CARD_WARN = {}; DOOR_SUMMARY_WARN = []; DOOR_ALT_REQUIRED = false; DOOR_LAST_ALT_FLAGS = null;   // slice b: drawn again for this meal
+  DOOR_PLATE_OPEN = {};   // slice c: each meal opens with the regular plate open and the others closed
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
   ALT_MEALS = [{text:'', type:'plain', flags:{}}];
   ALT_MEALS_NONE = false;
@@ -24416,6 +24440,7 @@ function renderSlots() {
   };
   // S4b (Edit Menu redesign): the boxes are grouped into the plates they make. Same boxes, same ids, same saved meal.
   const _plates = typeof DOOR_PLATE_CARDS !== 'undefined' ? DOOR_PLATE_CARDS : null;
+  const _pw = typeof doorPlateWarnings === 'function' ? doorPlateWarnings() : null;
   container.innerHTML = (!_plates ? MEAL_SLOT_DEFS.map(card).join('') : _plates.map(pc => {
     // F1: a list box shows each item (each with its own clear), then + Add another item once the last one holds a dish.
     const defs = (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, pc.ids) : pc.ids).map(id => (typeof doorSlotDef === 'function' ? doorSlotDef(id) : MEAL_SLOT_DEFS.find(d => d.id === id))).filter(Boolean);
@@ -24426,14 +24451,18 @@ function renderSlots() {
       if (keys[keys.length - 1] !== def.id || !_slotText(MEAL_SLOT_STATE[def.id])) return '';
       return '<div><button type="button" class="btn btn-ghost btn-sm door-add-item" data-box="' + _escAttr(base) + '" onclick="' + _escJsAttrCall('doorAddListItem', [base]) + '">+ Add another item</button></div>';
     };
-    return '<section class="door-plate-card" data-plate="' + pc.key + '" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-alt, var(--cream));">'
-      + '<div style="font-size:14px;font-weight:700;margin-bottom:2px;">' + escapeHtml(pc.title) + '</div>'
-      + '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">' + escapeHtml(pc.note) + '</div>'
-      + '<div style="display:flex;flex-direction:column;gap:8px;">' + defs.map(d => card(d) + addAfter(d)).join('') + '</div></section>';
+    // Slice c (2026-12-06): the card opens and closes on its head; its boxes stay drawn (and counted) while it is closed.
+    const open = typeof doorPlateCardIsOpen === 'function' ? doorPlateCardIsOpen(pc.key, _pw) : true;
+    return '<section class="door-plate-card" data-plate="' + pc.key + '" data-plate-card="' + pc.key + '" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-alt, var(--cream));">'
+      + '<button type="button" class="door-plate-head" aria-expanded="' + open + '" aria-controls="door-plate-body-' + pc.key + '" onclick="' + _escJsAttrCall('doorTogglePlateCard', [pc.key]) + '"><span class="door-plate-chev" aria-hidden="true"></span><span class="door-plate-title">' + escapeHtml(pc.title) + '</span><span class="door-plate-sum" id="door-plate-sum-' + pc.key + '"></span><span class="door-plate-badge" id="door-plate-badge-' + pc.key + '"></span></button>'
+      + '<div class="door-plate-body" id="door-plate-body-' + pc.key + '"' + (open ? '' : ' hidden') + '>'
+      + '<div style="font-size:11px;color:var(--muted);margin:2px 0 8px;">' + escapeHtml(pc.note) + '</div>'
+      + '<div style="display:flex;flex-direction:column;gap:8px;">' + defs.map(d => card(d) + addAfter(d)).join('') + '</div></div></section>';
   }).join('')) + (isHubLoaded() ? ['vegan', 'halal'].map(line => '<datalist id="door-recipe-names-' + line + '">'
     + DOOR_RECIPE_DATA.filter(r => typeof doorLineRefusal !== 'function' || !doorLineRefusal(line, r)).map(r => '<option value="' + _escAttr(r.recipeName) + '">').join('') + '</datalist>').join('') : '');
   } finally { _slotRenderDepth--; }
   renderAltMealsSection();
+  if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();
 }
 let _noPorkAltVisible = false;
 // S4b: the plates the boxes make, and each box in kitchen words. The saved meal and every box id are unchanged.
@@ -25363,6 +25392,7 @@ function updateSlotSummary() {
     }
   }
   if (typeof doorAltPlatesRefresh === 'function') doorAltPlatesRefresh();   // F8: a plate box changed outside its card
+  if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();   // slice c: the closed cards say what they hold
 }
 
 document.addEventListener('click', function(e) {
@@ -25510,6 +25540,7 @@ function doorPlateItemOnAdd(id, next, prev, via) {
   DOOR_PLATE_ITEM_ASK = DOOR_PLATE_ITEM_ASKS[id];
   if (typeof setTimeout === 'function' && typeof document !== 'undefined') setTimeout(() => {
     const b = document.querySelector('[data-plate-ask="' + id + '"] .plate-item-keep') || document.querySelector('.plate-item-keep');
+    if (b && typeof doorOpenPlateCardFor === 'function') doorOpenPlateCardFor(b);
     if (b && b.focus) b.focus();
   }, 0);
 }
@@ -25699,6 +25730,7 @@ function doorOpenLineChoice(id) {
   DOOR_LINES_FOLD_OPEN.add(id);
   renderSlots();
   const sel = document.querySelector('[data-slot-line="' + id + '-vegan"]');
+  if (sel && typeof doorOpenPlateCardFor === 'function') doorOpenPlateCardFor(sel);
   if (sel && sel.focus) sel.focus();
 }
 function slotLineMode(id, line, mode) {
@@ -25802,12 +25834,90 @@ function doorPlateWarnings() {
   if (sum && shown(sum)) DOOR_SUMMARY_WARN.forEach(w => res[w.plate].push(Object.assign({ where: 'summary' }, w)));
   return res;
 }
+// Calmer meal panel, slice c (2026-12-06; Jason: "Follow leans on all four"): each plate card (Regular, Vegan, Halal,
+// Other plates) opens and closes on its head. A meal opens with the regular plate open and the others closed, except a
+// card holding a red warning, which opens until someone closes it. What a person chose is kept while the meal is open
+// (DOOR_PLATE_OPEN, reset by openMenuEdit). A closed card names its main dish and counts what in it needs a look, read
+// from the one warning list (doorPlateWarnings), so closing a card never hides that a warning is there.
+let DOOR_PLATE_OPEN = {};
+const DOOR_PLATE_CARD_KEYS = ['regular', 'vegan', 'halal', 'other'];
+const DOOR_PLATE_CARD_MAIN = { regular: 'main', vegan: 'veganalt', halal: 'mainalt' };
+function doorPlateCardCounts(key, pw) {
+  const list = (pw && pw[key]) || [];
+  const look = list.filter(w => (w.level === 'danger' || w.level === 'todo') && !w.quiet);
+  return { look: look.length, danger: look.some(w => w.level === 'danger'), offer: list.filter(w => w.level === 'offer').length, notes: list.filter(w => w.quiet).length };
+}
+function doorPlateCardIsOpen(key, pw) {
+  if (Object.prototype.hasOwnProperty.call(DOOR_PLATE_OPEN, key)) return !!DOOR_PLATE_OPEN[key];
+  if (key === 'regular') return true;
+  return doorPlateCardCounts(key, pw || (typeof doorPlateWarnings === 'function' ? doorPlateWarnings() : null)).danger;
+}
+function doorPlateCardBadge(c) {
+  if (c.look) return { text: c.look + ' to look at', cls: c.danger ? 'danger' : 'todo' };
+  if (c.offer) return { text: c.offer === 1 ? '1 suggestion' : c.offer + ' suggestions', cls: 'offer' };
+  if (c.notes) return { text: c.notes === 1 ? '1 note' : c.notes + ' notes', cls: 'offer' };
+  return { text: '', cls: '' };
+}
+function doorPlateCardSummary(key) {
+  if (key === 'other') {
+    const doc = typeof document !== 'undefined' ? document : null;
+    const rows = doc ? Array.from(doc.querySelectorAll('#mc-kitchen-alt-fields .mc-kalt-row')).filter(r => r.style.display !== 'none') : [];
+    const soft = typeof ALT_MEALS !== 'undefined' && ALT_MEALS.some(a => a && a.text);
+    const n = rows.length + (soft ? 1 : 0);
+    return n ? (n === 1 ? '1 plate named' : n + ' plates named') : 'None named';
+  }
+  const id = DOOR_PLATE_CARD_MAIN[key];
+  const words = id && typeof MEAL_SLOT_STATE !== 'undefined' ? String(_slotText(MEAL_SLOT_STATE[id]) || '').trim() : '';
+  return words || (key === 'regular' ? '' : 'Not named');
+}
+// Draws each card head: open or closed, and (closed) its main dish and count. Never redraws the boxes.
+function doorRefreshPlateCards() {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc) return;
+  const pw = typeof doorPlateWarnings === 'function' ? doorPlateWarnings() : null;
+  DOOR_PLATE_CARD_KEYS.forEach(key => {
+    const body = doc.getElementById('door-plate-body-' + key);
+    const sec = body && body.closest('[data-plate-card]');
+    const head = sec && sec.querySelector('.door-plate-head');
+    if (!body || !head) return;
+    const open = doorPlateCardIsOpen(key, pw);
+    body.hidden = !open;
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const sum = doc.getElementById('door-plate-sum-' + key), badge = doc.getElementById('door-plate-badge-' + key);
+    const b = open ? { text: '', cls: '' } : doorPlateCardBadge(doorPlateCardCounts(key, pw));
+    if (sum) sum.textContent = open ? '' : doorPlateCardSummary(key);
+    if (badge) {
+      badge.textContent = b.text;
+      badge.className = 'door-plate-badge' + (b.cls ? ' door-plate-badge-' + b.cls : '');
+      if (b.text) badge.setAttribute('data-door-count', b.cls); else badge.removeAttribute('data-door-count');
+    }
+  });
+}
+function doorSetPlateCardOpen(key, open) {
+  if (DOOR_PLATE_CARD_KEYS.indexOf(key) < 0) return;
+  DOOR_PLATE_OPEN[key] = !!open;
+  doorRefreshPlateCards();
+}
+function doorTogglePlateCard(key) {
+  if (DOOR_PLATE_CARD_KEYS.indexOf(key) < 0) return;
+  doorSetPlateCardOpen(key, !doorPlateCardIsOpen(key));
+}
+// Opens the card an element sits in (a box the panel is about to point at), so a cursor or a scroll never lands in a
+// closed card. Returns the card key, or null when the element is in no card.
+function doorOpenPlateCardFor(el) {
+  const sec = el && el.closest ? el.closest('[data-plate-card]') : null;
+  const key = sec && sec.getAttribute('data-plate-card');
+  if (!key) return null;
+  if (!doorPlateCardIsOpen(key)) doorSetPlateCardOpen(key, true);
+  return key;
+}
 // Takes the cook to a box: its card scrolls into view and its words box takes the cursor. Slice c opens the plate card
 // first. Returns false when the box is not on the open meal.
 function doorRevealSlot(id) {
   const doc = typeof document !== 'undefined' ? document : null;
   const card = doc && doc.querySelector('#mc-slot-panel [data-slot="' + String(id).replace(/["\\]/g, '') + '"]');
   if (!card) return false;
+  doorOpenPlateCardFor(card);
   if (card.scrollIntoView) card.scrollIntoView({ block: 'center' });
   const box = doc.getElementById('slot-search-' + id) || doc.getElementById('slot-manual-' + id);
   if (box && box.focus) box.focus({ preventScroll: true });
@@ -26782,6 +26892,7 @@ function doorSoftResidentCount() {
 function doorGoNameAnaphMeal() {
   if (typeof doorAddPlateRow === 'function') doorAddPlateRow('anaphAlt');
   const input = typeof document !== 'undefined' ? document.getElementById('mc-kalt-anaphAlt') : null;
+  if (input && typeof doorOpenPlateCardFor === 'function') doorOpenPlateCardFor(input);
   if (input) {
     if (input.scrollIntoView) input.scrollIntoView({ block: 'center' });
     if (input.focus) input.focus();
@@ -28661,6 +28772,7 @@ function doorAddListItem(base) {
   renderSlots();
   updateSlotSummary();
   const inp = typeof document !== 'undefined' ? document.getElementById('slot-search-' + key) : null;
+  if (inp && typeof doorOpenPlateCardFor === 'function') doorOpenPlateCardFor(inp);
   if (inp && inp.focus) inp.focus();
 }
 // F1: a list box keeps its items numbered from the first with nothing between (after an item is taken out). An item
