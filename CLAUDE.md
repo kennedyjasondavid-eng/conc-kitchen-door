@@ -68,9 +68,16 @@ to `main` on all 84 published meals at 2000 and 390 px.
 - Every warning the panel draws carries `data-door-warn="<kind>"`, and each box card `data-slot="<id>"` (invisible).
 - **`doorRevealSlot(id)`** scrolls a box into view and gives it the cursor (slice c opens its plate card first).
 - **Gate:** browser `tests/browser/plate_warnings_b.mjs` (7, in CI): on all 84 published meals the collector and the drawn
-  warnings agree box by box, plate by plate and in total (334 warnings); every kind made on a made-up meal; answering a
+  warnings agree box by box, plate by plate and in total (373 warnings); every kind made on a made-up meal; answering a
   typed dish takes its warning away; the phone; `doorRevealSlot`. Red on `main` `fd4b3b8`. Re-pinned with a dated note:
   `recipe_changed_badge_gate` 4 (the link check is `doorSlotBinding`).
+- **Independent review (SHIP WITH FIXES), folded:** the off-list line is drawn on every summary redraw, not only at open
+  (P2); the plate summary lines (no allergen source, a pork dish on the halal plate, label not checked, typed dishes) are
+  collected for their plate (`where: 'summary'`, `DOOR_SUMMARY_WARN`), and so are "a soft plate is required" and a line
+  version note (P2); redrawing the plain / soft list no longer wipes its residents line (P2, older than this change; the
+  feedback is drawn again from the last flags). The gate's hidden check reads a closed `<details>`, it forces six more
+  kinds, and it fails any amber or red text in the panel that is not a tagged warning (a short allow-list: panel titles,
+  "Unlinked (manual)", lines repeated elsewhere, and the check view, which is slice g). 373 warnings on the 84 meals.
 
 ## Recent (2026-12-06) — the meal editor's small fixes (calmer meal panel, slice a, `v31-standard.178`)
 Jason, 2026-12-06, on the meal panel review (mockups: https://claude.ai/artifact/9d9q8XCwqCEh9zDHxb9AQP): "Follow leans

@@ -41,7 +41,8 @@ async function boot(width) {
 // The comparison, run in the page: collector vs drawn markers, container by container.
 const compare = () => {
   if (typeof doorPlateWarnings !== 'function') return { ok: false, why: 'no doorPlateWarnings' };
-  const shown = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { if (e.style && e.style.display === 'none') return false; if (e.tagName === 'DETAILS' && !e.open && e !== el && !e.contains(el) ) return false; } return true; };
+  // Review fold (P3): a warning inside a closed <details> is hidden unless it sits in that details' own <summary>.
+  const shown = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { if (getComputedStyle(e).display === 'none') return false; if (e.tagName === 'DETAILS' && e !== el && !e.open) { const sm = el.closest('summary'); if (!sm || sm.parentElement !== e) return false; } } return true; };
   const kinds = (root) => [...root.querySelectorAll('[data-door-warn]')].filter(shown).map((e) => e.getAttribute('data-door-warn') + (e.getAttribute('data-quiet') ? ':quiet' : '')).sort();
   const res = doorPlateWarnings();
   const bad = [];
@@ -54,7 +55,7 @@ const compare = () => {
   });
   panel.querySelectorAll('section.door-plate-card[data-plate]').forEach((sec) => {
     const key = sec.getAttribute('data-plate');
-    const want = (res[key] || []).map((w) => w.kind + (w.quiet ? ':quiet' : '')).sort();
+    const want = (res[key] || []).filter((w) => w.where !== 'summary').map((w) => w.kind + (w.quiet ? ':quiet' : '')).sort();
     const got = kinds(sec);
     if (JSON.stringify(want) !== JSON.stringify(got)) bad.push({ plate: key, want, got });
   });
@@ -62,9 +63,29 @@ const compare = () => {
   const otherGot = otherRoots.flatMap((r) => kinds(r)).sort();
   const otherWant = res.other.map((w) => w.kind).sort();
   if (JSON.stringify(otherWant) !== JSON.stringify(otherGot)) bad.push({ plate: 'other', want: otherWant, got: otherGot });
-  const legacy = document.getElementById('mc-menu-edit-legacy') || null;
   const mealGot = [...document.querySelectorAll('#mc-menu-edit-panel [data-door-warn="off-list"]')].filter(shown).length;
-  if (mealGot !== res.meal.length) bad.push({ plate: 'meal', want: res.meal.length, got: mealGot });
+  if (mealGot !== res.meal.filter((w) => w.kind === 'off-list').length) bad.push({ plate: 'meal', want: res.meal, got: mealGot });
+  // The summary under the plates: each line it draws is counted for the plate it names (where: 'summary').
+  const sumEl = document.getElementById('mc-slot-name-preview');
+  const sumGot = sumEl ? kinds(sumEl) : [];
+  const sumWant = ['meal', 'regular', 'vegan', 'halal'].flatMap((k) => res[k].filter((w) => w.where === 'summary' || (k === 'meal' && w.kind !== 'off-list')).map((w) => w.kind)).sort();
+  if (JSON.stringify(sumWant) !== JSON.stringify(sumGot)) bad.push({ plate: 'summary', want: sumWant, got: sumGot });
+  // Review fold (P3): any amber or red text the panel shows must be a tagged warning, or on the list below.
+  const probe = (c) => { const x = document.createElement('span'); x.style.color = c; document.body.appendChild(x); const v = getComputedStyle(x).color; x.remove(); return v; };
+  const warnRgb = new Set(['var(--warn-ink, #92400e)', 'var(--danger-ink, #991b1b)', 'var(--danger-ink, #b91c1c)', 'var(--red-text, #b91c1c)', 'var(--amber-text, #92400e)', '#92400e', '#991b1b', '#b91c1c', '#dc2626', '#d97706', '#b45309'].map(probe));
+  const allowed = (e) => {
+    if (e.closest('[data-door-warn]') || e.querySelector('[data-door-warn]')) return true;   // a warning, or the lead-in to its tagged parts
+    if (e.closest('.amber-panel-title')) return true;   // a panel title, not a warning
+    if (/^Unlinked \(manual\)$/.test(e.textContent.trim())) return true;   // a typed box (slice f quiets it)
+    if (/^Restrictions \(\d+\)$/.test(e.textContent.trim())) return true;   // a button label
+    const card = e.closest('.door-alt-plate');
+    if (card && card.querySelector('[data-door-warn="alt-unanswered"]') && /Not answered yet$/.test(e.textContent.trim())) return true;   // counted by its card
+    if (e.closest('#mc-slot-name-preview') && /: label not checked$/.test(e.textContent.trim())) return true;   // repeats a box tag; line versions are label-summary
+    if (e.closest('#mc-what-changes, .door-lead-panel, #mc-menu-edit-footer, #door-alt-save-issue')) return true;   // outside the plate cards: the check view (slice g)
+    return false;
+  };
+  const stray = [...document.querySelectorAll('#mc-menu-edit-panel *')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && warnRgb.has(getComputedStyle(e).color) && shown(e) && e.getBoundingClientRect().width > 0 && !allowed(e)).map((e) => e.textContent.trim().slice(0, 80));
+  if (stray.length) bad.push({ untagged: stray.slice(0, 5) });
   const all = [...document.querySelectorAll('#mc-menu-edit-panel [data-door-warn]')].filter(shown).length;
   const counted = ['meal', 'regular', 'vegan', 'halal', 'other'].reduce((n, k) => n + res[k].length, 0);
   if (all !== counted) bad.push({ total: { drawn: all, counted } });
@@ -139,17 +160,30 @@ try {
     // a list item off the recipe list
     S.platextras = { recipeName: 'Audit Gone Item', recipeId: 'audit-gone-item', flags: {}, inName: false };
     run();
-    const legacyEl = document.getElementById('mc-menu-edit-legacy');
-    if (legacyEl && typeof doorItemsOffListHTML === 'function') legacyEl.innerHTML = doorItemsOffListHTML(MEAL_SLOT_STATE);
     out.g = cmp();
+    // the line follows the boxes: fixing the item takes it away again
+    S.platextras = { manual: 'Audit Pickles', flags: {}, declared: true, inName: false };
+    run();
+    out.h = cmp();
+    // more kinds: menu words offer, halal plate names pork, a line note, no allergen source, REQUIRED
+    S.vegside = { recipeName: 'Audit Bolognese', recipeId: 'audit-bolognese', displayText: 'Zzz Audit Other Words', flags: {} };
+    S.mainalt = { manual: 'Audit Pork Ribs', flags: { hasPork: true }, declared: true };
+    run();
+    out.i = cmp();
+    slotAutoSave('starch', 'Audit Chicken Strips');
+    await new Promise((r) => setTimeout(r, 50));
+    ALT_MEALS.splice(0, ALT_MEALS.length); ALT_MEALS_NONE = false;
+    run();
+    out.j = cmp();
     return out;
   }).catch((e) => ({ err: String(e) }));
   const allKinds = new Set(Object.values(made).flatMap((r) => (r && r.kinds) || []).map((k) => k.split(':')[1]));
-  const needed = ['typed', 'held', 'binding', 'codex-lists', 'label', 'link-suggest', 'replaced', 'served-with', 'plate-item', 'anaph-missing', 'nolist-anaph', 'alt-unanswered'];
+  const needed = ['typed', 'held', 'binding', 'codex-lists', 'label', 'link-suggest', 'replaced', 'served-with', 'plate-item', 'anaph-missing', 'nolist-anaph', 'alt-unanswered',
+    'route-offer', 'halal-pork', 'label-summary', 'typed-summary', 'line-note', 'alt-required'];
   const missing = needed.filter((k) => !allKinds.has(k));
   const disagree = Object.entries(made).filter(([, r]) => !r || !r.ok).map(([k, r]) => ({ step: k, bad: r && (r.bad || r.why || r.err) }));
   check('2 every kind of warning is made on a made-up meal, and the collector and the screen agree each time', !made.err && missing.length === 0 && disagree.length === 0, { missing, disagree, err: made.err });
-  check('2b a recipe off the list is a red line above the plates, and counted', !!made.g && (made.g.kinds || []).includes('meal:off-list') && made.g.ok, made.g);
+  check('2b a recipe off the list is a red line above the plates as soon as it is set, counted, and gone once fixed', !!made.g && (made.g.kinds || []).includes('meal:off-list') && made.g.ok && !!made.h && made.h.ok && !(made.h.kinds || []).includes('meal:off-list'), { g: made.g, h: made.h });
 
   // 3: answering a typed dish takes its warning away.
   const answered = await p.evaluate(() => {
