@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.184';
+const DOOR_APP_VERSION = 'v31-standard.185';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2964,7 +2964,12 @@ function updateCODEXBadge() {
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--info-ink, #1d4ed8);font-weight:700;" id="mc-menu-edit-context"></div>
           <div style="font-size:16px;font-weight:700;margin-top:2px;" id="mc-menu-edit-title"></div>
         </div>
-        <button class="btn btn-ghost btn-sm mc-close-btn" onclick="closeMenuEdit()" aria-label="Close this meal" title="Close this meal (asks first if it has unsaved changes)">Close</button>
+        <div class="mc-head-actions" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;">
+          <!-- Rise to meet, slice h (2026-12-06): one switch opens every box, fold and plate at once (the full editor). A
+               button with aria-pressed, never an input, so it is never part of the draft signature. -->
+          <button type="button" class="btn btn-ghost btn-sm" id="mc-show-every-box" aria-pressed="false" onclick="doorToggleEveryBox()" title="Open every box, every plate and every allergen list of this meal at once">Show every box</button>
+          <button class="btn btn-ghost btn-sm mc-close-btn" onclick="closeMenuEdit()" aria-label="Close this meal" title="Close this meal (asks first if it has unsaved changes)">Close</button>
+        </div>
       </div>
       <div style="margin-bottom:16px;">
         <!-- D1: filled by openMenuEdit when this meal is still read from the menu text -->
@@ -3035,6 +3040,7 @@ function updateCODEXBadge() {
         /* 2026-12-06: the head stays in view as the meal scrolls (under the Menu page header when the meal is in the page:
            doorPlaceMealPanel sets --mc-head-top). It covers the panel padding edge to edge. */
         #mc-menu-edit-panel { --mc-head-top: 0px; }
+        #mc-show-every-box[aria-pressed="true"] { background: var(--forest, #1f4d36); border-color: var(--forest, #1f4d36); color: #fff; }
         #mc-menu-edit-head { position: sticky; top: var(--mc-head-top); z-index: 45; background: var(--paper);
           margin: -20px -20px 8px; padding: 12px 20px; border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; }
         .mc-close-btn::before { content: "\2715"; margin-right: 6px; font-weight: 700; }
@@ -6336,6 +6342,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorTogglePlateCard: true,   // calmer meal panel slice c: a plate card opens and closes
   slotExpandFlags: true,       // calmer meal panel slice d: an answered dish shows its allergen buttons on Change
   doorAltCardToggle: true,     // calmer meal panel slice e: an alternative plate shows its items on Change items
+  doorToggleEveryBox: true,    // rise to meet slice h: Show every box opens the full editor
   doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
@@ -24492,6 +24499,8 @@ function renderSlots() {
   const container = document.getElementById('mc-slot-panel');
   if (!container) return;
   if (typeof doorRefreshLabelChecks === 'function') doorRefreshLabelChecks(MEAL_SLOT_STATE);   // C2: a label checked since brings its allergens
+  // Slice h: while Show every box is on, a dish picked later opens its allergens and line choice too.
+  if (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn()) Object.keys(MEAL_SLOT_STATE || {}).forEach(id => { SLOT_FLAGS_EXPANDED.add('slot:' + id); DOOR_LINES_FOLD_OPEN.add(id); });
   _slotRenderDepth++;
   try {
   const card = def => {
@@ -25909,6 +25918,41 @@ function doorPlateWarnings() {
 // (DOOR_PLATE_OPEN, reset by openMenuEdit). A closed card names its main dish and counts what in it needs a look, read
 // from the one warning list (doorPlateWarnings), so closing a card never hides that a warning is there.
 let DOOR_PLATE_OPEN = {};
+// Rise to meet, slice h (2026-12-06, Jason: "all the control and granularity in the older version, but with a simplified
+// interface that is only present when needed"; "UI must make it clear to user how to access advanced editing"). Show
+// every box opens every plate card, every answered dish allergen list, every vegan and halal line choice and every
+// alternative plate at once. Remembered on this computer (concMenuShowEveryBox). It only fills the same open-state the
+// cook opens by hand, so it never changes what Save writes or what reads as a change.
+function doorEveryBoxOn() {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem('concMenuShowEveryBox') === '1'; } catch (e) { return false; }
+}
+function doorApplyEveryBox(on) {
+  if (on) {
+    DOOR_PLATE_CARD_KEYS.forEach(k => { DOOR_PLATE_OPEN[k] = true; });
+    Object.keys(MEAL_SLOT_STATE || {}).forEach(id => {
+      if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.add('slot:' + id);
+      if (typeof DOOR_LINES_FOLD_OPEN !== 'undefined') DOOR_LINES_FOLD_OPEN.add(id);
+    });
+    if (typeof DOOR_ALT_CARD_OPEN !== 'undefined' && typeof ALT_PLATE_ITEMS !== 'undefined') Object.keys(ALT_PLATE_ITEMS || {}).forEach(k => DOOR_ALT_CARD_OPEN.add(k));
+  } else {
+    DOOR_PLATE_OPEN = {};
+    if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.clear();
+    if (typeof DOOR_LINES_FOLD_OPEN !== 'undefined') DOOR_LINES_FOLD_OPEN.clear();
+    if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.clear();
+  }
+  const b = typeof document !== 'undefined' ? document.getElementById('mc-show-every-box') : null;
+  if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  if (typeof renderSlots === 'function') renderSlots();
+  if (typeof ALT_PLATE_ITEMS !== 'undefined' && typeof doorRenderAltPlate === 'function') Object.keys(ALT_PLATE_ITEMS || {}).forEach(k => doorRenderAltPlate(k));
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+}
+function doorToggleEveryBox() {
+  const on = !doorEveryBoxOn();
+  if (typeof doorSetItemSafe === 'function') doorSetItemSafe('concMenuShowEveryBox', on ? '1' : '0');
+  doorApplyEveryBox(on);
+  const b = typeof document !== 'undefined' ? document.getElementById('mc-show-every-box') : null;
+  if (b && b.focus) b.focus();
+}
 const DOOR_PLATE_CARD_KEYS = ['regular', 'vegan', 'halal', 'other'];
 const DOOR_PLATE_CARD_MAIN = { regular: 'main', vegan: 'veganalt', halal: 'mainalt' };
 function doorPlateCardCounts(key, pw) {
@@ -26232,7 +26276,7 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
   }
   const primaryPills = primary.map(pill).join('');
   const secondaryPills = secondary.map(pill).join('');
-  const doneBtn = answered
+  const doneBtn = answered && !(typeof doorEveryBoxOn === 'function' && doorEveryBoxOn())   // slice h: nothing folds while every box shows
     ? '<button type="button" class="slot-flags-done" aria-expanded="true"' + aria('Done with') + ' onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="margin-left:6px;' + btnStyle + '">Done</button>' : '';
   return '<div class="slot-flags" style="margin-top:5px;">'
     + '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Allergens: tap each one this dish contains</div>'
@@ -28189,6 +28233,7 @@ function openMenuEdit(week, day, period) {
   Object.keys(MEAL_SLOT_STATE).forEach(id => { const x = MEAL_SLOT_STATE[id]; if (x && !x.recipeName && x.manual) { SLOT_TYPED_AT_OPEN[id] = String(x.manual).trim(); if (x.declared === true) SLOT_DECLARED_AT_OPEN[id] = true; } });
   renderSlots();
   updateSlotSummary();
+  if (typeof doorApplyEveryBox === 'function') { if (doorEveryBoxOn()) doorApplyEveryBox(true); else { const _eb = document.getElementById('mc-show-every-box'); if (_eb) _eb.setAttribute('aria-pressed', 'false'); } }   // slice h
   if (typeof doorMenuDraftSignature === 'function') _doorMenuDraftBaseline = {key:mcMenuEditKey, signature:doorMenuDraftSignature()};
   if (typeof doorSetSaveStatus === 'function') doorSetSaveStatus('');
   if (typeof doorRefreshSaveBar === 'function') doorRefreshSaveBar();   // S5a

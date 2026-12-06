@@ -53,6 +53,22 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — Show every box opens the full editor (rise to meet, slice h, `v31-standard.185`)
+Jason, 2026-12-06: "I want all the control and granularity in the older version, but with a simplified interface that is
+only present when needed" and "UI must make it clear to user how to access advanced editing" (guidance now in
+conc-kitchen-house `INSIGHTS.md`, "A surface rises to meet the need"). **Owner of this line:**
+`docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (slices h–l, the plan review's rules R1–R6, status table).
+- **Show every box** (`#mc-show-every-box`, a `<button aria-pressed>` beside Close, so never in the draft signature;
+  `doorToggleEveryBox`, allowlisted): on, every plate card, every answered dish's allergen list, every vegan and halal
+  line choice and every alternative plate open at once (`doorApplyEveryBox` fills the same open-state the cook opens by
+  hand; `renderSlots` keeps a dish picked later open, and an allergen list shows no Done while it is on). Off, as before.
+  Remembered on this computer (`concMenuShowEveryBox`, through `doorSetItemSafe`); a meal opens with it applied before its
+  draft baseline. Nothing saved, published or printed changes.
+- **Gate:** browser `tests/browser/every_box_h.mjs` (21 at 2000, 820, 390 and 320 px, in CI), stops at its first check on
+  `main` `29786eb`: on all 84 published meals the switch is a button in the head, on and off is no change, nothing stays
+  folded, and every control and handler reachable by opening each fold by hand is drawn; remembered across meals and
+  pages; a dish picked later stays open; the head fits at 320 px; Enter toggles it.
+
 ## Recent (2026-12-06) — one check view; the footer names every plate a change moves (calmer meal panel, slice g, `v31-standard.184`)
 Slice g, the last of the calmer meal panel (slice a's entry below; proposal item F). On screen only: what is saved and
 what the plating sheets read are unchanged.
