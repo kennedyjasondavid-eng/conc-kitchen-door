@@ -55,7 +55,7 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 
 ## Recent (2026-12-06) — an answered dish folds its allergen buttons (calmer meal panel, slice d, `v31-standard.181`)
 Slice d of the calmer meal panel (slice a's entry below). A dish box whose allergens are answered shows one line,
-"Contains: Gluten, Dairy" (or "Nothing to declare" for a typed dish, "No allergens listed" for a recipe), with **Change**
+"Contains: Gluten, Dairy" (or "Nothing to declare" for a typed dish, "No allergens ticked" for a recipe), with **Change**
 (`slotManualFlagRow`, `doorSlotAnswered`, `doorSlotContainsWords`). Answered means a recipe link that resolves with its
 label checked (`doorSlotBinding` ok), or a typed dish someone answered (not `doorTypedDishUnanswered`). Change opens every
 allergen button with **Done** (`slotExpandFlags`, allowlisted; the cursor moves to Done, then back to Change); a tick keeps
@@ -63,10 +63,15 @@ the buttons open until Done, so a typed dish never folds after its first tick. A
 checked and a link that does not resolve keep the buttons open. The choice resets when another meal opens and is kept
 after Save (`initSlotState`). Every warning (link, CODEX lists, label, typed, held words) stays drawn beside the box;
 nothing saved or published changes.
-- **Gate:** browser `tests/browser/answered_fold_d.mjs` (17 at 2000 and 390 px, in CI), red on slice c's build
+- **Gate:** browser `tests/browser/answered_fold_d.mjs` (23 at 2000 and 390 px, in CI), red on slice c's build
   `9b23583`: on all 84 published meals each box is folded exactly when answered (276 boxes: 90 folded, 186 open) with
   words naming its ticks, the rest show every button, and opening changes nothing; Change, a tick, Done and Enter; reset
   for the next meal; a typed dish; a link that does not resolve and a label not checked.
+- **Independent review (FIX FIRST), folded:** P1, a link whose CODEX list names allergens the box has not ticked (U2's
+  "CODEX lists …, not ticked here") folded and read "No allergens listed"; it now stays open (answered needs
+  `!binding.changed`), and an empty linked box reads "No allergens ticked". P3: words held in the box keep the buttons
+  open; Nothing to declare moves the cursor to Change; Change and Done name their dish for a screen reader. The fold's
+  checks are red on the pre-fold build `83d01b6`.
 
 ## Recent (2026-12-06) — the plate cards open and close (calmer meal panel, slice c, `v31-standard.180`)
 Slice c of the calmer meal panel (slice a's entry below). Regular, Vegan, Halal and **Other plates** (the plain / soft

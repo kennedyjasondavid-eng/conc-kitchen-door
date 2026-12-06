@@ -8,7 +8,9 @@
 //   2 Change opens the buttons (focus on Done), a tick keeps them open, Done folds with the new words (focus on Change);
 //     Change then Done with no tick leaves the meal unchanged; the choice resets when another meal opens;
 //   3 a typed dish not answered keeps its buttons open, and a first tick does not fold them; Nothing to declare folds;
-//   4 a link that does not resolve and a label not checked keep the buttons open;
+//   4 a link that does not resolve, a label not checked, a link whose CODEX list names allergens the box has not ticked,
+//     and words held in the box keep the buttons open (review fold P1, P3-1); Nothing to declare moves the cursor to
+//     Change, and Change names its dish (P3-2, P3-3);
 //   5 no uncaught browser errors.
 // Made-up dishes only; no network, nothing sent.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
@@ -42,7 +44,8 @@ const EXPECT = () => {
     if (card.querySelector('input[id^="slot-manual-"]')) return;   // the Event Name box has no allergens
     const unchecked = st.labelUnchecked === true || (typeof doorSlotLabelUnchecked === 'function' && doorSlotLabelUnchecked(st));
     const b = doorSlotBinding(st);
-    const answered = !unchecked && (st.recipeName ? !!(b && b.ok) : !doorTypedDishUnanswered(st, id));
+    const held = typeof SLOT_HELD !== 'undefined' && !!SLOT_HELD[id];
+    const answered = !unchecked && !held && (st.recipeName ? !!(b && b.ok && !b.changed) : !doorTypedDishUnanswered(st, id));
     const on = FLAG_DEFS.filter((fd) => !fd.mealLevel && st.flags && st.flags[fd.key] === true).map((fd) => fd.label);
     const pills = card.querySelectorAll('.slot-pill').length;
     const words = card.querySelector('.slot-contains-words');
@@ -72,7 +75,7 @@ try {
             if (!x.folded || x.pills || !x.change) bad.push([key, x.id, 'not folded', x]);
             const want = x.on.length ? 'Contains: ' + doorEditorAllergenWords(x.on) : null;
             if (want && x.words !== want) bad.push([key, x.id, 'words', x.words, want]);
-            if (!want && !/^(Nothing to declare|No allergens listed)$/.test(x.words || '')) bad.push([key, x.id, 'none words', x.words]);
+            if (!want && !/^(Nothing to declare|No allergens ticked)$/.test(x.words || '')) bad.push([key, x.id, 'none words', x.words]);
           } else {
             open++;
             if (x.folded || x.pills !== x.all) bad.push([key, x.id, 'not open', x]);
@@ -164,6 +167,29 @@ try {
       return ['xtra', 'vegside'].map((id) => ({ id, pills: c(id).querySelectorAll('.slot-pill').length, folded: !!c(id).querySelector('.slot-contains') }));
     });
     check(width + ' 4 a link that does not resolve and a label not checked keep every allergen button', four.every((x) => x.pills > 5 && !x.folded), four);
+    // review fold: a resolved link missing CODEX allergens, and held words, stay open; focus and names
+    const fold = await p.evaluate(() => {
+      const r = DOOR_RECIPE_DATA.find((x) => x.recipeId && hubAllergenToFlags(x.allergens) && Object.keys(hubAllergenToFlags(x.allergens)).some((k) => hubAllergenToFlags(x.allergens)[k] === true && DOOR_RECIPE_CHANGE_SKIP.indexOf(k) < 0) && !doorRecipeLabelUnchecked(x)
+        && DOOR_RECIPE_DATA.filter((y) => String(y.recipeName).toLowerCase() === String(x.recipeName).toLowerCase()).length === 1
+        && DOOR_RECIPE_DATA.filter((y) => y.recipeId === x.recipeId).length === 1);
+      MEAL_SLOT_STATE.xtra = { recipeName: r.recipeName, recipeId: r.recipeId, flags: {} };
+      MEAL_SLOT_STATE.vegside = { recipeName: r.recipeName, recipeId: r.recipeId, flags: hubAllergenToFlags(r.allergens) };
+      SLOT_HELD.vegside = { typed: 'Made-up Held Words', kind: 'partial', recipe: r.recipeName };
+      MEAL_SLOT_STATE.starch = { manual: 'Made-up Flatbread' };
+      SLOT_FLAGS_EXPANDED.clear();
+      renderSlots(); updateSlotSummary();
+      const c = (id) => document.querySelector('#mc-menu-edit-panel [data-slot="' + id + '"]');
+      const changed = { binding: doorSlotBinding(MEAL_SLOT_STATE.xtra), pills: c('xtra').querySelectorAll('.slot-pill').length, folded: !!c('xtra').querySelector('.slot-contains'), calm: /No allergens/.test(c('xtra').textContent) };
+      const held = { pills: c('vegside').querySelectorAll('.slot-pill').length, folded: !!c('vegside').querySelector('.slot-contains') };
+      delete SLOT_HELD.vegside;
+      slotDeclareNothing('starch');
+      const ae = document.activeElement;
+      return { name: r.recipeName, changed, held, focus: ae && ae.className, aria: ae && ae.getAttribute('aria-label') };
+    });
+    check(width + ' 4 a link whose CODEX list names allergens not ticked keeps its buttons and never reads as none (' + fold.name + ')',
+      fold.changed.binding && fold.changed.binding.ok && fold.changed.binding.changed && fold.changed.pills > 5 && !fold.changed.folded && !fold.changed.calm, fold.changed);
+    check(width + ' 4 words held in the box keep the buttons open', fold.held.pills > 5 && !fold.held.folded, fold.held);
+    check(width + ' 4 Nothing to declare moves the cursor to Change, which names its dish', fold.focus === 'slot-flags-change' && fold.aria === 'Change allergens for Made-up Flatbread', fold);
     await p.evaluate(() => { _doorMenuDraftBaseline = null; closeMenuEdit(true); });
     await p.close();
   }

@@ -19186,6 +19186,12 @@ function slotDeclareNothing(slotId) {
   if (!s || s.recipeName || !s.manual) return;
   s.declared = true;
   renderSlots(); updateSlotSummary();
+  // Slice d review fold P3-2: the box folds; the cursor goes to its Change button.
+  if (typeof document !== 'undefined') {
+    const card = document.querySelector('[data-slot="' + String(slotId).replace(/"/g, '') + '"]');
+    const b = card && card.querySelector('.slot-flags-change');
+    if (b && b.focus) b.focus();
+  }
 }
 function renderLabelResaveBanner() {
   const el = document.getElementById('mc-label-resave-banner');
@@ -26122,7 +26128,10 @@ function doorSlotAnswered(slotId) {
   const st = (typeof MEAL_SLOT_STATE !== 'undefined') ? MEAL_SLOT_STATE[slotId] : null;
   if (!st || !(st.recipeName || st.manual)) return false;
   if (typeof doorSlotLabelUnchecked === 'function' && doorSlotLabelUnchecked(st)) return false;
-  if (st.recipeName) { const b = doorSlotBinding(st); return !!(b && b.ok); }
+  // Review fold P3-1: words held in the box (not saved) keep the buttons open beside them.
+  if (typeof SLOT_HELD !== 'undefined' && SLOT_HELD[slotId]) return false;
+  // Review fold P1: a link whose CODEX list names an allergen this box has not ticked still needs an answer.
+  if (st.recipeName) { const b = doorSlotBinding(st); return !!(b && b.ok && !b.changed); }
   return !doorTypedDishUnanswered(st, slotId);
 }
 function doorSlotContainsWords(slotId, flags) {
@@ -26130,7 +26139,7 @@ function doorSlotContainsWords(slotId, flags) {
   const st = (typeof MEAL_SLOT_STATE !== 'undefined') ? MEAL_SLOT_STATE[slotId] : null;
   const on = FLAG_DEFS.filter(fd => !fd.mealLevel && f[fd.key] === true).map(fd => fd.label);
   if (on.length) return 'Contains: ' + doorEditorAllergenWords(on);
-  return st && !st.recipeName ? 'Nothing to declare' : 'No allergens listed';
+  return st && !st.recipeName ? 'Nothing to declare' : 'No allergens ticked';
 }
 function slotManualFlagRow(slotId, currentFlags, ns) {
   const f = currentFlags || {};
@@ -26138,10 +26147,13 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
   const expanded = SLOT_FLAGS_EXPANDED.has(ns + ':' + slotId);
   const answered = ns === 'slot' && doorSlotAnswered(slotId);
   const btnStyle = 'font-size:11px;padding:2px 10px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;';
+  const st0 = MEAL_SLOT_STATE[slotId] || {};
+  const dishName = String(st0.displayText || st0.recipeName || st0.manual || '').trim();
+  const aria = (verb) => ' aria-label="' + _escAttr(verb + ' allergens for ' + (dishName || 'this dish')) + '"';
   if (answered && !expanded) {
     return '<div class="slot-contains" style="margin-top:5px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--ink-mid, var(--muted));">'
       + '<span class="slot-contains-words">' + escapeHtml(doorSlotContainsWords(slotId, f)) + '</span>'
-      + '<button type="button" class="slot-flags-change" aria-expanded="false" onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="' + btnStyle + '">Change</button>'
+      + '<button type="button" class="slot-flags-change" aria-expanded="false"' + aria('Change') + ' onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="' + btnStyle + '">Change</button>'
       + '</div>';
   }
   const allergenFlags = FLAG_DEFS.filter(fd => !fd.mealLevel);
@@ -26161,7 +26173,7 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
   const primaryPills = primary.map(pill).join('');
   const secondaryPills = secondary.map(pill).join('');
   const doneBtn = answered
-    ? '<button type="button" class="slot-flags-done" aria-expanded="true" onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="margin-left:6px;' + btnStyle + '">Done</button>' : '';
+    ? '<button type="button" class="slot-flags-done" aria-expanded="true"' + aria('Done with') + ' onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="margin-left:6px;' + btnStyle + '">Done</button>' : '';
   return '<div class="slot-flags" style="margin-top:5px;">'
     + '<div style="font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:4px;">Allergens — click to set</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:3px;align-items:center;">'+primaryPills+secondaryPills+doneBtn+'</div>'
