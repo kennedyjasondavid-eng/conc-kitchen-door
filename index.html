@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.183';
+const DOOR_APP_VERSION = 'v31-standard.184';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2995,12 +2995,15 @@ function updateCODEXBadge() {
             <div id="mc-edit-flag-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px;"></div>
           </div>
         </div>
-        <div>
-          <div style="font-weight:600;margin-bottom:8px;font-size:13px;">Section Preview</div>
+        <!-- Calmer meal panel, slice g (2026-12-06): one place to check a change before Save. What changes, then the plates
+             as they will be served, then who gets which plate. The footer button Check plates brings it into view. -->
+        <section id="mc-check" tabindex="-1" aria-labelledby="mc-check-title" style="min-width:0;">
+          <h3 id="mc-check-title" style="font-weight:700;margin:0 0 8px;font-size:15px;color:var(--ink);">Check before saving</h3>
           <div id="mc-what-changes" role="status" aria-live="polite" style="display:none;"></div>
+          <div id="mc-slot-name-preview" style="margin-bottom:12px;padding:12px;background:var(--cream);border-radius:8px;font-size:13px;display:none;"></div>
+          <div style="font-weight:600;margin:0 0 6px;font-size:13px;color:var(--ink);">Who gets which plate</div>
           <div id="mc-menu-edit-preview"></div>
-          <div id="mc-slot-name-preview" style="margin-top:16px;padding:12px;background:var(--cream);border-radius:8px;font-size:13px;display:none;"></div>
-        </div>
+        </section>
       </div>
       <!-- S5a (Edit Menu redesign): Save always in view (Close stays by the title). Pinned to the bottom of the screen; Save
            stays grey until something changes; after Save the meal stays open and the line says what happened. -->
@@ -3018,6 +3021,7 @@ function updateCODEXBadge() {
             <button class="btn btn-ghost btn-sm" onclick="this.closest('details').open=false;revertMenuEdit()" id="mc-menu-revert-btn" style="width:100%;justify-content:flex-start;">Put back the first version</button>
           </div>
         </details>
+        <button class="btn btn-ghost btn-sm" id="mc-check-btn" onclick="doorShowCheck()" aria-controls="mc-check">Check plates</button>
         <button class="btn btn-primary btn-sm" id="mc-menu-save-btn" onclick="saveMenuEdit()">Save</button>
       </div>
       <style>
@@ -6332,6 +6336,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorTogglePlateCard: true,   // calmer meal panel slice c: a plate card opens and closes
   slotExpandFlags: true,       // calmer meal panel slice d: an answered dish shows its allergen buttons on Change
   doorAltCardToggle: true,     // calmer meal panel slice e: an alternative plate shows its items on Change items
+  doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
 
@@ -25396,7 +25401,7 @@ function updateSlotSummary() {
   const noPorkAlt = buildNoPorkAlt();
   const halalLine = (typeof doorEditedHalalLine === 'function') ? doorEditedHalalLine() : null;
   const summaryId = 'mc-slot-name-preview';
-  const summaryLabel = 'Will save as';
+  const summaryLabel = 'The menu will read';   // slice g: was Will save as
   DOOR_SUMMARY_WARN = [];   // slice b review fold: the summary's safety lines, for the warning collector
   const summaryEl = document.getElementById(summaryId);
   if (summaryEl) {
@@ -27876,12 +27881,7 @@ function doorRefreshSaveBar() {
   try { ready = (typeof doorMenuDraftIsDirty === 'function' && doorMenuDraftIsDirty()) || !!(typeof doorOpenRepairTicks === 'function' && doorOpenRepairTicks()); } catch (e) { ready = true; }
   btn.disabled = !ready;
   btn.title = ready ? '' : 'Nothing has changed yet';
-  const sum = document.getElementById('mc-footer-summary');
-  const f = typeof window !== 'undefined' ? window.__DOOR_PLATE_SUMMARY__ : null;
-  if (sum) {
-    // Small fixes slice (2026-12-06): the footer names the gluten flag Gluten, as the editor does (D5).
-    sum.textContent = f ? 'Regular plate contains: ' + (f.allergenStr ? doorEditorAllergenWords(f.allergenStr) : 'nothing on the allergen list') : '';
-  }
+  doorRefreshFooterSummary();
   // S5c review fold: words held out of the last save keep its line (they make the draft differ until resolved).
   const heldNow = typeof SLOT_HELD !== 'undefined' && Object.keys(SLOT_HELD).some(id => SLOT_HELD[id]);
   if (ready && !heldNow) doorSetSaveStatus('');
@@ -27909,6 +27909,37 @@ if (typeof document !== 'undefined' && document.addEventListener) ['input', 'cha
   const t = e && e.target;
   if (t && t.closest && t.closest('#mc-menu-edit-panel') && typeof doorRefreshSaveBar === 'function') doorRefreshSaveBar();
 }, true));
+// Calmer meal panel, slice g (2026-12-06): the footer line names every plate whose allergens the change moves (What
+// changes, the same model the check view draws), and a label not checked in amber; with nothing changed it says what the
+// regular plate contains, as before (small fixes slice: Gluten, not Wheat).
+function doorFooterSummaryText(f, m) {
+  const words = a => doorEditorAllergenWords(a);
+  if (m) {
+    if ((m.newUnchecked || []).length) return { text: 'Label not checked: ' + m.newUnchecked.join(', '), warn: true };
+    const plates = (m.plates || []).map(x => x.plate + ' plate' + (x.added.length ? ' gains ' + words(x.added.join(', ')) : '')
+      + (x.added.length && x.removed.length ? ',' : '') + (x.removed.length ? ' loses ' + words(x.removed.join(', ')) : ''));
+    if (plates.length) return { text: plates.join(' · '), warn: false };
+    return { text: 'No plate gains or loses an allergen', warn: false };
+  }
+  return { text: f ? 'Regular plate contains: ' + (f.allergenStr ? words(f.allergenStr) : 'nothing on the allergen list') : '', warn: false };
+}
+function doorRefreshFooterSummary() {
+  const sum = typeof document !== 'undefined' ? document.getElementById('mc-footer-summary') : null;
+  if (!sum) return;
+  const f = typeof window !== 'undefined' ? window.__DOOR_PLATE_SUMMARY__ : null;
+  const m = typeof window !== 'undefined' ? window.__DOOR_WHAT_CHANGES__ : null;
+  const t = doorFooterSummaryText(f, m);
+  sum.textContent = t.text;
+  sum.style.color = t.warn ? 'var(--warn-ink, #92400e)' : 'var(--text-2, var(--muted))';
+  sum.style.fontWeight = t.warn ? '700' : '';
+}
+// Slice g: Check plates brings the check view into view and gives it the cursor (on a phone it is below every plate).
+function doorShowCheck() {
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-check') : null;
+  if (!el) return;
+  if (el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if (el.focus) el.focus({ preventScroll: true });
+}
 function doorSetSaveStatus(text, refused) {
   const el = typeof document !== 'undefined' ? document.getElementById('mc-footer-status') : null;
   if (!el) return;
@@ -31947,6 +31978,7 @@ function doorRenderWhatChanges(draftFacts, draftFlags) {
   el.style.display = model ? 'block' : 'none';
   const html = model ? doorWhatChangesHTML(model) : '';
   if (el._doorHtml !== html) { el._doorHtml = html; el.innerHTML = html; }   // Review fold (P3-4): the live region speaks only when it changes
+  if (typeof doorRefreshFooterSummary === 'function') doorRefreshFooterSummary();   // slice g
 }
 
 function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, rooms) {
