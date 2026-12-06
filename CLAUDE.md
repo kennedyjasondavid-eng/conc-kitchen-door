@@ -53,6 +53,29 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — the When row and the whole meal are one line each (rise to meet, slice k, `v31-standard.188`)
+Slice k of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). On screen only.
+- **When:** in Every week mode the row reads "This change is for: Every week" (with the reason a one-date change is not
+  offered, as at breakfast) and **Change when** (`doorToggleWhen`, allowlisted); the full row stays in the page inside a
+  hidden `.door-when-body`. Just on always shows the full row with its lead-time and carried-dishes lines (rule R5).
+- **The whole meal:** one line naming what its grid holds ("Marked Spicy, Halal-certified meat · On the plate, no dish
+  names it: Sesame", or "No meal marks…", `doorWholeMealWords`) with **Change** (`doorToggleWholeMeal`); the grid stays
+  in the page inside `#mc-whole-meal-body` (rule R1: Save reads its boxes), and the line redraws from `renderEditFlagGrid`
+  and `updateSlotSummary` (`doorRefreshWholeMeal`). Both reset when a meal opens (kept after Save); Show every box opens both.
+- **Gate:** browser `tests/browser/when_meal_k.mjs` (21 at 2000, 820, 390 and 320 px, in CI), stops at its first check on
+  slice j's build: on all 84 published meals both lines, their controls kept, the line true to the ticks, and the Save
+  snapshot, signature, warnings and ticks equal those with every box shown; Change when, Just on, Done; a tick on the line.
+- **Independent review (SHIP WITH FIXES), folded:** P3, Done did nothing while Show every box was on; a section closed by
+  hand now stays closed (`DOOR_WHEN_SHUT`, `DOOR_WHOLE_MEAL_SHUT`, `doorWhenIsOpen`, `doorWholeMealIsOpen`) and the switch
+  opens both again; a press inside the When row keeps the cursor there after its redraw; the toggle names its body
+  (`aria-controls`, `#mc-when-body`), and the open row no longer repeats "This change is for" or the refusal.
+- **Found by the full run:** with the grid folded the meal is shorter, so at 1280 px its end (and Save) sat on screen,
+  not pinned; typing in a dish box then pressing Save grew the box as it lost focus (35 px) and the click landed beside
+  Save. Save now keeps the cursor in the box on press (`onmousedown` preventDefault) and commits the box words itself
+  (`_commitLiveSlotInputs`, as before). Found by CI: a word typed in an alternative plate card then commits only on
+  leaving its box, so Save first takes the cursor off a box in the meal, letting its own handlers commit, before it reads
+  anything (`other_plates_list_e` 2). Re-pinned with a dated note: `save_in_view_s5a_gate` S5a-1.
+
 ## Recent (2026-12-06) — a settled dish is one line with Change (rise to meet, slice j, `v31-standard.187`)
 Slice j of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). On screen only.
 - **A dish box that holds a dish and has nothing to look at** (no tagged warning of any kind, rule R3; no words held back;
