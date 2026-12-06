@@ -9,6 +9,8 @@
 //   3 a box emptied with x stays in sight, waiting for new words; words held back keep an empty box in sight;
 //   4 quick picks and allergen buttons are buttons: Enter on a quick pick fills the box; a pill says whether it is on;
 //   5 nothing runs past the screen edge;
+//   review fold: + Side then leaving it empty is no change; a dish moved into a hidden box (It is part of the dish, into Also on the
+//   plate) shows it; Enter on an allergen button keeps the cursor on it;
 //   6 no uncaught browser errors.
 // Made-up changes only; no network, nothing sent or saved.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
@@ -90,6 +92,28 @@ try {
     });
     check(width + ' 2 + Also served shows the box with the cursor in it, is no change, and the next open hides it again', add && add.shown && add.focus && !add.dirty && !add.stillOffered && add.hiddenAgain, add);
 
+    // review fold: + Side then x; a dish moved into the hidden Also on the plate box
+    const fold = await p.evaluate(() => {
+      if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); }
+      openMenuEdit(3, 'SUNDAY', 'lunch');
+      const out = {};
+      // + Side, then leaving the box with nothing typed (typing a starch ticks the meal Carb mark, which never comes off
+      // by itself, A3a / W3a, so a typed then cleared side is rightly a change).
+      document.querySelector('.door-add-box-btn[data-box="starch"]').click();
+      const inp = document.activeElement; if (inp && inp.blur) inp.blur();
+      out.sideThenX = { dirty: doorMenuDraftIsDirty(), shown: !document.querySelector('[data-slot="starch"]').closest('[hidden]') };
+      out.platextrasHiddenBefore = !!document.querySelector('[data-slot="platextras"]').closest('[hidden]');
+      document.querySelector('.door-add-box-btn[data-box="xtra"]').click();
+      slotSaveManual('xtra', 'Made-up Pickles');
+      const keep = document.querySelector('.plate-item-keep');
+      out.asked = !!keep && !keep.closest('[hidden]');
+      if (keep) keep.click();
+      const pe = document.querySelector('[data-slot="platextras"]');
+      out.moved = _slotText(MEAL_SLOT_STATE.platextras) === 'Made-up Pickles' && !!pe && !pe.closest('[hidden]');
+      return out;
+    });
+    check(width + ' 2b + Side then leaving it empty is no change; a dish moved into the hidden Also on the plate box shows it', !fold.sideThenX.dirty && fold.sideThenX.shown && fold.platextrasHiddenBefore && fold.asked && fold.moved, fold);
+
     // 3 emptied with x stays; held words keep it
     const stay = await p.evaluate(() => {
       const reopen = (w, d, per) => { if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); } openMenuEdit(w, d, per); };
@@ -116,6 +140,10 @@ try {
     if (qp) { await qp.focus(); const word = await qp.textContent(); await p.keyboard.press('Enter'); filled = await p.evaluate((wd) => _slotText(MEAL_SLOT_STATE.starch) === wd, word.trim()); }
     const pills = await p.evaluate(() => { const ps = Array.from(document.querySelectorAll('#mc-menu-edit-panel .slot-pill')); return { n: ps.length, allButtons: ps.every((x) => x.tagName === 'BUTTON' && x.hasAttribute('aria-pressed')), spans: document.querySelectorAll('#mc-menu-edit-panel span[onclick]').length }; });
     check(width + ' 4 quick picks and allergen buttons are buttons; Enter on a quick pick fills the box', qp && filled === true && pills.n > 0 && pills.allButtons, { filled, pills });
+    const pill = await p.$('[data-slot="main"] .slot-pill[data-flag="hasSesame"]');
+    let pillFocus = null;
+    if (pill) { await pill.focus(); await p.keyboard.press('Enter'); pillFocus = await p.evaluate(() => { const a = document.activeElement; return { flag: a && a.getAttribute('data-flag'), on: !!(MEAL_SLOT_STATE.main.flags || {}).hasSesame }; }); }
+    check(width + ' 4b Enter on an allergen button keeps the cursor on it', pillFocus && pillFocus.flag === 'hasSesame' && pillFocus.on, pillFocus);
 
     // 5 nothing runs past the screen edge with the add row shown
     const edge = await p.evaluate(() => { if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); } openMenuEdit(1, 'MONDAY', 'lunch'); const pnl = document.getElementById('mc-menu-edit-panel'); const vw = document.documentElement.clientWidth; const over = Array.from(pnl.querySelectorAll('.door-add-box-btn')).filter((b) => b.getBoundingClientRect().right > vw + 1).length; return { over, scroll: pnl.scrollWidth - pnl.clientWidth }; });

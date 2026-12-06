@@ -69,11 +69,17 @@ Slice i of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). O
 - **Found and fixed:** leaving a box that was already empty redrew every box (`slotAutoSave`), so the quick pick being
   pressed or tabbed to was replaced and the click or Enter went nowhere; with "+ Side" putting the cursor in the box,
   that would have lost the first click on a quick pick. Nothing is redrawn when nothing changed.
-- **Gate:** browser `tests/browser/empty_boxes_i.mjs` (21 at 2000, 820, 390 and 320 px, in CI), red on slice h's build:
+- **Gate:** browser `tests/browser/empty_boxes_i.mjs` (29 at 2000, 820, 390 and 320 px, in CI), red on slice h's build:
   on all 84 published meals an optional box is out of sight exactly when empty (493 boxes), kept with its inputs, offered
   by name, and the Save snapshot, signature and warnings equal those with every box shown; + Also served; emptied and
-  held boxes stay; Enter on a quick pick; nothing past the screen edge. Re-pinned with a dated note: `every_box_h` (the
-  add buttons go while every box shows).
+  held boxes stay; Enter on a quick pick; nothing past the screen edge; the review cases below. Re-pinned with dated
+  notes: `every_box_h` (the add buttons go while every box shows), `phones_tablets_s7_gate` S7-3 (pills are buttons).
+- **Independent review (SHIP WITH FIXES), folded:** P2, the node gate `phones_tablets_s7_gate` still read the pill as a
+  span (re-pinned). P3: the cursor stays on an allergen button after it is pressed and goes back into a box after a quick
+  pick (`doorFocusBox`, allowlisted); a box worked in while Show every box is on is remembered, so turning it off never
+  hides it; quick picks have a hover and focus colour again; the gate adds + Side then leaving it empty (no change), a dish
+  moved into the hidden Also on the plate box (shown), and Enter on a pill (cursor kept). Noted: a starch typed and then
+  cleared still reads as a change, rightly: typing it ticked the meal Carb mark, which never comes off by itself.
 
 ## Recent (2026-12-06) — Show every box opens the full editor (rise to meet, slice h, `v31-standard.185`)
 Jason, 2026-12-06: "I want all the control and granularity in the older version, but with a simplified interface that is

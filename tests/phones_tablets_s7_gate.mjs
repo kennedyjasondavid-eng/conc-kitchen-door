@@ -22,6 +22,7 @@ test('S7-2 the meal view: full screen on a phone, a side panel on a wide screen;
 });
 test('S7-3 touch targets: pills, clear and buttons at least 44 px on a phone or a touch screen', () => {
   assert.match(html, /@media \(max-width: 768px\), \(pointer: coarse\) \{\s*#mc-menu-edit-panel \.slot-pill \{ display: inline-flex; align-items: center; min-height: 44px;/);
-  assert.match(html, /<span class="slot-pill" onclick=/);
+  // Re-pinned 2026-12-06 (rise to meet, slice i): the allergen pills are buttons, so the keyboard reaches them.
+  assert.match(html, /<button type="button" class="slot-pill" aria-pressed=/);
   assert.match(html, /class="slot-clear"/);
 });

@@ -3042,6 +3042,7 @@ function updateCODEXBadge() {
         #mc-menu-edit-panel { --mc-head-top: 0px; }
         #mc-show-every-box[aria-pressed="true"] { background: var(--forest, #1f4d36); border-color: var(--forest, #1f4d36); color: #fff; }
         #mc-show-every-box .mc-eb-short { display: none; }
+        #mc-menu-edit-panel .slot-qp:hover, #mc-menu-edit-panel .slot-qp:focus-visible { background: var(--info-faint, #dbeafe) !important; }
         @media (max-width: 420px) { #mc-show-every-box .mc-eb-long { display: none; } #mc-show-every-box .mc-eb-short { display: inline; } }
         #mc-menu-edit-head { position: sticky; top: var(--mc-head-top); z-index: 45; background: var(--paper);
           margin: -20px -20px 8px; padding: 12px 20px; border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; }
@@ -6346,6 +6347,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorAltCardToggle: true,     // calmer meal panel slice e: an alternative plate shows its items on Change items
   doorToggleEveryBox: true,    // rise to meet slice h: Show every box opens the full editor
   doorAddBox: true,            // rise to meet slice i: + Side and the rest add a box the meal does not use yet
+  doorFocusBox: true,          // rise to meet slice i: a quick pick puts the cursor back in its box
   doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
@@ -24564,8 +24566,8 @@ function doorBoxHolds(id) {
 }
 function doorBoxShown(id) {
   if (!Object.prototype.hasOwnProperty.call(DOOR_OPTIONAL_BOXES, id)) return true;   // the mains, and list items past the first
-  if (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn()) return true;
   if (DOOR_BOX_ADDED.has(id)) return true;
+  if (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn()) { if (doorBoxHolds(id)) DOOR_BOX_ADDED.add(id); return true; }   // review fold P3-3
   if (doorBoxHolds(id)) { DOOR_BOX_ADDED.add(id); return true; }   // a box once shown stays shown while the meal is open (emptied by x, it waits for new words)
   return false;
 }
@@ -24575,6 +24577,12 @@ function doorAddBoxRowHTML(defs) {
   return '<div class="door-add-box" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--text-2, var(--muted));">Add to this plate: '
     + hidden.map(d => '<button type="button" class="btn btn-ghost btn-sm door-add-box-btn" data-box="' + _escAttr(d.id) + '" onclick="' + _escJsAttrCall('doorAddBox', [d.id]) + '">' + escapeHtml(DOOR_OPTIONAL_BOXES[d.id]) + '</button>').join('')
     + '</div>';
+}
+// Slice i review fold (P3-1): after a quick pick redraws the boxes, the cursor goes back into that box.
+function doorFocusBox(id) {
+  const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
+  const el = box ? box.querySelector('input[type="text"], input:not([type]), .slot-flags-change, .slot-pill, button') : null;
+  if (el && el.focus) el.focus();
 }
 function doorAddBox(id) {
   DOOR_BOX_ADDED.add(id);
@@ -26154,7 +26162,7 @@ function renderSlotCard(def, ns) {
         const saveFn = def.manual
           ? fn + 'SetManual(' + _jsArgLiteral(def.id) + ',' + _jsArgLiteral(q) + ')'
           : fn + 'SaveManual(' + _jsArgLiteral(def.id) + ',' + _jsArgLiteral(q) + ')';
-        return `<button type="button" class="slot-qp" onclick="${_escAttr(saveFn)}" style="font:inherit;color:inherit;padding:2px 8px;border:1px solid var(--border);border-radius:12px;font-size:11px;cursor:pointer;background:var(--cream);">${escapeHtml(q)}</button>`;
+        return `<button type="button" class="slot-qp" onclick="${_escAttr(saveFn + ';doorFocusBox(' + _jsArgLiteral(def.id) + ')')}" style="font:inherit;color:inherit;padding:2px 8px;border:1px solid var(--border);border-radius:12px;font-size:11px;cursor:pointer;background:var(--cream);">${escapeHtml(q)}</button>`;
       }).join('') +
       '</div>'
     : '';
@@ -26345,7 +26353,7 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
     const bg = active ? doorFill(fd.color) : 'transparent';
     const border = active ? doorFill(fd.color) : 'var(--border)';
     const text = active ? '#fff' : 'var(--muted)';
-    return '<button type="button" class="slot-pill" aria-pressed="'+active+'" onclick="'+fn+'(\''+slotId+'\',\''+fd.key+'\')" title="'+fd.tip+'"'
+    return '<button type="button" class="slot-pill" aria-pressed="'+active+'" data-flag="'+fd.key+'" onclick="'+fn+'(\''+slotId+'\',\''+fd.key+'\')" title="'+fd.tip+'"'
       + ' style="font:inherit;cursor:pointer;font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;'
       + 'background:'+bg+';color:'+text+';border:1px solid '+border+';transition:all .12s;">'
       + fd.label+'</button>';
@@ -26385,6 +26393,9 @@ function slotToggleFlag(slotId, key) {
   // S3: setting the allergens of a typed dish by hand answers what it contains (an untick back to none stays answered).
   if (!MEAL_SLOT_STATE[slotId].recipeName && MEAL_SLOT_STATE[slotId].manual) { MEAL_SLOT_STATE[slotId].declared = true; delete MEAL_SLOT_STATE[slotId]._carried; }
   renderSlots(); updateSlotSummary();
+  // Slice i review fold (P3-1): the cursor stays on the allergen just pressed, so a keyboard user goes on from there.
+  const pill = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + slotId + '"] .slot-pill[data-flag="' + key + '"]') : null;
+  if (pill && pill.focus) pill.focus();
 }
 
 // U2 (2026-11-19): the families CODEX now names for a linked slot that its saved ticks lack. Spicy is the call of the kitchen
