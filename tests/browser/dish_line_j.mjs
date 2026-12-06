@@ -52,7 +52,8 @@ try {
           if (!st || !_slotText(st) || card.querySelector('input[id^="slot-manual-"]')) return;
           const isFolded = card.hasAttribute('data-dish-folded');
           const body = card.querySelector('.slot-dish-body');
-          const quiet = !SLOT_HELD[id] && !(doorSlotWarnings(id) || []).length && !(DOOR_PLATE_ITEM_ASKS || {})[id];
+          // Re-pinned 2026-12-06 (rise to meet slice l): a box offered a split stays open too (rule R3).
+          const quiet = !SLOT_HELD[id] && !(doorSlotWarnings(id) || []).length && !(DOOR_PLATE_ITEM_ASKS || {})[id] && !(typeof doorSplitOffer === 'function' && doorSplitOffer(id));
           if (isFolded !== quiet) bad.push([key, id, isFolded ? 'folded with something to look at' : 'open with nothing to look at']);
           if (isFolded) {
             folded++;

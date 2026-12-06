@@ -99,7 +99,7 @@ Plan-wide rules added:
 | i | Empty boxes absent, "+ Side" adds them | merged, #342 |
 | j | A dish is one line with Change | merged, #343 |
 | k | When and the whole meal as one line each | PR open, #344 (`v31-standard.188`, gate `when_meal_k`) |
-| l | Split a box holding several dishes | rewritten below (2026-12-06); food-safety review of the spec next |
+| l | Split a box holding several dishes | built (`v31-standard.189`, gate `split_box_l`); spec food-safety review folded below |
 
 ## Slice l, rewritten (2026-12-06, before it is built)
 **What the census found.** On the 84 published meals, 66 boxes read like several dishes (`doorRunOnSlots`): 56 are
@@ -144,4 +144,19 @@ on a side, linked or kept box; opening changes nothing. Split on every offered b
 plate keeps every allergen and meat mark (the Save snapshot of each plate is a superset), each moved part is unanswered,
 nothing lands in Also on the plate. Keep as one saves and reopens without the offer. Wk3 SUN lunch: the sandwich stays in
 the main box, Fruit and Chips goes to Also served and "Only on the vegan plate", the words unchanged.
+
+### Food-safety review of the spec (SPEC OK WITH CHANGES), folded 2026-12-06
+- P1-1 / P2-1: until a moved part is changed, Save reads the main as the main plus its parts (`doorSplitPartsText`,
+  `doorWithSplitParts`: the meat reader, the old-dish warnings question, the other-plates question), so no meat or
+  routing mark is offered off by default and the halal question reads all the meat; a main box alone matching the stored
+  main item counts as the same dish too.
+- P1-2: a part moved from the main to a shared side reaches the vegan or halal plate only when that line already names
+  it (`lines.<line>.mode: 'none'` otherwise, a default the cook can change); the spec exception is withdrawn.
+- P2-2: the dry run checks six fields (meal, vegan, halal, sides, main item, halal main item): each must read as stored or
+  as before the split; it restores the slot state in place, the word baseline and the line defaults.
+- P2-3: a vegan main part the vegan plate already gets through a shared side comes out of the box, never added twice.
+- P2-4: a moved part asks what it contains naming the box it came from and the ticks that stay there.
+- P2-5 / P3: Keep as one lasts while the meal is open (nothing saved); halal mains are not offered; no offer at all when
+  a part has no box or a word would change (the census: 44 offers on 84 meals, Wk3 SUN lunch and breakfasts; the
+  pancake and bagel mains get none).
 
