@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.188';
+const DOOR_APP_VERSION = 'v31-standard.189';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -6364,6 +6364,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorDishToggle: true,        // rise to meet slice j: Change opens a dish line, Done closes it
   doorToggleWhen: true,        // rise to meet slice k: Change when opens the When row
   doorToggleWholeMeal: true,   // rise to meet slice k: Change opens the whole meal ticks
+  doorSplitBox: true,          // rise to meet slice l: Split a box holding several dishes
+  doorSplitKeep: true,         // rise to meet slice l: Keep as one
   doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
@@ -19258,6 +19260,10 @@ function doorTypedDishNoteHTML(def, state) {
   const legacy = SLOT_TYPED_AT_OPEN[def.id] === String(state.manual || '').trim();
   const dish = escapeHtml(String(state.manual).trim());
   const btn = '<button type="button" onclick="' + _escAttr('slotDeclareNothing(' + _jsArgLiteral(def.id) + ')') + '" class="btn btn-ghost btn-sm" style="font-size:11px;margin-left:6px;">Nothing to declare</button>';
+  if (state._splitFrom) {   // slice l review P2-4: a split-off part names the box it came from and that box ticks
+    const t = (state._splitTicks || []).length ? ', which keeps ' + doorEditorAllergenWords(state._splitTicks) + ' ticked' : '';
+    return '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? It was part of “' + escapeHtml(state._splitWhole || '') + '”' + escapeHtml(t) + '. Tick what “' + dish + '” itself contains below, or ' + btn + '</div>';
+  }
   return legacy
     ? '<div class="slot-typed-note slot-typed-old" data-door-warn="typed" data-quiet="1" style="margin-top:6px;font-size:11px;color:var(--muted);">Allergens not answered yet for “' + dish + '”. Tick what it contains below, or ' + btn + '</div>'
     : '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? Tick each allergen below, or ' + btn + '</div>';
@@ -24156,6 +24162,7 @@ function initSlotState() {
     if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.clear();     // slice e: and each alternative plate folded
     if (typeof DOOR_BOX_ADDED !== 'undefined') DOOR_BOX_ADDED.clear();             // slice i: and with only the boxes that hold something
     if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.clear(); DOOR_DISH_DONE.clear(); }   // slice j: and every settled dish as one line
+    if (typeof DOOR_SPLIT_KEPT !== 'undefined') { DOOR_SPLIT_KEPT.clear(); _doorSplitOfferMemo = {}; }   // slice l: Keep as one is for this open only
   }
   if (typeof DOOR_DISH_AT_OPEN !== 'undefined') DOOR_DISH_AT_OPEN = null;   // slice j: taken again once this meal is drawn
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
@@ -24584,6 +24591,7 @@ function doorDishCanFold(id) {
   if (typeof SLOT_HELD !== 'undefined' && SLOT_HELD[id]) return false;
   if (typeof doorSlotWarnings === 'function' && (doorSlotWarnings(id) || []).length) return false;
   if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined' && DOOR_PLATE_ITEM_ASKS[id]) return false;
+  if (typeof doorSplitOffer === 'function' && doorSplitOffer(id)) return false;   // slice l: the split offer is shown
   if (['vegan', 'halal'].some(l => { const v = (st.lines || {})[l]; return v && v.mode === 'swap' && typeof doorSlotLabelUnchecked === 'function' && doorSlotLabelUnchecked(v); })) return false;   // review fold P3-1
   return true;
 }
@@ -26351,6 +26359,7 @@ function renderSlotCard(def, ns) {
     ${ns === 'slot' && hasValue && DOOR_LINE_SIDE_IDS.indexOf((typeof doorBaseSlotId === 'function' ? doorBaseSlotId(def.id) : def.id)) >= 0 ? _slotLinesHTML(def.id) : ''}
     ${ns === 'slot' && typeof doorPlateItemAskHTML === 'function' ? doorPlateItemAskHTML(def.id) : ''}
     ${ns === 'slot' && typeof doorServedWithHTML === 'function' ? doorServedWithHTML(def.id) : ''}
+    ${ns === 'slot' && typeof doorSplitOfferHTML === 'function' ? doorSplitOfferHTML(def.id) : ''}
     ${qpHtml}
     </div>
   </div>`;
@@ -26682,12 +26691,12 @@ function doorCarriedTicks(editKey, flags, slotFlags, detected) {
   const oldSlot = (saved[period + '_slots'] || {}).main || null;
   const newSlot = (typeof MEAL_SLOT_STATE !== 'undefined' && MEAL_SLOT_STATE) ? MEAL_SLOT_STATE.main : null;
   const oldMain = st(oldSlot) || saved[period + '_mainItem'] || String(saved[period] || '').split(',')[0];
-  const newMain = st(newSlot);
+  const newMain = typeof doorWithSplitParts === 'function' ? doorWithSplitParts('main', st(newSlot)) : st(newSlot);   // slice l review P1-1
   const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   if (!oldMain || !newMain) return none;
   // W3e (2026-11-09): linking the main to a recipe is a change too, even under the same words (the link replaces the
   // slot ticks with the recipe ticks, and the meal boxes follow the slot).
-  const textSame = norm(oldMain) === norm(newMain);
+  const textSame = norm(oldMain) === norm(newMain) || norm(oldMain) === norm(st(newSlot));   // slice l: the main box alone, or with its split-off parts
   const linkChanged = !!newSlot && ((oldSlot && oldSlot.recipeName) || '') !== (newSlot.recipeName || '');
   if (textSame && !linkChanged) return none;
   const savedFlags = saved[period + '_flags'] || {};
@@ -27262,8 +27271,9 @@ function doorOtherPlatesQuestion() {
   const o = _doorSaveAskAtOpen;
   if (!o || o.key !== mcMenuEditKey || !o.dishes) return null;
   const was = id => String(o.dishes[id] || '').split('|')[0];
-  const oldMain = was('main'), newMain = _slotText(MEAL_SLOT_STATE.main);
+  const oldMain = was('main'), newMain = typeof doorWithSplitParts === 'function' ? doorWithSplitParts('main', _slotText(MEAL_SLOT_STATE.main)) : _slotText(MEAL_SLOT_STATE.main);   // slice l
   if (!oldMain || !newMain || oldMain.trim().toLowerCase() === newMain.trim().toLowerCase()) return null;
+  if (oldMain.trim().toLowerCase() === String(_slotText(MEAL_SLOT_STATE.main) || '').trim().toLowerCase()) return null;   // slice l: the main box alone
   if (typeof doorDishesShareWord === 'function' && doorDishesShareWord(oldMain, newMain)) return null;   // a respelling, the same dish
   const items = [];
   [['veganalt', 'Vegan plate'], ['mainalt', 'Halal plate']].forEach(([id, plate]) => {
@@ -27898,7 +27908,8 @@ const DOOR_EDITOR_MEAT_DETECT = [
 function doorEditorDetectMeat(slotId) {
   const s = MEAL_SLOT_STATE[slotId];
   if (s && s._readIn) return [];   // A5 review fold: a halal dish only read in adds no meat anywhere until someone edits it
-  const val = s ? [s.recipeName, s.displayText, s.manual].filter(Boolean).join(' ') : '';
+  let val = s ? [s.recipeName, s.displayText, s.manual].filter(Boolean).join(' ') : '';
+  if (val && typeof doorSplitPartsText === 'function' && doorSplitPartsText(slotId)) val += ' ' + doorSplitPartsText(slotId);   // slice l review P1-1
   if (!val) return [];
   // S2b: "turkey bacon" is not pork (the import reads it so too, nameDetectFlags). Re-saving a Monday breakfast
   // ("Pancakes, turkey bacon, ...") added a false Pork tick, which makes it a pork day and clears its halal mark.
@@ -29003,12 +29014,231 @@ function doorRunOnSlots(state, defs) {
   (defs || []).forEach(def => {
     const st = state && state[def.id];
     if (!st || def.manual || def.list) return;   // W3b: a line's "also gets" slot is a list by design
+    if (typeof DOOR_SPLIT_KEPT !== 'undefined' && state === MEAL_SLOT_STATE && DOOR_SPLIT_KEPT.has(def.id)) return;   // slice l: Keep as one
     const text = st.displayText || st.recipeName || st.manual || '';
     if (!text || !DOOR_RUNON_RE.test(text)) return;
     if (st.recipeName && text === st.recipeName) return;
     out.push({ id: def.id, label: def.label, text });
   });
   return out;
+}
+
+// Rise to meet, slice l (2026-12-06; plan docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md, "Slice l, rewritten" and its
+// food-safety review). A typed main or vegan main box that holds several dishes is offered Split / Keep as one, only when
+// the split can be done: every later part has a box (main: its kind, else Also served; vegan main: Only on the vegan
+// plate), and a dry run leaves the six published words (the meal, vegan, halal and sides lines, the main item and the
+// halal main item) as they were stored or as they read before. The first part keeps the box and every tick. A moved part
+// is typed with no ticks; from the main it reaches the vegan or halal plate only when that line already names it (the
+// status quo). Until a moved part is changed, Save reads the main as the main plus its parts (no meat mark comes off, the
+// halal question is not misread). Keep as one lasts while the meal is open. Halal mains are never offered (review P3).
+const DOOR_SPLIT_BOXES = ['main', 'veganalt'];
+const DOOR_SPLIT_KIND = {
+  starch: ['rice', 'naan', 'bread', 'pasta', 'mashed potato', 'couscous', 'biscuit', 'roti', 'potato', 'pita', 'roll', 'bagel', 'toast'],
+  vegside: ['seasonal veg', 'broccoli', 'green beans', 'coleslaw', 'corn', 'cabbage', 'peas', 'salad', 'stir-fried veg', 'steamed veg', 'mixed veg', 'carrot', 'zucchini', 'cauliflower'],
+  xtra: ['soup', 'fruit', 'dessert', 'yogurt', 'yoghurt', 'chips', 'cookie', 'muffin'],
+};
+var DOOR_SPLIT_KEPT = new Set();   // Keep as one, while this meal is open
+let _doorSplitCache = null;
+function doorSplitKnownWholes() {
+  const _recs = (typeof DOOR_RECIPE_DATA !== 'undefined' && DOOR_RECIPE_DATA) || [];
+  const _wk = ((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[String(mcMenuEditKey || '').split('-')[0]] || {};
+  const key = String(mcMenuEditKey || '') + '|' + _recs.length + '|' + _recs.map(r => (r && r.recipeName) || '').join('|').length + '|' + JSON.stringify(_wk).length;   // review fold P3-3
+  if (_doorSplitCache && _doorSplitCache.key === key) return _doorSplitCache.set;
+  const set = new Set();
+  const wk = t => doorRexTokens(t).slice().sort().join(' ');
+  ((typeof DOOR_RECIPE_DATA !== 'undefined' && DOOR_RECIPE_DATA) || []).forEach(r => { if (r && r.recipeName) set.add(wk(r.recipeName)); });
+  const week = ((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[String(mcMenuEditKey || '').split('-')[0]] || {};
+  Object.keys(week).forEach(dn => { const dd = week[dn] || {};
+    Object.keys(dd).forEach(k => { if (/^(breakfast|lunch|dinner)(_veg|_halal|_sides|_mainItem)?$/.test(k) && typeof dd[k] === 'string') doorRexPieces(dd[k]).forEach(q => set.add(wk(q))); }); });
+  set.delete('');
+  _doorSplitCache = { key, set };
+  return set;
+}
+// Pure on its inputs. The dishes a box holds: split on commas, semicolons and plus signs; an ampersand splits only between
+// runs that each read as a whole dish DOOR knows (a recipe, a piece of a line of this week), longest first (Mac & Cheese,
+// Scrambled eggs & sausage, fruit & yoghurt stay one); "and" never splits.
+function doorSplitParts(text, known) {
+  const wk = t => doorRexTokens(t).slice().sort().join(' ');
+  const isKnown = t => known.has(wk(t));
+  const out = [];
+  String(text || '').split(/\s*[,;]\s*|\s+\+\s+/).map(c => c.trim()).filter(Boolean).forEach(chunk => {
+    const amp = chunk.split(/\s+&\s+/).map(x => x.trim()).filter(Boolean);
+    if (amp.length < 2 || isKnown(chunk)) { out.push(chunk); return; }
+    let i = 0;
+    const got = [];
+    while (i < amp.length) {
+      let j = amp.length;
+      for (; j > i + 1; j--) if (isKnown(amp.slice(i, j).join(' & '))) break;
+      got.push(amp.slice(i, j).join(' & '));
+      i = j;
+    }
+    // a run DOOR does not know as a dish joins the run before it: the chunk splits only between known dishes
+    const merged = [];
+    got.forEach((g, k) => { if (k && !isKnown(g)) merged[merged.length - 1] += ' & ' + g; else merged.push(g); });
+    if (merged.length > 1 && !isKnown(merged[0])) { out.push(chunk); return; }
+    merged.forEach(m => out.push(m));
+  });
+  return out;
+}
+function doorSplitNorm(t) { return String(t || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+function doorSplitKindBox(part) {
+  const low = doorSplitNorm(part);
+  return ['starch', 'vegside', 'xtra'].find(b => DOOR_SPLIT_KIND[b].some(k => low.indexOf(k) >= 0)) || null;
+}
+// The plan for a box, before the dry run: { id, first, moves: [{ text, to, lines, auto, drop }], n } or null.
+function doorSplitPlan(id) {
+  if (DOOR_SPLIT_BOXES.indexOf(id) < 0 || DOOR_SPLIT_KEPT.has(id)) return null;
+  const st = MEAL_SLOT_STATE[id];
+  if (!st || st.recipeName || !st.manual || st._readIn) return null;
+  const parts = doorSplitParts(st.manual, doorSplitKnownWholes());
+  if (parts.length < 2) return null;
+  const k = String(mcMenuEditKey || '').split('-');
+  const day = (((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[k[0]] || {})[k[1]] || {};
+  const per = k[2];
+  const taken = new Set();
+  const moves = [];
+  for (const part of parts.slice(1)) {
+    if (id === 'main') {
+      const kind = doorSplitKindBox(part);
+      const free = b => b && !String(_slotText(MEAL_SLOT_STATE[b]) || '').trim() && !taken.has(b);
+      const to = free(kind) ? kind : (free('xtra') ? 'xtra' : null);
+      if (!to) return null;   // no box for this part: no offer (split by hand)
+      taken.add(to);
+      // review P1-2: the vegan and halal plates keep what they had: this part reaches one only when its line names it
+      // Review fold P1: the split choice is kept as chosen (never in DOOR_LINE_AUTO), so retyping the part keeps it off the
+      // plates it was not on; P3-1: the vegan and halal word rules of an added side (the vegan and halal line defaults) still apply to the part.
+      const lines = {};
+      const why = typeof doorSharedSideReasons === 'function' ? (doorSharedSideReasons({ manual: part }, null) || {}) : {};
+      [['vegan', '_veg'], ['halal', '_halal']].forEach(([line, f]) => {
+        if (why[line] || !doorNameHoldsWhole(day[per + f] || '', part)) lines[line] = { mode: 'none' };
+      });
+      moves.push({ text: part, to, lines });
+    } else {
+      // review P2-3: a part the vegan plate already gets through a shared side is not served twice
+      const _vm = doorLineWordMap('veg');   // review fold P3-2: what the vegan line gets from each shared side, a swap included
+      const shared = ['starch', 'vegside', 'xtra'].some(b => doorSplitNorm(_vm[b]) === doorSplitNorm(part));
+      if (shared) { moves.push({ text: part, drop: true }); continue; }
+      const keys = doorIdsFor(MEAL_SLOT_STATE, ['vegextras']);
+      let to = keys.find(x => !String(_slotText(MEAL_SLOT_STATE[x]) || '').trim() && !taken.has(x));
+      if (!to) { let n = keys.length; while (taken.has(doorListItemKey('vegextras', n)) || MEAL_SLOT_STATE[doorListItemKey('vegextras', n)]) n++; to = doorListItemKey('vegextras', n); }
+      taken.add(to);
+      moves.push({ text: part, to });
+    }
+  }
+  return { id, first: parts[0], moves, n: parts.length };
+}
+// The ticks the box had, named for the moved parts question (review P2-4); the plate box when the box held none.
+function doorSplitTickLabels(id) {
+  const f = (MEAL_SLOT_STATE[id] || {}).flags || {};
+  let defs = FLAG_DEFS.filter(fd => !fd.mealLevel && f[fd.key] === true);
+  if (!defs.length && id === 'main' && typeof document !== 'undefined') defs = FLAG_DEFS.filter(fd => { const cb = document.getElementById('mc-edit-flag-' + fd.key); return !fd.mealLevel && cb && cb.checked; });
+  return defs.map(fd => fd.label);
+}
+function doorSplitApply(plan) {
+  const st = MEAL_SLOT_STATE[plan.id];
+  const ticks = doorSplitTickLabels(plan.id);
+  const whole = String(st.manual || '').trim();
+  MEAL_SLOT_STATE[plan.id] = Object.assign({}, st, { manual: plan.first });
+  const involved = [plan.id];
+  plan.moves.forEach(m => {
+    if (m.drop) return;
+    const part = { manual: m.text, _splitFrom: plan.id, _splitWhole: whole, _splitTicks: ticks };
+    if (st.labelUnchecked) part.labelUnchecked = true;   // review fold P2: any part may be the one whose label is unread
+    if (m.lines && Object.keys(m.lines).length) part.lines = JSON.parse(JSON.stringify(m.lines));
+    MEAL_SLOT_STATE[m.to] = part;
+    involved.push(m.to);
+  });
+  // The word baseline moves with the parts (the dishes are the same; the dry run checks the words still read so).
+  const o = typeof _doorWordsAtOpen !== 'undefined' ? _doorWordsAtOpen : null;
+  if (o && o.key === mcMenuEditKey) {
+    if (o.slots) involved.forEach(x => { if (DOOR_WORD_SLOT_IDS.indexOf(x) >= 0) o.slots[x] = _slotText(MEAL_SLOT_STATE[x]); });
+    if (o.lines) Object.keys(o.lines).forEach(w => { const L = o.lines[w]; if (!L || !L.slots) return;
+      const now = doorLineWordMap(w);
+      Object.keys(now).forEach(x => { if (involved.indexOf(x) >= 0) L.slots[x] = now[x]; }); });
+  }
+}
+// The dry run: the plan applied to this open meal and taken back. Kept only when each published word field reads as
+// stored or as it read before the split (review P2-2).
+function doorSplitTry(id) {
+  const plan = doorSplitPlan(id);
+  if (!plan) return null;
+  const k = String(mcMenuEditKey || '').split('-');
+  const day = (((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[k[0]] || {})[k[1]] || {};
+  const per = k[2];
+  const t = v => (v == null ? '' : String(v).trim());
+  const fields = () => [doorEditedMealName(), doorEditedVegLine(), doorEditedHalalLine(), doorEditedSides(), doorEditedMainItem(), doorEditedMainAlt()].map(t);
+  const stored = ['', '_veg', '_halal', '_sides', '_mainItem', '_mainAlt'].map(f => t(day[per + f]));
+  const touched = [plan.id].concat(plan.moves.filter(m => !m.drop).map(m => m.to));   // review fold P3-5
+  const keepState = touched.map(x => [x, Object.prototype.hasOwnProperty.call(MEAL_SLOT_STATE, x), MEAL_SLOT_STATE[x]]);
+  const keepWords = (typeof _doorWordsAtOpen !== 'undefined' && _doorWordsAtOpen) ? JSON.stringify(_doorWordsAtOpen) : null;
+  const keepAuto = new Set(DOOR_LINE_AUTO);
+  let ok = false;
+  try {
+    const before = fields();
+    doorSplitApply(plan);
+    const after = fields();
+    ok = after.every((v, i) => v === before[i] || v === stored[i]);
+  } catch (e) { ok = false; }
+  finally {
+    keepState.forEach(([x, had, obj]) => { if (had) MEAL_SLOT_STATE[x] = obj; else delete MEAL_SLOT_STATE[x]; });   // the same objects back
+    if (keepWords) _doorWordsAtOpen = JSON.parse(keepWords);
+    DOOR_LINE_AUTO.clear(); keepAuto.forEach(x => DOOR_LINE_AUTO.add(x));
+  }
+  return ok ? plan : null;
+}
+let _doorSplitOfferMemo = {};
+function doorSplitOffer(id) {
+  if (DOOR_SPLIT_BOXES.indexOf(id) < 0 || !mcMenuEditKey) return null;
+  const st = MEAL_SLOT_STATE[id];
+  if (!st || st.recipeName || !st.manual) return null;
+  const key = mcMenuEditKey + '|' + id + '|' + JSON.stringify(MEAL_SLOT_STATE) + '|' + DOOR_SPLIT_KEPT.has(id) + '|' + (typeof _doorWordsAtOpen !== 'undefined' && _doorWordsAtOpen ? JSON.stringify(_doorWordsAtOpen) : '');
+  if (Object.prototype.hasOwnProperty.call(_doorSplitOfferMemo, key)) return _doorSplitOfferMemo[key];
+  if (Object.keys(_doorSplitOfferMemo).length > 200) _doorSplitOfferMemo = {};
+  return (_doorSplitOfferMemo[key] = doorSplitTry(id));
+}
+function doorSplitOfferHTML(id) {
+  const plan = doorSplitOffer(id);
+  if (!plan) return '';
+  const label = b => DOOR_SLOT_KITCHEN_LABEL[typeof doorBaseSlotId === 'function' ? doorBaseSlotId(b) : b] || b;
+  const where = plan.moves.map(m => m.drop
+    ? '“' + m.text + '” is already a side the vegan plate gets, so it comes out of this box'
+    : '“' + m.text + '” goes to ' + label(m.to)).join('; ');
+  const all = [plan.first].concat(plan.moves.map(m => m.text)).map(x => '“' + x + '”').join(' · ');
+  return '<div class="slot-split-offer" role="status" style="margin-top:6px;font-size:12px;color:var(--text-2, var(--muted));">'
+    + escapeHtml('This box holds ' + plan.n + ' dishes: ') + escapeHtml(all) + '. ' + escapeHtml('Split keeps “' + plan.first + '” here with its ticks; ' + where + '. The menu words stay as they are.')
+    + '<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;">'
+    + '<button type="button" class="btn btn-ghost btn-sm slot-split-go" onclick="' + _escJsAttrCall('doorSplitBox', [id]) + '">Split into ' + plan.n + ' dishes</button>'
+    + '<button type="button" class="btn btn-ghost btn-sm slot-split-keep" onclick="' + _escJsAttrCall('doorSplitKeep', [id]) + '">Keep as one</button>'
+    + '</div></div>';
+}
+function doorSplitBox(id) {
+  const plan = doorSplitOffer(id);
+  if (!plan) return;
+  // a box whose dish was saved before S3 reads quietly at open; its first part keeps that (the split is not a new dish)
+  if (typeof SLOT_TYPED_AT_OPEN !== 'undefined' && SLOT_TYPED_AT_OPEN[id] === String((MEAL_SLOT_STATE[id] || {}).manual || '').trim()) SLOT_TYPED_AT_OPEN[id] = plan.first;
+  doorSplitApply(plan);
+  _doorSplitOfferMemo = {};
+  renderSlots(); updateSlotSummary();
+  const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
+  const el = box && (box.querySelector('.slot-dish-change') || box.querySelector('input[type="text"]'));
+  if (el && el.focus) el.focus();
+}
+function doorSplitKeep(id) {
+  DOOR_SPLIT_KEPT.add(id);
+  renderSlots(); updateSlotSummary();
+  const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
+  const el = box && (box.querySelector('.slot-dish-change') || box.querySelector('input[type="text"]'));
+  if (el && el.focus) el.focus();
+}
+// Review P1-1 and P2-1: the words of the parts split off a box this session and not changed since.
+function doorSplitPartsText(id) {
+  if (typeof MEAL_SLOT_STATE === 'undefined' || !MEAL_SLOT_STATE) return '';
+  return Object.keys(MEAL_SLOT_STATE).filter(k => { const x = MEAL_SLOT_STATE[k]; return x && x._splitFrom === id && x.manual; })
+    .map(k => MEAL_SLOT_STATE[k].manual).join(' & ');
+}
+function doorWithSplitParts(id, text) {
+  const extra = doorSplitPartsText(id);
+  return extra ? String(text || '') + ' & ' + extra : text;
 }
 
 // Short allergen preview text for a typeahead row — shows what flags would

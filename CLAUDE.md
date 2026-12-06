@@ -53,6 +53,34 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — a box holding several dishes offers Split (rise to meet, slice l, `v31-standard.189`)
+Slice l of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line; rewritten before it was built, its spec
+reviewed for food safety). On screen until Save; Save writes the boxes, never other words.
+- **The offer** (`doorSplitOfferHTML`, `doorSplitOffer`, `doorSplitPlan`, `doorSplitParts`): a typed main or vegan main
+  box that holds several dishes reads "This box holds 2 dishes: … Split keeps “A” here with its ticks; “B” goes to Also
+  served. The menu words stay as they are." with **Split into 2 dishes** / **Keep as one** (`doorSplitBox`,
+  `doorSplitKeep`, allowlisted). Commas split; " & " only between dishes DOOR knows whole (a recipe, a piece of a line of
+  the week; Scrambled eggs & sausage, fruit & yoghurt stay one); "and" never. A main part goes to the box of its kind,
+  else Also served (never Also on the plate); a vegan main part to Only on the vegan plate, or out of the box when a shared
+  side already gives it to the vegan plate. Offered only when every part has a box and a dry run (`doorSplitTry`) leaves
+  the meal, vegan, halal and sides lines and both main items as stored or as before. Halal mains, sides and linked boxes
+  are never offered; a box with an offer stays open. Keep as one lasts while the meal is open (`DOOR_SPLIT_KEPT`) and
+  takes Save's run-on line away for it.
+- **Food safety:** the first part keeps every tick; a moved part is typed with no ticks and asks what it contains, naming
+  the box it came from; from the main it reaches the vegan or halal plate only when that line names it. Until changed,
+  Save reads the main with its parts (`doorWithSplitParts`), so no meat mark comes off and the halal question reads it all.
+- **Gate:** browser `tests/browser/split_box_l.mjs` (10 at 2000 and 390 px, in CI), stops at its first check on slice k's
+  build: on all 84 meals the offer only where the rule allows, and Split on every offer (44) keeps the six word fields,
+  every plate allergen, the ticks and the main meat; Wk3 SUN lunch saved; Keep as one; a made-up main whose meat is only
+  in its second part keeps Pork and Processed Meat with no question. Re-pinned with a dated note: `dish_line_j` (a box
+  offered a split stays open).
+- **Independent review (FIX FIRST), folded:** P1, the vegan and halal choice of a moved part was a default, so retyping
+  it (Lechon Kawali over Pork Belly) put the new dish on both plates with no question; it is kept as chosen now. P2, a
+  label not checked follows every part. P3: a main part the vegan or halal word rules refuse (#314: dairy yoghurt) never
+  reaches that plate; a vegan main part is dropped only when the vegan line really gets it from a side (a swap counts);
+  the known-dish list follows the recipe names and the week; the dry run puts back only the boxes it touched, as the same
+  objects. Gate check 4b red on the pre-fold build.
+
 ## Recent (2026-12-06) — the When row and the whole meal are one line each (rise to meet, slice k, `v31-standard.188`)
 Slice k of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). On screen only.
 - **When:** in Every week mode the row reads "This change is for: Every week" (with the reason a one-date change is not
