@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.178';
+const DOOR_APP_VERSION = 'v31-standard.179';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -17147,6 +17147,8 @@ function doorCheckNewPlainChoices(flags) {
   return !issues.length;
 }
 function doorRenderAltEditorFeedback(flags) {
+  DOOR_ALT_FEEDBACK_WARN = {};
+  DOOR_LAST_ALT_FLAGS = flags;   // slice b review fold (P2-3): the plain / soft rows are filled again after their section redraws
   if (!doorAltOptionsEnabled()) return;
   const values = {...doorKitchenAltInputValues(),noPorkAlt:buildNoPorkAlt()};
   const outcomes = doorAltEditorOutcomes(flags,values,ALT_MEALS);
@@ -17171,10 +17173,15 @@ function doorRenderAltEditorFeedback(flags) {
     // Small fixes slice (2026-12-06): with no resident list on this computer the count is unknown, not zero (U4, S5b).
     const _noList = !Array.isArray(REGISTRY_LIST) || REGISTRY_LIST.length === 0;
     if (_noList) h += '<span class="door-alt-nolist">Resident counts are not available: there is no resident list on this computer.</span>' + (!o.text ? ' ' + escapeHtml((typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target]) || '') : '')
-      + (!o.text && o.target === 'anaphAlt' ? ' <span class="door-alt-nolist-anaph" style="color:var(--warn-ink, #92400e);font-weight:600;">Check the anaphylactic list before service.</span>' : '');
+      + (!o.text && o.target === 'anaphAlt' ? ' <span class="door-alt-nolist-anaph" data-door-warn="nolist-anaph" style="color:var(--warn-ink, #92400e);font-weight:600;">Check the anaphylactic list before service.</span>' : '');
     else h += o.text ? '<strong>' + who + ' get' + (n === 1 ? 's' : '') + ' this plate</strong>' + (rooms ? ' (' + escapeHtml(rooms) + ')' : '') + '.'
-      : (_anaphMissing ? '<span style="color:var(--danger-ink, #991b1b);font-weight:700;">' : '') + '<strong>' + who + (DOOR_KITCHEN_ALT_LABELS[o.target] ? ' would get this plate' : '') + '</strong>' + (rooms ? ' (' + escapeHtml(rooms) + ')' : '') + '. ' + escapeHtml((typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target]) || '');
+      : (_anaphMissing ? '<span data-door-warn="anaph-missing" style="color:var(--danger-ink, #991b1b);font-weight:700;">' : '') + '<strong>' + who + (DOOR_KITCHEN_ALT_LABELS[o.target] ? ' would get this plate' : '') + '</strong>' + (rooms ? ' (' + escapeHtml(rooms) + ')' : '') + '. ' + escapeHtml((typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target]) || '');
     if (_anaphMissing) h += '</span>';
+    // Slice b: what this row says that asks for attention, for the warning collector (doorPlateWarnings).
+    const _w = DOOR_ALT_FEEDBACK_WARN[o.target] = [];
+    if (_anaphMissing) _w.push({ kind: 'anaph-missing', level: 'danger', text: 'The anaphylactic meal is not named.' });
+    if (_noList && !o.text && o.target === 'anaphAlt') _w.push({ kind: 'nolist-anaph', level: 'todo', text: 'Check the anaphylactic list before service.' });
+    o.conflicts.forEach(c => _w.push({ kind: 'room-conflict', level: 'danger', text: 'Check room ' + c.room + ': ' + c.reasons.join(', ') + '.' }));
     // The anaphylactic plate and the soft / plain rows keep their own explanation (what the plate is for).
     if ((o.target === 'anaphAlt' && o.text) || !(typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target])) h += ' ' + escapeHtml(o.explanation || '');
     if (o.text) {
@@ -17182,7 +17189,7 @@ function doorRenderAltEditorFeedback(flags) {
       h += '<br>'+ (o.facts.known ? 'Contains: '+escapeHtml(doorEditorAllergenWords(flagsToAllergenStr(o.facts.flags)) || 'nothing on the allergen list')+'.' : 'Allergens to check: '+escapeHtml(o.facts.missing.join('; '))+'.');
       h += ' Check the labels and each resident’s instructions.';
     }
-    for (const c of o.conflicts) h += '<div style="color:var(--danger-ink, #b91c1c);font-weight:600;">Check room '+escapeHtml(c.room)+': '+escapeHtml(c.reasons.join(', '))+'.</div>';
+    for (const c of o.conflicts) h += '<div data-door-warn="room-conflict" style="color:var(--danger-ink, #b91c1c);font-weight:600;">Check room '+escapeHtml(c.room)+': '+escapeHtml(c.reasons.join(', '))+'.</div>';
     const notes = o.residents.filter(r => r.note);
     if (notes.length) h += '<details><summary>Resident preparation instructions</summary>'+notes.map(r => '<div>'+escapeHtml(r.room)+': '+escapeHtml(r.note)+'</div>').join('')+'</details>';
     el.innerHTML = h+'</div>';
@@ -17560,6 +17567,7 @@ function doorAltPlatesRefresh() {
 }
 function doorRenderAltPlate(k) {
   const el = typeof document !== 'undefined' ? document.getElementById('door-alt-plate-' + k) : null;
+  delete DOOR_ALT_CARD_WARN[k];
   if (!el) return;
   if (!doorAltPlatesActive() || !ALT_PLATE_ITEMS[k]) { el.innerHTML = ''; return; }
   const P = ALT_PLATE_ITEMS[k];
@@ -17601,11 +17609,14 @@ function doorRenderAltPlate(k) {
   const ans = doorAltPlateAnswer(P, MEAL_SLOT_STATE, doorAltEditorFloor());
   const contains = !made ? '<div style="font-size:11px;color:var(--muted);">Not made yet: the plate starts as the regular plate. Change an item or use a suggestion to make it.</div>'
     : ans.answered ? '<div class="door-alt-contains" style="font-size:11px;">The sheet prints: Contains ' + escapeHtml(doorEditorAllergenWords(flagsToAllergenStr(ans.flags)) || 'nothing on the allergen list') + '.</div>'
-    : '<div class="door-alt-contains" style="font-size:11px;color:var(--warn-ink, #92400e);">Not every item says what it contains, so the sheet reads this plate as it does today.</div>';
+    : '<div class="door-alt-contains" data-door-warn="alt-unanswered" style="font-size:11px;color:var(--warn-ink, #92400e);">Not every item says what it contains, so the sheet reads this plate as it does today.</div>';
   const fam = DOOR_ALT_PLATE_FAMILY[k] || [];
   const keptBad = made ? P.items.filter(x => x && x.mode === 'keep').map(x => reg.find(r => r.id === x.from)).filter(r => r && fam.some(f => r.flags[f] === true)) : [];
-  const famWarn = keptBad.map(r => '<div class="door-alt-family" style="font-size:11px;color:var(--warn-ink, #92400e);font-weight:600;">' + (typeof doorIcon === 'function' ? doorIcon('warning') + ' ' : '')
+  const famWarn = keptBad.map(r => '<div class="door-alt-family" data-door-warn="alt-family" style="font-size:11px;color:var(--warn-ink, #92400e);font-weight:600;">' + (typeof doorIcon === 'function' ? doorIcon('warning') + ' ' : '')
     + escapeHtml(r.text + ' is kept on this plate and holds ' + fam.filter(f => r.flags[f] === true).map(f => (FLAG_DEFS.find(d => d.key === f) || { label: f }).label).join(' and ') + '.') + '</div>').join('');
+  // Slice b: what this card says that asks for attention, for the warning collector (doorPlateWarnings).
+  DOOR_ALT_CARD_WARN[k] = (made && !ans.answered ? [{ kind: 'alt-unanswered', level: 'todo', text: 'Not every item says what it contains.' }] : [])
+    .concat(keptBad.map(r => ({ kind: 'alt-family', level: 'todo', text: r.text + ' is kept on this plate.' })));
   const follow = P.edited && made && doorAltPlateText(P, MEAL_SLOT_STATE) !== doorAltEditorText(k)
     ? '<div class="door-alt-follow" style="font-size:11px;color:var(--muted);">Save writes: ' + escapeHtml(doorAltPlateText(P, MEAL_SLOT_STATE)) + ' (it follows the regular plate).</div>' : '';
   el.innerHTML = '<section class="door-plate-card door-alt-plate" data-plate="alt-' + _escAttr(k) + '" style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--surface-alt, var(--cream));margin:4px 0 6px;">'
@@ -19143,8 +19154,8 @@ function doorTypedDishNoteHTML(def, state) {
   const dish = escapeHtml(String(state.manual).trim());
   const btn = '<button type="button" onclick="' + _escAttr('slotDeclareNothing(' + _jsArgLiteral(def.id) + ')') + '" class="btn btn-ghost btn-sm" style="font-size:11px;margin-left:6px;">Nothing to declare</button>';
   return legacy
-    ? '<div class="slot-typed-note slot-typed-old" style="margin-top:6px;font-size:11px;color:var(--muted);">Allergens not answered yet for “' + dish + '”. Tick what it contains below, or ' + btn + '</div>'
-    : '<div class="slot-typed-note slot-typed-new" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? Tick each allergen below, or ' + btn + '</div>';
+    ? '<div class="slot-typed-note slot-typed-old" data-door-warn="typed" data-quiet="1" style="margin-top:6px;font-size:11px;color:var(--muted);">Allergens not answered yet for “' + dish + '”. Tick what it contains below, or ' + btn + '</div>'
+    : '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? Tick each allergen below, or ' + btn + '</div>';
 }
 function slotDeclareNothing(slotId) {
   const s = MEAL_SLOT_STATE[slotId];
@@ -24024,6 +24035,7 @@ function initSlotState() {
   MEAL_SLOT_STATE = {};
   SLOT_OFFERED = {}; SLOT_HELD = {};
   if (typeof DOOR_SERVED_WITH_ASKS !== 'undefined') { DOOR_SERVED_WITH_ASKS = {}; DOOR_SERVED_WITH_NOTES = {}; }   // F6: a suggestion lasts while this meal is open
+  DOOR_ALT_FEEDBACK_WARN = {}; DOOR_ALT_CARD_WARN = {}; DOOR_SUMMARY_WARN = []; DOOR_ALT_REQUIRED = false; DOOR_LAST_ALT_FLAGS = null;   // slice b: drawn again for this meal
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
   ALT_MEALS = [{text:'', type:'plain', flags:{}}];
   ALT_MEALS_NONE = false;
@@ -24113,7 +24125,8 @@ function renderAltMealsSection() {
   h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">';
   h += '<div class="amber-panel-title" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--warn-ink, #92400e);">';
   h += (doorIcon('warning') + (doorAltOptionsEnabled() ? ' Plain / Soft Alternatives</div>' : ' Alternative Meals</div>'));
-  if (!hasAny && !ALT_MEALS_NONE) h += '<span style="font-size:10px;font-weight:600;color:var(--danger-ink, #b91c1c);background:var(--danger-faint, #fee2e2);padding:1px 6px;border-radius:4px;">REQUIRED</span>';
+  DOOR_ALT_REQUIRED = !hasAny && !ALT_MEALS_NONE;   // slice b review fold: for the warning collector
+  if (!hasAny && !ALT_MEALS_NONE) h += '<span data-door-warn="alt-required" style="font-size:10px;font-weight:600;color:var(--danger-ink, #b91c1c);background:var(--danger-faint, #fee2e2);padding:1px 6px;border-radius:4px;">REQUIRED</span>';
   if (ALT_MEALS_NONE) h += '<span style="font-size:10px;font-weight:600;color:var(--ok-ink, #166534);background:var(--ok-faint, #dcfce7);padding:1px 6px;border-radius:4px;">NONE REQUIRED</span>';
   h += '</div>';
   if (ALT_MEALS_NONE) {
@@ -24169,6 +24182,10 @@ function renderAltMealsSection() {
   h += '<div id="door-alt-plate-soft"></div>';   // F8: the soft plate as a card of items
   h += '</div>';
   el.innerHTML = h;
+  if (typeof DOOR_ALT_CARD_WARN !== 'undefined') delete DOOR_ALT_CARD_WARN.soft;   // slice b: drawn again below, or not at all
+  // Slice b review fold (P2-3): the rows above were drawn empty; fill their resident counts and warnings again, as they
+  // were before this redraw (adding a plate, a flag panel or a quick pick redraws without a full summary).
+  if (typeof DOOR_LAST_ALT_FLAGS !== 'undefined' && DOOR_LAST_ALT_FLAGS && typeof doorRenderAltEditorFeedback === 'function') doorRenderAltEditorFeedback(DOOR_LAST_ALT_FLAGS);
   if (typeof doorRenderAltPlate === 'function' && typeof ALT_PLATE_ITEMS !== 'undefined' && ALT_PLATE_ITEMS.soft && doorAltSoftIndex(ALT_MEALS) >= 0 && String(ALT_MEALS[doorAltSoftIndex(ALT_MEALS)].text || '').trim()) doorRenderAltPlate('soft');
 }
 
@@ -24298,7 +24315,7 @@ function doorItemsOffList(slots) {
 function doorItemsOffListHTML(slots) {
   const gone = doorItemsOffList(slots);
   if (!gone.length) return '';
-  return '<div class="door-items-off-list" role="note" style="margin-top:6px;font-size:12px;color:var(--red-text, #b91c1c);font-weight:600;">'
+  return '<div class="door-items-off-list" data-door-warn="off-list" role="note" style="margin-top:6px;font-size:12px;color:var(--red-text, #b91c1c);font-weight:600;">'
     + escapeHtml(gone.join(', ') + (gone.length === 1 ? ' is' : ' are') + ' not on the recipe list. Link ' + (gone.length === 1 ? 'it' : 'each') + ' to a recipe on the list, or take ' + (gone.length === 1 ? 'it' : 'them') + ' off the plate.') + '</div>';
 }
 function doorSlotRecipeToday(s) {
@@ -24373,7 +24390,7 @@ function doorUncheckedSlotDishes(state, ids) {
   return out;
 }
 function doorLabelUncheckedTagHTML() {
-  return '<span style="font-size:10px;padding:1px 6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);border-radius:8px;font-weight:600;margin-left:6px;">' + doorIcon('warning') + ' label not checked</span>';
+  return '<span data-door-warn="label" style="font-size:10px;padding:1px 6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);border-radius:8px;font-weight:600;margin-left:6px;">' + doorIcon('warning') + ' label not checked</span>';
 }
 function doorLabelUncheckedLinesHTML(dishes) {
   return (dishes || []).map(d => '<div style="font-size:12px;color:var(--warn-ink, #92400e);margin-top:2px;">' + doorIcon('warning') + ' ' + escapeHtml(d) + ': label not checked</div>').join('');
@@ -25279,6 +25296,9 @@ function updateSlotSummary() {
   const prev = document.getElementById(prevId);
   if (prev && typeof renderSectionPreviewInto === 'function') renderSectionPreviewInto(flags, prev);
   if (typeof doorRenderAltEditorFeedback === 'function') doorRenderAltEditorFeedback(flags);
+  // Slice b review fold (P2-1): the red "not on the recipe list" line follows the boxes, not only the meal as it opened.
+  const _legacyEl = document.getElementById('mc-menu-edit-legacy');
+  if (_legacyEl && typeof doorLegacySlotNoticeHTML === 'function') _legacyEl.innerHTML = doorLegacySlotNoticeHTML(_mcSlotsBlockPresent) + (typeof doorItemsOffListHTML === 'function' ? doorItemsOffListHTML(MEAL_SLOT_STATE) : '');
   const name = (typeof doorEditedMealName !== 'function') ? buildMealName() : doorEditedMealName();
   const veg = (typeof doorEditedVegLine === 'function') ? doorEditedVegLine() : buildVegAlt();   // 2026-11-20: the kept words
   const softAlt = buildSoftAlt();
@@ -25286,6 +25306,7 @@ function updateSlotSummary() {
   const halalLine = (typeof doorEditedHalalLine === 'function') ? doorEditedHalalLine() : null;
   const summaryId = 'mc-slot-name-preview';
   const summaryLabel = 'Will save as';
+  DOOR_SUMMARY_WARN = [];   // slice b review fold: the summary's safety lines, for the warning collector
   const summaryEl = document.getElementById(summaryId);
   if (summaryEl) {
     if (name || veg || softAlt || noPorkAlt) {
@@ -25318,7 +25339,8 @@ function updateSlotSummary() {
       const gridPresent = FLAG_DEFS.length && document.getElementById(cbPrefix + FLAG_DEFS[0].key);
       const anyRecipeLinked = ['main','starch','vegside','xtra'].some(id => MEAL_SLOT_STATE[id] && MEAL_SLOT_STATE[id].recipeName);
       if (gridPresent && _mealNoAllergenSource(flags, anyRecipeLinked, name)) {
-        summaryEl.innerHTML += ('<div style="margin-top:8px;padding:6px 10px;background:var(--amber-pale);border:1px solid #f59e0b;border-radius:6px;font-size:11px;color:var(--warn-ink, #92400e);">' + doorIcon('warning') + ' No allergen source for this meal — link a recipe or set the allergen flags. It would plate with no allergen data.</div>');
+        DOOR_SUMMARY_WARN.push({ plate: 'meal', kind: 'no-source', level: 'todo', text: 'No allergen source for this meal' });
+        summaryEl.innerHTML += ('<div data-door-warn="no-source" style="margin-top:8px;padding:6px 10px;background:var(--amber-pale);border:1px solid #f59e0b;border-radius:6px;font-size:11px;color:var(--warn-ink, #92400e);">' + doorIcon('warning') + ' No allergen source for this meal — link a recipe or set the allergen flags. It would plate with no allergen data.</div>');
       }
     } else {
       summaryEl.style.display = 'none';
@@ -25360,7 +25382,7 @@ function _slotLinkSuggestionHTML(def, state, fn) {
   if (!state || !state.manual || state.recipeName || def.manual) return '';
   const sug = doorRecipeSuggestionFor(def, state.manual);
   if (!sug) return '';
-  return `<div class="slot-link-suggest" style="margin-top:6px;font-size:11px;color:var(--ok-ink, #065f46);">Link to “${escapeHtml(sug.recipeName)}”? Its allergens come with it.
+  return `<div class="slot-link-suggest" data-door-warn="link-suggest" style="margin-top:6px;font-size:11px;color:var(--ok-ink, #065f46);">Link to “${escapeHtml(sug.recipeName)}”? Its allergens come with it.
     <button onclick="${_escAttr(fn + 'Select(' + _jsArgLiteral(def.id) + ',' + _jsArgLiteral(sug.recipeName) + ')')}" class="btn btn-ghost btn-sm" style="font-size:11px;margin-left:4px;">Link</button></div>`;
 }
 // W3b: under each shared side, what the vegan and halal lines get instead (same / a different dish / not served).
@@ -25508,7 +25530,7 @@ function doorPlateItemOpenAsk(id) {
 function doorPlateItemAskHTML(id) {
   const a = doorPlateItemOpenAsk(id);
   if (!a) return '';
-  return '<div class="plate-item-ask" data-plate-ask="' + escapeHtml(a.from) + '" role="group" aria-label="Part of the dish or in the name" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
+  return '<div class="plate-item-ask" data-door-warn="plate-item" data-plate-ask="' + escapeHtml(a.from) + '" role="group" aria-label="Part of the dish or in the name" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">'
     + escapeHtml('“' + a.words + '” is not in the menu words. Is it part of the dish?')
     + '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">'
     + '<button type="button" class="btn btn-primary btn-sm plate-item-keep" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorPlateItemKeep', [a.from]) + '">It’s part of the dish (keep Rex’s words)</button>'
@@ -25576,13 +25598,13 @@ function doorServedWithOpen(id) {
 function doorServedWithHTML(id) {
   const a = doorServedWithOpen(id);
   const notes = a ? (DOOR_SERVED_WITH_NOTES[id] || []) : [];
-  const lines = a ? doorServedWithMissing(a.items, doorServedWithPlatePieces(id, MEAL_SLOT_STATE)).map(c => '<div class="served-with-ask" data-served-with="' + _escAttr(id) + '" data-companion="' + _escAttr(c.name) + '" role="group" aria-label="Usually served with" style="margin-top:6px;font-size:12px;background:var(--surface-alt, var(--cream));border:1px solid var(--border);border-radius:6px;padding:6px 8px;">'
+  const lines = a ? doorServedWithMissing(a.items, doorServedWithPlatePieces(id, MEAL_SLOT_STATE)).map(c => '<div class="served-with-ask" data-door-warn="served-with" data-served-with="' + _escAttr(id) + '" data-companion="' + _escAttr(c.name) + '" role="group" aria-label="Usually served with" style="margin-top:6px;font-size:12px;background:var(--surface-alt, var(--cream));border:1px solid var(--border);border-radius:6px;padding:6px 8px;">'
     + escapeHtml(a.recipe + ' usually comes with ' + c.name + '. Add it to the plate?')
     + '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">'
     + '<button type="button" class="btn btn-primary btn-sm served-with-add" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorServedWithAdd', [id, c.name]) + '">Add</button>'
     + '<button type="button" class="btn btn-ghost btn-sm served-with-skip" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorServedWithSkip', [id, c.name]) + '">Not this time</button>'
     + '</div></div>').join('') : '';
-  return lines + notes.map(t => '<div class="served-with-note" data-served-with="' + _escAttr(id) + '" role="status" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">' + escapeHtml(t) + '</div>').join('');
+  return lines + notes.map(t => '<div class="served-with-note" data-door-warn="served-with-note" data-served-with="' + _escAttr(id) + '" role="status" style="margin-top:6px;font-size:12px;background:var(--amber-pale);border-radius:6px;padding:6px 8px;">' + escapeHtml(t) + '</div>').join('');
 }
 function doorServedWithTake(id, name) {
   const a = doorServedWithOpen(id);
@@ -25668,7 +25690,7 @@ function doorSharedSideNoteHTML(id, same) {
   const change = ' <button type="button" class="btn btn-ghost btn-sm" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorOpenLineChoice', [id]) + '" style="font-size:11px;padding:0 6px;">Change</button>';
   const plate = { vegan: 'vegan', halal: 'halal' };
   const set = ['vegan', 'halal'].filter(l => n.set[l]);
-  if (set.length) return set.map(l => '<div class="slot-lines-note slot-lines-note-' + l + '" style="margin-top:6px;font-size:11px;color:var(--warn-ink, #92400e);background:var(--amber-pale);border-radius:6px;padding:3px 8px;">'
+  if (set.length) return set.map(l => '<div class="slot-lines-note slot-lines-note-' + l + '" data-door-warn="line-note" style="margin-top:6px;font-size:11px;color:var(--warn-ink, #92400e);background:var(--amber-pale);border-radius:6px;padding:3px 8px;">'
     + escapeHtml(n.dish + ' ' + n.set[l] + ', so the ' + plate[l] + ' plate doesn’t get it.') + change + '</div>').join('');
   if (same && !n.kept.vegan && !n.kept.halal) return '<div class="slot-lines-note slot-lines-note-quiet" style="margin-top:6px;font-size:11px;color:var(--muted);">The vegan and halal plates get this too.' + change + '</div>';
   return '';
@@ -25700,6 +25722,119 @@ function slotLineText(id, line, text) {
   s.lines = Object.assign({}, s.lines, { [line]: doorMakeLineVersion(text) || { mode: 'swap', manual: '', flags: {} } });
   renderSlots(); updateSlotSummary();
 }
+// Calmer meal panel, slice b (Jason, 2026-12-06: "Follow leans on all four"): one list of what the meal panel shows that
+// asks for attention, box by box and plate by plate, so a plate card can close (slice c) without hiding a problem. Each
+// warning the panel draws carries data-door-warn="<kind>"; the browser gate checks the two agree on every published meal.
+// level: danger (red), todo (something to do), offer (a suggestion the cook may take). Nothing here changes the screen.
+var DOOR_ALT_FEEDBACK_WARN = {};   // Other plates rows, by plate key or soft-panel index: written as each row is drawn
+var DOOR_ALT_CARD_WARN = {};       // Other plates item cards (F8), by plate key: written as each card is drawn
+var DOOR_SUMMARY_WARN = [];        // the summary's safety lines (halal plate names pork, labels, no allergen source)
+var DOOR_ALT_REQUIRED = false;     // the plain / soft panel's REQUIRED badge
+var DOOR_LAST_ALT_FLAGS = null;    // the flags the Other plates rows were last drawn with
+function doorSlotWarnings(id) {
+  const out = [];
+  const def = typeof doorSlotDef === 'function' ? doorSlotDef(id) : (typeof MEAL_SLOT_DEFS !== 'undefined' ? MEAL_SLOT_DEFS.find(d => d.id === id) : null);
+  if (!def || def.manual) return out;   // the Event name box draws no warning
+  const s = MEAL_SLOT_STATE[id];
+  const has = !!(s && (s.recipeName || s.manual));
+  const add = (kind, level, text, extra) => out.push(Object.assign({ slot: id, kind, level, text }, extra || {}));
+  if (has) {
+    const b = doorSlotBinding(s);
+    if (b && !b.ok) add('binding', 'todo', b.label);
+    if (b && b.changed) add('codex-lists', 'todo', 'CODEX lists ' + b.changed.map(doorFlagLabel).join(', ') + ', not ticked here');
+    if (typeof doorSlotLabelUnchecked === 'function' && doorSlotLabelUnchecked(s)) add('label', 'todo', 'Label not checked');
+  }
+  const h = typeof SLOT_HELD !== 'undefined' ? SLOT_HELD[id] : null;
+  if (h) add('held', 'todo', '“' + h.typed + '” is not saved yet');
+  if (has && typeof doorTypedDishUnanswered === 'function' && doorTypedDishUnanswered(s, id)) {
+    add('typed', 'todo', 'What does “' + String(s.manual).trim() + '” contain?', { quiet: SLOT_TYPED_AT_OPEN[id] === String(s.manual || '').trim() });
+  }
+  if (has && s.manual && !s.recipeName && typeof doorRecipeSuggestionFor === 'function' && doorRecipeSuggestionFor(def, s.manual)) add('link-suggest', 'offer', 'Link to its recipe?');
+  if (has && s.recipeName && s.displayText && typeof _slotDisplayRoutingWarn === 'function' && _slotDisplayRoutingWarn(s.recipeName, s.displayText).length) add('route-offer', 'offer', 'Show the recipe words on the menu?');
+  if (has && s.recipeName && s._replaced) add('replaced', 'offer', 'Replaces “' + s._replaced + '” on the menu');
+  // The shared-side line note: a dish the vegan or halal plate leaves out by default (amber, with Change).
+  const lineNote = typeof DOOR_LINE_NOTE !== 'undefined' ? DOOR_LINE_NOTE[id] : null;
+  if (has && lineNote && DOOR_LINE_SIDE_IDS.indexOf(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) >= 0) {
+    ['vegan', 'halal'].filter(l => lineNote.set[l]).forEach(l => add('line-note', 'todo', lineNote.dish + ' ' + lineNote.set[l] + ', so the ' + l + ' plate doesn’t get it', { line: l }));
+  }
+  const ask = typeof doorPlateItemOpenAsk === 'function' ? doorPlateItemOpenAsk(id) : null;
+  if (ask) add('plate-item', 'todo', '“' + ask.words + '”: part of the dish?');
+  const sw = typeof doorServedWithOpen === 'function' ? doorServedWithOpen(id) : null;
+  if (sw) {
+    doorServedWithMissing(sw.items, doorServedWithPlatePieces(id, MEAL_SLOT_STATE)).forEach(c => add('served-with', 'offer', sw.recipe + ' usually comes with ' + c.name));
+    (DOOR_SERVED_WITH_NOTES[id] || []).forEach(t => add('served-with-note', 'todo', t));
+  }
+  return out;
+}
+// The boxes of one plate card as the panel draws them (a list box item by item; the no-pork main only once shown).
+function doorPlateCardSlotIds(pc) {
+  return (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, pc.ids) : pc.ids).filter(id => {
+    const def = typeof doorSlotDef === 'function' ? doorSlotDef(id) : MEAL_SLOT_DEFS.find(d => d.id === id);
+    if (!def) return false;
+    if (!def.hidden) return true;
+    const st = MEAL_SLOT_STATE[id];
+    return !!(st && (st.recipeName || st.manual)) || _noPorkAltVisible;
+  });
+}
+// { meal, regular, vegan, halal, other }: each a list of warnings. meal: what the meal says above its plates; other: the
+// Other plates rows and item cards, and the soft / plain plates, counted only while their row is shown.
+function doorPlateWarnings() {
+  const res = { meal: [], regular: [], vegan: [], halal: [], other: [] };
+  if (typeof mcMenuEditKey === 'undefined' || !mcMenuEditKey) return res;
+  const gone = typeof doorItemsOffList === 'function' ? doorItemsOffList(MEAL_SLOT_STATE) : [];
+  if (gone.length) res.meal.push({ kind: 'off-list', level: 'danger', text: gone.join(', ') + ' not on the recipe list' });
+  (typeof DOOR_PLATE_CARDS !== 'undefined' ? DOOR_PLATE_CARDS : []).forEach(pc => { doorPlateCardSlotIds(pc).forEach(id => { res[pc.key] = res[pc.key].concat(doorSlotWarnings(id)); }); });
+  const shown = el => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { if (e.style && e.style.display === 'none') return false; } return true; };
+  const doc = typeof document !== 'undefined' ? document : null;
+  Object.keys(DOOR_ALT_FEEDBACK_WARN).forEach(t => {
+    const el = doc && doc.getElementById('door-alt-feedback-' + t);
+    if (el && shown(el)) DOOR_ALT_FEEDBACK_WARN[t].forEach(w => res.other.push(Object.assign({ plate: t }, w)));
+  });
+  Object.keys(DOOR_ALT_CARD_WARN).forEach(k => {
+    const el = doc && doc.getElementById('door-alt-plate-' + k);
+    if (el && shown(el)) DOOR_ALT_CARD_WARN[k].forEach(w => res.other.push(Object.assign({ plate: k }, w)));
+  });
+  const alts = doc && doc.getElementById('mc-alt-meals');
+  if (DOOR_ALT_REQUIRED && alts && shown(alts) && alts.querySelector('[data-door-warn="alt-required"]')) res.other.push({ plate: 'soft', kind: 'alt-required', level: 'todo', text: 'A plain or soft alternative is required' });
+  // The summary under the plates (where: 'summary'): each line counts for the plate it names, so a closed card still
+  // says the halal plate names pork or a vegan line version waits on its label.
+  const sum = doc && doc.getElementById('mc-slot-name-preview');
+  if (sum && shown(sum)) DOOR_SUMMARY_WARN.forEach(w => res[w.plate].push(Object.assign({ where: 'summary' }, w)));
+  return res;
+}
+// Takes the cook to a box: its card scrolls into view and its words box takes the cursor. Slice c opens the plate card
+// first. Returns false when the box is not on the open meal.
+function doorRevealSlot(id) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  const card = doc && doc.querySelector('#mc-slot-panel [data-slot="' + String(id).replace(/["\\]/g, '') + '"]');
+  if (!card) return false;
+  if (card.scrollIntoView) card.scrollIntoView({ block: 'center' });
+  const box = doc.getElementById('slot-search-' + id) || doc.getElementById('slot-manual-' + id);
+  if (box && box.focus) box.focus({ preventScroll: true });
+  return true;
+}
+// Calmer meal panel, slice b (2026-12-06): the recipe link check of one box, read by its card and by the warning
+// collector (doorSlotWarnings), so the two never disagree. null for an empty or typed box.
+function doorSlotBinding(state) {
+  const hasValue = state && (state.recipeName || state.manual);
+  if (!hasValue || !state.recipeName) return null;
+  const rows = isHubLoaded() ? DOOR_RECIPE_DATA : [];
+  const norm = v => String(v || '').trim().toLowerCase();
+  const names = rows.filter(r => norm(r.recipeName) === norm(state.recipeName));
+  if (state.recipeId) {
+    const ids = rows.filter(r => r.recipeId && String(r.recipeId) === String(state.recipeId));
+    if (ids.length !== 1) return {ok:false, label:ids.length ? 'Ambiguous recipe — review link' : 'Recipe unavailable — review link'};
+    if (names.some(r => r.recipeId && String(r.recipeId) !== String(state.recipeId))) return {ok:false, label:'Conflicting recipe — review link'};
+    // U2 (2026-11-19, Jason: "Follow lean"): the link is fine, and a family the CODEX list names that this slot has not
+    // ticked is said beside it (the recipe changed since the link, or someone unticked it here; the saved ticks cannot
+    // tell which). Adding the ticks is a person pressing Add them; nothing is added or taken off by itself.
+    const changed = typeof doorSlotRecipeChanged === 'function' ? doorSlotRecipeChanged(state, ids[0]) : [];
+    return {ok:true, label:'Linked to CODEX', changed: changed.length ? changed : null};
+  }
+  return names.length === 1
+    ? {ok:false, label:'Linked by name — confirm recipe'}
+    : {ok:false, label:names.length ? 'Ambiguous recipe — review link' : 'Recipe unavailable — review link'};
+}
 function renderSlotCard(def, ns) {
   // ns = 'slot' (Edit Menu; the Special Meal editor folded into Just on, A8 2026-11-29)
   const state = MEAL_SLOT_STATE[def.id];
@@ -25723,7 +25858,7 @@ function renderSlotCard(def, ns) {
 
   if (def.manual) {
     const val = (state && state.manual) ? state.manual : '';
-    return `<div style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--paper);">
+    return `<div data-slot="${_escAttr(def.id)}" style="padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--paper);">
       <div style="font-size:12px;font-weight:600;color:var(--text-2, var(--muted));margin-bottom:6px;">${escapeHtml(kitchenLabel)}${optLabel}</div>
       <input type="text" id="${_escAttr(pfx)}-manual-${_escAttr(def.id)}" aria-label="${_escAttr(def.label)}" placeholder="${_escAttr(def.ph)}" value="${_escAttr(val)}"
         oninput="${_escAttr(fn + 'SetManual(' + _jsArgLiteral(def.id) + ',this.value)')}"
@@ -25743,30 +25878,12 @@ function renderSlotCard(def, ns) {
   const currentVal = heldTyped ? heldTyped.typed : (hasValue ? (state.recipeName || state.manual || '') : '');
   // A saved recipe label is not proof that its identity still resolves. Rendering
   // checks current catalogue identity without altering captured facts or shown words.
-  const binding = (() => {
-    if (!hasValue || !state.recipeName) return null;
-    const rows = isHubLoaded() ? DOOR_RECIPE_DATA : [];
-    const norm = v => String(v || '').trim().toLowerCase();
-    const names = rows.filter(r => norm(r.recipeName) === norm(state.recipeName));
-    if (state.recipeId) {
-      const ids = rows.filter(r => r.recipeId && String(r.recipeId) === String(state.recipeId));
-      if (ids.length !== 1) return {ok:false, label:ids.length ? 'Ambiguous recipe — review link' : 'Recipe unavailable — review link'};
-      if (names.some(r => r.recipeId && String(r.recipeId) !== String(state.recipeId))) return {ok:false, label:'Conflicting recipe — review link'};
-      // U2 (2026-11-19, Jason: "Follow lean"): the link is fine, and a family the CODEX list names that this slot has not
-      // ticked is said beside it (the recipe changed since the link, or someone unticked it here; the saved ticks cannot
-      // tell which). Adding the ticks is a person pressing Add them; nothing is added or taken off by itself.
-      const changed = typeof doorSlotRecipeChanged === 'function' ? doorSlotRecipeChanged(state, ids[0]) : [];
-      return {ok:true, label:'Linked to CODEX', changed: changed.length ? changed : null};
-    }
-    return names.length === 1
-      ? {ok:false, label:'Linked by name — confirm recipe'}
-      : {ok:false, label:names.length ? 'Ambiguous recipe — review link' : 'Recipe unavailable — review link'};
-  })();
+  const binding = doorSlotBinding(state);
   const badgeText = binding ? binding.label : 'Unlinked (manual)';
   const matchBadge = hasValue
-    ? '<span style="font-size:10px;padding:1px 6px;background:' + (binding && binding.ok ? 'var(--ok-faint, #d1fae5)' : 'var(--amber-pale)') + ';color:' + (binding && binding.ok ? 'var(--ok-ink, #065f46)' : 'var(--warn-ink, #92400e)') + ';border-radius:8px;font-weight:600;margin-left:6px;">' + doorIcon(binding && binding.ok ? 'check' : 'warning') + ' ' + escapeHtml(badgeText) + '</span>' : '';
+    ? '<span' + (binding && !binding.ok ? ' data-door-warn="binding"' : '') + ' style="font-size:10px;padding:1px 6px;background:' + (binding && binding.ok ? 'var(--ok-faint, #d1fae5)' : 'var(--amber-pale)') + ';color:' + (binding && binding.ok ? 'var(--ok-ink, #065f46)' : 'var(--warn-ink, #92400e)') + ';border-radius:8px;font-weight:600;margin-left:6px;">' + doorIcon(binding && binding.ok ? 'check' : 'warning') + ' ' + escapeHtml(badgeText) + '</span>' : '';
   const changedBtn = binding && binding.changed
-    ? '<span class="door-codex-lists" style="font-size:10px;padding:1px 6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);border-radius:8px;font-weight:600;margin-left:6px;text-transform:none;letter-spacing:0;">'
+    ? '<span class="door-codex-lists" data-door-warn="codex-lists" style="font-size:10px;padding:1px 6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);border-radius:8px;font-weight:600;margin-left:6px;text-transform:none;letter-spacing:0;">'
       + escapeHtml('CODEX lists ' + binding.changed.map(doorFlagLabel).join(', ') + ', not ticked here') + '</span>'
       + '<button type="button" onclick="' + _escAttr(fn + 'AddCodexTicks(' + _jsArgLiteral(def.id) + ')') + '" style="margin-left:6px;font-size:10px;padding:1px 8px;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;text-transform:none;letter-spacing:0;">Add them</button>' : '';
   const borderColor = hasValue ? (binding && binding.ok ? '#10b981' : '#60a5fa') : 'var(--border)';
@@ -25785,10 +25902,10 @@ function renderSlotCard(def, ns) {
           oninput="${_escAttr('slotSetDisplayText(' + _jsArgLiteral(def.id) + ',this.value)')}"
           style="width:100%;padding:4px 8px;border:${heldTyped && heldTyped.kind === 'rename' ? '2px solid #d97706' : '1px dashed var(--border)'};border-radius:6px;font-size:12px;box-sizing:border-box;">
         <div id="slot-routewarn-${_escAttr(def.id)}" style="margin-top:3px;">${_slotRouteWarnHTML(def.id)}</div>
-        ${state._replaced ? `<div class="slot-replaced" style="margin-top:3px;font-size:11px;color:var(--ink-mid);">Replaces “${escapeHtml(state._replaced)}” on the menu. <button type="button" onclick="${_escJsAttrCall('slotKeepOldWords', [def.id])}" style="font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Keep the old words</button></div>` : ''}
+        ${state._replaced ? `<div class="slot-replaced" data-door-warn="replaced" style="margin-top:3px;font-size:11px;color:var(--ink-mid);">Replaces “${escapeHtml(state._replaced)}” on the menu. <button type="button" onclick="${_escJsAttrCall('slotKeepOldWords', [def.id])}" style="font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Keep the old words</button></div>` : ''}
       </div>`
     : '';
-  return `<div style="padding:10px 12px;border:1px solid ${borderColor};border-radius:8px;background:var(--paper);">
+  return `<div data-slot="${_escAttr(def.id)}" style="padding:10px 12px;border:1px solid ${borderColor};border-radius:8px;background:var(--paper);">
     <div style="font-size:12px;font-weight:600;color:var(--text-2, var(--muted));margin-bottom:6px;display:flex;align-items:center;flex-wrap:wrap;">
       ${escapeHtml(kitchenLabel)}${optLabel}${matchBadge}${changedBtn}${labelTag}
       ${hasValue ? `<button onclick="${_escAttr(fn + 'Clear(' + _jsArgLiteral(def.id) + ')')}" class="slot-clear" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:14px;color:var(--muted);padding:0;line-height:1;" title="Clear" aria-label="Clear ${_escAttr(def.label)}">×</button>` : ''}
@@ -25837,7 +25954,7 @@ function doorSlotHeldNoteHTML(slotId, h, state) {
     : `“${escapeHtml(h.typed)}” is not saved: it is the start of “${escapeHtml(h.recipe)}”. ${keeps}<br>`
       + btn('Link “' + escapeHtml(h.recipe) + '”', 'slotSelect', [slotId, h.recipe])
       + '<span style="color:var(--muted);">or press Enter in the box to keep your words as typed.</span>';
-  return `<div class="slot-held-note" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:11px;line-height:1.45;">${doorIcon("warning")} ${body}</div>`;
+  return `<div class="slot-held-note" data-door-warn="held" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:11px;line-height:1.45;">${doorIcon("warning")} ${body}</div>`;
 }
 
 function slotAllergenPills(flags) {
@@ -27270,20 +27387,25 @@ function doorPlateSummaryHTML(facts, handKeys) {
   const line = (label, str) => '<div style="font-size:12px;margin-top:2px;"><b>' + escapeHtml(label) + ' plate contains:</b> '
     + (str ? escapeHtml(words(str)) : '<span style="color:var(--muted);">nothing on the allergen list</span>') + '</div>';
   const lab = facts.plateLabels || {};
-  const amber = ['regular', 'vegan', 'halal'].map(k => (lab[k] || []).map(d => ((d && d.dish) || d) + ' (' + k + ')')).flat();
+  const amber = ['regular', 'vegan', 'halal'].map(k => (lab[k] || []).map(d => ({ plate: k, text: ((d && d.dish) || d) + ' (' + k + ')' }))).flat();
+  if (typeof DOOR_SUMMARY_WARN !== 'undefined') {
+    (facts.halalPorkDishes || []).length && DOOR_SUMMARY_WARN.push({ plate: 'halal', kind: 'halal-pork', level: 'danger', text: 'The halal plate names pork: ' + facts.halalPorkDishes.join(', ') });
+    amber.forEach(a => DOOR_SUMMARY_WARN.push({ plate: a.plate, kind: 'label-summary', level: 'todo', text: 'Label not checked: ' + a.text }));
+  }
   let html = '<div class="door-plate-summary" style="margin:6px 0 8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt, var(--cream));">'
     + '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:2px;">As it will be served (every week)</div>'
     + line('Regular', facts.allergenStr) + line('Vegan', facts.vegAllergenStr);
   if (facts.halalAllergenStr || facts.mealHalal) html += line('Halal', facts.halalAllergenStr);
-  if ((facts.halalPorkDishes || []).length) html += '<div style="font-size:12px;margin-top:4px;color:var(--danger-ink, #991b1b);font-weight:700;">'
+  if ((facts.halalPorkDishes || []).length) html += '<div data-door-warn="halal-pork" style="font-size:12px;margin-top:4px;color:var(--danger-ink, #991b1b);font-weight:700;">'
     + doorIcon('warning') + ' The halal plate names pork: ' + escapeHtml(facts.halalPorkDishes.join(', ')) + '. Check this dish.</div>';
-  if (amber.length) html += '<div style="font-size:12px;margin-top:4px;color:var(--warn-ink, #92400e);">Label not checked: ' + escapeHtml(amber.join(', ')) + '</div>';
+  if (amber.length) html += '<div style="font-size:12px;margin-top:4px;color:var(--warn-ink, #92400e);">Label not checked: ' + amber.map(a => '<span data-door-warn="label-summary">' + escapeHtml(a.text) + '</span>').join(', ') + '</div>';
   // S3: typed dishes nobody has said the allergens of (amber when typed now, quiet when saved before).
   if (typeof MEAL_SLOT_STATE !== 'undefined' && typeof doorTypedDishUnanswered === 'function') {
     const unanswered = (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, DOOR_TYPED_DISH_IDS) : DOOR_TYPED_DISH_IDS).filter(id => doorTypedDishUnanswered(MEAL_SLOT_STATE[id], id));
     const fresh = unanswered.filter(id => SLOT_TYPED_AT_OPEN[id] !== String(MEAL_SLOT_STATE[id].manual).trim()).map(id => String(MEAL_SLOT_STATE[id].manual).trim());
     const old = unanswered.filter(id => SLOT_TYPED_AT_OPEN[id] === String(MEAL_SLOT_STATE[id].manual).trim()).map(id => String(MEAL_SLOT_STATE[id].manual).trim());
-    if (fresh.length) html += '<div style="font-size:12px;margin-top:4px;color:var(--warn-ink, #92400e);font-weight:600;">Allergens not set: ' + escapeHtml(fresh.join(', ')) + '</div>';
+    if (fresh.length && typeof DOOR_SUMMARY_WARN !== 'undefined') DOOR_SUMMARY_WARN.push({ plate: 'meal', kind: 'typed-summary', level: 'todo', text: 'Allergens not set: ' + fresh.join(', ') });
+    if (fresh.length) html += '<div data-door-warn="typed-summary" style="font-size:12px;margin-top:4px;color:var(--warn-ink, #92400e);font-weight:600;">Allergens not set: ' + escapeHtml(fresh.join(', ')) + '</div>';
     if (old.length) html += '<div style="font-size:12px;margin-top:4px;color:var(--muted);">Allergens not answered yet: ' + escapeHtml(old.join(', ')) + '</div>';
   }
   if ((handKeys || []).length) html += '<div style="font-size:12px;margin-top:4px;color:var(--muted);">Added by hand (no dish names it): '
@@ -28755,7 +28877,7 @@ function _slotRouteWarnHTML(slotId) {
   // A6 (log 18): an offer, not a warning. EXPO plans a linked slot by its recipe, but a refused link falls back to the
   // menu words, so the menu showing another dish still matters.
   const words = doorMenuWordsForRecipe(s.recipeName);
-  return `<span style="font-size:11px;color:var(--ink-mid);line-height:1.35;">The menu shows “${escapeHtml(s.displayText)}”. Show it as “${escapeHtml(words)}”? <button type="button" onclick="${_escJsAttrCall('slotShowRecipeWords', [slotId])}" style="font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Show “${escapeHtml(words)}”</button></span>`;
+  return `<span data-door-warn="route-offer" style="font-size:11px;color:var(--ink-mid);line-height:1.35;">The menu shows “${escapeHtml(s.displayText)}”. Show it as “${escapeHtml(words)}”? <button type="button" onclick="${_escJsAttrCall('slotShowRecipeWords', [slotId])}" style="font-size:10px;padding:1px 8px;color:inherit;border:1px solid var(--border);border-radius:8px;background:var(--paper);cursor:pointer;">Show “${escapeHtml(words)}”</button></span>`;
 }
 function _refreshSlotRoutingWarn(slotId) {
   const el = document.getElementById('slot-routewarn-' + slotId);

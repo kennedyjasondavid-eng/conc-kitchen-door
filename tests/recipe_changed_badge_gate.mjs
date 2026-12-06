@@ -57,7 +57,10 @@ test('Add them adds the new ticks and never takes one off', () => {
 });
 
 test('the badge says so, with Add them, in both editors', () => {
-  const card = between('const binding = (() => {', 'const labelTag');
+  // Re-pinned 2026-12-06 (calmer meal panel, slice b): the link check moved, unchanged, out of renderSlotCard into
+  // doorSlotBinding, so the warning collector reads the same answer as the card; the card calls it.
+  assert.match(html, /const binding = doorSlotBinding\(state\);/);
+  const card = fn('doorSlotBinding');
   assert.match(card, /doorSlotRecipeChanged\(state, ids\[0\]\)/);
   assert.match(card, /return \{ok:true, label:'Linked to CODEX', changed: changed\.length \? changed : null\}/, 'the link stays linked');
   const note = between('const changedBtn', 'const borderColor');

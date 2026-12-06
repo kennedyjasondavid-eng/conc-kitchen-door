@@ -53,6 +53,32 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — one list of what the meal panel asks about (calmer meal panel, slice b, `v31-standard.179`)
+Slice b of the calmer meal panel (the entry below). Nothing on screen changes: the panel's text and height are identical
+to `main` on all 84 published meals at 2000 and 390 px.
+- **`doorPlateWarnings()`** returns `{ meal, regular, vegan, halal, other }`, each a list of `{ kind, level, text }`
+  (level `danger`, `todo` or `offer`), so slice c can close a plate card and still count what it holds. Per box,
+  `doorSlotWarnings(id)`: a recipe link that no longer resolves (`binding`), CODEX listing an allergen not ticked
+  (`codex-lists`), `label` not checked, words not saved (`held`), a typed dish not answered (`typed`, `quiet` when it was
+  saved before S3), the link, menu-words and replaced-words offers, the plate-item question, usually-served-with offers
+  and notes. `meal`: an item off the recipe list. `other`: the Other plates rows (anaphylactic meal not named, a room to
+  check, no resident list) and item cards (not every item answered, a kept item holding the plate's family), counted only
+  while their row shows; recorded as each is drawn (`DOOR_ALT_FEEDBACK_WARN`, `DOOR_ALT_CARD_WARN`).
+- The recipe link check moved, unchanged, into `doorSlotBinding(state)`, read by the card and the collector.
+- Every warning the panel draws carries `data-door-warn="<kind>"`, and each box card `data-slot="<id>"` (invisible).
+- **`doorRevealSlot(id)`** scrolls a box into view and gives it the cursor (slice c opens its plate card first).
+- **Gate:** browser `tests/browser/plate_warnings_b.mjs` (7, in CI): on all 84 published meals the collector and the drawn
+  warnings agree box by box, plate by plate and in total (373 warnings); every kind made on a made-up meal; answering a
+  typed dish takes its warning away; the phone; `doorRevealSlot`. Red on `main` `fd4b3b8`. Re-pinned with a dated note:
+  `recipe_changed_badge_gate` 4 (the link check is `doorSlotBinding`).
+- **Independent review (SHIP WITH FIXES), folded:** the off-list line is drawn on every summary redraw, not only at open
+  (P2); the plate summary lines (no allergen source, a pork dish on the halal plate, label not checked, typed dishes) are
+  collected for their plate (`where: 'summary'`, `DOOR_SUMMARY_WARN`), and so are "a soft plate is required" and a line
+  version note (P2); redrawing the plain / soft list no longer wipes its residents line (P2, older than this change; the
+  feedback is drawn again from the last flags). The gate's hidden check reads a closed `<details>`, it forces six more
+  kinds, and it fails any amber or red text in the panel that is not a tagged warning (a short allow-list: panel titles,
+  "Unlinked (manual)", lines repeated elsewhere, and the check view, which is slice g). 373 warnings on the 84 meals.
+
 ## Recent (2026-12-06) — the meal editor's small fixes (calmer meal panel, slice a, `v31-standard.178`)
 Jason, 2026-12-06, on the meal panel review (mockups: https://claude.ai/artifact/9d9q8XCwqCEh9zDHxb9AQP): "Follow leans
 on all four, start with the small fixes. Review at each slice. Let's just ensure we aren't losing any important
