@@ -70,7 +70,11 @@ test('the badge says so, with Add them, in both editors', () => {
 
 // Butter Chickpeas' Milk sits in the shared Library, not the base feed read here, so after the C4 refresh nothing reads as
 // changed against CODEX's base feed.
-const EXPECTED = [];
+// Re-pinned 2026-12-06 (Jason): CODEX labels Olive Oil Mashed Potato (Vegan) Gluten (Oats, from the oat milk); Wk1 SAT
+// lunch's starch box leaves Gluten clear on purpose. The meal is already ticked Gluten and its GF alternative is served,
+// so no plate moves; the tick waits until a stricter gluten need is in house. Ticking it later makes this red: take the
+// name out of the list then.
+const EXPECTED = ['Olive Oil Mashed Potato (Vegan)'];
 test('today: after the C4 refresh no linked slot reads as changed against CODEX\'s base feed', () => {
   const feedUrl = new URL('../../conc-recipe-hub/DOOR_RECIPE_DATA.json', import.meta.url);
   if (!fs.existsSync(feedUrl)) return;   // CI has no CODEX copy beside DOOR
