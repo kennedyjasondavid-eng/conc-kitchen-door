@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.177';
+const DOOR_APP_VERSION = 'v31-standard.178';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2980,7 +2980,7 @@ function updateCODEXBadge() {
           <div id="mc-kitchen-alts" style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:8px;">
             <div id="mc-kitchen-alts-title" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--forest-mid-text);margin-bottom:4px;">Alternatives the kitchen makes</div>
             <div id="mc-kitchen-alts-help" style="font-size:11px;color:var(--muted);margin-bottom:8px;">The dish each plate gets. Leave a box empty when the kitchen makes no such plate: diabetics then eat the regular plate ("extra veg less starch"), No Dairy residents the vegan plate, and No Spicy residents the regular plate, noted "No Spicy".</div>
-            <div id="mc-kitchen-alt-fields" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:center;font-size:12px;"></div>
+            <div id="mc-kitchen-alt-fields" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:start;font-size:12px;"></div>
           </div>
           <div class="amber-panel" style="margin-top:14px;padding:12px;background:var(--warn-faint, #fefce8);border:1px solid #fde68a;border-radius:8px;">
             <div class="amber-panel-title" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--warn-ink, #92400e);margin-bottom:4px;">Meal Allergens &amp; Flags</div>
@@ -3028,7 +3028,8 @@ function updateCODEXBadge() {
           margin: -20px -20px 8px; padding: 12px 20px; border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; }
         .mc-close-btn::before { content: "\2715"; margin-right: 6px; font-weight: 700; }
         /* A panel that scrolls itself keeps a sticky head below its top padding: the head is lifted by that padding. */
-        @media (max-width: 768px) { #mc-menu-edit-panel { --mc-head-top: -16px; } #mc-menu-edit-head { margin: -16px -16px 8px; padding: 10px 16px; border-radius: 0; } }
+        /* On a phone the head leaves 62 px on its left for #mobile-menu-btn (left 11 px, up to 44 px wide): change both together. */
+        @media (max-width: 768px) { #mc-menu-edit-panel { --mc-head-top: -16px; } #mc-menu-edit-head { margin: -16px -16px 8px; padding: 10px 16px 10px 62px; border-radius: 0; } }
         @media (min-width: 1500px) { #mc-menu-edit-panel.mc-open { --mc-head-top: -20px; } #mc-menu-edit-panel.mc-open #mc-menu-edit-head { border-radius: 0; } }
       </style>
     </div>
@@ -17167,7 +17168,11 @@ function doorRenderAltEditorFeedback(flags) {
     // S8: plain words. How many residents get this plate (or would, when it is not made), and what happens if it is not.
     const n = o.residents.length, who = n + ' resident' + (n === 1 ? '' : 's');
     const _anaphMissing = !o.text && o.target === 'anaphAlt' && n > 0;
-    h += o.text ? '<strong>' + who + ' get' + (n === 1 ? 's' : '') + ' this plate</strong>' + (rooms ? ' (' + escapeHtml(rooms) + ')' : '') + '.'
+    // Small fixes slice (2026-12-06): with no resident list on this computer the count is unknown, not zero (U4, S5b).
+    const _noList = !Array.isArray(REGISTRY_LIST) || REGISTRY_LIST.length === 0;
+    if (_noList) h += '<span class="door-alt-nolist">Resident counts are not available: there is no resident list on this computer.</span>' + (!o.text ? ' ' + escapeHtml((typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target]) || '') : '')
+      + (!o.text && o.target === 'anaphAlt' ? ' <span class="door-alt-nolist-anaph" style="color:var(--warn-ink, #92400e);font-weight:600;">Check the anaphylactic list before service.</span>' : '');
+    else h += o.text ? '<strong>' + who + ' get' + (n === 1 ? 's' : '') + ' this plate</strong>' + (rooms ? ' (' + escapeHtml(rooms) + ')' : '') + '.'
       : (_anaphMissing ? '<span style="color:var(--danger-ink, #991b1b);font-weight:700;">' : '') + '<strong>' + who + (DOOR_KITCHEN_ALT_LABELS[o.target] ? ' would get this plate' : '') + '</strong>' + (rooms ? ' (' + escapeHtml(rooms) + ')' : '') + '. ' + escapeHtml((typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[o.target]) || '');
     if (_anaphMissing) h += '</span>';
     // The anaphylactic plate and the soft / plain rows keep their own explanation (what the plate is for).
@@ -17224,7 +17229,7 @@ function doorFillKitchenAltInputs(dayData, period) {
   const stored = k => String((dayData && dayData[period + '_' + k]) || '');
   box.innerHTML = Object.keys(DOOR_KITCHEN_ALT_LABELS).map(k =>
     '<div class="mc-kalt-row" data-kalt="' + k + '" style="display:' + (stored(k).trim() ? 'contents' : 'none') + ';">' +
-    '<label for="mc-kalt-' + k + '">' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + '</label>' +
+    '<label for="mc-kalt-' + k + '" class="mc-kalt-label" style="text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--ink);margin:0;padding-top:6px;">' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + '</label>' +
     '<div style="min-width:0;"><input id="mc-kalt-' + k + '" class="form-input" style="width:100%;box-sizing:border-box;min-width:0;font-size:12px;padding:5px 8px;" oninput="doorAltPlateTyped(\'' + k + '\');updateSlotSummary()" value="' + _escAttr(stored(k)) + '">' +
     (period !== 'breakfast' ? doorPlainPlatePickerHTML(k)+'<div id="door-alt-feedback-'+k+'"></div><div id="door-alt-plate-'+k+'"></div>' : '')+'</div></div>').join('')+
     '<div id="mc-kalt-add" style="grid-column:1/-1;margin-top:4px;"></div>' +
@@ -26193,7 +26198,7 @@ function doorRenderWhenChoice() {
   const period = String(mcMenuEditKey).split('-')[2];
   const today = doorDateKey(new Date());
   const other = (period === 'lunch' || period === 'dinner')
-    ? '<label style="font-size:12px;color:var(--text-2, var(--muted));white-space:nowrap;">Another date <input type="date" id="mc-when-date" min="' + today + '" value="'
+    ? '<label for="mc-when-date" style="display:inline-flex;align-items:center;gap:6px;margin:4px 0 0;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--text-2, var(--muted));white-space:nowrap;">Or pick a date: <input type="date" id="mc-when-date" min="' + today + '" value="'
       + escapeHtml(_doorJustOnDate || '') + '" onchange="doorJustOnPickDate(this.value)" style="font-size:12px;"></label>' : '';
   const event = '<div style="margin-top:6px;"><label style="font-size:12px;color:var(--text-2, var(--muted));">Event name (optional) '
     + '<input type="text" id="mc-event-name" maxlength="60" placeholder="e.g. Christmas dinner" value="' + escapeHtml(_doorEventName || '')
@@ -27517,8 +27522,8 @@ function doorRefreshSaveBar() {
   const sum = document.getElementById('mc-footer-summary');
   const f = typeof window !== 'undefined' ? window.__DOOR_PLATE_SUMMARY__ : null;
   if (sum) {
-    const words = x => String(x || '').split(',').map(t => t.trim()).filter(Boolean).map(t => t.charAt(0) + t.slice(1).toLowerCase()).join(', ');
-    sum.textContent = f ? 'Regular plate contains: ' + (f.allergenStr ? words(f.allergenStr) : 'nothing on the allergen list') : '';
+    // Small fixes slice (2026-12-06): the footer names the gluten flag Gluten, as the editor does (D5).
+    sum.textContent = f ? 'Regular plate contains: ' + (f.allergenStr ? doorEditorAllergenWords(f.allergenStr) : 'nothing on the allergen list') : '';
   }
   // S5c review fold: words held out of the last save keep its line (they make the draft differ until resolved).
   const heldNow = typeof SLOT_HELD !== 'undefined' && Object.keys(SLOT_HELD).some(id => SLOT_HELD[id]);

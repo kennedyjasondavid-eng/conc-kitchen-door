@@ -53,6 +53,20 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — the meal editor's small fixes (calmer meal panel, slice a, `v31-standard.178`)
+Jason, 2026-12-06, on the meal panel review (mockups: https://claude.ai/artifact/9d9q8XCwqCEh9zDHxb9AQP): "Follow leans
+on all four, start with the small fixes. Review at each slice. Let's just ensure we aren't losing any important
+functionality." Slices to follow: (b) one warning collector, (c) plate cards that open and close, (d) answered dishes fold
+their allergen buttons, (e) Other plates as one list, (f) words and type size, (g) the check view and footer.
+- The pinned footer says Gluten, not Wheat (`doorEditorAllergenWords`, as the rest of the editor).
+- With no resident list on this computer, a plate in Other plates or the plain / soft panel says the counts are not
+  available (`doorRenderAltEditorFeedback`), never "0 residents get this plate" (the U4 / S5b rule). With a list, as before.
+- Other plates: each plate's name sits level with the top of its box, in sentence case (the global `label` rule had it in
+  capitals at the foot of a tall row).
+- The date chooser reads "Or pick a date:" in sentence case (was ANOTHER DATE).
+- On a phone the meal head leaves room on its left for the ☰ button, which covered the meal title.
+- Gate: browser `tests/browser/meal_panel_small_fixes.mjs` (16 at 2000 and 390 px, in CI), red 11/16 on `main` `64290ce`. Independent review: SHIP; P3s folded (an unnamed anaphylactic plate with no list says "Check the anaphylactic list before service.", in amber; the phone padding names the button it clears).
+
 ## Recent (2026-12-06) — the meal editor keeps Close in view and closes on a click off (`v31-standard.177`)
 Jason, 2026-12-06: the meal editor needs a close X when scrolled down, and should close when you click off it, asking to
 save changes. The meal name and **✕ Close** now stay at the top of the meal as it scrolls (`#mc-menu-edit-head`, sticky:
