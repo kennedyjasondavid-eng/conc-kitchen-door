@@ -1583,7 +1583,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.185';
+const DOOR_APP_VERSION = 'v31-standard.186';
 const DOOR_BUILD_DATE = '2026-12-06';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -6345,6 +6345,7 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   slotExpandFlags: true,       // calmer meal panel slice d: an answered dish shows its allergen buttons on Change
   doorAltCardToggle: true,     // calmer meal panel slice e: an alternative plate shows its items on Change items
   doorToggleEveryBox: true,    // rise to meet slice h: Show every box opens the full editor
+  doorAddBox: true,            // rise to meet slice i: + Side and the rest add a box the meal does not use yet
   doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
   cxToggleGroup: true   // compliance C2: Show N more / Show fewer
 };
@@ -24134,6 +24135,7 @@ function initSlotState() {
     DOOR_PLATE_OPEN = {};
     if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.clear();   // slice d: each meal opens with answered dishes folded
     if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.clear();     // slice e: and each alternative plate folded
+    if (typeof DOOR_BOX_ADDED !== 'undefined') DOOR_BOX_ADDED.clear();             // slice i: and with only the boxes that hold something
   }
   MEAL_SLOT_DEFS.forEach(d => { MEAL_SLOT_STATE[d.id] = null; });
   ALT_MEALS = [{text:'', type:'plain', flags:{}}];
@@ -24535,7 +24537,10 @@ function renderSlots() {
       + '<button type="button" class="door-plate-head" aria-expanded="' + open + '" aria-controls="door-plate-body-' + pc.key + '" onclick="' + _escJsAttrCall('doorTogglePlateCard', [pc.key]) + '"><span class="door-plate-chev" aria-hidden="true"></span><span class="door-plate-title">' + escapeHtml(pc.title) + '</span><span class="door-plate-sum" id="door-plate-sum-' + pc.key + '"></span><span class="door-plate-badge" id="door-plate-badge-' + pc.key + '"></span></button>'
       + '<div class="door-plate-body" id="door-plate-body-' + pc.key + '"' + (open ? '' : ' hidden') + '>'
       + '<div style="font-size:11px;color:var(--muted);margin:2px 0 8px;">' + escapeHtml(pc.note) + '</div>'
-      + '<div style="display:flex;flex-direction:column;gap:8px;">' + defs.map(d => card(d) + addAfter(d)).join('') + '</div></div></section>';
+      + '<div style="display:flex;flex-direction:column;gap:8px;">' + defs.map(d => {
+        const shown = typeof doorBoxShown === 'function' ? doorBoxShown(d.id) : true;
+        return (shown ? '' : '<div class="door-box-absent" data-box-absent="' + _escAttr(d.id) + '" hidden>') + card(d) + addAfter(d) + (shown ? '' : '</div>');
+      }).join('') + (typeof doorAddBoxRowHTML === 'function' ? doorAddBoxRowHTML(defs) : '') + '</div></div></section>';
   }).join('')) + (isHubLoaded() ? ['vegan', 'halal'].map(line => '<datalist id="door-recipe-names-' + line + '">'
     + DOOR_RECIPE_DATA.filter(r => typeof doorLineRefusal !== 'function' || !doorLineRefusal(line, r)).map(r => '<option value="' + _escAttr(r.recipeName) + '">').join('') + '</datalist>').join('') : '');
   } finally { _slotRenderDepth--; }
@@ -24543,6 +24548,41 @@ function renderSlots() {
   if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();
 }
 let _noPorkAltVisible = false;
+// Rise to meet, slice i (2026-12-06): an optional box that holds nothing is out of sight until the cook adds it. It stays
+// in the page, hidden (review rule R1: Save, the summary and the draft signature read the page), so hiding it changes
+// nothing that is saved or that reads as a change. A box holds something when it has words or a link, words held back,
+// a vegan or halal version, an open plate-item question or any warning (rule R4; a box with the cursor is one added or holding words). Show every box shows all.
+const DOOR_OPTIONAL_BOXES = { starch: '+ Side', vegside: '+ Vegetable', xtra: '+ Also served', platextras: '+ On the plate, not in the name', extras: '+ Event name', vegextras: '+ Only on the vegan plate', halalextras: '+ Only on the halal plate' };
+const DOOR_BOX_ADDED = new Set();   // boxes the cook added while this meal is open (reset when a meal opens)
+function doorBoxHolds(id) {
+  const st = MEAL_SLOT_STATE[id];
+  if (st && _slotText(st)) return true;
+  if (typeof SLOT_HELD !== 'undefined' && SLOT_HELD[id]) return true;
+  if (st && st.lines && Object.keys(st.lines).length) return true;
+  if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined' && DOOR_PLATE_ITEM_ASKS[id]) return true;
+  return !!(typeof doorSlotWarnings === 'function' && (doorSlotWarnings(id) || []).length);
+}
+function doorBoxShown(id) {
+  if (!Object.prototype.hasOwnProperty.call(DOOR_OPTIONAL_BOXES, id)) return true;   // the mains, and list items past the first
+  if (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn()) return true;
+  if (DOOR_BOX_ADDED.has(id)) return true;
+  if (doorBoxHolds(id)) { DOOR_BOX_ADDED.add(id); return true; }   // a box once shown stays shown while the meal is open (emptied by x, it waits for new words)
+  return false;
+}
+function doorAddBoxRowHTML(defs) {
+  const hidden = defs.filter(d => Object.prototype.hasOwnProperty.call(DOOR_OPTIONAL_BOXES, d.id) && !doorBoxShown(d.id));
+  if (!hidden.length) return '';
+  return '<div class="door-add-box" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--text-2, var(--muted));">Add to this plate: '
+    + hidden.map(d => '<button type="button" class="btn btn-ghost btn-sm door-add-box-btn" data-box="' + _escAttr(d.id) + '" onclick="' + _escJsAttrCall('doorAddBox', [d.id]) + '">' + escapeHtml(DOOR_OPTIONAL_BOXES[d.id]) + '</button>').join('')
+    + '</div>';
+}
+function doorAddBox(id) {
+  DOOR_BOX_ADDED.add(id);
+  renderSlots(); updateSlotSummary();
+  const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
+  const inp = box ? box.querySelector('input[type="text"], input:not([type]), textarea') : null;
+  if (inp && inp.focus) inp.focus();
+}
 // S4b: the plates the boxes make, and each box in kitchen words. The saved meal and every box id are unchanged.
 const DOOR_PLATE_CARDS = [
   { key: 'regular', title: 'Regular plate', note: 'What most residents get.', ids: ['main', 'starch', 'vegside', 'xtra', 'platextras', 'extras'] },
@@ -26114,7 +26154,7 @@ function renderSlotCard(def, ns) {
         const saveFn = def.manual
           ? fn + 'SetManual(' + _jsArgLiteral(def.id) + ',' + _jsArgLiteral(q) + ')'
           : fn + 'SaveManual(' + _jsArgLiteral(def.id) + ',' + _jsArgLiteral(q) + ')';
-        return `<span onclick="${_escAttr(saveFn)}" style="padding:2px 8px;border:1px solid var(--border);border-radius:12px;font-size:11px;cursor:pointer;background:var(--cream);" onmouseover="this.style.background='#dbeafe'" onmouseout="this.style.background='var(--cream)'">${escapeHtml(q)}</span>`;
+        return `<button type="button" class="slot-qp" onclick="${_escAttr(saveFn)}" style="font:inherit;color:inherit;padding:2px 8px;border:1px solid var(--border);border-radius:12px;font-size:11px;cursor:pointer;background:var(--cream);">${escapeHtml(q)}</button>`;
       }).join('') +
       '</div>'
     : '';
@@ -26305,10 +26345,10 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
     const bg = active ? doorFill(fd.color) : 'transparent';
     const border = active ? doorFill(fd.color) : 'var(--border)';
     const text = active ? '#fff' : 'var(--muted)';
-    return '<span class="slot-pill" onclick="'+fn+'(\''+slotId+'\',\''+fd.key+'\')" title="'+fd.tip+'"'
-      + ' style="cursor:pointer;font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;'
+    return '<button type="button" class="slot-pill" aria-pressed="'+active+'" onclick="'+fn+'(\''+slotId+'\',\''+fd.key+'\')" title="'+fd.tip+'"'
+      + ' style="font:inherit;cursor:pointer;font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;'
       + 'background:'+bg+';color:'+text+';border:1px solid '+border+';transition:all .12s;">'
-      + fd.label+'</span>';
+      + fd.label+'</button>';
   }
   const primaryPills = primary.map(pill).join('');
   const secondaryPills = secondary.map(pill).join('');
@@ -29119,7 +29159,14 @@ function slotAutoSave(slotId, val, how) {
   const searchInput = document.getElementById('slot-search-' + slotId);
   if (searchInput && searchInput.setAttribute) { searchInput.setAttribute('aria-expanded', 'false'); searchInput.removeAttribute('aria-activedescendant'); }
   const held = typeof SLOT_HELD !== 'undefined' ? SLOT_HELD : null;
-  if (!val) { MEAL_SLOT_STATE[slotId] = null; if (held) delete held[slotId]; renderSlots(); updateSlotSummary(); return; }
+  if (!val) {
+    // Slice i (2026-12-06): leaving a box that was already empty is no change, so nothing is redrawn. A redraw here
+    // replaced the quick pick the cook was pressing or tabbing to (the click or Enter then went nowhere).
+    const had = MEAL_SLOT_STATE[slotId] || (held && held[slotId]);
+    MEAL_SLOT_STATE[slotId] = null; if (held) delete held[slotId];
+    if (had) { renderSlots(); updateSlotSummary(); }
+    return;
+  }
   const current = MEAL_SLOT_STATE[slotId];
   // H4 (2026-11-19): clicking away from a typed dish that was not changed is no change. It used to look the words up
   // again and link a recipe of the same name, swapping the allergens the dish carried with nobody choosing to.

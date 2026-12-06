@@ -53,6 +53,28 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — an empty box is out of sight until it is added (rise to meet, slice i, `v31-standard.186`)
+Slice i of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). On screen only.
+- **Optional boxes** (`DOOR_OPTIONAL_BOXES`: side, vegetable, also served, on the plate, event name, only on the vegan /
+  halal plate) that hold nothing are drawn inside a `hidden` wrapper (`data-box-absent`), so every input stays in the page
+  (plan rule R1) and the Save snapshot, the draft signature and the warnings are unchanged. A box holds something with
+  words or a link, words held back, a vegan or halal version, an open plate-item question or any warning
+  (`doorBoxHolds`, rule R4). Each card ends with **Add to this plate:** one button per hidden box ("+ Side", "+ Vegetable",
+  "+ Also served", "+ On the plate, not in the name", "+ Event name", "+ Only on the vegan plate", "+ Only on the halal
+  plate"; `doorAddBox`, allowlisted), which shows it with the cursor in it. A box once shown stays shown while the meal
+  is open (`DOOR_BOX_ADDED`, reset when a meal opens, kept after Save), so one emptied with × waits for new words. Show
+  every box shows them all.
+- **Quick picks and allergen buttons are `<button>`s** (`.slot-qp`; `.slot-pill` with `aria-pressed`): the keyboard
+  reaches them (rule R6).
+- **Found and fixed:** leaving a box that was already empty redrew every box (`slotAutoSave`), so the quick pick being
+  pressed or tabbed to was replaced and the click or Enter went nowhere; with "+ Side" putting the cursor in the box,
+  that would have lost the first click on a quick pick. Nothing is redrawn when nothing changed.
+- **Gate:** browser `tests/browser/empty_boxes_i.mjs` (21 at 2000, 820, 390 and 320 px, in CI), red on slice h's build:
+  on all 84 published meals an optional box is out of sight exactly when empty (493 boxes), kept with its inputs, offered
+  by name, and the Save snapshot, signature and warnings equal those with every box shown; + Also served; emptied and
+  held boxes stay; Enter on a quick pick; nothing past the screen edge. Re-pinned with a dated note: `every_box_h` (the
+  add buttons go while every box shows).
+
 ## Recent (2026-12-06) — Show every box opens the full editor (rise to meet, slice h, `v31-standard.185`)
 Jason, 2026-12-06: "I want all the control and granularity in the older version, but with a simplified interface that is
 only present when needed" and "UI must make it clear to user how to access advanced editing" (guidance now in

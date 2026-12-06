@@ -78,8 +78,9 @@ try {
         const closedAlt = document.querySelector('.door-alt-folded');
         if (closedCard || folded || closedLines || closedAlt) bad.push([key, 'something stays folded', !!closedCard, !!folded, !!closedLines, !!closedAlt]);
         // Done on an allergen list and the add-a-plate picker are the two things it leaves out: nothing folds, and every
-        // kitchen plate row already shows.
-        const missing = [...byHand.hs].filter((h) => h !== 'slotExpandFlags' && h !== 'doorAddPlateRow' && !on.hs.has(h));
+        // kitchen plate row already shows. Re-pinned 2026-12-06 (slice i): the Add to this plate buttons too, every box
+        // already shows.
+        const missing = [...byHand.hs].filter((h) => h !== 'slotExpandFlags' && h !== 'doorAddPlateRow' && h !== 'doorAddBox' && !on.hs.has(h));
         if (missing.length) bad.push([key, 'handlers missing with the switch on', missing]);
         if (on.n < byHand.n - Object.keys(MEAL_SLOT_STATE).filter((id) => doorSlotAnswered(id)).length) bad.push([key, 'fewer controls than by hand', on.n, byHand.n]);
         if (document.querySelector('#mc-kitchen-alt-fields .mc-kalt-row[style*="none"]')) bad.push([key, 'a kitchen plate row hidden while on']);
