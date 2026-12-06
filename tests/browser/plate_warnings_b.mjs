@@ -1,0 +1,196 @@
+// tests/browser/plate_warnings_b.mjs — 2026-12-06. The calmer meal panel, slice b (Jason: "Follow leans on all four,
+// start with the small fixes. Review at each slice. Let's just ensure we aren't losing any important functionality.").
+// doorPlateWarnings() lists what the meal panel shows that asks for attention, box by box and plate by plate, so slice c
+// can close a plate card without hiding a problem. Every warning the panel draws carries data-door-warn="<kind>".
+// Checks:
+//   1  on every published meal (84), at 2000 px, the collector and the drawn warnings agree: each box, each plate card,
+//      Other plates and the meal line, kind by kind; and every shown data-door-warn in the panel is counted once;
+//   2  each kind of warning is made on a made-up meal and found by both: a typed dish, words not saved, a recipe link that
+//      no longer resolves, CODEX listing an allergen not ticked, a label not checked, a link offer, words replaced, a
+//      plate-item question, a usually-served-with offer, an anaphylactic meal not named, no resident list, an item card
+//      not answered, and a recipe off the list;
+//   3  a box changed after opening moves the count with it (answering a typed dish takes its warning away);
+//   4  at 390 px the same agreement holds on a sample of meals;
+//   5  doorRevealSlot brings a box into view and gives it the cursor, and says false for a box not on the meal;
+//   6  no uncaught browser errors.
+// Made-up residents only; no network, nothing sent.
+import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
+const { chromium } = pw;
+const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
+const results = [], errors = [];
+const check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass && detail !== undefined ? ' ' + JSON.stringify(detail).slice(0, 900) : '')); };
+const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
+const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+const meals = [];
+for (const w of ['1', '2', '3', '4']) for (const d of DAYS) for (const p of ['breakfast', 'lunch', 'dinner']) if (menu[w] && menu[w][d] && menu[w][d][p]) meals.push([+w, d, p]);
+const browser = await chromium.launch();
+const pause = (p, ms = 150) => p.waitForTimeout(ms);
+async function boot(width) {
+  const p = await browser.newPage({ viewport: { width, height: 900 } });
+  p.on('pageerror', (e) => errors.push(width + ': ' + e.message));
+  p.on('dialog', async (x) => { await x.accept(); });
+  await p.route(/^https?:/, (r) => r.abort());
+  await p.addInitScript((m) => { localStorage.setItem('concUploadedMenu', JSON.stringify(m)); localStorage.setItem('concMenuBase', '{}'); localStorage.setItem('concAltFlagSweepV1', 'done'); window.Chart = function () { return { destroy() {}, update() {} }; }; }, menu);
+  await p.goto(pathToFileURL(source).href);
+  await p.waitForFunction(() => typeof openMenuEdit === 'function');
+  await p.evaluate(() => { showScreen('menu-config'); });
+  await pause(p, 400);
+  return p;
+}
+// The comparison, run in the page: collector vs drawn markers, container by container.
+const compare = () => {
+  if (typeof doorPlateWarnings !== 'function') return { ok: false, why: 'no doorPlateWarnings' };
+  const shown = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { if (e.style && e.style.display === 'none') return false; if (e.tagName === 'DETAILS' && !e.open && e !== el && !e.contains(el) ) return false; } return true; };
+  const kinds = (root) => [...root.querySelectorAll('[data-door-warn]')].filter(shown).map((e) => e.getAttribute('data-door-warn') + (e.getAttribute('data-quiet') ? ':quiet' : '')).sort();
+  const res = doorPlateWarnings();
+  const bad = [];
+  const panel = document.getElementById('mc-slot-panel');
+  panel.querySelectorAll('[data-slot]').forEach((card) => {
+    const id = card.getAttribute('data-slot');
+    const want = doorSlotWarnings(id).map((w) => w.kind + (w.quiet ? ':quiet' : '')).sort();
+    const got = kinds(card);
+    if (JSON.stringify(want) !== JSON.stringify(got)) bad.push({ box: id, want, got });
+  });
+  panel.querySelectorAll('section.door-plate-card[data-plate]').forEach((sec) => {
+    const key = sec.getAttribute('data-plate');
+    const want = (res[key] || []).map((w) => w.kind + (w.quiet ? ':quiet' : '')).sort();
+    const got = kinds(sec);
+    if (JSON.stringify(want) !== JSON.stringify(got)) bad.push({ plate: key, want, got });
+  });
+  const otherRoots = ['mc-kitchen-alts', 'mc-alt-meals'].map((id) => document.getElementById(id)).filter(Boolean);
+  const otherGot = otherRoots.flatMap((r) => kinds(r)).sort();
+  const otherWant = res.other.map((w) => w.kind).sort();
+  if (JSON.stringify(otherWant) !== JSON.stringify(otherGot)) bad.push({ plate: 'other', want: otherWant, got: otherGot });
+  const legacy = document.getElementById('mc-menu-edit-legacy') || null;
+  const mealGot = [...document.querySelectorAll('#mc-menu-edit-panel [data-door-warn="off-list"]')].filter(shown).length;
+  if (mealGot !== res.meal.length) bad.push({ plate: 'meal', want: res.meal.length, got: mealGot });
+  const all = [...document.querySelectorAll('#mc-menu-edit-panel [data-door-warn]')].filter(shown).length;
+  const counted = ['meal', 'regular', 'vegan', 'halal', 'other'].reduce((n, k) => n + res[k].length, 0);
+  if (all !== counted) bad.push({ total: { drawn: all, counted } });
+  return { ok: !bad.length, bad, counted, kinds: ['meal', 'regular', 'vegan', 'halal', 'other'].flatMap((k) => res[k].map((w) => k + ':' + w.kind)) };
+};
+const openMeal = async (p, w, d, per) => { await p.evaluate(([w, d, per]) => { if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); } openMenuEdit(w, d, per); }, [w, d, per]); await pause(p, 120); };
+
+try {
+  // 1: every published meal at 2000 px.
+  const p = await boot(2000);
+  await p.evaluate((src) => { window.__cmp = eval(src); }, '(' + compare.toString() + ')');
+  const mismatched = [], seen = new Set();
+  let total = 0;
+  for (const [w, d, per] of meals) {
+    await openMeal(p, w, d, per);
+    const r = await p.evaluate(compare);
+    if (!r.ok) mismatched.push({ meal: w + ' ' + d + ' ' + per, bad: r.bad || r.why });
+    (r.kinds || []).forEach((k) => seen.add(k));
+    total += r.counted || 0;
+  }
+  check('1 on every published meal the collector and the drawn warnings agree (' + meals.length + ' meals, ' + total + ' warnings)', meals.length === 84 && mismatched.length === 0, mismatched.slice(0, 4));
+
+  // 2: each kind made on a made-up meal.
+  const made = await p.evaluate(async () => {
+    const out = {};
+    const run = () => { renderSlots(); updateSlotSummary(); };
+    const cmp = () => { const r = window.__cmp(); return r; };
+    _doorMenuDraftBaseline = null; closeMenuEdit(true);
+    openMenuEdit(3, 'SUNDAY', 'dinner');
+    REGISTRY_LIST.splice(0, REGISTRY_LIST.length);
+    DOOR_RECIPE_DATA = DOOR_RECIPE_DATA.concat([
+      { recipeName: 'Audit Peanut Stew', recipeId: 'audit-peanut-stew', allergens: ['Peanuts (Peanut butter)'], category: 'protein', stream: 'regular' },
+      { recipeName: 'Audit Bolognese', recipeId: 'audit-bolognese', allergens: ['None'], category: 'protein', stream: 'regular', servedWith: [{ name: 'Audit Pasta', role: 'starch' }] },
+      { recipeName: 'Audit Label Dish', recipeId: 'audit-label', allergens: null, category: 'protein', stream: 'regular' },
+    ]);
+    const S = MEAL_SLOT_STATE;
+    // typed dish (new), words held, broken link, CODEX lists, label, link offer
+    S.starch = { manual: 'Audit Mash', flags: {} };
+    S.vegside = { recipeName: 'Audit Gone', recipeId: 'audit-gone', flags: {} };
+    S.main = { recipeName: 'Audit Peanut Stew', recipeId: 'audit-peanut-stew', flags: {} };
+    S.mainalt = { recipeName: 'Audit Label Dish', recipeId: 'audit-label', flags: {}, labelUnchecked: true };
+    SLOT_HELD.veganalt = { typed: 'Audit Bol', kind: 'start', recipe: 'Audit Bolognese' };
+    run();
+    out.a = cmp();
+    // link offer and words replaced
+    S.main = { manual: 'audit peanut stews', flags: {} };
+    S.vegside = { recipeName: 'Audit Bolognese', recipeId: 'audit-bolognese', displayText: 'Audit Bolognese', flags: {}, _replaced: 'Audit Old Veg' };
+    delete SLOT_HELD.veganalt;
+    run();
+    out.b = cmp();
+    // usually served with, a plate-item question
+    slotSelect('main', 'Audit Bolognese');
+    await new Promise((r) => setTimeout(r, 50));
+    slotAutoSave('xtra', 'Audit Pickles');
+    await new Promise((r) => setTimeout(r, 50));
+    run();
+    out.c = cmp();
+    // the anaphylactic meal not named (made-up resident), Other plates item card not answered
+    REGISTRY_LIST.push({ room: '901a', name: 'Audit Resident', tags: ['No Peanuts'], section: 'Regular', accommodations: ['No Peanuts'], allergens: ['No Peanuts'], isAnaph: true });
+    S.main = { recipeName: 'Audit Peanut Stew', recipeId: 'audit-peanut-stew', flags: { hasPeanuts: true } };
+    run();
+    out.d = cmp();
+    REGISTRY_LIST.splice(0, REGISTRY_LIST.length);
+    doorAddPlateRow('anaphAlt');
+    run();
+    out.e = cmp();
+    doorAddPlateRow('gfAlt');
+    const gf = document.getElementById('mc-kalt-gfAlt');
+    if (gf) { gf.value = 'Audit Plain Chicken'; gf.dispatchEvent(new Event('input')); }
+    run();
+    out.f = cmp();
+    // a list item off the recipe list
+    S.platextras = { recipeName: 'Audit Gone Item', recipeId: 'audit-gone-item', flags: {}, inName: false };
+    run();
+    const legacyEl = document.getElementById('mc-menu-edit-legacy');
+    if (legacyEl && typeof doorItemsOffListHTML === 'function') legacyEl.innerHTML = doorItemsOffListHTML(MEAL_SLOT_STATE);
+    out.g = cmp();
+    return out;
+  }).catch((e) => ({ err: String(e) }));
+  const allKinds = new Set(Object.values(made).flatMap((r) => (r && r.kinds) || []).map((k) => k.split(':')[1]));
+  const needed = ['typed', 'held', 'binding', 'codex-lists', 'label', 'link-suggest', 'replaced', 'served-with', 'plate-item', 'anaph-missing', 'nolist-anaph', 'alt-unanswered'];
+  const missing = needed.filter((k) => !allKinds.has(k));
+  const disagree = Object.entries(made).filter(([, r]) => !r || !r.ok).map(([k, r]) => ({ step: k, bad: r && (r.bad || r.why || r.err) }));
+  check('2 every kind of warning is made on a made-up meal, and the collector and the screen agree each time', !made.err && missing.length === 0 && disagree.length === 0, { missing, disagree, err: made.err });
+  check('2b a recipe off the list is a red line above the plates, and counted', !!made.g && (made.g.kinds || []).includes('meal:off-list') && made.g.ok, made.g);
+
+  // 3: answering a typed dish takes its warning away.
+  const answered = await p.evaluate(() => {
+    _doorMenuDraftBaseline = null; closeMenuEdit(true);
+    openMenuEdit(3, 'SUNDAY', 'dinner');
+    MEAL_SLOT_STATE.starch = { manual: 'Audit Mash', flags: {} };
+    renderSlots(); updateSlotSummary();
+    const mash = () => doorPlateWarnings().regular.filter((w) => w.kind === 'typed' && w.slot === 'starch').length;
+    const before = mash();
+    slotDeclareNothing('starch');
+    const after = mash();
+    return { before, after, agree: window.__cmp().ok };
+  });
+  check('3 answering a typed dish takes its warning away, and the screen agrees', answered.before === 1 && answered.after === 0 && answered.agree, answered);
+
+  // 5: doorRevealSlot
+  const reveal = await p.evaluate(() => {
+    const panel = document.getElementById('mc-menu-edit-panel');
+    window.scrollTo(0, 0);
+    const ok = doorRevealSlot('vegside');
+    const box = document.getElementById('slot-search-vegside');
+    const r = box.getBoundingClientRect();
+    return { ok, focused: document.activeElement === box, inView: r.top >= 0 && r.bottom <= innerHeight, none: doorRevealSlot('no-such-box') };
+  });
+  check('5 doorRevealSlot brings a box into view with the cursor in it, and says false for a box not on the meal', reveal.ok === true && reveal.focused && reveal.inView && reveal.none === false, reveal);
+  await p.close();
+
+  // 4: phone, a sample of meals.
+  const q = await boot(390);
+  await q.evaluate((src) => { window.__cmp = eval(src); }, '(' + compare.toString() + ')');
+  const sample = meals.filter((_, i) => i % 7 === 0);
+  const phoneBad = [];
+  for (const [w, d, per] of sample) {
+    await openMeal(q, w, d, per);
+    const r = await q.evaluate(compare);
+    if (!r.ok) phoneBad.push({ meal: w + ' ' + d + ' ' + per, bad: r.bad || r.why });
+  }
+  check('4 at 390 px the collector and the screen agree (' + sample.length + ' meals)', phoneBad.length === 0, phoneBad.slice(0, 3));
+  await q.close();
+  check('6 no uncaught browser errors', errors.length === 0, errors.slice(0, 5));
+} finally { await browser.close(); }
+const failed = results.filter((r) => !r.pass);
+console.log(`${results.length - failed.length}/${results.length} passed`);
+process.exitCode = failed.length ? 1 : 0;
