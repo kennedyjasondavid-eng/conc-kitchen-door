@@ -41,6 +41,10 @@ async function boot(width) {
 // The comparison, run in the page: collector vs drawn markers, container by container.
 const compare = () => {
   if (typeof doorPlateWarnings !== 'function') return { ok: false, why: 'no doorPlateWarnings' };
+  // Re-pinned 2026-12-06 (calmer meal panel, slice c): the plate cards open and close, and a closed card hides its boxes.
+  // This check compares the drawn warnings with the list, so it opens every card first; the closed cards' counts are
+  // checked by tests/browser/plate_cards_c.mjs.
+  if (typeof doorSetPlateCardOpen === 'function') ['regular', 'vegan', 'halal', 'other'].forEach((k) => doorSetPlateCardOpen(k, true));
   // Review fold (P3): a warning inside a closed <details> is hidden unless it sits in that details' own <summary>.
   const shown = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { if (getComputedStyle(e).display === 'none') return false; if (e.tagName === 'DETAILS' && e !== el && !e.open) { const sm = el.closest('summary'); if (!sm || sm.parentElement !== e) return false; } } return true; };
   const kinds = (root) => [...root.querySelectorAll('[data-door-warn]')].filter(shown).map((e) => e.getAttribute('data-door-warn') + (e.getAttribute('data-quiet') ? ':quiet' : '')).sort();
