@@ -53,6 +53,37 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-06) — a settled dish is one line with Change (rise to meet, slice j, `v31-standard.187`)
+Slice j of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). On screen only.
+- **A dish box that holds a dish and has nothing to look at** (no tagged warning of any kind, rule R3; no words held back;
+  no plate-item question; `doorDishCanFold`) and that has not changed since the meal opened (`DOOR_DISH_AT_OPEN`) reads
+  as one line (`doorDishLineHTML`, `data-dish-folded`): its label, its words, where its allergens come from ("Recipe book"
+  or "Recipe book: <recipe>" when the menu shows other words, or "Typed"), what it contains with ticks added here marked
+  ("Contains: Eggs, Mustard; added here: Sesame", `doorDishContainsWords`), a vegan or halal version, and **Change**. Its
+  controls stay in the page inside a hidden `.slot-dish-body` (rule R1), so Save, the draft signature and the warnings
+  are unchanged. The Event name box (typed words only) is not folded.
+- **Change** opens every control of the box, allergen buttons included, with **Done** (`doorDishToggle`, allowlisted; the
+  cursor moves to Done, then back to Change). A dish picked or typed since the meal opened, or an allergen just ticked,
+  keeps the box open until Done (`DOOR_DISH_OPEN`, `DOOR_DISH_DONE`, reset when a meal opens, kept after Save); Nothing
+  to declare folds it. Slice d's allergen fold now shows only inside a box open for a warning (one fold, not two). Show
+  every box opens every dish.
+- **Gate:** browser `tests/browser/dish_line_j.mjs` (21 at 2000, 820, 390 and 320 px, in CI), red on slice i's build: on
+  all 84 published meals a dish is one line exactly when nothing in it asks for a look, no tagged warning sits inside a
+  folded box, its words and Change are drawn and its controls kept, and the Save snapshot, signature and warnings equal
+  those with every box shown; Change and Done with focus; a dish picked later stays open until Done; a tick added here is
+  marked. Re-pinned with dated notes: `answered_fold_d` (check 2 to 4 use the box Change and Done; the line carries the
+  words), `every_box_h` (no dish line folds while every box shows), and four browser gates that type into a settled
+  dish (`editor_dirty_draft`, `meal_close_offclick`, `plating_definition_feedback`, `unchanged_alt_metadata`) press its
+  Change first.
+- **Independent review (SHIP WITH FIXES), folded:** P2, the gate checks 3 and 4 passed without testing (the recipe they
+  picked was never quiet); they now pick a fresh dish for the vegan main that is quiet after the pick and assert Done and
+  "added here" outright. P3: a vegan or halal version whose label is not checked keeps its box open; "added here" reads
+  the recipe as DOOR finds it today (`doorSlotRecipeToday`, by its ID); Spicy and Processed Meat ticked on a dish are
+  named on its line ("marked Spicy"); the cursor goes to the box Change after Add them, and Done commits words typed in
+  the box first (it keeps the cursor on press, so the click is never lost; `doorFocusDish`); the open and done sets move
+  with renumbered list items; a recipe list that arrives while a meal is open redraws its boxes (not while words are being
+  typed).
+
 ## Recent (2026-12-06) — an empty box is out of sight until it is added (rise to meet, slice i, `v31-standard.186`)
 Slice i of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line). On screen only.
 - **Optional boxes** (`DOOR_OPTIONAL_BOXES`: side, vegetable, also served, on the plate, event name, only on the vegan /
