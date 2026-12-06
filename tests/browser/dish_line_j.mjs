@@ -99,26 +99,35 @@ try {
     }
     check(width + ' 2 Change opens the box with its allergens and the cursor on Done; Done folds it with the cursor on Change; no change', two && two.opened.body && two.opened.pills > 5 && /slot-dish-done/.test(two.opened.focus || '') && !two.opened.dirty && two.back.folded && /slot-dish-change/.test(two.back.focus || '') && !two.back.dirty, { pick, two });
 
-    // 3 a dish picked since the meal opened stays open until Done; 4 a tick added here is marked
-    const later = await p.evaluate(() => {
-      if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); }
-      openMenuEdit(3, 'SUNDAY', 'lunch');
-      const def = MEAL_SLOT_DEFS.find((d) => d.id === 'starch');
-      const recipe = (DOOR_RECIPE_DATA || []).find((r) => r.recipeName && recipeMatchesSlotDef(r, def) && Array.isArray(r.allergens) && (typeof doorRecipeLabelUnchecked !== 'function' || !doorRecipeLabelUnchecked(r)) && !(hubAllergenToFlags(r.allergens) || {}).hasSesame);
-      if (!recipe) return { skipped: true };
-      doorAddBox('starch');
-      slotSelect('starch', recipe.recipeName);
-      const c = () => document.querySelector('[data-slot="starch"]');
-      const quiet = !(doorSlotWarnings('starch') || []).length;
-      const openAfterPick = !c().hasAttribute('data-dish-folded');
-      slotToggleFlag('starch', 'hasSesame');
-      doorDishToggle('starch');   // Done (the box was open for the new dish, not by Change: Done here closes it)
-      const afterDone = c().hasAttribute('data-dish-folded');
-      const facts = c().querySelector('.slot-dish-facts');
-      return { recipe: recipe.recipeName, quiet, openAfterPick, afterDone, facts: facts && facts.textContent };
-    });
-    check(width + ' 3 a dish picked since the meal opened stays open, and reads as one line after Done', later && !later.skipped && later.openAfterPick && (!later.quiet || later.afterDone), later);
-    check(width + ' 4 a tick added here is marked on the line', later && !later.skipped && (!later.quiet || /added here: .*Sesame/.test(later.facts || '')), later);
+    // 3 a dish picked since the meal opened stays open until Done; 4 a tick added here is marked. Review fold (P2): the
+    // dish goes in the vegan main box (not a shared side, which draws its own line notes) and must be quiet after the pick.
+    const later = await p.evaluate((DAYS) => {
+      for (const w of [1, 2, 3, 4]) for (const d of DAYS) for (const per of ['lunch', 'dinner']) {
+        if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); }
+        openMenuEdit(w, d, per);
+        DOOR_PLATE_CARDS.forEach((pc) => doorSetPlateCardOpen(pc.key, true));   // the cook works in an open card
+        const def = MEAL_SLOT_DEFS.find((x) => x.id === 'veganalt');
+        const now = _slotText(MEAL_SLOT_STATE.veganalt);
+        const cands = (DOOR_RECIPE_DATA || []).filter((r) => r.recipeName && r.recipeName !== now && recipeMatchesSlotDef(r, def) && (typeof doorLineRefusal !== 'function' || !doorLineRefusal('vegan', r)) && Array.isArray(r.allergens) && (typeof doorRecipeLabelUnchecked !== 'function' || !doorRecipeLabelUnchecked(r)) && !(hubAllergenToFlags(r.allergens) || {}).hasSesame && DOOR_RECIPE_DATA.filter((y) => y.recipeName === r.recipeName).length === 1).slice(0, 15);
+        let recipe = null;
+        for (const r of cands) {
+          slotClear('veganalt');   // a fresh dish, not a replacement (a replaced dish rightly stays open on its Replaces offer)
+          slotSelect('veganalt', r.recipeName);
+          if (!(doorSlotWarnings('veganalt') || []).length && !SLOT_HELD.veganalt) { recipe = r; break; }
+        }
+        if (!recipe) continue;
+        const c = () => document.querySelector('[data-slot="veganalt"]');
+        const openAfterPick = !c().hasAttribute('data-dish-folded') && !!c().querySelector('.slot-dish-done');
+        slotToggleFlag('veganalt', 'hasSesame');
+        const openAfterTick = !c().hasAttribute('data-dish-folded');
+        doorDishToggle('veganalt');   // Done
+        const facts = c().querySelector('.slot-dish-facts');
+        return { meal: w + d + per, recipe: recipe.recipeName, openAfterPick, openAfterTick, afterDone: c().hasAttribute('data-dish-folded'), facts: facts && facts.textContent, focus: document.activeElement && document.activeElement.className, dirty: doorMenuDraftIsDirty() };
+      }
+      return null;
+    }, DAYS);
+    check(width + ' 3 a dish picked since the meal opened stays open with Done (and after a tick), and reads as one line after Done', later && later.openAfterPick && later.openAfterTick && later.afterDone && /slot-dish-change/.test(later.focus || '') && later.dirty, later);
+    check(width + ' 4 a tick added here is marked on the line', later && /added here: Sesame/.test(later.facts || '') && /^Recipe book/.test(later.facts || ''), later);
 
     const edge = await p.evaluate(() => { const pnl = document.getElementById('mc-menu-edit-panel'); const vw = document.documentElement.clientWidth; const over = Array.from(pnl.querySelectorAll('.slot-dish-change')).filter((b) => b.getBoundingClientRect().right > vw + 1).length; return { over, scroll: pnl.scrollWidth - pnl.clientWidth }; });
     check(width + ' 5 the dish lines and their Change stay on screen', edge.over === 0 && edge.scroll <= 1, edge);

@@ -1871,6 +1871,12 @@ function _doorApplySharedRecipes() {
   if (out.receipt.notVeganFriendly.length) console.info('[DOOR] shared Library: not vegan-friendly, since a kept allergen names an animal family:', out.receipt.notVeganFriendly);
   if (out.receipt.labelUnchecked.length) console.info('[DOOR] shared Library: label not checked yet:', out.receipt.labelUnchecked);
   updateCODEXBadge();
+  // Rise to meet slice j review fold (P3-6): a meal open while the list arrives reads its boxes against it again.
+  try {
+    const _ae = typeof document !== 'undefined' ? document.activeElement : null;
+    const _typing = _ae && _ae.tagName === 'INPUT' && _ae.closest && _ae.closest('#mc-menu-edit-panel');
+    if (typeof mcMenuEditKey !== 'undefined' && mcMenuEditKey && !_typing && typeof renderSlots === 'function') { renderSlots(); updateSlotSummary(); }
+  } catch (e) {}
 }
 
 (async function loadRecipeData() {
@@ -24569,6 +24575,7 @@ function doorDishCanFold(id) {
   if (typeof SLOT_HELD !== 'undefined' && SLOT_HELD[id]) return false;
   if (typeof doorSlotWarnings === 'function' && (doorSlotWarnings(id) || []).length) return false;
   if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined' && DOOR_PLATE_ITEM_ASKS[id]) return false;
+  if (['vegan', 'halal'].some(l => { const v = (st.lines || {})[l]; return v && v.mode === 'swap' && typeof doorSlotLabelUnchecked === 'function' && doorSlotLabelUnchecked(v); })) return false;   // review fold P3-1
   return true;
 }
 function doorDishFolded(id) {
@@ -24582,11 +24589,14 @@ function doorDishFolded(id) {
 function doorDishContainsWords(id) {
   const st = MEAL_SLOT_STATE[id] || {};
   const f = st.flags || {};
-  const rec = st.recipeName && typeof DOOR_RECIPE_DATA !== 'undefined' ? (DOOR_RECIPE_DATA || []).find(r => r.recipeName === st.recipeName) : null;
+  const rec = st.recipeName && typeof doorSlotRecipeToday === 'function' ? doorSlotRecipeToday(st) : null;   // review fold P3-2: by its ID, as the rest of DOOR
   const fromRecipe = rec && typeof hubAllergenToFlags === 'function' ? (hubAllergenToFlags(rec.allergens) || {}) : null;
   const defs = FLAG_DEFS.filter(fd => !fd.mealLevel && f[fd.key] === true);
-  if (!defs.length) return st.recipeName ? 'No allergens ticked' : 'Nothing to declare';
-  return 'Contains: ' + doorDishContainsList(defs, fromRecipe);
+  // Review fold P3-3: Spicy and Processed Meat ticked on this dish are named too (they are marks, not allergens).
+  const marks = FLAG_DEFS.filter(fd => fd.mealLevel && f[fd.key] === true && (fd.key === 'isSpicy' || fd.key === 'hasProcessedMeat')).map(fd => fd.label);
+  const markWords = marks.length ? '; marked ' + marks.join(', ') : '';
+  if (!defs.length) return (st.recipeName ? 'No allergens ticked' : 'Nothing to declare') + markWords;
+  return 'Contains: ' + doorDishContainsList(defs, fromRecipe) + markWords;
 }
 function doorDishContainsList(defs, fromRecipe) {
   const mine = fromRecipe ? defs.filter(fd => !fromRecipe[fd.key]) : [];
@@ -24610,7 +24620,17 @@ function doorDishLineHTML(def, state, label, binding) {
     + '<button type="button" class="btn btn-ghost btn-sm slot-dish-change" aria-expanded="false" aria-label="' + _escAttr('Change ' + (words || label)) + '" onclick="' + _escJsAttrCall('doorDishToggle', [def.id]) + '">Change</button>'
     + '</div>';
 }
+// Review fold P3-4: the cursor goes to the box Change, or Done, or its first box, never to the page.
+function doorFocusDish(id) {
+  const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
+  const el = box ? (box.querySelector('.slot-dish-change') || box.querySelector('.slot-dish-done') || box.querySelector('input[type="text"]')) : null;
+  if (el && el.focus) el.focus();
+}
 function doorDishToggle(id) {
+  // Review fold P3-4: words typed in the box are committed first (Done keeps the cursor in the box on press, so the
+  // click is never lost to the redraw the box blur makes).
+  const _a = typeof document !== 'undefined' ? document.activeElement : null;
+  if (_a && _a.id === 'slot-search-' + id && typeof slotAutoSave === 'function') slotAutoSave(id, _a.value);
   const opening = doorDishFolded(id);   // Change on a folded line opens it; Done on an open box folds it, however it opened
   if (opening) { DOOR_DISH_OPEN.add(id); DOOR_DISH_DONE.delete(id); }
   else { DOOR_DISH_OPEN.delete(id); DOOR_DISH_DONE.add(id); if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.delete('slot:' + id); }
@@ -26294,7 +26314,7 @@ function renderSlotCard(def, ns) {
   return `<div data-slot="${_escAttr(def.id)}"${_dishFolded ? ' data-dish-folded="1"' : ''} style="padding:10px 12px;border:1px solid ${borderColor};border-radius:8px;background:var(--paper);">
     ${_dishFolded ? doorDishLineHTML(def, state, kitchenLabel, binding) : ''}
     <div class="slot-dish-body"${_dishFolded ? ' hidden' : ''}>
-    ${_dishOpenByChange ? '<div style="display:flex;justify-content:flex-end;margin-bottom:4px;"><button type="button" class="btn btn-primary btn-sm slot-dish-done" aria-expanded="true" aria-label="' + _escAttr('Done with ' + (_slotText(state) || kitchenLabel)) + '" onclick="' + _escJsAttrCall('doorDishToggle', [def.id]) + '">Done</button></div>' : ''}
+    ${_dishOpenByChange ? '<div style="display:flex;justify-content:flex-end;margin-bottom:4px;"><button type="button" class="btn btn-primary btn-sm slot-dish-done" onmousedown="event.preventDefault()" aria-expanded="true" aria-label="' + _escAttr('Done with ' + (_slotText(state) || kitchenLabel)) + '" onclick="' + _escJsAttrCall('doorDishToggle', [def.id]) + '">Done</button></div>' : ''}
     <div style="font-size:12px;font-weight:600;color:var(--text-2, var(--muted));margin-bottom:6px;display:flex;align-items:center;flex-wrap:wrap;">
       ${escapeHtml(kitchenLabel)}${optLabel}${matchBadge}${changedBtn}${labelTag}
       ${hasValue ? `<button onclick="${_escAttr(fn + 'Clear(' + _jsArgLiteral(def.id) + ')')}" class="slot-clear" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:14px;color:var(--muted);padding:0;line-height:1;" title="Clear" aria-label="Clear ${_escAttr(def.label)}">×</button>` : ''}
@@ -26501,7 +26521,7 @@ function doorAddCodexTicks(states, slotId) {
   return add;
 }
 function slotAddCodexTicks(slotId) {
-  if (doorAddCodexTicks(MEAL_SLOT_STATE, slotId).length) { renderSlots(); updateSlotSummary(); }
+  if (doorAddCodexTicks(MEAL_SLOT_STATE, slotId).length) { renderSlots(); updateSlotSummary(); if (typeof doorFocusDish === 'function') doorFocusDish(slotId); }
 }
 
 function renderEditFlagGrid(currentFlags, plateFlags) {
@@ -29190,6 +29210,7 @@ function doorRekeyItemState(map) {
   if (typeof DOOR_LINE_AUTO !== 'undefined') moveSet(DOOR_LINE_AUTO, k => [[k + '-vegan', map[k] + '-vegan'], [k + '-halal', map[k] + '-halal']]);
   if (typeof DOOR_LINES_FOLD_OPEN !== 'undefined') moveSet(DOOR_LINES_FOLD_OPEN, k => [[k, map[k]]]);
   if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') moveSet(SLOT_FLAGS_EXPANDED, k => [['slot:' + k, 'slot:' + map[k]]]);
+  if (typeof DOOR_DISH_OPEN !== 'undefined') { moveSet(DOOR_DISH_OPEN, k => [[k, map[k]]]); moveSet(DOOR_DISH_DONE, k => [[k, map[k]]]); }   // slice j review fold P3-5
 }
 function slotClear(slotId) {
   MEAL_SLOT_STATE[slotId] = null;
