@@ -53,6 +53,15 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-07) — a remembered import answer expires when the row changes (import answers Q1, `v31-standard.194`)
+Jason, 2026-12-07: "Build Q1". Owner: `docs/DOOR_IMPORT_ANSWERS_PLAN_2026-12-07.md` §10. A Needs Review answer is used
+only on the meal-list words it was given on (`doorLearnedRowChanged`, case and spacing aside; new entries record `_text`,
+older ones are read by `_resolved_text`). When the room's row says something else, the answer adds nothing and answers no
+word: the import line says so and names the old words (escaped), an allergen it gave is proposed off held, and the words
+and the anaphylactic question are asked again. The store is untouched, so the answer applies again if the row goes back;
+an older entry with no words recorded reads as before. Gate `tests/import_answers_q1_gate.mjs` (6, red 5/6 on `main`
+`72c65dd`); re-pinned with dated notes: `import_answers_r1_r3_gate` 3 and 6.
+
 ## Recent (2026-12-07) — a dead Needs Review link removed; every fixed id the app looks up exists (`v31-standard.193`)
 `goToNeedsReview` looked up `#upload-dialog`, an id the page never had (the import dialog is `#import-modal`), so a call
 would have thrown. Its only caller, a button, left the page on 2026-04-27 (Needs Review now lives on Review & Generate),
