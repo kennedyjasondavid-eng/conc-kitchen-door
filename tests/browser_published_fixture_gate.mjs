@@ -48,6 +48,7 @@ const ALLOWED_READS = {
   "readFileSync(new URL(FILE),'utf8')": 'the app under test (HOUSE_FLOW_HTML or the pre-activation copy)',
   "readFileSync(new URL(file),'utf8')": 'the app under test (HOUSE_FLOW_HTML or the pre-activation copy)',
   "readFileSync(process.env.DOOR_GATE_HTML || path.join(root, 'index.html'), 'utf8')": 'the app under test',
+  "readFileSync(source, 'utf8')": 'the app under test (DOOR_GATE_HTML or index.html; two_lists_m reads its words)',
   "readFileSync(resolve(root, 'index.html'), 'utf8')": 'the app under test (copied with activation blanked)',
   "readFileSync(smokeFile, 'utf8')": 'tests/door-smoke.mjs, for its extractor',
   "readFileSync(path.resolve('../conc-kitchen-expo/index.html'), 'utf8')": 'EXPO, beside DOOR',

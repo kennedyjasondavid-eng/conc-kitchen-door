@@ -70,7 +70,7 @@ regular line now shows exactly while the footer does not say it (`.door-sum-regu
 P2, Save's plate-item question and What changes' soft line still used the old words. P3: the soft line no longer promises
 a "soft" note on the halal plate of a pork meal (`doorSectionLineNotes` writes none there); the Rex plate check, its
 soft fallback and the differences list use the new words. Noted, not changed: "Who gets what" (the plates list) and "Who
-gets which plate" (the check view's counts) sit in one panel until slice q makes them one list. Re-pinned with dated notes: browser `save_asks_b4` (the soft answer), `other_plates_s8` (the title), `words_type_f` (the soft words, Meal marks), `w3e_slot_pick` (not in CI), `w3e_slot_commit_ticks_gate` 3, `two_computers_one_day_a10_gate`
+gets which plate" (the check view's counts) sit in one panel until slice q makes them one list. Re-pinned with dated notes: browser `save_asks_b4` (the soft answer), `other_plates_s8` (the title), `words_type_f` (the soft words, Meal marks), `w3e_slot_pick` (not in CI), `plate_lists_f1` (an item box reads "…, item 3"), `rex_week_moves_d1_gate` 8, `browser_published_fixture_gate` (the gate's own read), `w3e_slot_commit_ticks_gate` 3, `two_computers_one_day_a10_gate`
 A10-3, `other_plates_s8_gate` S8-1.
 
 ## Recent (2026-12-07) — a remembered import answer expires when the row changes (import answers Q1, `v31-standard.194`)

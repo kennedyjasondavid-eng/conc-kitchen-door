@@ -26344,7 +26344,7 @@ function renderSlotCard(def, ns) {
   const pfx   = ns;
   const hasValue = state && (state.recipeName || state.manual);
   const optLabel = '';   // S4b: no "optional" tags; every box but the main may be empty
-  const kitchenLabel = ((ns === 'slot' && typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[def.itemOf || def.id]) || def.label) + (def.itemN && def.itemOf && DOOR_SLOT_KITCHEN_LABEL[def.itemOf] ? ' (item ' + def.itemN + ')' : '');
+  const kitchenLabel = ((ns === 'slot' && typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[def.itemOf || def.id]) || def.label) + (def.itemN && def.itemOf && DOOR_SLOT_KITCHEN_LABEL[def.itemOf] ? ', item ' + def.itemN : '');   // two lists slice m: no bracket after a bracket
 
   // Quick picks HTML (shown when slot is empty)
   const qpHtml = (!hasValue && def.qp && def.qp.length)
