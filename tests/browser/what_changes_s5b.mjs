@@ -6,13 +6,14 @@
 // and names the swap the Save replaces. With no resident list it reads "counts not available", never "none".
 // Real app in Chromium, the published menu, network blocked, made-up residents only.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + JSON.stringify(detail).slice(0, 700) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync('menu_overlay.json', 'utf8'));
+const menu = published('menu_current.json').menu;
+const overlay = published('menu_overlay.json');
 // Made-up residents: one per tag combination the routing reads, two anaphylactic rooms.
 const TAGS = [['Regular'], ['Vegan'], ['Vegetarian'], ['Halal'], ['No Pork'], ['GF'], ['No Dairy'], ['Lactose Intolerant'], ['No Eggs'],
   ['No Mustard'], ['No Fish'], ['No Shellfish'], ['No Beef'], ['No Spicy'], ['Bland Diet'], ['Soft Meals'], ['Diabetic'], ['Low Carb'],

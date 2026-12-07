@@ -9,14 +9,15 @@
 // dishes name or carry. Independent review folded (FIX FIRST): P1-1 a box naming two dishes, P1-2 shared parts and the
 // routing families, P1-3 the halal plate reading its own side versions and extras, P2-1 meal marks, P2-2 this gate.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + String(JSON.stringify(detail)).slice(0, 900) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync('menu_overlay.json', 'utf8'));
-const state = JSON.parse(fs.readFileSync('door_state.json', 'utf8'));
+const menu = published('menu_current.json').menu;
+const overlay = published('menu_overlay.json');
+const state = published('door_state.json');
 const feed = fs.readFileSync('tests/fixtures/codex_door_recipe_data_2026-11-29_184c0a6.json', 'utf8');
 const browser = await chromium.launch();
 try {

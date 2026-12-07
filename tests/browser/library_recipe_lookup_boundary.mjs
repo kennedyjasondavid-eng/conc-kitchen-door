@@ -1,8 +1,9 @@
 // Current service stays unchanged when new canonical Library dishes arrive.
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';import {isDeepStrictEqual} from 'node:util';import {createHash} from 'node:crypto';
+import { publishedFiles } from '../helpers/published.mjs';
 const fixture=JSON.parse(fs.readFileSync('tests/fixtures/manual_alt_lookup_2026-11-17.json','utf8'));
-const files=Object.fromEntries(fs.readdirSync('.').filter(n=>n.endsWith('.json')).map(n=>[n,JSON.parse(fs.readFileSync(n,'utf8'))]));
+const files=publishedFiles();
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'door-library-boundary-')),old=path.join(tmp,'baseline.html');
 fs.writeFileSync(old,execFileSync('git',['show','08f1dd59:index.html'],{maxBuffer:8*1024*1024}));
 const harnesses=[];let checks=0;const check=(label,value)=>{assert.ok(value,label);checks++;console.log('PASS '+label);};

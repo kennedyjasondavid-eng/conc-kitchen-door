@@ -10,31 +10,37 @@
 // Wk2 THU dinner, holds Halal beef sausages with its label not checked, so it alone reads not recorded (1b) and lists the
 // dish for a label check (1c). 2d strips that box back to the words in the page first, to keep testing a read-in box.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published, live } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + String(JSON.stringify(detail)).slice(0, 900) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync('menu_overlay.json', 'utf8'));
-const state = JSON.parse(fs.readFileSync('door_state.json', 'utf8'));
+// 2026-12-07 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md §7): 1a to 1c are rules over every published meal, so they
+// read the live files (live()); 2 to 6 act on named meals, so they start from the frozen publication (published()).
+const page = async ({ m, o, st }) => {
+  const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  pg.on('pageerror', (e) => errors.push(e.message));
+  pg.on('dialog', async (d) => { await d.accept(); });
+  await pg.route(/^https?:/, (r) => r.abort());
+  await pg.addInitScript(({ m, o, st }) => {
+    if (sessionStorage.getItem('_s')) return; sessionStorage.setItem('_s', '1');
+    localStorage.setItem('concUploadedMenu', JSON.stringify(m)); localStorage.setItem('concMenuBase', JSON.stringify(o));
+    localStorage.setItem('concRegistryState', JSON.stringify({ _meta: { saved: new Date().toISOString() }, residents: st.residents, anaphRooms: st.anaphRooms || [] }));
+    localStorage.setItem('conc-door-anaph', JSON.stringify(st.anaphRooms || []));
+    localStorage.setItem('concAltFlagSweepV1', 'done'); localStorage.setItem('concOperatorName', 'QA');
+    window.Chart = function () { return { destroy() {}, update() {} }; };
+  }, { m, o, st });
+  await pg.goto(pathToFileURL(source).href);
+  await pg.waitForFunction(() => typeof openMenuEdit === 'function' && typeof computePlatingData === 'function');
+  return pg;
+};
 const browser = await chromium.launch();
-const p = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-p.on('pageerror', (e) => errors.push(e.message));
-p.on('dialog', async (d) => { await d.accept(); });
-await p.route(/^https?:/, (r) => r.abort());
-await p.addInitScript(({ m, o, st }) => {
-  if (sessionStorage.getItem('_s')) return; sessionStorage.setItem('_s', '1');
-  localStorage.setItem('concUploadedMenu', JSON.stringify(m)); localStorage.setItem('concMenuBase', JSON.stringify(o));
-  localStorage.setItem('concRegistryState', JSON.stringify({ _meta: { saved: new Date().toISOString() }, residents: st.residents, anaphRooms: st.anaphRooms || [] }));
-  localStorage.setItem('conc-door-anaph', JSON.stringify(st.anaphRooms || []));
-  localStorage.setItem('concAltFlagSweepV1', 'done'); localStorage.setItem('concOperatorName', 'QA');
-  window.Chart = function () { return { destroy() {}, update() {} }; };
-}, { m: menu, o: overlay, st: state });
-await p.goto(pathToFileURL(source).href);
-await p.waitForFunction(() => typeof openMenuEdit === 'function' && typeof computePlatingData === 'function');
+const today = await page({ m: live('menu_current.json').menu, o: live('menu_overlay.json'), st: live('door_state.json') });
+const menu = published('menu_current.json').menu, overlay = published('menu_overlay.json');
+const p = await page({ m: menu, o: overlay, st: published('door_state.json') });
 try {
-  const census = await p.evaluate(() => {
+  const census = await today.evaluate(() => {
     const out = { served: 0, missing: [], unknown: [], invented: [] };
     for (const wk of ['1', '2', '3', '4']) for (const day of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const per of ['lunch', 'dinner']) {
       const meal = (getMenuData()[wk] || {})[day]; if (!meal || !meal[per]) continue;

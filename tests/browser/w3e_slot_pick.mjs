@@ -4,13 +4,14 @@
 // 2026-11-09 12:32Z (main typed as "Bolognese Pasta", ticks Gluten, Beef, Nightshades, Carb-swap). "Bolognese Sauce"
 // (CODEX shared Library, Nightshades only) is added to the recipe list. Exits non-zero if a check fails.
 import fs from 'node:fs';
+import { published } from '../helpers/published.mjs';
 const { chromium } = await import('playwright');
 const ROOT = new URL('../../', import.meta.url);
 const J = (f) => JSON.parse(fs.readFileSync(new URL(f, ROOT), 'utf8'));
 const results = [];
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); };
 
-const menu = J('menu_current.json').menu;
+const menu = published('menu_current.json').menu;
 const sun = menu['3'].SUNDAY;
 const BEFORE_FLAGS = { ...sun.dinner_flags, hasGluten: true, hasBeef: true, isCarb: true, hasNightshades: true, halalCertifiedMeat: false };
 Object.assign(sun, {

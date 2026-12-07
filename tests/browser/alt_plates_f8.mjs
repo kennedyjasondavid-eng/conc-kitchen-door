@@ -4,13 +4,14 @@
 // every published lunch and dinner opens with its plates read in and nothing changed, and Save with no edit writes the same
 // meal; a plate is added, a suggestion taken, an item answered, saved and reopened; the sheet prints the answer.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + JSON.stringify(detail).slice(0, 600) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync('menu_overlay.json', 'utf8'));
+const menu = published('menu_current.json').menu;
+const overlay = published('menu_overlay.json');
 const RES = [['Regular'], ['GF'], ['GF'], ['Diabetic'], ['No Dairy'], ['No Eggs'], ['Halal']].map((tags, i) => ({ room: String(300 + i) + 'z', tags, rawRestriction: tags.join(', ') }));
 const browser = await chromium.launch();
 try {

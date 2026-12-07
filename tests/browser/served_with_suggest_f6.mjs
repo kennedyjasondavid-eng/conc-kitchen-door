@@ -6,13 +6,14 @@
 // meals offers nothing and changes nothing. The published menu and overlay, network blocked, the shared Library from this
 // computer copy (two made-up records carrying servedWith), no resident data. Authored red on main 01f5ccd.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + String(JSON.stringify(detail)).slice(0, 500) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync('menu_overlay.json', 'utf8'));
+const menu = published('menu_current.json').menu;
+const overlay = published('menu_overlay.json');
 const library = { _meta: { version: 1, generated: '2026-11-30T00:00:00Z' }, recipes: [
   { recipeName: 'Bolognese Sauce', door: { recipeName: 'Bolognese Sauce', allergens: ['Beef', 'Nightshades (Tomato)'], category: 'sauce', stream: 'regular', recipeId: 'bolognese-sauce',
     servedWith: [{ name: 'Pasta', role: 'starch' }] } },

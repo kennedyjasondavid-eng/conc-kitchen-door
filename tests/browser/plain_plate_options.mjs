@@ -5,6 +5,7 @@ import os from 'node:os';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import { publishedFiles } from '../helpers/published.mjs';
 const root=process.cwd();
 let fixture=JSON.parse(fs.readFileSync('tests/fixtures/plain_plate_roster_2026-11-17.json','utf8'));
 if(process.env.PLAIN_ALT_CATALOG_DIR) {
@@ -13,7 +14,7 @@ if(process.env.PLAIN_ALT_CATALOG_DIR) {
  assert.equal(createHash('sha256').update(bytes).digest('hex'),provenance.sharedLibrary.sha256);
  fixture={...JSON.parse(bytes),provenance,base:JSON.parse(fs.readFileSync(path.join(dir,'current-DOOR_RECIPE_DATA.json'),'utf8'))};
 }
-const files=Object.fromEntries(fs.readdirSync(root).filter(n=>n.endsWith('.json')).map(n=>[n,JSON.parse(fs.readFileSync(n,'utf8'))]));
+const files=publishedFiles();
 const baseline='908f487f';
 const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'door-plain-options-'));
 const originalPath=path.join(temporary,'baseline.html');

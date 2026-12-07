@@ -4,12 +4,13 @@
 // menu-source banner is checked again after the sync. With no menu at all and the kitchen unreachable, the banner never
 // tells a novice to import a menu workbook first.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published as frozen } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + JSON.stringify(detail).slice(0, 700) : '')); };
-const published = JSON.parse(fs.readFileSync('menu_current.json', 'utf8'));
+const published = frozen('menu_current.json');
 // The kitchen copy: every lunch and dinner renamed, so whatever today is, its meals read from it can be told apart.
 const kitchen = JSON.parse(JSON.stringify(published));
 for (const w of Object.keys(kitchen.menu)) for (const d of Object.keys(kitchen.menu[w])) {

@@ -12,12 +12,13 @@
 //   7 the meal editor plate summary says Gluten, never Wheat
 // Exits non-zero if a check fails. Authored to fail on origin/main 6e72643.
 import fs from 'node:fs';
+import { published } from '../helpers/published.mjs';
 const _pw = await import(process.env.DOOR_PW || '../../../conc-recipe-hub/tests/_pw.mjs').catch(() => import('playwright'));
 const chromium = _pw.chromium || (_pw.default && _pw.default.chromium);
 const ROOT = new URL('../../', import.meta.url);
 const J = (f) => JSON.parse(fs.readFileSync(new URL(f, ROOT), 'utf8'));
-const state = J('door_state.json');
-const menu = J('menu_current.json').menu;
+const state = published('door_state.json');
+const menu = published('menu_current.json').menu;
 menu['2'] = J('tests/fixtures/rex_week/door_wk2_before_2026-11-29.json').days;
 const ROWS = J('tests/fixtures/rex_week/Week 2 - Menu Nov 29- Dec 05.rows.json');
 const results = [];

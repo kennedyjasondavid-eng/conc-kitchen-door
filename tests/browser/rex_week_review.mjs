@@ -7,13 +7,14 @@
 // screenshot of each review in docs/receipts/rex_week_2026-10-29/. Exits non-zero if a check fails.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { published } from '../helpers/published.mjs';
 const _pw = await import(process.env.DOOR_PW || '../../../conc-recipe-hub/tests/_pw.mjs').catch(() => import('playwright'));
 const chromium = _pw.chromium || (_pw.default && _pw.default.chromium);
 const ROOT = new URL('../../', import.meta.url);
 const OUT = new URL('docs/receipts/rex_week_2026-10-29/', ROOT);
 fs.mkdirSync(OUT, { recursive: true });
 const J = (f) => JSON.parse(fs.readFileSync(new URL(f, ROOT), 'utf8'));
-const state = J('door_state.json'), menu = J('menu_current.json').menu, overlay = J('menu_overlay.json');
+const state = published('door_state.json'), menu = published('menu_current.json').menu, overlay = published('menu_overlay.json');
 const SHEET = (n) => fileURLToPath(new URL('tests/fixtures/rex_week/' + n, ROOT));
 const W1 = SHEET('Week 1 - Menu Oct 25 - Oct 31 -.xlsx'), W4 = SHEET('Week 4 18 Oct - 24 Oct.xlsx');
 const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.min.js';

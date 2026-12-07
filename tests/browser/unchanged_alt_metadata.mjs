@@ -2,11 +2,12 @@
 // Authored after D1 independent review exposed soft -> plain and dropped Fish facts.
 // Re-pinned 2026-11-19 (Edit Menu redesign S4b): the vegan and halal choices under a side sit in a fold; open it first.
 import fs from 'node:fs';import path from 'node:path';import assert from 'node:assert/strict';import{createRequire}from'node:module';import{pathToFileURL}from'node:url';
+import { published } from '../helpers/published.mjs';
 const root=process.cwd(),source=path.resolve(process.env.DOOR_GATE_HTML||'index.html');
 let pw;try{pw=await import('playwright');}catch{pw=createRequire(path.join(root,'../conc-kitchen-expo/package.json'))('playwright');}
 const chromium=pw.chromium||pw.default?.chromium;
 const evidenceDir=path.resolve(process.env.DOOR_GATE_OUTPUT||path.join(root,'outputs/staff-baseline-20261117/gates'));fs.mkdirSync(evidenceDir,{recursive:true});
-const menu=JSON.parse(fs.readFileSync('menu_current.json')).menu;
+const menu=published('menu_current.json').menu;
 const alt={text:'Plain Fish, Rice, Carrot',type:'soft',flags:{hasFish:true,hasMustard:true},reviewNote:'Retain preparation note',evidence:{revision:'fixture-1',unknownAdditive:{kept:true}}};
 const day=menu['3'].WEDNESDAY;
 Object.assign(day,{lunch:'Beef Nachos, Tortilla Chips, Sour Cream',lunch_veg:'Vegan Nachos, Tortilla Chips, Sour Cream',lunch_mainItem:'Beef Nachos',lunch_sides:'Tortilla Chips, Sour Cream',lunch_flags:{hasBeef:true,hasDairy:true,hasCorn:true,halalCertifiedMeat:true},lunch_altMeals:[structuredClone(alt)],lunch_altMealsNone:false,lunch_softAlt:alt.text,lunch_slots:{main:{manual:'Beef Nachos',flags:{hasBeef:true}},veganalt:{manual:'Vegan Nachos',flags:{}},starch:{manual:'Tortilla Chips',flags:{hasCorn:true}},xtra:{manual:'Sour Cream',flags:{hasDairy:true}}}});

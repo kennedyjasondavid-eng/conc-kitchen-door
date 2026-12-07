@@ -196,3 +196,23 @@ goes here.
     staff publish (`scripts/ci_door_scope.mjs` skips browser contracts on data commits), so they send no email, but a
     menu change turns them red on the next app PR. The fix is one frozen copy of the published files the browser gates
     load. `halal_plate_a5` 1b and 1c and `a4_sort_allergens` 1 are converted here.
+- 2026-12-07: the browser half ("Left for its own slice" above), test-only:
+  - `tests/fixtures/published_2026-12-06/`: every root `.json` of `main` at `9f5537d` (publication 89, menu exported
+    2026-12-06T13:11:38.809Z), byte for byte, with a README of digests. `tests/helpers/published.mjs` reads it
+    (`published(name)`, `publishedFiles()`) and refuses a name it does not hold; it never falls back to the live file.
+  - 54 files in `tests/browser/` read it instead of the root files: every `readFileSync` of a root file, every `J()` of
+    one, and the three publisher-harness gates that read every root `.json` (`anaph_recipe_binding` keeps its
+    `ANAPH_BINDING_BASE_REF` authoring path). No assertion changed. `halal_plate_a5` 1a to 1c and `a4_sort_allergens` 1
+    are rules over every published meal, so they run on a second page holding the live files (`live()`); the scenarios
+    run on the frozen copy. `flag_resident_census` and `routing_replay` (by-hand tools that describe today's
+    publication) keep reading the live files.
+  - `tests/browser_published_fixture_gate.mjs` (node lane, 5 checks): no browser gate reads a live root file except
+    those named; `live()` only where named; the frozen files match their digests; they are one publication by DOOR's
+    own `validatePublishedFlow`; the helper refuses an unknown name. Red on `main`'s `tests/browser/` (BF-1, BF-2) and on
+    a hand edit to a frozen file (BF-3, BF-4).
+  - `scripts/browser_churn_rehearsal.mjs` (by hand): on a copy, `churnMenu` and `restampFlow` (every meal a day later,
+    Wk2 SAT lunch replaced, a swap and a special meal ahead) plus the resident day of `resident_churn_gate` (moved to
+    `tests/helpers/resident_churn.mjs`), then every browser gate CI lists. With `main`'s `tests/`: 23 of 76 red. With
+    this branch: 76 of 76 green on one run, 75 on another; the odd one, `menu_flow_f6_delivery` (synthetic files, a
+    five-second timing check, untouched here), also fails in this container on `main` with no churn.
+  - Node lane: 1,398 pass, 0 fail, 1 skipped.

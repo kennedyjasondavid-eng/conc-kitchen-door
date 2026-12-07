@@ -3287,4 +3287,12 @@ The "Elegance" advisory stream's structural proposals are **retired**, not defer
   kept originals go in a dated note. A test that only needs a meal to start from reads
   `tests/fixtures/menu_seeds_2026-12-04.json`. `tests/menu_churn_gate.mjs` moves every meal a day later, replaces one,
   adds a dated swap and special meal on a copy, and runs every reader: a new pin fails there.
+- **A browser gate starts from the frozen publication, never the live files** (2026-12-07, the live-menu plan's §7).
+  `tests/browser/*` act out scenarios on named meals; they read `tests/fixtures/published_2026-12-06/` through
+  `tests/helpers/published.mjs` (`published(name)`, `publishedFiles()`), so a staff menu or resident publish never turns
+  the next app PR red. A rule over every published meal may read the live files with `live()` (halal_plate_a5 1a to 1c,
+  a4_sort_allergens 1); `tests/browser_published_fixture_gate.mjs` names each one and fails on any other live read.
+  Never edit the frozen files; to move to a newer publication, copy the root files into a new dated folder (README with
+  digests) and change `PUBLISHED_AS_OF`. `node scripts/browser_churn_rehearsal.mjs --jobs 3` (by hand, with a browser)
+  rehearses a menu and resident day on a copy and runs every browser gate CI lists.
 - Full reference: `README.md`.
