@@ -108,7 +108,9 @@ test('2. R1/R2: 405, as on Dec 8: the Nov 16 answer is not used; Halal comes off
 });
 
 test('3. R1: a tag an earlier answer adds shows a line; a tag the row gives does not; a new resident never inherits it', () => {
-  const entry = { _resolved_text: 'old words', _tags: ['noSesame'], 'sesmae seeds': { action: 'map', ts: 1790000000000 } };
+  // Re-pinned 2026-12-07 (Q1): an answer is used only on the words it was given on, so the entry names today's row
+  // (it read 'old words', which Q1 now sets aside; tests/import_answers_q1_gate.mjs checks that case).
+  const entry = { _resolved_text: 'halal / sesmae seeds', _tags: ['noSesame'], 'sesmae seeds': { action: 'map', ts: 1790000000000 } };
   const sb = importSandbox([{ room: '3901', tags: ['Halal', 'No Sesame'], section: 'Halal' }], { 3901: entry });
   const d = diff(sb, [['3901', 'Halal / sesmae seeds']]);
   const line = d.learnedLines.find((x) => x.room === '3901');
@@ -195,7 +197,8 @@ test('6. R3: what an answer remembers', () => {
   assert.equal(fresh.a, undefined, 'an earlier one-tag answer being answered again is not carried');
   // The entry, read back against the row it answered.
   const use = (entry, parsed) => out(vm.runInContext('doorLearnedEntryUse(' + JSON.stringify(entry) + ',' + JSON.stringify(parsed) + ', { inRegistry: true })', b));
-  const u = use(e, { rawText: 'something', tags: {}, unmatched: P });
+  // Re-pinned 2026-12-07 (Q1): read against the row it was given on (it read 'something'; another row now asks again).
+  const u = use(e, { rawText: 'Halal-ish  row', tags: {}, unmatched: P });
   assert.deepEqual(u.tags, ['halal']); assert.deepEqual(u.silenced, ['lunch'], 'the unticked word is asked again');
   assert.equal(use({ _takenBack: 9, _at: 9 }, { rawText: 'x', tags: {}, unmatched: ['lunch'] }).tags.length, 0, 'a take-back adds nothing');
 });

@@ -12,7 +12,7 @@ together and submit for agentic review." This plan owns the line's status (§0).
 | R3 | A tag answer is remembered only for the words it answers | built (this PR) |
 | R4 | Words nobody read reach the plating sheet | built, `v31-standard.192` (#350) |
 | R5 | Same meal-list words, different record: Needs a look | built, `v31-standard.192` (#350) |
-| Q1 | Remembered answers expire when the row changes | not built (lean, §5) |
+| Q1 | Remembered answers expire when the row changes | built, `v31-standard.194` (Jason 2026-12-07: "Build Q1"; §10) |
 
 R1–R3 ship as one PR. R4 and R5 are a PR each.
 
@@ -193,4 +193,17 @@ SHIP WITH FIXES, no P1. Open point ruled on the lean: the note is the list words
   note" for a room with nothing of its own; the wording says to choose Not applicable if the words don't matter.
 - **Noted:** a broken cell answered "today" puts its words on the sheet as a note (readable, and the red broken-cell line
   shows); a room in a queued switch is compared by its current record (display only).
+
+## 10. Q1: a remembered answer expires when the row changes (Jason, 2026-12-07: "Build Q1")
+- **The rule** (`doorLearnedRowChanged`, learned-answers core): an answer is used only on the meal-list words it was given
+  on, case and spacing aside (`doorLearnedNormText`). Every new answer records them (`_text`); an older entry is read by its
+  `_resolved_text`. When today's row says something else, the answer adds nothing and answers no word: the import shows
+  "Not used: the room's meal list words have changed since (they read “…”); its words are asked again in Needs Review",
+  with Forget it, an allergen it gave is proposed off held and unticked, and the anaphylactic question is asked again. The
+  store is not changed: the answer applies again if the row goes back to its words, and a new answer replaces it.
+- **Not decided by Q1:** an older entry with no words recorded (it left some words unanswered) cannot tell, so it reads as
+  before; its tags still show on R1's line with Take back.
+- **A new answer** carries an earlier answer's pieces only when that was given on the same row.
+- **Gate:** `tests/import_answers_q1_gate.mjs` (6, red 5/6 on `main` `72c65dd`). Re-pinned with dated notes:
+  `import_answers_r1_r3_gate` 3 and 6 (their entries now name the row they are read against).
 

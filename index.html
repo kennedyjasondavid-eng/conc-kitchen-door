@@ -1584,7 +1584,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.193';
+const DOOR_APP_VERSION = 'v31-standard.194';
 const DOOR_BUILD_DATE = '2026-12-07';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -30509,6 +30509,21 @@ function doorLooksLikeSheetJunk(text) {
   for (const re of tests) { const m = t.match(re); if (m) return m[0].trim(); }
   return '';
 }
+// Q1 (2026-12-07): a row text for comparing, case and spacing aside.
+function doorLearnedNormText(text) { return String(text || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+// Q1: the meal-list words an entry was given on: _text (every entry since Q1), else _resolved_text (an entry whose
+// words were all answered). '' when the entry does not say (an older entry with words left unanswered).
+function doorLearnedRowText(entry) {
+  if (!entry || typeof entry !== 'object') return '';
+  if (typeof entry._text === 'string' && entry._text.trim()) return doorLearnedNormText(entry._text);
+  if (typeof entry._resolved_text === 'string' && entry._resolved_text.trim()) return doorLearnedNormText(entry._resolved_text);
+  return '';
+}
+// Q1: true when the entry names the words it was given on and today's row says something else.
+function doorLearnedRowChanged(entry, text) {
+  const was = doorLearnedRowText(entry);
+  return !!was && was !== doorLearnedNormText(text);
+}
 // When an entry was last written: its own stamp, else the newest stamp of its pieces (an entry an older build wrote).
 function doorLearnedAt(entry) {
   if (!entry || typeof entry !== 'object') return 0;
@@ -30550,29 +30565,34 @@ function doorLearnedEntryUse(entry, parsed, opts) {
   const ok = (k) => !!k && (!known || known.indexOf(k) >= 0);
   const at = doorLearnedAt(entry), by = typeof entry._by === 'string' ? entry._by : '';
   const given = parsed.tags || {};
-  const rawNorm = String(parsed.rawText || '').toLowerCase().trim();
+  const rawNorm = doorLearnedNormText(parsed.rawText);   // Q1: case and spacing aside, as the row check reads it
   const unread = (parsed.unmatched || []).map((t) => String(t).toLowerCase().trim()).filter(Boolean);
   const piece = (u) => { const v = entry[u]; return (v && typeof v === 'object' && v.action) ? v : null; };
   const listed = Array.isArray(entry._tags) ? entry._tags.filter(ok) : [];
   const res = Object.assign({}, none, { at, by });
   if (entry._takenBack && !listed.length && !unread.some(piece)) return res;
   const junk = doorLooksLikeSheetJunk(entry._resolved_text);
-  const why = !o.inRegistry ? 'new-resident' : (junk ? 'broken-cell' : '');
+  // Q1 (2026-12-07): an answer is used only on the words it was given on. When the room row has changed since, it is
+  // not used and its words are asked again; it applies again if the row goes back to those words.
+  const changed = doorLearnedRowChanged(entry, parsed.rawText);
+  const why = !o.inRegistry ? 'new-resident' : (junk ? 'broken-cell' : (changed ? 'row-changed' : ''));
   if (why) {
     res.ignored = why;
-    res.ignoredTags = listed.filter((k) => !given[k]);
+    const pieceTags = Object.keys(entry).filter((k) => k.charAt(0) !== '_').map(piece).filter((v) => v && v.action === 'map' && ok(v.value)).map((v) => v.value);
+    res.ignoredTags = Array.from(new Set(listed.concat(why === 'row-changed' ? pieceTags : []))).filter((k) => !given[k]);
+    if (why === 'row-changed') res.wasText = doorLearnedRowText(entry);
     return res;
   }
   let tags = [];
   if (entry._v === 2) {
     const answered = unread.filter(piece);
     answered.forEach((u) => { const p = piece(u); if (p.action === 'map' && ok(p.value)) tags.push(p.value); });
-    res.resolvedAll = !!entry._resolved_text && entry._resolved_text === rawNorm;
+    res.resolvedAll = !!entry._resolved_text && doorLearnedNormText(entry._resolved_text) === rawNorm;
     if (res.resolvedAll) tags = tags.concat(listed);
     res.silenced = res.resolvedAll ? unread.slice() : answered;
   } else {
     const allAnswered = unread.length > 0 && unread.every(piece);
-    const same = !!entry._resolved_text && entry._resolved_text === rawNorm;
+    const same = !!entry._resolved_text && doorLearnedNormText(entry._resolved_text) === rawNorm;
     if (same || allAnswered) tags = listed.slice();
     // R3: an answer from before 2026-12-07 that gave one tag for all of the unread words is asked again, once, when
     // that tag cannot be what they meant: there were several of them, or the row gives the tag itself.
@@ -30596,11 +30616,14 @@ function doorLearnedEntryFromAnswer(pending, pieces, opts) {
   const P = (pieces || []).map((t) => String(t).toLowerCase().trim()).filter(Boolean);
   const e = { _v: 2, _at: now };
   if (o.by) e._by = String(o.by);
+  // Q1: every entry names the words it was given on.
+  if (text.trim()) e._text = doorLearnedNormText(text);
   const tags = [];
   // The pieces an earlier answer still answers stay, unless it was a broken cell, a take-back, or a one-tag answer from
   // before this change (that one is being answered again).
   const B = o.before;
-  if (B && typeof B === 'object' && !B._takenBack && !doorLooksLikeSheetJunk(B._resolved_text) && (B._v === 2 || !(Array.isArray(B._tags) && B._tags.length))) {
+  // Q1: nor when the earlier answer was given on other words for this row.
+  if (B && typeof B === 'object' && !B._takenBack && !doorLooksLikeSheetJunk(B._resolved_text) && !doorLearnedRowChanged(B, text) && (B._v === 2 || !(Array.isArray(B._tags) && B._tags.length))) {
     Object.keys(B).forEach((k) => { const v = B[k]; if (k.charAt(0) !== '_' && v && typeof v === 'object' && v.action && P.indexOf(k) < 0) e[k] = v; });
     if (B._v === 2 && Array.isArray(B._tags)) B._tags.forEach((t) => tags.push(t));
   }
@@ -30949,7 +30972,7 @@ function diffImportAgainstRegistry(entries) {
   const learnedLines = (entries || []).map(e => {
     const u = e && e.parsed && e.parsed.learned;
     if (!u || !((u.reads && u.reads.length) || (u.ignoredTags && u.ignoredTags.length))) return null;
-    return { room: e.room, tags: u.tags.slice(), ignored: u.ignored, ignoredTags: u.ignoredTags.slice(), at: u.at, by: u.by, askAgain: !!u.askAgain };
+    return { room: e.room, tags: u.tags.slice(), ignored: u.ignored, ignoredTags: u.ignoredTags.slice(), at: u.at, by: u.by, askAgain: !!u.askAgain, wasText: u.wasText || '' };
   }).filter(Boolean);
   return { intakes, discharges, updates, needsReview, reassignments, learnedLines };
 }
@@ -31127,7 +31150,9 @@ function doorLearnedLinesHTML(lines) {
     const when = doorLearnedWhen(x.at);
     const src = 'an earlier answer' + (when ? ' (' + when + (x.by ? ', ' + x.by : '') + ')' : '');
     if (x.ignored) {
-      const why = x.ignored === 'broken-cell' ? 'it was given to a broken cell of the meal list' : 'the room has a new resident';
+      const was = String(x.wasText || ''), wasShort = was.length > 60 ? was.slice(0, 60) + '…' : was;
+      const why = x.ignored === 'broken-cell' ? 'it was given to a broken cell of the meal list'
+        : (x.ignored === 'row-changed' ? 'the room’s meal list words have changed since (they read “' + wasShort + '”); its words are asked again in Needs Review' : 'the room has a new resident');
       return '<div class="door-learned-line" data-learned-room="' + _escAttr(x.room) + '" style="font-size:12px;padding:4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--text-2, #475569);">' +
         '<span>Room ' + _impEsc(x.room) + ': ' + _impEsc(src) + ' gave ' + _impEsc(x.ignoredTags.map(label).join(', ')) + '. Not used: ' + _impEsc(why) + '.</span>' +
         '<button class="btn btn-ghost btn-sm" onclick="' + _escJsAttrCall('doorLearnedTakeBack', [x.room]) + '">Forget it</button></div>';
