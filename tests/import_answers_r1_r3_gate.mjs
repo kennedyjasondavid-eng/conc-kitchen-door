@@ -15,6 +15,8 @@
 //      note covers the rest; a broken cell remembers nothing; an earlier answer still in force is kept
 //   7. R3: an earlier one-tag answer that cannot be what the words meant is asked again (502, 1211, 701a on today's
 //      store); every other room in today's store reads as before
+//   9. review fold: sends run one at a time on a fresh read; an intake or discharge retires the room answer; a tie
+//      settles on one copy
 //   8. R1/R3: the screen: the line escapes and is allowlisted; Take back asks and writes a dated record; the pieces
 //      question has Go back, Today only and Remember; Undo with nothing before writes a take-back
 // Made-up rooms are 39xx; 405's entry and the Dec 8 words are the real ones. Authored to fail on main 0a5196c.
@@ -151,7 +153,7 @@ test('5. R1: every reader and writer of the store goes through the one merge; si
     const store = { concLearnedNR: JSON.stringify({ r: { _takenBack: 500, _at: 500 } }) };
     const box = { console, __sent: [], localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
       doorReadKitchenFile: async () => read, PublishAuth: { sidePublish: async (p, c) => { box.__sent.push(JSON.parse(c)); return {}; }, getSavedToken: () => 'k' } };
-    vm.createContext(box); vm.runInContext(CORE() + afn('doorSendLearnedNR') + fn('doorAdoptKitchenLearnedNR'), box); box.__store = store; return box;
+    vm.createContext(box); vm.runInContext(CORE() + between('let _doorLearnedSendChain', '\n}\n') + '\n}\n' + afn('doorSendLearnedNROnce') + fn('doorAdoptKitchenLearnedNR'), box); box.__store = store; return box;
   };
   const b1 = mk({ error: 'network' });
   assert.equal((await vm.runInContext('doorSendLearnedNR()', b1)).skipped, true); assert.equal(b1.__sent.length, 0, 'unreadable: nothing sent');
@@ -235,4 +237,45 @@ test('8. R1/R3: the screen', () => {
   assert.match(afn('nrAddAnother'), /doorNrAskPiecesFor\(room, _asked\)\)\) return false;\n  const undone = nrUndoReview/, 'asked before the earlier answer is put back');
   assert.match(fn('nrUndoReview'), /\{ _takenBack: _stamp, _at: _stamp \}/, 'Undo with nothing before writes a take-back');
   assert.match(fn('doorAsk'), /resolve\(boxes\.length \? \{ answer: v, checked: v \? picked\(\) : \[\] \} : v\)/, 'doorAsk answers as before without boxes');
+});
+
+test('9. review fold: sends run one at a time on a fresh read; a new resident retires the answer; a tie settles', async () => {
+  // P2-1: two sends whose kitchen reads overlap: the second answer is neither written over nor left out.
+  const store = { concLearnedNR: JSON.stringify({ a: { _v: 2, _at: 10, x: { action: 'skip', ts: 10 } } }) };
+  let release; const slow = new Promise((r) => { release = r; });
+  let reads = 0;
+  const box = { console, __sent: [], localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
+    doorReadKitchenFile: async () => { reads++; if (reads === 1) await slow; return { ok: true, data: {} }; },
+    PublishAuth: { sidePublish: async (p, c) => { box.__sent.push(JSON.parse(c)); return {}; } } };
+  vm.createContext(box);
+  vm.runInContext(CORE() + between('let _doorLearnedSendChain', '\n}\n') + '\n}\n' + afn('doorSendLearnedNROnce'), box);
+  const first = vm.runInContext('doorSendLearnedNR()', box);
+  const s2 = JSON.parse(store.concLearnedNR); s2.b = { _v: 2, _at: 20, y: { action: 'skip', ts: 20 } }; store.concLearnedNR = JSON.stringify(s2);
+  const second = vm.runInContext('doorSendLearnedNR()', box);
+  release(); await first; await second;
+  assert.deepEqual(Object.keys(JSON.parse(store.concLearnedNR)).sort(), ['a', 'b'], 'this computer keeps both answers');
+  assert.deepEqual(Object.keys(box.__sent.at(-1)).sort(), ['a', 'b'], 'and the last send carries both');
+  // P2-2: an intake or a discharge retires the room entry; the next import (the new resident on the list) uses nothing.
+  const store2 = { concLearnedNR: JSON.stringify({ 3961: { _tags: ['noSesame'], 'sesmae seeds': { action: 'map', ts: 5 } } }) };
+  const b2 = { console, localStorage: { getItem: (k) => store2[k] ?? null, setItem: (k, v) => { store2[k] = String(v); } }, getOperatorName: () => 'QA',
+    doorSendLearnedNR: () => Promise.resolve() };
+  vm.createContext(b2); vm.runInContext(CORE() + fn('doorRetireLearnedRooms'), b2);
+  assert.deepEqual(out(vm.runInContext('doorRetireLearnedRooms(["3961", "3999"], "intake")', b2)), ['3961'], 'only a room with an entry');
+  const e = JSON.parse(store2.concLearnedNR)['3961'];
+  assert.ok(e._takenBack && e._at > 5, 'a dated take-back');
+  const sb = importSandbox([{ room: '3961', tags: ['Halal'], section: 'Halal' }], JSON.parse(store2.concLearnedNR));
+  const d = diff(sb, [['3961', 'Halal / sesmae seeds']]);
+  assert.ok(!d.updates.some((u) => u.room === '3961' && u.newTags.noSesame), 'the new resident is not given No Sesame');
+  assert.ok(d.needsReview.some((x) => x.room === '3961'), 'and their words are asked about');
+  assert.equal(out(vm.runInContext('doorLearnedEntryFromAnswer([{ action: "skip", value: "" }], ["w"], { text: "t", before: ' + JSON.stringify(e) + ' })', b2))['sesmae seeds'], undefined, 'no old piece carried');
+  const commit = fn('commitImportToQueue');
+  assert.equal((commit.match(/_retire\.push\(r\.room\);/g) || []).length, 4, 'every intake and discharge the import queues');
+  assert.match(commit, /doorRetireLearnedRooms\(_retire, 'resident-changed'\)/);
+  assert.match(html, /if \(type === 'intake' \|\| type === 'discharge'\) doorRetireLearnedRooms\(\[room\], type\);/, 'and one entered by hand');
+  // P3: the same stamp settles on the same copy whichever way the merge runs.
+  const b3 = core();
+  const x = { _at: 7, p: { action: 'map', value: 'halal', ts: 7 } }, y = { _at: 7, p: { action: 'skip', ts: 7 } };
+  const m1 = out(vm.runInContext('doorMergeLearnedNR(' + JSON.stringify({ r: x }) + ',' + JSON.stringify({ r: y }) + ')', b3)).r;
+  const m2 = out(vm.runInContext('doorMergeLearnedNR(' + JSON.stringify({ r: y }) + ',' + JSON.stringify({ r: x }) + ')', b3)).r;
+  assert.deepEqual(m1, m2, 'a tie settles on one copy');
 });

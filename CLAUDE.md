@@ -81,6 +81,10 @@ R5 next).
   Re-pinned with dated notes (the answer functions are async; `tests/helpers/learned_answers_src.mjs` loads the core and
   stubs the question): `needs_review_reaches_a0_gate`, `c1_daily_update_words_gate`, `ambiguous_token_confirm_gate`,
   `import_keeps_restrictions_gate`, browser `c1_daily_update` (27; Go back, Today only, Undo writes a take-back).
+- **Independent code review (SHIP WITH FIXES), folded:** P2-1, overlapping sends could lose an answer; they run one at
+  a time on a fresh read. P2-2, an old answer applied again from the import after an intake; an intake or discharge now
+  retires the room's entry (`doorRetireLearnedRooms`). P3: Forget it on the "Not used" line; a stable tie-break; one
+  question at a time. Gate 9 (red on the pre-fold build).
 
 ## Recent (2026-12-06) — a box holding several dishes offers Split (rise to meet, slice l, `v31-standard.189`)
 Slice l of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line; rewritten before it was built, its spec

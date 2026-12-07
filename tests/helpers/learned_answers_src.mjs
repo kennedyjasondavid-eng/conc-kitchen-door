@@ -8,8 +8,8 @@ export function learnedAnswersSrc(html) {
   const fn = (name, prefix = 'function ') => cut(prefix + name + '(', '\n}\n') + '\n}\n';
   return [
     cut('/* DOOR_TESTABLE_CORE_START learned-answers */', '/* DOOR_TESTABLE_CORE_END learned-answers */'),
-    fn('doorSendLearnedNR', 'async function '), fn('doorAdoptKitchenLearnedNR'),
-    fn('doorNrItemNoteHTML'), fn('doorNrItemPieces'), fn('doorAskLearnPieces', 'async function '), fn('doorNrAskPiecesFor', 'async function '),
+    cut('let _doorLearnedSendChain', '\n}\n') + '\n}\n', fn('doorSendLearnedNROnce', 'async function '), fn('doorAdoptKitchenLearnedNR'), fn('doorRetireLearnedRooms'),
+    fn('doorNrItemNoteHTML'), fn('doorNrItemPieces'), fn('doorAskLearnPieces', 'async function '), cut('let _doorNrAsking', '\nasync function nrQuickAnswer('),
   ].join('\n');
 }
 export const learnedAnswersStubs = `

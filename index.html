@@ -7025,6 +7025,7 @@ async function addChange() {
     }
   }
 
+  if (type === 'intake' || type === 'discharge') doorRetireLearnedRooms([room], type);   // review fold P2-2
   const item = { room, type, tags, tagLabels, route, notes, isAnaph: anaphActive, anaphCleared, isModerate: moderateActive, moderateNote, hadSection: existingResident ? existingResident.section : null };
   if (breakfastNote !== undefined) item.breakfastNote = breakfastNote;
   changesQueue.push(item);
@@ -8478,7 +8479,13 @@ async function doorAskLearnPieces(room, tag, pieces, junk) {
   return res.answer === 'alt' ? [] : res.checked.slice();
 }
 // R3: ask about every tag answer that has no pieces yet. False when the person went back (nothing changed).
+let _doorNrAsking = false;
 async function doorNrAskPiecesFor(room, decisions) {
+  if (_doorNrAsking) return false;   // review fold P3: a second press while the question is open does nothing
+  _doorNrAsking = true;
+  try { return await doorNrAskPiecesForOnce(room, decisions); } finally { _doorNrAsking = false; }
+}
+async function doorNrAskPiecesForOnce(room, decisions) {
   let items = [];
   try { items = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]'); } catch (e) {}
   const item = items.find(x => x.room === room);
@@ -30493,7 +30500,12 @@ function doorMergeLearnedNR(a, b) {
     const x = A[room], y = B[room];
     if (x === undefined) out[room] = y;
     else if (y === undefined) out[room] = x;
-    else out[room] = doorLearnedAt(y) > doorLearnedAt(x) ? y : x;
+    else {
+      const ax = doorLearnedAt(x), ay = doorLearnedAt(y);
+      // Review fold P3: the same stamp settles on one copy on every computer (the larger text), so a sync never
+      // sends the two back and forth.
+      out[room] = ay > ax ? y : (ay < ax ? x : (JSON.stringify(y) > JSON.stringify(x) ? y : x));
+    }
   });
   return out;
 }
@@ -30586,9 +30598,16 @@ function doorLearnedEntryFromAnswer(pending, pieces, opts) {
 
 // R1: the kitchen copy is read and merged before every side send of the store, so an answer another computer gave (or
 // took back) is never sent over. An unreadable kitchen copy sends nothing; this computer keeps its own.
-async function doorSendLearnedNR(label, visible) {
-  let local = {};
-  try { local = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch (e) {}
+// Review fold (2026-12-07, P2-1): sends run one at a time, and each merges the store as it is after the kitchen read, so
+// an answer written while an earlier send waited is never written over or left out.
+let _doorLearnedSendChain = Promise.resolve();
+function doorSendLearnedNR(label, visible) {
+  const run = () => doorSendLearnedNROnce(label, visible);
+  const next = _doorLearnedSendChain.then(run, run);
+  _doorLearnedSendChain = next.catch(() => {});
+  return next;
+}
+async function doorSendLearnedNROnce(label, visible) {
   let kitchen = {};
   try {
     const r = await doorReadKitchenFile('learned_nr.json');
@@ -30598,11 +30617,36 @@ async function doorSendLearnedNR(label, visible) {
       return { skipped: true, reason: 'error' };
     }
   } catch (e) { return { skipped: true, reason: 'error' }; }
+  let local = {};
+  try { local = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch (e) {}
   const merged = doorMergeLearnedNR(local, kitchen);
   try { localStorage.setItem('concLearnedNR', JSON.stringify(merged)); } catch (e) {}
   if (typeof PublishAuth === 'undefined' || !PublishAuth.sidePublish) return { skipped: true, reason: 'missing_auth' };
   try { return await PublishAuth.sidePublish('learned_nr.json', JSON.stringify(merged, null, 2), label || 'Learned review rule', visible !== false); }
   catch (e) { console.warn('learned_nr push:', e); return { skipped: true, reason: 'error' }; }
+}
+// Review fold (2026-12-07, P2-2): an answer belongs to the resident it was given for. When an intake or a discharge for a
+// room is queued, its entry is replaced by a dated take-back, so the next import (with the new resident on the list)
+// uses nothing from the last one. A Needs Review answer given after that is newer and stands.
+function doorRetireLearnedRooms(rooms, why) {
+  const list = (rooms || []).map((r) => String(r || '').toLowerCase()).filter(Boolean);
+  if (!list.length) return [];
+  let learned = {};
+  try { learned = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch (e) { return []; }
+  const now = Date.now(), by = typeof getOperatorName === 'function' ? getOperatorName() : '';
+  const done = [];
+  list.forEach((k) => {
+    const e = learned[k];
+    if (!e || (e._takenBack && Object.keys(e).every((x) => x.charAt(0) === '_'))) return;
+    const at = Math.max(now, doorLearnedAt(e) + 1);
+    learned[k] = { _takenBack: at, _at: at, _why: why || 'resident-changed' };
+    if (by) learned[k]._by = by;
+    done.push(k);
+  });
+  if (!done.length) return [];
+  try { localStorage.setItem('concLearnedNR', JSON.stringify(learned)); } catch (e) { return []; }
+  doorSendLearnedNR('Learned review rule', false);
+  return done;
 }
 // R1: a sync takes the kitchen copy through the one merge, and sends the merged copy when this computer holds an entry
 // newer than the kitchen (an older build may have sent its whole file over a take-back).
@@ -31003,8 +31047,9 @@ function doorLearnedLinesHTML(lines) {
     const src = 'an earlier answer' + (when ? ' (' + when + (x.by ? ', ' + x.by : '') + ')' : '');
     if (x.ignored) {
       const why = x.ignored === 'broken-cell' ? 'it was given to a broken cell of the meal list' : 'the room has a new resident';
-      return '<div class="door-learned-line" data-learned-room="' + _escAttr(x.room) + '" style="font-size:12px;padding:4px 0;color:var(--text-2, #475569);">' +
-        'Room ' + _impEsc(x.room) + ': ' + _impEsc(src) + ' gave ' + _impEsc(x.ignoredTags.map(label).join(', ')) + '. Not used: ' + _impEsc(why) + '.</div>';
+      return '<div class="door-learned-line" data-learned-room="' + _escAttr(x.room) + '" style="font-size:12px;padding:4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--text-2, #475569);">' +
+        '<span>Room ' + _impEsc(x.room) + ': ' + _impEsc(src) + ' gave ' + _impEsc(x.ignoredTags.map(label).join(', ')) + '. Not used: ' + _impEsc(why) + '.</span>' +
+        '<button class="btn btn-ghost btn-sm" onclick="' + _escJsAttrCall('doorLearnedTakeBack', [x.room]) + '">Forget it</button></div>';
     }
     const danger = x.tags.some(isAllergen);
     return '<div class="door-learned-line" data-learned-room="' + _escAttr(x.room) + '" style="font-size:12px;padding:4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;' +
@@ -31528,6 +31573,7 @@ function commitImportToQueue() {
   const { diff, selections } = IMPORT_STATE;
 
   let pushed = 0, skipped = 0;
+  const _retire = [];   // review fold P2-2: rooms whose resident changes
 
   // If there are unresolved NR items, note them — they'll carry to Review & Generate
   const unresolvedNR = diff.needsReview.filter(r => {
@@ -31546,6 +31592,7 @@ function commitImportToQueue() {
       room: r.room, type: 'intake', tags: r.newTags, tagLabels, route, notes: 'From daily list import',
       isAnaph: false, isModerate: false, moderateNote: '', hadSection: null
     });
+    _retire.push(r.room);
     pushed++;
   });
 
@@ -31557,6 +31604,7 @@ function commitImportToQueue() {
       room: r.room, type: 'discharge', tags: {}, tagLabels: [], route: 'REMOVE', notes: 'Not on daily list',
       isAnaph: false, isModerate: false, moderateNote: '', hadSection: r.existingSection
     });
+    _retire.push(r.room);
     pushed++;
   });
 
@@ -31614,6 +31662,7 @@ function commitImportToQueue() {
         room: r.room, type: 'intake', tags: r.newTags, tagLabels, route, notes: 'From daily list import (room split)',
         isAnaph: false, isModerate: false, moderateNote: '', hadSection: null
       });
+      _retire.push(r.room);
       pushed++;
     });
     rx.extraDischarges.forEach(r => {
@@ -31622,6 +31671,7 @@ function commitImportToQueue() {
         room: r.room, type: 'discharge', tags: {}, tagLabels: [], route: 'REMOVE', notes: 'Not on daily list (room cluster)',
         isAnaph: false, isModerate: false, moderateNote: '', hadSection: r.existingSection
       });
+      _retire.push(r.room);
       pushed++;
     });
   });
@@ -31727,6 +31777,7 @@ function commitImportToQueue() {
     doorRecordImportStamp(IMPORT_STATE.entries.map(e => e.room), _importDate, pushed);
   }
 
+  doorRetireLearnedRooms(_retire, 'resident-changed');   // review fold P2-2
   closeImportDialog();
   renderQueue();
   updateBadge();

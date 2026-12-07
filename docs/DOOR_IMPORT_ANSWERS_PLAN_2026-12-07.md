@@ -165,3 +165,19 @@ the person's own tick. P2s folded: Undo with no earlier entry writes a take-back
 `ts`; a sync that keeps a newer entry sends it; the line only for tags the row doesn't give; intakes and turnover never
 use an entry; remember only unread pieces; earlier one-tag answers are asked again; R2 is pinned on real list words;
 R5 limited to groups that matter; R4 dedupes notes; gates use a made-up room in the browser; re-pins listed.
+
+## 8. Independent code review of R1–R3 (2026-12-07), folded
+SHIP WITH FIXES, no P1: no path takes a protective tag off without a person deciding; every room in today's store reads
+as on `main` except 405 (broken cell), 502, 1211 and 701a (asked again), and 1106 (no resident on the list now).
+- **P2-1, folded:** two sends whose kitchen reads overlapped could write over, and leave out, the later answer. Sends now
+  run one at a time (`doorSendLearnedNR` chains `doorSendLearnedNROnce`), each merging the store as it is after its
+  kitchen read. Gate 9.
+- **P2-2, folded:** "a new resident never inherits an answer" held only on the intake day; from the next import the old
+  occupant's entry applied again. An intake or a discharge, queued by the import (`commitImportToQueue`) or by hand,
+  now retires the room's entry with a dated take-back (`doorRetireLearnedRooms`); an answer given after it stands. Gate 9.
+- **P3, folded:** the "Not used" line offers **Forget it** (Take back), so a broken-cell entry can be cleared; two copies
+  with the same stamp settle on one (the larger text), so syncs never send them back and forth; a second press while the
+  words question is open does nothing.
+- **P3, not changed:** Take back on a row with no unread words leaves a non-allergen tag's removal ticked (the person
+  chose Take back; held for an allergen, as every import removal); `doorRulesImportText` reads `_resolved_text`, which a
+  partly answered v2 entry lacks, so the D2a dry run counts that resident as not checked (it already says so).
