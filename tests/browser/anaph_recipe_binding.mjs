@@ -135,7 +135,8 @@ try {
   const cases=[];
   try {
    localStorage.setItem('concMenuBase',JSON.stringify(doorNormalizeMenuOverlay(doorStampOverlayEdits(current,trial,Date.now()))));
-   for(const [day,rooms]of [['TUESDAY',['301a','1207']],['SUNDAY',['304','412']]]) {
+   // 2026-12-07: the frozen copy (tests/helpers/published.mjs) renumbers rooms; R139, R037 and R039 are 301a, 1207 and 304.
+   for(const [day,rooms]of [['TUESDAY',['R139','R037']],['SUNDAY',['R039','412']]]) {
     const pd=computePlatingData('breakfast',1,day);
     // 2026-11-26: these sample rooms are real residents, so one can leave (412 left in publication 59's import, Nov 25);
     // a room no longer in the registry is recorded as gone in the staged capture instead of crashing the gate.

@@ -13,6 +13,7 @@
 //                                                            shows which gates the day turns red on that version
 //   node scripts/browser_churn_rehearsal.mjs --no-churn      the copy as it is (a control run)
 //   add --jobs N to run N gates at once (they share no port or file outside the copy)
+// The gate list is always this checkout's workflow, also with --tests-from (a gate that revision lacks is SKIP).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
@@ -31,10 +32,13 @@ const gates = [...new Set(workflow.match(/tests\/browser\/[A-Za-z0-9_]+\.mjs/g) 
 if (gates.length < 50) throw new Error('found only ' + gates.length + ' browser gates in the workflow');
 
 const dir = copyRepo();
-// The copy has no node_modules and no .git: link the checkout's playwright (CI installs it there) and point git at the
-// checkout's history, which two gates read for an older build (git show).
+// The copy has no node_modules and no .git: link the checkout's playwright (CI installs it there), and give the copy
+// its own repository that borrows the checkout's objects (alternates), so the two gates that read an older build
+// (git show) find it, and nothing a gate does with git can reach the checkout's repository.
 if (fs.existsSync(path.join(repo, 'node_modules'))) fs.symlinkSync(path.join(repo, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
-const env = { ...process.env, GIT_DIR: path.join(repo, '.git') };
+execFileSync('git', ['init', '-q', dir]);
+fs.writeFileSync(path.join(dir, '.git', 'objects', 'info', 'alternates'), path.join(repo, '.git', 'objects') + '\n');
+const env = { ...process.env };
 try {
   if (testsFrom) {
     // Put back that revision's tests/ whole (gates, helpers and fixtures), so its gates read what they read there.

@@ -8,13 +8,15 @@
 // below, read through this helper, so a menu or resident change never moves its starting meal.
 //
 // The copy: every root .json of main at 9f5537d (publication 89, rexdale-f4-2026-11-09, menu exported
-// 2026-12-06T13:11:38.809Z), byte for byte, so the files are one coherent publication (flow receipt, builtFromMenu).
-// Its README.md lists each file with its sha256. Never edit a file in it by hand; to move the gates to a newer
-// publication, copy the root files into a new dated folder, change PUBLISHED_AS_OF, and re-run the browser gates.
+// 2026-12-06T13:11:38.809Z), written by scripts/freeze_published.mjs. The menu, overlay, routing, summary and dated
+// files are byte for byte, so they stay one publication; the repository is public, so the resident files are reduced
+// (rooms R001 to R163, no notes or history, no recent log or learned answers). Its README.md lists each file with its
+// sha256. Never edit a file in it by hand; to move the gates to a newer publication, run the script with a new date,
+// change PUBLISHED_AS_OF, and re-run the browser gates.
 //
 // A check over every published meal that is a true invariant (a rule, not a scenario) may keep reading the live files
-// with live(); halal_plate_a5 1a to 1c and a4_sort_allergens 1 do. tests/browser_published_fixture_gate.mjs holds the
-// browser gates to this: a gate that reads a live root file directly fails there.
+// with live(), on a page of its own: halal_plate_a5 1a to 1c, a4_sort_allergens 1 and a3a_dish_owns_allergens 1a, 2a
+// and 2b do. tests/browser_published_fixture_gate.mjs holds the browser gates to this: any other read fails there.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

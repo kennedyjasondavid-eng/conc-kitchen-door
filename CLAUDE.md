@@ -3290,9 +3290,13 @@ The "Elegance" advisory stream's structural proposals are **retired**, not defer
 - **A browser gate starts from the frozen publication, never the live files** (2026-12-07, the live-menu plan's §7).
   `tests/browser/*` act out scenarios on named meals; they read `tests/fixtures/published_2026-12-06/` through
   `tests/helpers/published.mjs` (`published(name)`, `publishedFiles()`), so a staff menu or resident publish never turns
-  the next app PR red. A rule over every published meal may read the live files with `live()` (halal_plate_a5 1a to 1c,
-  a4_sort_allergens 1); `tests/browser_published_fixture_gate.mjs` names each one and fails on any other live read.
-  Never edit the frozen files; to move to a newer publication, copy the root files into a new dated folder (README with
-  digests) and change `PUBLISHED_AS_OF`. `node scripts/browser_churn_rehearsal.mjs --jobs 3` (by hand, with a browser)
-  rehearses a menu and resident day on a copy and runs every browser gate CI lists.
+  the next app PR red. The copy is written by `scripts/freeze_published.mjs`: the menu, routing and dated files byte for
+  byte, the resident files reduced (the repository is public: rooms R001 on, no notes, history or log). A rule over every
+  published meal may read the live files with `live()` on a page of its own (halal_plate_a5 1a to 1c, a4_sort_allergens
+  1, a3a_dish_owns_allergens 1a, 2a, 2b); the other whole-menu checks run on the frozen copy (the plan's §7 lists them),
+  and live menus are covered by the node lane's `served_dish` checks. The two by-hand tools `flag_resident_census` and
+  `routing_replay` read the live files. `tests/browser_published_fixture_gate.mjs` fails on any read it does not know.
+  Never edit the frozen files; to move on, run the script with a new date and change `PUBLISHED_AS_OF`.
+  `node scripts/browser_churn_rehearsal.mjs --jobs 3` (by hand, with a browser) rehearses a menu and resident day on a
+  copy and runs every browser gate CI lists.
 - Full reference: `README.md`.
