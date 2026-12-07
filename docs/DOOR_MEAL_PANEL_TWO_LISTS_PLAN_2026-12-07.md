@@ -1,6 +1,6 @@
 # DOOR meal editor: two lists, one plate editor, house plates (plan), 2026-12-07
 
-Owner of this line's status: §9 below. Nothing here is built yet. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
+Owner of this line's status: §9 below. Committed to by Jason, 2026-12-07 ("OK we'll commit to this plan"); nothing is built yet. Handoff for the build session: `docs/DOOR_MEAL_PANEL_TWO_LISTS_HANDOFF_2026-12-07.md`. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
 
 ## 1. Why
 Jason, 2026-12-07: "I want to do another pass on dish editing, it's still feeling a bit complicated … simplify it as much
