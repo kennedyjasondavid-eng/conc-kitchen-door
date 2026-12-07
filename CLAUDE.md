@@ -53,6 +53,23 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-07) — every diabetic is a green row on the plating sheet (`v31-standard.191`)
+Joan, 2026-12-07: "some diabetic clients are not marked Green as it should be. Can you ensure Door flags any diabetic to
+be in green? Check week three breakfast, lunch and dinner as a sample." Since the kitchen alternatives (`.41`,
+2026-10-19) most meals have no diabetic plate, so a Diabetic or Low Carb resident eats the regular plate. The sheet listed
+them under Regular Meal — Notes only on a starchy meal ("extra veg less starch"), in blue, and not at all at breakfast or
+on Wk3 SUN lunch; the printed copy coloured every diabetic row pale blue (`#e8f0ff`). On Week 3 (17 such residents),
+only Wk3 SUN dinner, which has the kitchen diabetic plate, showed them all green.
+- **Now** every Diabetic or Low Carb resident on the regular plate is listed under Regular Meal — Notes at every meal
+  (`computePlatingData`: `hasCarbAccommodation`, row `diabetic`), as a green row (`.ps-diabetic`) on screen and in print
+  (`#92d050`) and filled `92D050` in the Excel file. A red row (anaphylactic, check label) stays red. Display only:
+  sections, counts and the routing file are unchanged.
+- **Independent review (SHIP WITH FIXES), folded:** P2, in dark mode the notes row's grey beat the green; P3: an Excel
+  breakfast row with an amber note keeps its green cells, an empty note cell reads "diabetic", and the Diabetics total
+  counts Low Carb too (`hasCarbAccommodation`).
+- **Gates:** `tests/diabetic_green_gate.mjs` (3) and browser `tests/browser/diabetic_green.mjs` (26: every Week 3
+  breakfast, lunch and dinner from the frozen publication, in CI), red on `main` `7aa8092`.
+
 ## Recent (2026-12-07) — remembered import answers you can see and take back (import answers R1–R3, `v31-standard.190`)
 Joan, 2026-12-07: rooms 405 and 709 read the same on the Dec 8 meal list but differently on the plating sheets. A Needs
 Review answer given on Nov 16 to a broken cell ("No sp+B4:B23icy Meals") was Halal; DOOR remembered it for 405

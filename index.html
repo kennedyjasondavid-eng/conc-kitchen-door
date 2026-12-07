@@ -163,6 +163,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
     [data-theme="dark"] .ps-roommate-row { background:#3d2a10 !important; color:#f0a050 !important; border-color:#8a5a20; }
     [data-theme="dark"] .ps-diabetic { background:#2a5a1a !important; color:#d4f0c0 !important; }
     [data-theme="dark"] .ps-notes-row { background:#252a32 !important; color:var(--ink); }
+    [data-theme="dark"] .ps-notes-row.ps-diabetic { background:#2a5a1a !important; color:#d4f0c0 !important; }
   }
   /* Dark mode: amber info panels (alt meals, allergen flags) */
   [data-theme="dark"] .amber-panel { background:#2a2520 !important; border-color:#5c4d30 !important; }
@@ -1583,7 +1584,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.190';
+const DOOR_APP_VERSION = 'v31-standard.191';
 const DOOR_BUILD_DATE = '2026-12-07';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -32949,7 +32950,7 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
   const regCount = regularSection ? regularSection.residents.length : 0;
   const halalCount = sections.filter(s=>s.rule.key==='halal').reduce((sum,s)=>sum+s.residents.length,0);
   const veganCount = sections.filter(s=>s.rule.key==='vegan').reduce((sum,s)=>sum+s.residents.length,0);
-  const diabCount = registry.filter(r => (r.tags||[]).includes('Diabetic')).length;
+  const diabCount = registry.filter(r => hasCarbAccommodation(r)).length;   // review fold 2026-12-07: Low Carb rows are green too
   const ctx = {_period: period, mealName, mealVeg, allergenStr, softAlt: mealSoftAlt, altMeals: mealAltMeals, altMealsNone: mealAltMealsNone, noPorkAlt: mealNoPorkAlt, mainAlt: mealMainAlt, mainItem: mealMainItem, sides: mealSides, mealFlags, _gfAlt: mealGfAlt, _altAnswers: typeof doorAltPlateAnswers === 'function' ? doorAltPlateAnswers(dayData, period) : {}, halalAllergenStr, noPorkAllergenStr: null, mealHalal: mealHalal, ...mealKitchenAlts};
 
   // v31: Regular-with-notes — find Regular residents with active conflicts or service notes
@@ -32961,8 +32962,12 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
       const svcNote = doorRegularServiceNote(r, mealFlags);
       const label = plateLabels ? doorLabelCheckNote(r, 'regular', mealFlags) : null;
       const bfNote = period === 'breakfast' && typeof doorBreakfastNoteText === 'function' && !!doorBreakfastNoteText(r);   // U3 S1
-      if (conflicts.length || svcNote || (label && label.note) || bfNote) {
-        const row = { room: r.room, rawRestriction: r.rawRestriction || '', tags: r.tags || [], conflictNote, serviceNote: svcNote };
+      // Joan, 2026-12-07: every diabetic (and low carb) resident is listed in green at every meal. Since the kitchen
+      // alternatives (2026-10-19) most meals have no diabetic plate, so they eat the regular plate, and were listed here
+      // (in blue) only on a starchy meal.
+      const diab = hasCarbAccommodation(r);
+      if (conflicts.length || svcNote || (label && label.note) || bfNote || diab) {
+        const row = { room: r.room, rawRestriction: r.rawRestriction || '', tags: r.tags || [], conflictNote, serviceNote: svcNote, diabetic: diab };
         if (label && label.note) { row.labelNote = label.note; row.labelRed = label.red; }
         regularNotes.push(row);
       }
@@ -33300,7 +33305,8 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
     regularNotes.forEach(r => {
       const note = bfText([r.conflictNote, r.serviceNote, r.labelNote].filter(Boolean).join(' \u00B7 '), r.room);
       if (r.labelRed) addRow(xCell(r.rawRestriction, F.anaph, 'F2DCDC', B.anaph), xCell(r.room, F.anaph, 'F2DCDC', B.anaph, A.center), xCell(note, F.noteRed, 'F2DCDC', B.anaph), 14);
-      else if (bfAmber(r.room)) addRow(xCell(r.rawRestriction, F.std, 'E8EDF5', B.thin), xCell(r.room, F.std, 'E8EDF5', B.thin, A.center), xCell(note, F.noteAmb, 'FFE699', B.thin), 14);
+      else if (bfAmber(r.room)) { const _g = r.diabetic ? '92D050' : 'E8EDF5'; addRow(xCell(r.rawRestriction, F.std, _g, B.thin), xCell(r.room, F.std, _g, B.thin, A.center), xCell(note || (r.diabetic ? 'diabetic' : ''), F.noteAmb, 'FFE699', B.thin), 14); }
+      else if (r.diabetic) addRow(xCell(r.rawRestriction, F.std, '92D050', B.thin), xCell(r.room, F.std, '92D050', B.thin, A.center), xCell(note || 'diabetic', F.std, '92D050', B.thin), 14);   // 2026-12-07: diabetics in green
       else addRow(xCell(r.rawRestriction, F.std, 'E8EDF5', B.thin), xCell(r.room, F.std, 'E8EDF5', B.thin, A.center), xCell(note, F.std, 'E8EDF5', B.thin), 14);
     });
   }
@@ -34028,6 +34034,8 @@ function buildPlatingHtml(pd, isTest) {
       const note = [r.conflictNote, r.serviceNote, r.labelNote].filter(Boolean).join(' · ');
       h += r.labelRed
         ? `<tr class="ps-anaph-row"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note, bfNotes[r.room])}</td></tr>`
+        : r.diabetic
+        ? `<tr class="ps-notes-row ps-diabetic"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note || 'diabetic', bfNotes[r.room])}</td></tr>`
         : `<tr class="ps-notes-row" style="background:#E8EDF5;"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note, bfNotes[r.room])}</td></tr>`;
     });
   }
@@ -34295,7 +34303,7 @@ function openDemoFile(filename, idx) {
       .ps-title{font-weight:700;font-size:14px;} .ps-meal{background:#fff9e6;} .ps-meal.ps-allergen-unknown{background:#fee2e2;color:#b91c1c;} .ps-allergen{color:#c00;font-weight:700;}
       .ps-sect-hdr{background:#ffff00;font-weight:700;} .ps-sect-total{background:#f0f0f0;font-weight:700;}
       .ps-anaph-hdr{background:#cc0000;color:#fff;font-weight:700;} .ps-anaph-row{background:#f2dcdc;font-weight:700;color:#8b0000;}
-      .ps-roommate-row{background:#fde8e8;} .ps-diabetic{background:#e8f0ff;}
+      .ps-roommate-row{background:#fde8e8;} .ps-diabetic{background:#92d050;}
       .ps-banner{background:#cc0000;color:#fff;font-weight:700;text-align:center;}
       .ps-banner-sub{background:#cc0000;color:#ffd0d0;font-size:11px;text-align:center;}
       .ps-total{font-weight:600;} .ps-total-val{font-weight:700;background:#fffde7;text-align:right;}
