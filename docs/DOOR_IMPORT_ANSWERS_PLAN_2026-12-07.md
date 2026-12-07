@@ -10,8 +10,8 @@ together and submit for agentic review." This plan owns the line's status (§0).
 | R1 | Show where a remembered tag came from; Take back | built (this PR) |
 | R2 | Don't learn from a broken spreadsheet cell | built (this PR) |
 | R3 | A tag answer is remembered only for the words it answers | built (this PR) |
-| R4 | Words nobody read reach the plating sheet | planned, after R1–R3 |
-| R5 | Same meal-list words, different record: Needs a look | planned, after R1–R3 |
+| R4 | Words nobody read reach the plating sheet | built, `v31-standard.192` (#350) |
+| R5 | Same meal-list words, different record: Needs a look | built, `v31-standard.192` (#350) |
 | Q1 | Remembered answers expire when the row changes | not built (lean, §5) |
 
 R1–R3 ship as one PR. R4 and R5 are a PR each.
@@ -181,3 +181,16 @@ as on `main` except 405 (broken cell), 502, 1211 and 701a (asked again), and 110
 - **P3, not changed:** Take back on a row with no unread words leaves a non-allergen tag's removal ticked (the person
   chose Take back; held for an allergen, as every import removal); `doorRulesImportText` reads `_resolved_text`, which a
   partly answered v2 entry lacks, so the D2a dry run counts that resident as not checked (it already says so).
+
+## 9. Independent code review of R4 and R5 (2026-12-07), folded
+SHIP WITH FIXES, no P1. Open point ruled on the lean: the note is the list words verbatim.
+- **P2-1, folded:** an automatic note was remembered, so its words were never asked again (it undid R3's Today only and
+  let a note stand in for a tag). Automatic notes reach the record or the queued change but are not remembered.
+- **P2-2, folded:** `dedupeServiceNote` had learned to skip a part held inside another part, which drops notes that mean
+  the opposite ("No extra sauce" holds "extra sauce"; "No dairy except butter" holds "No dairy"). It is an exact match
+  again for every caller; only the R4 note skips a word a note part already opens with (followed by " -", " (" or ":").
+- **P3s folded:** the log names the words, not the whole row; a second tag does not repeat the toast; "has no other tag or
+  note" for a room with nothing of its own; the wording says to choose Not applicable if the words don't matter.
+- **Noted:** a broken cell answered "today" puts its words on the sheet as a note (readable, and the red broken-cell line
+  shows); a room in a queued switch is compared by its current record (display only).
+

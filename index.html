@@ -8218,7 +8218,7 @@ function doorSameWordsHTML() {
   const lines = groups.map(g => {
     const parts = g.detail.map(d => {
       const items = d.only.concat(d.note ? ['a note'] : []);
-      return d.room + ' has ' + (items.length ? join(items) : 'neither');
+      return d.room + ' has ' + (items.length ? join(items) : 'no other tag or note');
     });
     return '<div class="door-same-words" style="margin:4px 0;font-size:12px;color:var(--warn-ink, #92400e);">' + doorIcon('warning') +
       ' Rooms ' + escapeHtml(join(g.rooms)) + ' have the same words on the meal list (“' + escapeHtml(g.text) + '”) but different records: ' +
@@ -8340,11 +8340,13 @@ async function nrDoneReview(room, opts) {
   // applicable drops words. Before, a tag answer that did not cover them left them nowhere, so the cook never saw them.
   const _r4Items = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]');
   const _r4Kept = pending.filter(d => !d.auto);
-  const _r4Left = doorNrUncoveredPieces(_r4Kept, doorNrItemPieces(_r4Items.find(x => x.room === room)));
+  const _r4Q = doorNrQueuedChange(changesQueue, room), _r4R = REGISTRY_MAP[String(room).toLowerCase()];
+  const _r4Note = _r4Q && _r4Q.serviceNote != null ? _r4Q.serviceNote : ((_r4R && _r4R.serviceNote) || '');
+  const _r4Left = doorNrUncoveredPieces(_r4Kept, doorNrItemPieces(_r4Items.find(x => x.room === room)), _r4Note);
   pending.length = 0;
   _r4Kept.forEach(d => pending.push(d));
   _r4Left.forEach(p => pending.push({ action: 'note', value: p, noun: p, auto: true }));
-  if (_r4Left.length && !_o.quietNote) showToast('Room ' + room + ': ' + _r4Left.map(p => '“' + p + '”').join(', ') + ' goes on the plating sheet as a note. Choose Not applicable to drop words.');
+  if (_r4Left.length && !_o.quietNote) showToast('Room ' + room + ': ' + _r4Left.map(p => '“' + p + '”').join(', ') + ' goes on the plating sheet as a note. Choose Not applicable if these words don’t matter.');
   // Commit pending to final
   nrRes[room] = pending;
   delete nrRes['_pending_' + room];
@@ -8378,7 +8380,8 @@ async function nrDoneReview(room, opts) {
   const nrItem2 = nrItems.find(x => x.room === room);
   // R3 (2026-12-07): the answer is remembered piece by piece, only for the unread words it answers (a tag only for the
   // words the person ticked), stamped and signed; a row from a broken cell remembers nothing. Sent through the one merge.
-  const _entry = nrItem2 ? doorLearnedEntryFromAnswer(pending.filter(d => d.action !== 'map' || TAG_LABELS_MAP[d.value]), doorNrItemPieces(nrItem2),
+  // R4 review fold P2-1: an automatic note is not remembered, so its words are asked again until someone answers them.
+  const _entry = nrItem2 ? doorLearnedEntryFromAnswer(pending.filter(d => !d.auto && (d.action !== 'map' || TAG_LABELS_MAP[d.value])), doorNrItemPieces(nrItem2),
     { text: nrItem2.text, anaph: !!nrItem2.isAnaphCandidate, by: typeof getOperatorName === 'function' ? getOperatorName() : '', before: learned[roomKey] }) : null;
   if (_entry) {
     _entry._at = Math.max(_entry._at, doorLearnedAt(learned[roomKey]) + 1);
@@ -8395,6 +8398,8 @@ async function nrDoneReview(room, opts) {
     let desc;
     if (d.action === 'skip') {
       desc = `Import text reviewed — marked not applicable: "${rawText.slice(0,60)}${rawText.length>60?'…':''}"`;
+    } else if (d.action === 'note' && d.auto) {
+      desc = `Words no answer covered saved as service note: "${String(d.value).slice(0,60)}"`;
     } else if (d.action === 'note') {
       desc = `Import text saved as service note: "${rawText.slice(0,60)}${rawText.length>60?'…':''}"`;
     } else {
@@ -8600,7 +8605,7 @@ async function nrAddAnother(room, sid) {
   // Review P3: a per-word Not applicable stays; only a whole-item Not applicable gives way to the tag.
   nrRes['_pending_' + room] = _asked.slice(0, -1).filter(d => d.action !== 'skip' || d.noun).concat([added]);
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
-  return nrDoneReview(room, learnedBefore === undefined ? { logOnly: [added] } : { learnedBefore, logOnly: [added] });
+  return nrDoneReview(room, learnedBefore === undefined ? { logOnly: [added], quietNote: true } : { learnedBefore, logOnly: [added], quietNote: true });
 }
 
 // Show/hide tag select based on action choice
@@ -8853,7 +8858,7 @@ function buildReview() {
         <span style="font-size:18px;">${allDone ? (doorIcon('check')) : (doorIcon('warning'))}</span>
         <div style="flex:1;">
           <strong style="color:var(--warn-ink, #78350f);font-size:13px;">${allDone ? 'All restrictions resolved — ready to generate.' : `${remaining.length} restriction${remaining.length!==1?'s':''} need a decision before generating`}</strong><br>
-          <span style="font-size:11px;color:var(--warn-ink, #92400e);">DOOR couldn’t read these words on the meal list. Pick what each one means: it is answered as you pick, and Undo puts it back. Words no tag covers go on the plating sheet as a note; Not applicable drops them.</span>
+          <span style="font-size:11px;color:var(--warn-ink, #92400e);">DOOR couldn’t read these words on the meal list. Pick what each one means: it is answered as you pick, and Undo puts it back. Words no tag covers go on the plating sheet as a note; choose Not applicable if they don’t matter.</span>
         </div>
         <span style="font-size:11px;background:#fde68a;color:#78350f;padding:2px 8px;border-radius:10px;font-weight:600;white-space:nowrap;">${doneCount}/${totalCount} done</span>
       </div>
@@ -9001,11 +9006,8 @@ function dedupeServiceNote(existing, newNote) {
   if (!existing) return newNote;
   const parts = existing.split(/;\s*/).map(s => s.trim()).filter(Boolean);
   const newParts = newNote.split(/;\s*/).map(s => s.trim()).filter(Boolean);
-  // R4 (2026-12-07): a part already said inside another part, as whole words, is not added again (one room read
-  // "No Sauce; No Sauce -Vegetables with ...").
-  const said = (e, p) => { const a = e.toLowerCase(), b = p.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return a === p.toLowerCase() || new RegExp('(^|[^a-z0-9])' + b + '($|[^a-z0-9])').test(a); };
   newParts.forEach(p => {
-    if (!parts.some(e => said(e, p))) parts.push(p);
+    if (!parts.some(e => e.toLowerCase() === p.toLowerCase())) parts.push(p);
   });
   return parts.join('; ');
 }
@@ -30670,7 +30672,10 @@ function doorSameWordsDifferentRecord(rows, recordFor, unreadFor) {
 // R4 (2026-12-07): the unread pieces an answer leaves without a reading. A whole-item note or Not applicable covers
 // them all; a tag covers the pieces ticked for it; a per-word answer covers its word. Earlier notes added by this rule
 // (auto) are worked out again, so a tag added later takes its words back off the note.
-function doorNrUncoveredPieces(pending, pieces) {
+// noteNow: the room note as it stands; a word a part of it already opens with (followed by " -", " (" or ":") is not
+// added again (one room read "No Sauce; No Sauce -Vegetables with ..."). Review fold P2-2: only this rule, never a
+// containment test, since "No extra sauce" holds "extra sauce" and means the opposite.
+function doorNrUncoveredPieces(pending, pieces, noteNow) {
   const list = (Array.isArray(pending) ? pending : []).filter((d) => d && !d.auto);
   if (list.some((d) => d.action !== 'map' && !d.noun)) return [];
   const covered = new Set();
@@ -30679,9 +30684,11 @@ function doorNrUncoveredPieces(pending, pieces) {
     else if (d.noun) { const n = String(d.noun).toLowerCase().trim(); covered.add(n); covered.add('no ' + n); }
   });
   const seen = new Set();
+  const parts = String(noteNow || '').split(/;\s*/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const said = (k) => parts.some((x) => x === k || [' -', ' (', ':'].some((sep) => x.indexOf(k + sep) === 0));
   return (pieces || []).map((p) => String(p || '').trim()).filter((p) => {
     const k = p.toLowerCase();
-    if (!k || covered.has(k) || seen.has(k)) return false;
+    if (!k || covered.has(k) || seen.has(k) || said(k)) return false;
     seen.add(k); return true;
   });
 }

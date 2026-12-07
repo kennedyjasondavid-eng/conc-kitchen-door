@@ -72,7 +72,8 @@ test('1. R4: the words an answer leaves without a reading', () => {
   assert.deepEqual(left([], ['Roti', 'roti ']), ['Roti'], 'each word once');
 });
 
-test('2. R4: a tag answer that does not cover the words puts them on the queued change as the note, and remembers them', async () => {
+// Review fold (2026-12-07) P2-1: an automatic note is not remembered, so the words are asked again until someone answers them.
+test('2. R4: a tag answer that does not cover the words puts them on the queued change as the note; only what the person said is remembered', async () => {
   const box = reviewBox({
     queue: [{ room: '3010', type: 'update', tags: { noPork: true }, tagLabels: ['No Pork'], route: 'Regular', isAnaph: false }],
     nrItems: [{ room: '3010', text: 'No Pork, No Sauce, prefered rice', unmatched: ['No Sauce', 'prefered rice'] }],
@@ -86,8 +87,9 @@ test('2. R4: a tag answer that does not cover the words puts them on the queued 
   const saved = JSON.parse(box.__store.concNRResolutions)['3010'];
   assert.ok(saved.some((d) => d.action === 'note' && d.value === 'No Sauce' && d.auto), 'the note shows on the answered card');
   const learned = JSON.parse(box.__store.concLearnedNR)['3010'];
-  assert.equal(learned['no sauce'].action, 'note', 'remembered as a note, so the next import does not ask again');
+  assert.equal(learned['no sauce'], undefined, 'the automatic note is not remembered: the next import asks again');
   assert.equal(learned['prefered rice'].action, 'map');
+  assert.ok(box.RECENT_LOG.some((e) => /Words no answer covered saved as service note: "No Sauce"/.test(e.desc)), 'the log names the words');
 });
 
 test('3. R4: Not applicable is the only answer that drops words; a note answer keeps them', async () => {
@@ -102,16 +104,20 @@ test('3. R4: Not applicable is the only answer that drops words; a note answer k
   assert.equal(today.REGISTRY_MAP['3021'].serviceNote, 'roti', 'today only: the tag today, and the words still reach the cook');
 });
 
-test('4. R4: a note is not repeated when a part already says it', () => {
-  const b = { console };
-  vm.createContext(b);
-  vm.runInContext(fn('dedupeServiceNote'), b);
-  const d = (a, n) => vm.runInContext('dedupeServiceNote(' + JSON.stringify(a) + ',' + JSON.stringify(n) + ')', b);
-  assert.equal(d('No Pepper/ No Sauce; No Sauce -Vegetables with Chicken', 'No Sauce'), 'No Pepper/ No Sauce; No Sauce -Vegetables with Chicken');
-  assert.equal(d('No Saucer', 'No Sauce'), 'No Saucer; No Sauce', 'whole words only');
-  assert.equal(d('', 'roti'), 'roti');
-  assert.equal(d('Roti', 'roti'), 'Roti');
-  assert.equal(d('a (b)', 'c [d]'), 'a (b); c [d]', 'regex characters are words');
+// Review fold (2026-12-07) P2-2: dedupeServiceNote stays an exact match for every caller ("No extra sauce" holds
+// "extra sauce" and means the opposite); only the R4 automatic note skips a word a note part already opens with.
+test('4. R4: an automatic note is not repeated when a note part already opens with its words; every other note is kept', () => {
+  const b = coreBox();
+  const left = (pieces, note) => out(vm.runInContext('doorNrUncoveredPieces([], ' + JSON.stringify(pieces) + ',' + JSON.stringify(note) + ')', b));
+  assert.deepEqual(left(['No Sauce'], 'No Pepper/ No Sauce; No Sauce -Vegetables with Chicken'), [], 'already said');
+  assert.deepEqual(left(['No Sauce'], 'No Saucer'), ['No Sauce'], 'whole words only');
+  assert.deepEqual(left(['extra sauce'], 'No extra sauce'), ['extra sauce'], 'held inside another part means something else');
+  assert.deepEqual(left(['roti'], 'Roti (dinner)'), []);
+  const d0 = { console }; vm.createContext(d0); vm.runInContext(fn('dedupeServiceNote'), d0);
+  const d = (a, n) => vm.runInContext('dedupeServiceNote(' + JSON.stringify(a) + ',' + JSON.stringify(n) + ')', d0);
+  assert.equal(d('No dairy except butter', 'No dairy'), 'No dairy except butter; No dairy', 'the stricter note is kept');
+  assert.equal(d('Not spicy', 'spicy'), 'Not spicy; spicy');
+  assert.equal(d('Roti', 'roti'), 'Roti', 'an exact repeat is not added');
 });
 
 test('5. R5: rooms with the same meal-list words and different records', () => {
@@ -146,6 +152,6 @@ test('6. R4 and R5 on screen', () => {
   assert.match(r, /have the same words on the meal list/);
   assert.match(r, /escapeHtml\(g\.text\)/, 'the list words are escaped');
   assert.ok(!/\bname\b/i.test(r.replace(/textContent|innerHTML/g, '')), 'rooms only, never names');
-  assert.match(html, /Words no tag covers go on the plating sheet as a note; Not applicable drops them\./, 'the Needs Review card says what happens to other words');
+  assert.match(html, /Words no tag covers go on the plating sheet as a note; choose Not applicable if they don’t matter\./, 'the Needs Review card says what happens to other words');
   assert.match(html, /Note\$\{d\.value \? ': ' \+ escapeHtml\(d\.value\) : ''\}/, 'the answered card shows the words its note carries');
 });

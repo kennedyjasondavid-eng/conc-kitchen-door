@@ -53,6 +53,19 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-07) — words nobody read reach the cook; same words, different record (import answers R4 + R5, `v31-standard.192`)
+Owner of the line: `docs/DOOR_IMPORT_ANSWERS_PLAN_2026-12-07.md` (§0; review fold §9).
+- **R4:** in Needs Review, unread words no answer covers (a tag that doesn't cover them, Today only) become the room's
+  service note, in the list words (`doorNrUncoveredPieces`, learned-answers core; `auto` decisions in `nrDoneReview`); only
+  Not applicable drops words. A toast and the answered card ("Note: …") say so. Automatic notes are not remembered, so the
+  words are asked again until someone answers them. A word a note part already opens with is not added again.
+  `dedupeServiceNote` stays an exact match.
+- **R5:** the import keeps each room's list words on this computer (`concImportWords`); Review & Generate → Needs a look
+  names rooms with the same words and different records (`doorSameWordsDifferentRecord`, `doorSameWordsHTML`): tags differ,
+  or unread words and the notes differ. Display only, rooms only, escaped.
+- **Gate:** `tests/import_answers_r4_r5_gate.mjs` (6, red 6/6 on `main` `d355a7b`). Re-pinned with a dated note:
+  `import_keeps_restrictions_gate` 4.
+
 ## Recent (2026-12-07) — every diabetic is a green row on the plating sheet (`v31-standard.191`)
 Joan, 2026-12-07: "some diabetic clients are not marked Green as it should be. Can you ensure Door flags any diabetic to
 be in green? Check week three breakfast, lunch and dinner as a sample." Since the kitchen alternatives (`.41`,
