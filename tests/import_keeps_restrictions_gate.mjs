@@ -112,7 +112,8 @@ test('3. an allergen never starts ticked to come off; another tag on a row read 
 test('4. a Needs Review answer keeps the tags it gave, and the next import reads the row with them', () => {
   // Re-pinned 2026-12-07 (import answers R3): the answer stores its tags through doorLearnedEntryFromAnswer, for the
   // words the person ticked (tests/import_answers_r1_r3_gate.mjs checks what it writes).
-  assert.match(fn('nrDoneReview'), /doorLearnedEntryFromAnswer\(pending\.filter\(d => d\.action !== 'map' \|\| TAG_LABELS_MAP\[d\.value\]\)/,
+  // Re-pinned again 2026-12-07 (R4 review fold P2-1): automatic notes are left out of what is remembered.
+  assert.match(fn('nrDoneReview'), /doorLearnedEntryFromAnswer\(pending\.filter\(d => !d\.auto && \(d\.action !== 'map' \|\| TAG_LABELS_MAP\[d\.value\]\)\)/,
     'the answer stores its tags');
   const learned = { '1215b': { _resolved_text: 'no caulilower/ tomatoes / cucumber / broccoli', _tags: ['noBrassicas', 'noNightshades'],
     'no caulilower': { action: 'map' }, tomatoes: { action: 'map' }, cucumber: { action: 'map' }, broccoli: { action: 'map' } } };

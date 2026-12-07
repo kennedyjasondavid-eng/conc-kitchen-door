@@ -1584,7 +1584,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.191';
+const DOOR_APP_VERSION = 'v31-standard.192';
 const DOOR_BUILD_DATE = '2026-12-07';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -8198,6 +8198,34 @@ function nrRemovePending(room, idx) {
 // a change is queued for the room, the answer goes onto that change and never onto the record, which for an intake into
 // an occupied room is the old resident. With no queued change it goes onto the record, as before. Either way the state
 // before is kept (concNRApplied), so Undo puts it back.
+// R5 (2026-12-07): Needs a look names rooms whose meal-list words are the same but whose records differ (two rooms on Dec 8:
+// the same words, Halal on one from a remembered answer). Display only; rooms, never names.
+function doorSameWordsRecord(room) {
+  const c = typeof doorNrQueuedChange === 'function' ? doorNrQueuedChange(typeof changesQueue !== 'undefined' ? changesQueue : [], room) : null;
+  const r = REGISTRY_MAP[String(room).toLowerCase()];
+  if (c) return { tags: Array.isArray(c.tagLabels) ? c.tagLabels : importTagLabels(c.tags || {}), note: c.serviceNote != null ? c.serviceNote : (r && r.serviceNote) || '' };
+  if (!r) return null;
+  if (Array.isArray(changesQueue) && changesQueue.some(q => q && q.type === 'discharge' && String(q.room).toLowerCase() === String(room).toLowerCase())) return null;
+  return { tags: r.tags || [], note: r.serviceNote || '' };
+}
+function doorSameWordsHTML() {
+  let rows = [];
+  try { rows = JSON.parse(localStorage.getItem('concImportWords') || '[]'); } catch (e) { rows = []; }
+  if (!Array.isArray(rows) || !rows.length) return '';
+  const groups = doorSameWordsDifferentRecord(rows, doorSameWordsRecord, (t) => { try { return normalizeRestriction(t).unmatched || []; } catch (e) { return []; } });
+  if (!groups.length) return '';
+  const join = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  const lines = groups.map(g => {
+    const parts = g.detail.map(d => {
+      const items = d.only.concat(d.note ? ['a note'] : []);
+      return d.room + ' has ' + (items.length ? join(items) : 'no other tag or note');
+    });
+    return '<div class="door-same-words" style="margin:4px 0;font-size:12px;color:var(--warn-ink, #92400e);">' + doorIcon('warning') +
+      ' Rooms ' + escapeHtml(join(g.rooms)) + ' have the same words on the meal list (“' + escapeHtml(g.text) + '”) but different records: ' +
+      escapeHtml(parts.join('; ')) + '. Check each record matches what the list says.</div>';
+  });
+  return '<div id="door-same-words" style="background:var(--warn-faint, #fffbeb);border:1px solid #fcd34d;border-radius:8px;padding:10px 14px;margin-bottom:10px;">' + lines.join('') + '</div>';
+}
 function doorNrQueuedChange(queue, room) {
   const key = String(room || '').toLowerCase();
   for (let i = (queue || []).length - 1; i >= 0; i--) {
@@ -8308,6 +8336,17 @@ async function nrDoneReview(room, opts) {
   if (!pending.length) { showToast('Add at least one classification first.'); return; }
   // R3 (2026-12-07): a tag added the long way asks which words it means; Go back leaves the pending answers as they are.
   if (!(await doorNrAskPiecesFor(room, pending))) return false;
+  // R4 (2026-12-07): words no answer read go on the plating sheet as the room note, in the list own words. Only Not
+  // applicable drops words. Before, a tag answer that did not cover them left them nowhere, so the cook never saw them.
+  const _r4Items = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]');
+  const _r4Kept = pending.filter(d => !d.auto);
+  const _r4Q = doorNrQueuedChange(changesQueue, room), _r4R = REGISTRY_MAP[String(room).toLowerCase()];
+  const _r4Note = _r4Q && _r4Q.serviceNote != null ? _r4Q.serviceNote : ((_r4R && _r4R.serviceNote) || '');
+  const _r4Left = doorNrUncoveredPieces(_r4Kept, doorNrItemPieces(_r4Items.find(x => x.room === room)), _r4Note);
+  pending.length = 0;
+  _r4Kept.forEach(d => pending.push(d));
+  _r4Left.forEach(p => pending.push({ action: 'note', value: p, noun: p, auto: true }));
+  if (_r4Left.length && !_o.quietNote) showToast('Room ' + room + ': ' + _r4Left.map(p => '“' + p + '”').join(', ') + ' goes on the plating sheet as a note. Choose Not applicable if these words don’t matter.');
   // Commit pending to final
   nrRes[room] = pending;
   delete nrRes['_pending_' + room];
@@ -8341,7 +8380,8 @@ async function nrDoneReview(room, opts) {
   const nrItem2 = nrItems.find(x => x.room === room);
   // R3 (2026-12-07): the answer is remembered piece by piece, only for the unread words it answers (a tag only for the
   // words the person ticked), stamped and signed; a row from a broken cell remembers nothing. Sent through the one merge.
-  const _entry = nrItem2 ? doorLearnedEntryFromAnswer(pending.filter(d => d.action !== 'map' || TAG_LABELS_MAP[d.value]), doorNrItemPieces(nrItem2),
+  // R4 review fold P2-1: an automatic note is not remembered, so its words are asked again until someone answers them.
+  const _entry = nrItem2 ? doorLearnedEntryFromAnswer(pending.filter(d => !d.auto && (d.action !== 'map' || TAG_LABELS_MAP[d.value])), doorNrItemPieces(nrItem2),
     { text: nrItem2.text, anaph: !!nrItem2.isAnaphCandidate, by: typeof getOperatorName === 'function' ? getOperatorName() : '', before: learned[roomKey] }) : null;
   if (_entry) {
     _entry._at = Math.max(_entry._at, doorLearnedAt(learned[roomKey]) + 1);
@@ -8358,6 +8398,8 @@ async function nrDoneReview(room, opts) {
     let desc;
     if (d.action === 'skip') {
       desc = `Import text reviewed — marked not applicable: "${rawText.slice(0,60)}${rawText.length>60?'…':''}"`;
+    } else if (d.action === 'note' && d.auto) {
+      desc = `Words no answer covered saved as service note: "${String(d.value).slice(0,60)}"`;
     } else if (d.action === 'note') {
       desc = `Import text saved as service note: "${rawText.slice(0,60)}${rawText.length>60?'…':''}"`;
     } else {
@@ -8563,7 +8605,7 @@ async function nrAddAnother(room, sid) {
   // Review P3: a per-word Not applicable stays; only a whole-item Not applicable gives way to the tag.
   nrRes['_pending_' + room] = _asked.slice(0, -1).filter(d => d.action !== 'skip' || d.noun).concat([added]);
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
-  return nrDoneReview(room, learnedBefore === undefined ? { logOnly: [added] } : { learnedBefore, logOnly: [added] });
+  return nrDoneReview(room, learnedBefore === undefined ? { logOnly: [added], quietNote: true } : { learnedBefore, logOnly: [added], quietNote: true });
 }
 
 // Show/hide tag select based on action choice
@@ -8726,7 +8768,7 @@ function buildReview() {
         const decisions = Array.isArray(res) ? res : [res];
         const badgesHtml = decisions.map(d => {
           if (d.action === 'skip') return `<span style="background:var(--neutral-faint, #e2e8f0);color:var(--text-2, #475569);padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;">Not applicable</span>`;
-          if (d.action === 'note') return `<span style="background:var(--info-faint, #dbeafe);color:var(--blue-text);padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;">${doorIcon("edit")} Note</span>`;
+          if (d.action === 'note') return `<span style="background:var(--info-faint, #dbeafe);color:var(--blue-text);padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;">${doorIcon("edit")} Note${d.value ? ': ' + escapeHtml(d.value) : ''}</span>`;   // R4: the words the note carries
           const _today = Array.isArray(d.pieces) && !d.pieces.length && (doorNrItemPieces(r).length || r.junk);   // R3
           return `<span style="background:var(--ok-faint, #dcfce7);color:var(--ok-ink, #166534);padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;">→ ${escapeHtml(TAG_LABELS_MAP[d.value]||d.value)}${_today ? ' (today only)' : ''}</span>`;
         }).join('');
@@ -8816,7 +8858,7 @@ function buildReview() {
         <span style="font-size:18px;">${allDone ? (doorIcon('check')) : (doorIcon('warning'))}</span>
         <div style="flex:1;">
           <strong style="color:var(--warn-ink, #78350f);font-size:13px;">${allDone ? 'All restrictions resolved — ready to generate.' : `${remaining.length} restriction${remaining.length!==1?'s':''} need a decision before generating`}</strong><br>
-          <span style="font-size:11px;color:var(--warn-ink, #92400e);">DOOR couldn’t read these words on the meal list. Pick what each one means: it is answered as you pick, and Undo puts it back.</span>
+          <span style="font-size:11px;color:var(--warn-ink, #92400e);">DOOR couldn’t read these words on the meal list. Pick what each one means: it is answered as you pick, and Undo puts it back. Words no tag covers go on the plating sheet as a note; choose Not applicable if they don’t matter.</span>
         </div>
         <span style="font-size:11px;background:#fde68a;color:#78350f;padding:2px 8px;border-radius:10px;font-weight:600;white-space:nowrap;">${doneCount}/${totalCount} done</span>
       </div>
@@ -8858,7 +8900,7 @@ function buildReview() {
     </div>`;
   }
   // 2026-11-22: the order is the numbers, today's changes, what needs a look, the previews, then the meals in brief.
-  const attentionHtml = reconcileHtml + autoDischargeHtml + nrHtml + flagsHtml;
+  const attentionHtml = reconcileHtml + autoDischargeHtml + nrHtml + doorSameWordsHTML() + flagsHtml;
   document.getElementById('review-flags-area').innerHTML = attentionHtml
     ? '<div class="card mb-16"><div class="card-header"><span>' + doorIcon('warning') + '</span><h2>Needs a look</h2></div><div style="padding:12px 16px;">' + attentionHtml + '</div></div>'
     : '';
@@ -30595,6 +30637,61 @@ function doorLearnedEntryFromAnswer(pending, pieces, opts) {
   if (o.anaph && list.length) e._anaph = { action: list[0].action, ts: now };
   return e;
 }
+// R5 (2026-12-07): rooms whose meal-list words are the same (case and spacing aside) but whose records differ. rows:
+// [{ room, text }] from the last import; recordFor(room): { tags: [labels], note } or null (a discharge, no record);
+// unreadFor(text): the words DOOR cannot read. A group is listed when the tags differ, or when the words hold something
+// DOOR cannot read and the notes differ. Returns [{ rooms, text, detail: [{ room, only: [labels], note }] }].
+function doorSameWordsDifferentRecord(rows, recordFor, unreadFor) {
+  const groups = new Map();
+  (rows || []).forEach((r) => {
+    if (!r || !r.room) return;
+    const key = String(r.text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (!key) return;
+    if (!groups.has(key)) groups.set(key, { text: String(r.text).trim(), rooms: [] });
+    const g = groups.get(key);
+    if (g.rooms.indexOf(String(r.room)) < 0) g.rooms.push(String(r.room));
+  });
+  const out = [];
+  groups.forEach((g) => {
+    const recs = g.rooms.map((room) => ({ room, rec: recordFor(room) })).filter((x) => x.rec);
+    if (recs.length < 2) return;
+    const tagSet = (x) => (x.rec.tags || []).filter((t) => t && t !== 'Regular').map(String);
+    const sig = (x) => tagSet(x).slice().sort().join('|');
+    const tagsDiffer = recs.some((x) => sig(x) !== sig(recs[0]));
+    const note = (x) => String(x.rec.note || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const unread = (unreadFor ? unreadFor(g.text) : []).length > 0;
+    const notesDiffer = unread && recs.some((x) => note(x) !== note(recs[0]));
+    if (!tagsDiffer && !notesDiffer) return;
+    const all = recs.map(tagSet);
+    const common = all[0].filter((t) => all.every((ts) => ts.indexOf(t) >= 0));
+    out.push({ text: g.text, rooms: recs.map((x) => x.room),
+      detail: recs.map((x, i) => ({ room: x.room, only: all[i].filter((t) => common.indexOf(t) < 0), note: !!note(x) })) });
+  });
+  return out;
+}
+// R4 (2026-12-07): the unread pieces an answer leaves without a reading. A whole-item note or Not applicable covers
+// them all; a tag covers the pieces ticked for it; a per-word answer covers its word. Earlier notes added by this rule
+// (auto) are worked out again, so a tag added later takes its words back off the note.
+// noteNow: the room note as it stands; a word a part of it already opens with (followed by " -", " (" or ":") is not
+// added again (one room read "No Sauce; No Sauce -Vegetables with ..."). Review fold P2-2: only this rule, never a
+// containment test, since "No extra sauce" holds "extra sauce" and means the opposite.
+function doorNrUncoveredPieces(pending, pieces, noteNow) {
+  const list = (Array.isArray(pending) ? pending : []).filter((d) => d && !d.auto);
+  if (list.some((d) => d.action !== 'map' && !d.noun)) return [];
+  const covered = new Set();
+  list.forEach((d) => {
+    if (d.action === 'map') (Array.isArray(d.pieces) ? d.pieces : []).forEach((p) => covered.add(String(p).toLowerCase().trim()));
+    else if (d.noun) { const n = String(d.noun).toLowerCase().trim(); covered.add(n); covered.add('no ' + n); }
+  });
+  const seen = new Set();
+  const parts = String(noteNow || '').split(/;\s*/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const said = (k) => parts.some((x) => x === k || [' -', ' (', ':'].some((sep) => x.indexOf(k + sep) === 0));
+  return (pieces || []).map((p) => String(p || '').trim()).filter((p) => {
+    const k = p.toLowerCase();
+    if (!k || covered.has(k) || seen.has(k) || said(k)) return false;
+    seen.add(k); return true;
+  });
+}
 /* DOOR_TESTABLE_CORE_END learned-answers */
 
 // R1: the kitchen copy is read and merged before every side send of the store, so an answer another computer gave (or
@@ -31765,6 +31862,9 @@ function commitImportToQueue() {
     }
   }
 
+  // R5 (2026-12-07): the list words of each room, kept on this computer, so Review can name rooms with the same words
+  // and different records.
+  try { doorSetItemSafe('concImportWords', JSON.stringify((IMPORT_STATE.entries || []).map(e => ({ room: e.room, text: (e.parsed && e.parsed.rawText) || '' })))); } catch (e) {}
   // Track import for daily prompt and output stamping
   localStorage.setItem('concLastImportDate', new Date().toDateString());
   localStorage.setItem('concLastImportFile', IMPORT_STATE.fileName || '');
