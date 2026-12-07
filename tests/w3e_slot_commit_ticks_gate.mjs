@@ -126,7 +126,8 @@ test('4. the card says what was not saved and why; Save asks about it, and going
   assert.match(half, /Link “Bolognese Sauce”/);
   assert.match(half, /press Enter in the box to keep your words as typed/);
   const ren = c.f('main', { kind: 'rename', typed: '<b>Beef</b>', recipe: 'Bolognese Sauce' }, { recipeName: 'Bolognese Sauce' });
-  assert.match(ren, /use “Shown on menu as” below/);
+  // 2026-12-07, two lists slice m: the box is called “Name on the menu” now (was “Shown on menu as”).
+  assert.match(ren, /use “Name on the menu” below/);
   assert.ok(!ren.includes('<b>Beef'), 'escaped');
   const card = fnBlock('renderSlotCard');
   assert.match(card, /const currentVal = heldTyped \? heldTyped\.typed :/, 'the box keeps the words');

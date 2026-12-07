@@ -1,6 +1,6 @@
 # DOOR meal editor: two lists, one plate editor, house plates (plan), 2026-12-07
 
-Owner of this line's status: §9 below. Nothing here is built yet. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
+Owner of this line's status: §9 below. Slice m is built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
 
 ## 1. Why
 Jason, 2026-12-07: "I want to do another pass on dish editing, it's still feeling a bit complicated … simplify it as much
@@ -245,7 +245,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 ## 9. Status
 | Slice | What | State |
 |---|---|---|
-| m | Words and duplicates | not started |
+| m | Words and duplicates | built (`v31-standard.195`): gate `tests/browser/two_lists_m.mjs`, review folded in its PR |
 | m2 | Answer the menu's dishes, one at a time | not started |
 | n | An old unanswered dish is one line; Confirm | not started |
 | o | Contains shows what is ticked | not started |

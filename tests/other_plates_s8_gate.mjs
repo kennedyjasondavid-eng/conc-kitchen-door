@@ -8,7 +8,8 @@ const html = fs.readFileSync('index.html', 'utf8');
 const fn = (name) => { const i = html.indexOf('function ' + name + '('); assert.ok(i >= 0, name); return html.slice(i, html.indexOf('\n}\n', i) + 2); };
 test('S8-1 one name, one plain sentence, one row per plate the meal has, + Add a plate for the rest', () => {
   const f = fn('doorFillKitchenAltInputs');
-  assert.match(f, /title\.textContent = 'Other plates the kitchen makes';/);
+  // 2026-12-07, two lists slice m: the title reads “Who gets what” (was “Other plates the kitchen makes”).
+  assert.match(f, /title\.textContent = 'Who gets what';/);
   assert.match(f, /class="mc-kalt-row" data-kalt="' \+ k \+ '" style="display:' \+ \(stored\(k\)\.trim\(\) \? 'contents' : 'none'\)/);
   assert.match(fn('doorRenderAddPlate'), /\+ Add a plate for/);
   assert.match(f, /id="mc-kalt-' \+ k \+ '"/, 'the box ids stay (they are what Save reads)');

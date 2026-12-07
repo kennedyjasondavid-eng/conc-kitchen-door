@@ -192,7 +192,8 @@ test('A10-3 the same box: the kitchen copy stays, Ben’s change is held and not
     const h = ben.held();
     assert.equal(h.length, 1);
     assert.equal(h[0].by, 'Ana');
-    assert.ok(h[0].items.some(x => x.meal === 'dinner' && x.what === 'Side (starch)' && x.mine === 'Roast Potatoes' && x.theirs === 'Corn on the Cob'), JSON.stringify(h[0].items));
+    // 2026-12-07, two lists slice m: the starch box is labelled Side (was Side (starch)).
+    assert.ok(h[0].items.some(x => x.meal === 'dinner' && x.what === 'Side' && x.mine === 'Roast Potatoes' && x.theirs === 'Corn on the Cob'), JSON.stringify(h[0].items));
     assert.ok(ben.said.some(m => /Wk1 Sat has changes from two computers/.test(m)), 'Ben is told: ' + ben.said.join(' | '));
     // a second publish before he chooses still sends nothing of his for that day, and holds it once
     ben.publish();

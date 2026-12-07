@@ -53,6 +53,20 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-07) — the meal editor in the kitchen's words; each fact said once (two lists, slice m, `v31-standard.195`)
+Slice m of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (owner of the line, §9). Words only; nothing saved,
+published or printed changes. Show every box → **Show all details** ("All details" at 420 px and under); the starch and
+vegetable boxes read **Side** and **Vegetable**; "Shown on menu as (recipe: …; its allergens stay)" → **Name on the menu**
+(and the held-words note that points to it); "+ On the plate, not in the name" and the box label → **Part of the dish
+(not on the menu)** (What changes says the same; the plating sheet keeps "Also on the plate:"); The whole meal → **Meal
+marks**; Other plates the kitchen makes → **Who gets what**; the soft and plain row's Required → **Needs a plate**, None
+needed → **They eat the regular plate**, its button and Save's soft question → **They can eat the regular plate** (the
+green line says soft residents eat the plate their line gets, noted "soft"). Duplicates: "Regular plate contains" is the
+footer only (the plate summary keeps the vegan and halal lines); Who gets which plate shows one count per plate (it drew
+a badge and the same number). Gate browser `tests/browser/two_lists_m.mjs` (10 at 2000, 820, 390 and 320 px, in CI),
+red 9/10 on `main` `059b151`. Re-pinned with dated notes: `w3e_slot_commit_ticks_gate` 3, `two_computers_one_day_a10_gate`
+A10-3, `other_plates_s8_gate` S8-1.
+
 ## Recent (2026-12-07) — a remembered import answer expires when the row changes (import answers Q1, `v31-standard.194`)
 Jason, 2026-12-07: "Build Q1". Owner: `docs/DOOR_IMPORT_ANSWERS_PLAN_2026-12-07.md` §10. A Needs Review answer is used
 only on the meal-list words it was given on (`doorLearnedRowChanged`, case and spacing aside; new entries record `_text`,

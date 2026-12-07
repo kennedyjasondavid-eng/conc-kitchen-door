@@ -1584,7 +1584,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.194';
+const DOOR_APP_VERSION = 'v31-standard.195';
 const DOOR_BUILD_DATE = '2026-12-07';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2974,7 +2974,7 @@ function updateCODEXBadge() {
         <div class="mc-head-actions" style="display:flex;flex-wrap:nowrap;gap:6px;justify-content:flex-end;align-items:center;flex:none;">
           <!-- Rise to meet, slice h (2026-12-06): one switch opens every box, fold and plate at once (the full editor). A
                button with aria-pressed, never an input, so it is never part of the draft signature. -->
-          <button type="button" class="btn btn-ghost btn-sm" id="mc-show-every-box" aria-pressed="false" onclick="doorToggleEveryBox()" title="Open every box, every plate and every allergen list of this meal at once"><span class="mc-eb-long">Show every box</span><span class="mc-eb-short">Every box</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" id="mc-show-every-box" aria-pressed="false" onclick="doorToggleEveryBox()" title="Open every dish, every plate and every allergen list of this meal at once"><span class="mc-eb-long">Show all details</span><span class="mc-eb-short">All details</span></button>
           <button class="btn btn-ghost btn-sm mc-close-btn" onclick="closeMenuEdit()" aria-label="Close this meal" title="Close this meal (asks first if it has unsaved changes)">Close</button>
         </div>
       </div>
@@ -3004,7 +3004,7 @@ function updateCODEXBadge() {
           <div class="door-whole-meal" style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:8px;">
             <!-- Rise to meet, slice k (2026-12-06): one line naming what is ticked, with Change; the grid stays drawn. -->
             <div id="mc-whole-meal-line" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-              <div style="flex:1;min-width:12em;"><span style="font-size:14px;font-weight:700;color:var(--ink);">The whole meal</span>
+              <div style="flex:1;min-width:12em;"><span style="font-size:14px;font-weight:700;color:var(--ink);">Meal marks</span>
                 <div id="mc-whole-meal-words" style="font-size:13px;color:var(--text-2, var(--muted));"></div></div>
               <button type="button" class="btn btn-ghost btn-sm" id="mc-whole-meal-toggle" aria-expanded="false" aria-controls="mc-whole-meal-body" onclick="doorToggleWholeMeal()">Change</button>
             </div>
@@ -17395,7 +17395,7 @@ function doorFillKitchenAltInputs(dayData, period) {
   const box = document.getElementById('mc-kitchen-alt-fields');
   if (!box) return;
   const title = document.getElementById('mc-kitchen-alts-title'),help = document.getElementById('mc-kitchen-alts-help');
-  if (title) title.textContent = 'Other plates the kitchen makes';
+  if (title) title.textContent = 'Who gets what';
   if (help) help.textContent = 'Name the dish only for a plate the kitchen makes for this meal. When a plate is not made, its residents eat another plate, as each line says.';
   const stored = k => String((dayData && dayData[period + '_' + k]) || '');
   box.innerHTML = Object.keys(DOOR_KITCHEN_ALT_LABELS).map(k =>
@@ -24337,11 +24337,11 @@ function renderAltMealsSection() {
   h += '<div class="door-soft-row-title" style="font-size:13px;font-weight:600;color:var(--ink);">';
   h += (doorAltOptionsEnabled() ? 'Soft and plain plates</div>' : 'Soft and plain alternatives</div>');
   DOOR_ALT_REQUIRED = !hasAny && !ALT_MEALS_NONE;   // slice b review fold: for the warning collector
-  if (!hasAny && !ALT_MEALS_NONE) h += '<span data-door-warn="alt-required" style="font-size:10px;font-weight:600;color:var(--danger-ink, #b91c1c);background:var(--danger-faint, #fee2e2);padding:1px 6px;border-radius:4px;">Required</span>';
-  if (ALT_MEALS_NONE) h += '<span style="font-size:10px;font-weight:600;color:var(--ok-ink, #166534);background:var(--ok-faint, #dcfce7);padding:1px 6px;border-radius:4px;">None needed</span>';
+  if (!hasAny && !ALT_MEALS_NONE) h += '<span data-door-warn="alt-required" style="font-size:10px;font-weight:600;color:var(--danger-ink, #b91c1c);background:var(--danger-faint, #fee2e2);padding:1px 6px;border-radius:4px;">Needs a plate</span>';
+  if (ALT_MEALS_NONE) h += '<span style="font-size:10px;font-weight:600;color:var(--ok-ink, #166534);background:var(--ok-faint, #dcfce7);padding:1px 6px;border-radius:4px;">They eat the regular plate</span>';
   h += '</div>';
   if (ALT_MEALS_NONE) {
-    h += '<div style="font-size:12px;color:var(--ok-ink, #166534);background:var(--ok-faint, #f0fdf4);border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;margin-bottom:8px;">No soft/plain alternative needed — the standard meal already covers every resident\'s needs.</div>';
+    h += '<div style="font-size:12px;color:var(--ok-ink, #166534);background:var(--ok-faint, #f0fdf4);border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;margin-bottom:8px;">Soft residents eat the plate their line gets (the regular plate, or the vegan or halal plate), noted \u201Csoft\u201D on the sheet.</div>';
     h += '<button onclick="setAltMealsNone(false)" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">Add a plate instead</button>';
     h += '</div>';
     el.innerHTML = h;
@@ -24388,7 +24388,7 @@ function renderAltMealsSection() {
   h += '</div>';
   h += '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap;">';
   h += ('<button onclick="addAltMeal(\'plain\')" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">+ Add another plate</button>');
-  h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">No soft or plain plate needed</button>';
+  h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">They can eat the regular plate</button>';
   h += '</div>';
   h += '<div id="door-alt-plate-soft"></div>';   // F8: the soft plate as a card of items
   h += '</div>';
@@ -24741,7 +24741,7 @@ function doorDishToggle(id) {
 // in the page, hidden (review rule R1: Save, the summary and the draft signature read the page), so hiding it changes
 // nothing that is saved or that reads as a change. A box holds something when it has words or a link, words held back,
 // a vegan or halal version, an open plate-item question or any warning (rule R4; a box with the cursor is one added or holding words). Show every box shows all.
-const DOOR_OPTIONAL_BOXES = { starch: '+ Side', vegside: '+ Vegetable', xtra: '+ Also served', platextras: '+ On the plate, not in the name', extras: '+ Event name', vegextras: '+ Only on the vegan plate', halalextras: '+ Only on the halal plate' };
+const DOOR_OPTIONAL_BOXES = { starch: '+ Side', vegside: '+ Vegetable', xtra: '+ Also served', platextras: '+ Part of the dish (not on the menu)', extras: '+ Event name', vegextras: '+ Only on the vegan plate', halalextras: '+ Only on the halal plate' };
 const DOOR_BOX_ADDED = new Set();   // boxes the cook added while this meal is open (reset when a meal opens)
 function doorBoxHolds(id) {
   const st = MEAL_SLOT_STATE[id];
@@ -24785,7 +24785,7 @@ const DOOR_PLATE_CARDS = [
   { key: 'halal', title: 'Halal plate', note: 'Gets the halal main instead of the main, and the regular sides unless a side says otherwise. A no-pork main, when there is one, is for No Pork residents who are not halal.', ids: ['mainalt', 'halalextras', 'noporkalt'] },
 ];
 const DOOR_SLOT_KITCHEN_LABEL = {
-  main: 'Main dish', starch: 'Side (starch)', vegside: 'Vegetable side', xtra: 'Also served', platextras: 'Also on the plate', extras: 'Event name, if any',
+  main: 'Main dish', starch: 'Side', vegside: 'Vegetable', xtra: 'Also served', platextras: 'Part of the dish (not on the menu)', extras: 'Event name, if any',
   veganalt: 'Vegan main', vegextras: 'Only on the vegan plate', mainalt: 'Halal main', halalextras: 'Only on the halal plate', noporkalt: 'No-pork main',
   plate: 'On the plate but no dish names it',   // A3a review fold (P3): the A10 clash banner names it
 };
@@ -26401,7 +26401,7 @@ function renderSlotCard(def, ns) {
   // manual (unbound) + SM cards. The bound recipe check (state.recipeName) excludes both.
   const showAsHtml = (ns === 'slot' && hasValue && state.recipeName)
     ? `<div style="margin-top:6px;">
-        <label for="slot-showas-${_escAttr(def.id)}" style="font-size:10px;color:var(--muted);display:block;margin-bottom:2px;">Shown on menu as <span style="font-style:italic;">(recipe: “${escapeHtml(state.recipeName)}”; its allergens stay)</span></label>
+        <label for="slot-showas-${_escAttr(def.id)}" style="font-size:10px;color:var(--muted);display:block;margin-bottom:2px;">Name on the menu</label>
         <input type="text" id="slot-showas-${_escAttr(def.id)}" value="${_escAttr(state.displayText || state.recipeName)}"
           oninput="${_escAttr('slotSetDisplayText(' + _jsArgLiteral(def.id) + ',this.value)')}"
           style="width:100%;padding:4px 8px;border:${heldTyped && heldTyped.kind === 'rename' ? '2px solid #d97706' : '1px dashed var(--border)'};border-radius:6px;font-size:12px;box-sizing:border-box;">
@@ -26460,7 +26460,7 @@ function doorSlotHeldNoteHTML(slotId, h, state) {
       + btn('Link “' + escapeHtml(h.recipe) + '”', 'slotSelect', [slotId, h.recipe])
       + '<span style="color:var(--muted);">Its allergens come with it. A recipe name is never saved without them.</span>'
     : h.kind === 'rename'
-    ? `“${escapeHtml(h.typed)}” is not saved: this box picks the recipe. To change what the menu prints, use “Shown on menu as” below; the recipe and its allergens stay linked. ${keeps}<br>`
+    ? `“${escapeHtml(h.typed)}” is not saved: this box picks the recipe. To change what the menu prints, use “Name on the menu” below; the recipe and its allergens stay linked. ${keeps}<br>`
       + btn('Show “' + escapeHtml(h.typed) + '” on the menu', 'slotRenameShown', [slotId, h.typed])
       + '<span style="color:var(--muted);">or press Enter in the box to unlink the recipe and keep your words.</span>'
     : `“${escapeHtml(h.typed)}” is not saved: it is the start of “${escapeHtml(h.recipe)}”. ${keeps}<br>`
@@ -26702,11 +26702,10 @@ function renderSectionPreviewInto(flags, el) {
     const count = noList ? '\u2014' : s.residents.length;
     const chip = doorColourChip(color);
     const bg = chip.bg; const border = color; const textColor = chip.ink;
-    const badge = count > 0 ? ' <span style="font-size:10px;background:'+doorFill(color)+';color:#fff;border-radius:10px;padding:1px 6px;font-weight:700;">'+count+'</span>' : '';
     const displayLabel = s.rule.key === 'soft' ? 'Alternative Meals' : s.rule.label;
     return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-left:3px solid '+border+';background:'+bg+';border-radius:0 5px 5px 0;margin-bottom:4px;">' +
-      '<span style="font-size:12px;font-weight:600;color:'+textColor+'">'+displayLabel+badge+'</span>' +
-      '<span style="font-size:10px;color:'+textColor+'">'+count+'</span></div>';
+      '<span style="font-size:12px;font-weight:600;color:'+textColor+'">'+displayLabel+'</span>' +
+      '<span class="door-preview-count" style="font-size:12px;font-weight:700;color:'+textColor+'">'+count+'</span></div>';
   }).join('') + (noList ? '<div class="door-preview-nolist" style="font-size:11px;color:var(--muted);margin-top:2px;">No resident list on this computer, so the counts are unavailable.</div>' : '');
 }
 
@@ -27470,7 +27469,7 @@ function doorSlotHeldQuestion(id, h) {
   if (h.kind === 'rename') return {
     title: 'Change what the menu prints?',
     lines: ['The ' + box + ' says “' + h.typed + '”, but it is linked to the recipe “' + h.recipe + '”.',
-      'The words the menu prints go in “Shown on menu as”. The recipe and its allergens stay linked.'],
+      'The words the menu prints go in “Name on the menu”. The recipe and its allergens stay linked.'],
     cancelLabel: 'Go back', altLabel: 'Unlink the recipe, keep the words', goLabel: 'Show “' + h.typed + '” on the menu'
   };
   if (h.kind === 'refused') return {
@@ -27558,13 +27557,13 @@ async function saveMenuEdit() {
     const ok = await doorAsk(_soft ? {
       title: 'No soft plate for ' + _soft + ' resident' + (_soft === 1 ? '' : 's') + '?',
       lines: [_soft + ' resident' + (_soft === 1 ? ' eats' : 's eat') + ' soft meals, and no soft or plain plate is named for this meal.',
-        'Add one, or save with \u201CNone needed\u201D if the regular meal is soft enough for them.'],
-      cancelLabel: 'Go back and add one', goLabel: 'Save with \u201CNone needed\u201D', cancelPrimary: true
+        'Add one, or save saying they can eat the regular plate if it is soft enough for them.'],
+      cancelLabel: 'Go back and add one', goLabel: 'They can eat the regular plate', cancelPrimary: true
     } : {
       title: 'No soft or plain alternative?',
       lines: ['No soft/plain alternative meals are specified.',
         'Confirm that no resident requires a soft or plain alternative for this meal — the standard meal already covers every dietary need.'],
-      cancelLabel: 'Go back and add one', goLabel: 'Save with “None needed”'
+      cancelLabel: 'Go back and add one', goLabel: 'They can eat the regular plate'
     });
     if (mcMenuEditKey !== editKey) return;
     if (editSession && _doorMenuDraftBaseline !== editSession) return;
@@ -28039,7 +28038,7 @@ function doorPlateSummaryHTML(facts, handKeys) {
   }
   let html = '<div class="door-plate-summary" style="margin:6px 0 8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt, var(--cream));">'
     + '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:2px;">As it will be served (every week)</div>'
-    + line('Regular', facts.allergenStr) + line('Vegan', facts.vegAllergenStr);
+    + line('Vegan', facts.vegAllergenStr);   // two lists slice m: the regular plate line is the footer only
   if (facts.halalAllergenStr || facts.mealHalal) html += line('Halal', facts.halalAllergenStr);
   if ((facts.halalPorkDishes || []).length) html += '<div data-door-warn="halal-pork" style="font-size:12px;margin-top:4px;color:var(--danger-ink, #991b1b);font-weight:700;">'
     + doorIcon('warning') + ' The halal plate names pork: ' + escapeHtml(facts.halalPorkDishes.join(', ')) + '. Check this dish.</div>';
@@ -32929,7 +32928,7 @@ function doorWhatChangesHTML(m) {
   // P1 (plate-items plan): the items on the plate that are not in the menu words are named, so they are not missed.
   // F1: every item of the list.
   const _pe = typeof MEAL_SLOT_STATE !== 'undefined' && MEAL_SLOT_STATE ? (typeof doorBoxItems === 'function' ? doorBoxItems(MEAL_SLOT_STATE, 'platextras') : [].concat(MEAL_SLOT_STATE.platextras || []).filter(x => x && typeof x === 'object')).map(x => String(_slotText(x) || '').trim()).filter(Boolean).join(', ') : '';
-  if (_pe) h += row('Also on the plate: ' + escapeHtml(_pe) + ' (not in the menu words)', 'color:var(--muted);');
+  if (_pe) h += row('Part of the dish (not on the menu): ' + escapeHtml(_pe), 'color:var(--muted);');
   // F8 review fold: a kept item follows its renamed regular dish on the alternative plate.
   (typeof doorAltPlatesFollowing === 'function' ? doorAltPlatesFollowing() : []).forEach(x => { h += row(escapeHtml(x.plate) + ': “' + escapeHtml(x.now) + '” becomes “' + escapeHtml(x.then) + '” (it keeps the regular dish).', 'color:var(--muted);'); });
   m.plates.forEach(p => {
