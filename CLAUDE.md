@@ -53,6 +53,12 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-07) — a dead Needs Review link removed; every fixed id the app looks up exists (`v31-standard.193`)
+`goToNeedsReview` looked up `#upload-dialog`, an id the page never had (the import dialog is `#import-modal`), so a call
+would have thrown. Its only caller, a button, left the page on 2026-04-27 (Needs Review now lives on Review & Generate),
+so nothing reached it; the function is removed. Gate `tests/dom_ids_exist_gate.mjs` (2, red 2/2 on `main` `4b64cd6`):
+every fixed `getElementById('x')` names an id written in the page or built from a prefix the page uses.
+
 ## Recent (2026-12-07) — words nobody read reach the cook; same words, different record (import answers R4 + R5, `v31-standard.192`)
 Owner of the line: `docs/DOOR_IMPORT_ANSWERS_PLAN_2026-12-07.md` (§0; review fold §9).
 - **R4:** in Needs Review, unread words no answer covers (a tag that doesn't cover them, Today only) become the room's

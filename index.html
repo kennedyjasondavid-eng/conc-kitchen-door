@@ -1584,7 +1584,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.192';
+const DOOR_APP_VERSION = 'v31-standard.193';
 const DOOR_BUILD_DATE = '2026-12-07';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -8613,23 +8613,6 @@ function nrToggleTagSelect(sid) {
   const action = document.getElementById('nr-action-'+sid)?.value;
   const tagEl  = document.getElementById('nr-tag-'+sid);
   if (tagEl) tagEl.style.display = action === 'map' ? 'inline-block' : 'none';
-}
-
-function goToNeedsReview() {
-  // Navigate to Enter Changes and re-open the last import at the Needs Review tab
-  showScreen('enter', document.querySelector('[data-screen=enter]'));
-  // If IMPORT_STATE is still live from this session, re-open the review dialog
-  setTimeout(() => {
-    if (window.IMPORT_STATE && window.IMPORT_STATE.diff) {
-      document.getElementById('upload-dialog').style.display = 'flex';
-      document.getElementById('import-step-pick').style.display = 'none';
-      document.getElementById('import-step-review').style.display = 'block';
-      document.getElementById('import-footer').style.display = 'flex';
-      switchImportTab('review');
-    } else {
-      showToast('This import has expired — re-import today’s meal list to keep classifying restrictions.');
-    }
-  }, 100);
 }
 
 function updateGenerateBtn() {
