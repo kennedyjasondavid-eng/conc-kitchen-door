@@ -100,7 +100,8 @@ try {
       slotSaveManual('xtra', 'Audit Cookie'); MEAL_SLOT_STATE.xtra.declared = true; updateSlotSummary();
       const esc = await window.__save(/^No soft/, 'Escape');
       // Re-pinned 2026-12-06 (calmer meal panel, slice f): the answer reads None needed, as the soft plate badge does.
-      const none = await window.__save(/^No soft/, 'Save with “None needed”');
+      // Re-pinned 2026-12-07 (two lists slice m): the answer reads They can eat the regular plate.
+      const none = await window.__save(/^No soft/, 'They can eat the regular plate');
       return { esc, none };
     });
     const primary = (soft.esc.buttons || []).find((b) => b.primary);

@@ -64,7 +64,7 @@ needed → **They eat the regular plate**, its button and Save's soft question �
 green line says soft residents eat the plate their line gets, noted "soft"). Duplicates: "Regular plate contains" is the
 footer only (the plate summary keeps the vegan and halal lines); Who gets which plate shows one count per plate (it drew
 a badge and the same number). Gate browser `tests/browser/two_lists_m.mjs` (10 at 2000, 820, 390 and 320 px, in CI),
-red 9/10 on `main` `059b151`. Re-pinned with dated notes: `w3e_slot_commit_ticks_gate` 3, `two_computers_one_day_a10_gate`
+red 9/10 on `main` `059b151`. Re-pinned with dated notes: browser `save_asks_b4` (the soft answer), `w3e_slot_commit_ticks_gate` 3, `two_computers_one_day_a10_gate`
 A10-3, `other_plates_s8_gate` S8-1.
 
 ## Recent (2026-12-07) — a remembered import answer expires when the row changes (import answers Q1, `v31-standard.194`)
