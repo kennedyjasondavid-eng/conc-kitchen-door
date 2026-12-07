@@ -40,6 +40,7 @@ Measured on the deployed site (`v31-standard.194`, live menu, live CODEX, 163 re
 | T10 | The menu's unanswered dishes (Jason, 2026-12-07: "Follow leans on 1") | A slice right after the words: one guided pass that answers them, so the calm panel is the real one. Measured on the published menu: about 89 unanswered typed dish boxes under 77 different names; only 7 names repeat (Rice on 5 meals, Broccoli on 4). So "answer once, apply everywhere" saves about a dozen answers and is not the lever; a one-dish-at-a-time walk-through is (slice m2). |
 | T11 | House plates live in CODEX (Jason, 2026-12-07: "Follow leans on … 2 … we'll need to create codex entries for the House plates") | A house plate is a CODEX record DOOR reads. DOOR keeps no list, file, merge or editing screen of its own (CODEX owns recipe and allergen facts). §6. |
 | T12 | Who judges it (Jason, 2026-12-07: "I want the panel to make sense to me before I give it to others. We're iterating.") | Jason walks each slice on the deployed build and says go before the next starts. No staff trial is planned until he says the process is simple enough to show. |
+| T13 | A simple plate needs no CODEX entry (Jason, 2026-12-07: "I do want simple alt plates to still be able to entered without a codex entry") | Yes. Typing a plate is a first choice in every plate row, beside the house plates, never behind them: one box ("Plain chicken, rice, steamed carrots"), then what it contains. It is the meal's own plate, stored as F8 stores typed items today; nothing is written to CODEX and no CODEX entry is ever required to name, change or stop a plate. |
 | T9 | House plate items may link the recipe book | Yes. This amends C8 (2026-11-30, "no CODEX recipes" on alternative plate items) for house plates only; an item added inside one meal stays typed. The stored form of a recipe item is §6's. |
 
 ## 3. The shape
@@ -53,7 +54,7 @@ The meal panel becomes two lists and a footer.
 - **Who gets what**: one row per plate. Regular, Vegan, Halal, then every other plate the meal makes, soft and plain
   included. A row is one line: the plate, how many residents get it (`doorSeatsForFacts`; "counts not available" with no
   resident list), and how it differs from the regular plate in words. Every plate but Regular opens the same editor:
-  Start from, then per regular dish Same / Swap for / Left off, then added items, then what it contains and who it is
+  Start from (the regular plate, a house plate, or **Type the plate**, T13), then per regular dish Same / Swap for / Left off, then added items, then what it contains and who it is
   for, then Stop making this plate where T4 allows. "Add a plate for" is a row of buttons, one per plate not made, each
   with the number of residents who would get it.
 - **Footer**: "N to look at" and Save, as today. Meal marks sit beside "On the plate" and open on a press. "More" in the
@@ -133,7 +134,10 @@ suite locally, an independent review; a food-safety review where marked.
   as today). Food-safety review: yes.
 - **r, soft and plain in the plate editor.** The soft or plain row opens F8's item editor (it has one today when it has
   words); the type list, the loose text box and "What it contains" move behind Show all details. Start from: Regular
-  plate / a ready plate (today's nine, still from code in this slice) / Empty. What Save writes is unchanged
+  plate / a ready plate (today's nine, still from code in this slice) / **Type the plate** (T13). Type the plate is one
+  box; its words are read into items as F8 reads a plate's text today (`doorAltPlateReadIn`), and the row then asks what
+  it contains once: **Nothing to declare**, or tick per item. Until answered the row says "1 to answer" and the sheet
+  reads the plate as it does today (rule 9); it never needs a recipe. What Save writes is unchanged
   (`_altMeals`, `_altMealsNone`, `_slots.alts.soft`).
 - **s, house plates (T8, T9, T11).** §6, in three PRs: **s1** (in `conc-recipe-hub`) the plate record, its contract
   and the nine as CODEX entries; **s2** DOOR reads them: Start from in a meal, the one stored-plate reader of rule 10,
@@ -195,7 +199,7 @@ it is true for the nine fixed texts too (so every saved meal reads as it does to
 fit line from a dry run: the residents the plate would seat (rule 7) checked against the plate's facts
 (`checkResidentMealConflicts`), "Fits all N" / "1 is No Fish" (refused) / "not available". For the anaphylactic plate
 the fit check reads the contained residents' anaphylactic tags (as `doorAltEditorOutcomes` does). **Use this plate**
-writes the block above; **Use and change items** opens it in the plate editor, where a changed or added item is typed
+writes the block above; **Type the plate** (T13) sits beside the list at every width, and works with no Library read at all. **Use and change items** opens it in the plate editor, where a changed or added item is typed
 (T9) and the plate is then the meal's own (no `housePlate`). The list ends with "Add or change house plates in CODEX",
 a link to CODEX. Saving a meal's one-off plate into CODEX from DOOR is not built: DOOR never writes the Library.
 
@@ -289,3 +293,6 @@ to show people or they'll just get frustrated and their feedback will not be con
   slice and the DOOR list screen are dropped. This part has not had an independent review; s1's and s2's own reviews
   cover it before either is built.
 - **T12** recorded: the earlier suggestion to trial two slices with a cook is withdrawn.
+- **T13** added the same day: a typed plate is a first choice everywhere a house plate is offered (slice r builds it,
+  before any CODEX work), and the gate for s2 checks a plate can be typed, answered, saved and plated with the Library
+  unreachable.
