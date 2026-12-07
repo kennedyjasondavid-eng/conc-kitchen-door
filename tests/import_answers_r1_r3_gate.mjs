@@ -117,8 +117,9 @@ test('3. R1: a tag an earlier answer adds shows a line; a tag the row gives does
   assert.deepEqual(out(line && line.tags), ['noSesame'], 'the line names the tag the answer adds');
   assert.equal(line.at, 1790000000000, 'when: the newest piece stamp');
   assert.equal(d.updates.length, 0, 'and the record already holds it, so nothing else shows (the 405 case on main)');
-  // A tag the row itself gives: no line.
-  const sb2 = importSandbox([{ room: '3902', tags: ['Halal'], section: 'Halal' }], { 3902: { _resolved_text: 'x', _tags: ['halal'], 'no soda': { action: 'map', ts: 1 } } });
+  // A tag the row itself gives: no line. (Re-pinned 2026-12-07, Q1 review fold: the entry names this row; on another
+  // row, read 'x', Q1 now shows its not-used line.)
+  const sb2 = importSandbox([{ room: '3902', tags: ['Halal'], section: 'Halal' }], { 3902: { _resolved_text: 'halal / no soda', _tags: ['halal'], 'no soda': { action: 'map', ts: 1 } } });
   assert.equal(diff(sb2, [['3902', 'Halal / no soda']]).learnedLines.length, 0);
   // A new resident (not on the list): the entry is not used, its words are asked, and the line says why.
   const sb3 = importSandbox([], { 3901: entry });

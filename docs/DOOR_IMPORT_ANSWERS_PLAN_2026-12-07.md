@@ -206,4 +206,9 @@ SHIP WITH FIXES, no P1. Open point ruled on the lean: the note is the list words
 - **A new answer** carries an earlier answer's pieces only when that was given on the same row.
 - **Gate:** `tests/import_answers_q1_gate.mjs` (6, red 5/6 on `main` `72c65dd`). Re-pinned with dated notes:
   `import_answers_r1_r3_gate` 3 and 6 (their entries now name the row they are read against).
+- **Independent review (SHIP), folded:** P3-1, a gate case runs an answer from the import's own Needs Review words and
+  reads the same row again (not expired); P3-3, an expired answer that gave no tag (a note, Not applicable) still shows its
+  line. Noted, not changed: an older entry whose `_resolved_text` was written differently from today's row (17 entries hold
+  one) is asked again once, the safe direction; a computer still on `.193` or earlier ignores `_text` until it reloads
+  (W3d); the old words show in lower case.
 

@@ -9,6 +9,8 @@
 //   4. a new answer names its words (_text) and carries an earlier answer only when that was given on the same row
 //   5. the anaphylactic question is asked again on a changed row
 //   6. the screen: the line names the old words, escaped
+//   7. review fold: an answer given in Needs Review is used again on its own row (the text it saves is the text the
+//      next import reads); an expired answer that gave no tag still shows its line
 // Made-up rooms 39xx. Authored to fail on main 72c65dd.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -139,4 +141,29 @@ test('6. the screen: the line names the words it was given on, escaped', () => {
   assert.doesNotMatch(h, /<b>sesmae/);
   assert.match(h, /asked again in Needs Review/);
   assert.match(html, /wasText: u\.wasText \|\| ''/, 'the import line carries the words');
+});
+
+test('7. review fold: an answer is used again on its own row; an expired answer with no tag still shows its line', () => {
+  // The words a Needs Review item carries are the row the import read (the list written to concUnresolvedNR).
+  assert.match(html, /unresolved\.map\(r => \(\{ room: r\.room, text: r\.rawText \|\| r\.unmatched\.join\(', '\)/, 'Needs Review keeps the row as read');
+  const row = '  Soft Meals / No Pepper / sesmae seeds ';
+  const sb = importSandbox([{ room: '3902', tags: ['Soft Meals', 'No Sesame'], section: 'Regular' }], {});
+  const d = diff(sb, [['3902', row]]);
+  const r = d.needsReview.find((x) => x.room === '3902');
+  assert.ok(r && r.unmatched.length, 'its words are asked about');
+  const text = r.rawText || r.unmatched.join(', ');
+  const entry = vm.runInContext('doorLearnedEntryFromAnswer(' + JSON.stringify([{ action: 'map', value: 'noSesame', pieces: r.unmatched }]) + ',' + JSON.stringify(r.unmatched) + ',' + JSON.stringify({ text, now: 5 }) + ')', sb);
+  sb.__store.concLearnedNR = JSON.stringify({ 3902: entry });
+  const again = diff(sb, [['3902', row]]);
+  assert.ok(!again.learnedLines.some((x) => x.ignored === 'row-changed'), 'not read as a changed row');
+  assert.ok(!again.needsReview.some((x) => x.room === '3902'), 'its words stay answered');
+  const up = again.updates.find((x) => x.room === '3902');
+  assert.ok(!up || up.newTags.noSesame, 'No Sesame stays: the answer gives it');
+  // A note answer, then the row changes: no tag, but the line still says why the words are asked again.
+  const note = vm.runInContext('doorLearnedEntryFromAnswer(' + JSON.stringify([{ action: 'note', value: '' }]) + ',' + JSON.stringify(r.unmatched) + ',' + JSON.stringify({ text, now: 6 }) + ')', sb);
+  sb.__store.concLearnedNR = JSON.stringify({ 3902: note });
+  const moved = diff(sb, [['3902', row + ' / no pork']]);
+  const line = moved.learnedLines.find((x) => x.room === '3902');
+  assert.ok(line && line.ignored === 'row-changed' && line.ignoredTags.length === 0, 'the line shows with no tag');
+  assert.match(fn('doorLearnedLinesHTML'), /x\.ignoredTags\.length \? ' gave '/, 'and reads without an empty tag list');
 });

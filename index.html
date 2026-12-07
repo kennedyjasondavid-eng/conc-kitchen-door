@@ -30971,7 +30971,8 @@ function diffImportAgainstRegistry(entries) {
   // at the top of the import review.
   const learnedLines = (entries || []).map(e => {
     const u = e && e.parsed && e.parsed.learned;
-    if (!u || !((u.reads && u.reads.length) || (u.ignoredTags && u.ignoredTags.length))) return null;
+    // Q1 review fold P3-3: a changed row shows its line even when the answer gave no tag (a note, Not applicable).
+    if (!u || !((u.reads && u.reads.length) || (u.ignoredTags && u.ignoredTags.length) || u.ignored === 'row-changed')) return null;
     return { room: e.room, tags: u.tags.slice(), ignored: u.ignored, ignoredTags: u.ignoredTags.slice(), at: u.at, by: u.by, askAgain: !!u.askAgain, wasText: u.wasText || '' };
   }).filter(Boolean);
   return { intakes, discharges, updates, needsReview, reassignments, learnedLines };
@@ -31154,7 +31155,7 @@ function doorLearnedLinesHTML(lines) {
       const why = x.ignored === 'broken-cell' ? 'it was given to a broken cell of the meal list'
         : (x.ignored === 'row-changed' ? 'the room’s meal list words have changed since (they read “' + wasShort + '”); its words are asked again in Needs Review' : 'the room has a new resident');
       return '<div class="door-learned-line" data-learned-room="' + _escAttr(x.room) + '" style="font-size:12px;padding:4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--text-2, #475569);">' +
-        '<span>Room ' + _impEsc(x.room) + ': ' + _impEsc(src) + ' gave ' + _impEsc(x.ignoredTags.map(label).join(', ')) + '. Not used: ' + _impEsc(why) + '.</span>' +
+        '<span>Room ' + _impEsc(x.room) + ': ' + _impEsc(src) + (x.ignoredTags.length ? ' gave ' + _impEsc(x.ignoredTags.map(label).join(', ')) : '') + '. Not used: ' + _impEsc(why) + '.</span>' +
         '<button class="btn btn-ghost btn-sm" onclick="' + _escJsAttrCall('doorLearnedTakeBack', [x.room]) + '">Forget it</button></div>';
     }
     const danger = x.tags.some(isAllergen);
