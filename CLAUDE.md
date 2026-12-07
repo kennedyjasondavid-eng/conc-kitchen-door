@@ -77,7 +77,7 @@ R5 next).
   answer (`doorLearnedEntryFromAnswer`); a note covers the rest. An earlier one-tag answer that cannot be what the words
   meant is asked again once (502, 1211, 701a on today's store). The Needs Review item keeps its `unmatched` pieces.
 - **Gates:** `tests/import_answers_r1_r3_gate.mjs` (8, red 8/8 on `main` `0a5196c`) and browser
-  `tests/browser/import_answers_r1_r3.mjs` (17 at 1280 and 390 px, made-up rooms, in CI; stops at boot on `main`).
+  `tests/browser/import_answers_r1_r3.mjs` (19 at 1280 and 390 px, made-up rooms, in CI; stops at boot on `main`).
   Re-pinned with dated notes (the answer functions are async; `tests/helpers/learned_answers_src.mjs` loads the core and
   stubs the question): `needs_review_reaches_a0_gate`, `c1_daily_update_words_gate`, `ambiguous_token_confirm_gate`,
   `import_keeps_restrictions_gate`, browser `c1_daily_update` (27; Go back, Today only, Undo writes a take-back).

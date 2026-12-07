@@ -53,7 +53,8 @@ try {
     let L = await lines(p);
     const a = L.find((x) => x.room === '3951'), b = L.find((x) => x.room === '3952');
     check(w + ' R1: a remembered allergen shows a red line with Take back', a && /No Sesame added by an earlier answer \(Nov 16\), not by today’s words/.test(a.text) && a.button && a.red, L);
-    check(w + ' R2: the broken-cell answer is named and not used', b && /gave Halal\. Not used: it was given to a broken cell/.test(b.text) && !b.button, L);
+    // Review fold P3 (2026-12-07): the line offers Forget it, so the broken-cell entry can be cleared.
+    check(w + ' R2: the broken-cell answer is named and not used, with Forget it', b && /gave Halal\. Not used: it was given to a broken cell/.test(b.text) && b.button && /Forget it/.test(b.text), L);
     const sel = await p.evaluate(() => { const s = IMPORT_STATE.selections.updates.get('3952'); const u = IMPORT_STATE.diff.updates.find((x) => x.room === '3952');
       return { halalTick: s ? s.halal : null, off: !!(u && u.oldTags.halal && !u.newTags.halal), asked: (IMPORT_STATE.diff.needsReview.find((x) => x.room === '3952') || {}).unmatched }; });
     check(w + ' R2: Halal is proposed off, unticked, and the words are asked about', sel.off && sel.halalTick === false && sel.asked && sel.asked.length === 2, sel);
@@ -76,6 +77,12 @@ try {
     check(w + ' Take back writes a dated record and sends it', after.e && after.e._takenBack && after.e._at && after.sent.some((x) => x && x._takenBack), after);
     check(w + ' the line goes; No Sesame is proposed off, unticked (an allergen)', !L.some((x) => x.room === '3951') && after.off && after.tick === false, { L, after });
     check(w + ' the change log says so', /taken back for room 3951 \(No Sesame\)/.test(after.log || ''), after.log);
+    // Forget it on the broken-cell line: the entry goes and the line with it.
+    await p.click('#import-learned-lines .door-learned-line[data-learned-room="3952"] button');
+    await p.waitForSelector('.door-ask', { timeout: 5000 }); await p.click('.door-ask .door-ask-go');
+    await p.waitForFunction(() => !document.querySelector('#import-learned-lines .door-learned-line[data-learned-room="3952"]'), null, { timeout: 5000 }).catch(() => {});
+    const gone = await p.evaluate(() => ({ e: JSON.parse(localStorage.getItem('concLearnedNR') || '{}')['3952'], line: !!document.querySelector('#import-learned-lines .door-learned-line[data-learned-room="3952"]') }));
+    check(w + ' Forget it clears the broken-cell entry and its line', gone.e && gone.e._takenBack && !gone.line, gone);
     await ctx.close();
   }
   check('no page errors', !errors.length, errors);
