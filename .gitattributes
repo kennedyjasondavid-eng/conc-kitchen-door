@@ -6,3 +6,7 @@
 *.html text eol=lf
 *.mjs  text eol=lf
 
+
+# The frozen publication the browser gates start from is checked byte for byte against its README digests
+# (tests/browser_published_fixture_gate.mjs BF-3): never converted on checkout.
+tests/fixtures/published_*/** -text

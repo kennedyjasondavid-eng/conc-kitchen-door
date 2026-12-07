@@ -17,11 +17,12 @@
 //   node tests/browser/readable_themes_gate.mjs           (Playwright and Chromium installed)
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { published } from '../helpers/published.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const ROOT = new URL('../../', import.meta.url);
 const J = (f) => JSON.parse(fs.readFileSync(new URL(f, ROOT), 'utf8'));
-const state = J('door_state.json'), menu = J('menu_current.json').menu, overlay = J('menu_overlay.json');
+const state = published('door_state.json'), menu = published('menu_current.json').menu, overlay = published('menu_overlay.json');
 
 let PASS = 0; const FAILS = [];
 const ok = (label, cond, detail) => { if (cond) PASS++; else FAILS.push(label + (detail === undefined ? '' : '  -> ' + JSON.stringify(detail).slice(0, 1400))); };

@@ -7,12 +7,13 @@
 // and that Save writes each breakfast whole (its gluten-free plate with it, Thursday no pork plate) and clears the plate.
 // Exits non-zero if a check fails. Authored to fail on origin/main 6990d24 (no group item).
 import fs from 'node:fs';
+import { published } from '../helpers/published.mjs';
 const _pw = await import(process.env.DOOR_PW || '../../../conc-recipe-hub/tests/_pw.mjs').catch(() => import('playwright'));
 const chromium = _pw.chromium || (_pw.default && _pw.default.chromium);
 const ROOT = new URL('../../', import.meta.url);
 const J = (f) => JSON.parse(fs.readFileSync(new URL(f, ROOT), 'utf8'));
-const state = J('door_state.json');
-const menu = J('menu_current.json').menu;
+const state = published('door_state.json');
+const menu = published('menu_current.json').menu;
 const WK2 = J('tests/fixtures/rex_week/door_wk2_before_2026-11-29.json').days;
 menu['2'] = WK2;
 const ROWS = J('tests/fixtures/rex_week/Week 2 made-up D1 rotation.rows.json');

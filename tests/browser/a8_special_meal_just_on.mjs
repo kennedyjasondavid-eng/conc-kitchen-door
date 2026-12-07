@@ -17,13 +17,14 @@
 // Real page, the published menu, network blocked; today pinned to Sat Nov 28 2026. Authored to fail on main 64fd66d
 // (no Another date, no Event name, Special meal still under More).
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + String(JSON.stringify(detail)).slice(0, 800) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync('menu_overlay.json', 'utf8'));
+const menu = published('menu_current.json').menu;
+const overlay = published('menu_overlay.json');
 // EXPO's reader, copied from conc-kitchen-expo index.html _datedMealFor (2026-11-29): a special beats a swap, and the
 // entry's own parts are read only while _meal[''] is the entry's exact name.
 function expoDatedMealFor(stores, key) {

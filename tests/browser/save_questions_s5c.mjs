@@ -4,13 +4,14 @@
 // than one dish, held words, and the soft plate (asked only when the change can affect soft residents, and always with
 // no resident list). Real app in Chromium, the published menu, network blocked, made-up residents only.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + JSON.stringify(detail).slice(0, 700) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync('menu_overlay.json', 'utf8'));
+const menu = published('menu_current.json').menu;
+const overlay = published('menu_overlay.json');
 const RES = [
   { room: '101z', tags: ['Regular'] }, { room: '102z', tags: ['Halal'] }, { room: '103z', tags: ['Vegan'] }, { room: '104z', tags: ['No Eggs'] },
   { room: '900z', tags: ['No Peanuts'], isAnaph: true, anaphTags: ['noPeanuts'] },

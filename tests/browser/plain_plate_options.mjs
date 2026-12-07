@@ -5,6 +5,7 @@ import os from 'node:os';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import { publishedFiles } from '../helpers/published.mjs';
 const root=process.cwd();
 let fixture=JSON.parse(fs.readFileSync('tests/fixtures/plain_plate_roster_2026-11-17.json','utf8'));
 if(process.env.PLAIN_ALT_CATALOG_DIR) {
@@ -13,7 +14,7 @@ if(process.env.PLAIN_ALT_CATALOG_DIR) {
  assert.equal(createHash('sha256').update(bytes).digest('hex'),provenance.sharedLibrary.sha256);
  fixture={...JSON.parse(bytes),provenance,base:JSON.parse(fs.readFileSync(path.join(dir,'current-DOOR_RECIPE_DATA.json'),'utf8'))};
 }
-const files=Object.fromEntries(fs.readdirSync(root).filter(n=>n.endsWith('.json')).map(n=>[n,JSON.parse(fs.readFileSync(n,'utf8'))]));
+const files=publishedFiles();
 const baseline='908f487f';
 const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'door-plain-options-'));
 const originalPath=path.join(temporary,'baseline.html');
@@ -132,10 +133,11 @@ try {
  check('feedback shows recipients, recipe facts and retained instructions',/\d+ residents? gets? this plate/.test(await page.locator('#door-alt-feedback-gfAlt').innerText())&&/Contains:.*FISH/i.test(await page.locator('#door-alt-feedback-gfAlt').innerText()));
  await page.evaluate(()=>{doorAsk=async()=>true;});
  await page.evaluate(()=>saveMenuEdit());
- check('known fish conflict on a newly chosen plate blocks Save and preserves the draft',await page.locator('#door-alt-save-issue').isVisible()&&/613a.*No Fish/.test(await page.locator('#door-alt-save-issue').innerText())&&await page.locator('#mc-kalt-gfAlt').inputValue()==='Plain Basa, Plain Roasted Yams, Plain Carrot and Zucchini');
+ // 2026-12-07: the frozen copy (tests/helpers/published.mjs) renumbers rooms; R115 is 613a (GF, No Fish, No Shellfish) and R117 is 614b.
+ check('known fish conflict on a newly chosen plate blocks Save and preserves the draft',await page.locator('#door-alt-save-issue').isVisible()&&/R115.*No Fish/.test(await page.locator('#door-alt-save-issue').innerText())&&await page.locator('#mc-kalt-gfAlt').inputValue()==='Plain Basa, Plain Roasted Yams, Plain Carrot and Zucchini');
  check('blocked new selection changes no saved meal or registry',closedBefore===await page.evaluate(()=>JSON.stringify({overlay:loadMenuBaseOverlay(),registry:buildStateJSON().residents})));
  await page.evaluate(()=>toggleDarkMode());
- check('dark-mode toggle retains draft choice and conflict feedback',await page.locator('#mc-kalt-gfAlt').inputValue()==='Plain Basa, Plain Roasted Yams, Plain Carrot and Zucchini'&&/613a.*No Fish/.test(await page.locator('#door-alt-save-issue').innerText()));
+ check('dark-mode toggle retains draft choice and conflict feedback',await page.locator('#mc-kalt-gfAlt').inputValue()==='Plain Basa, Plain Roasted Yams, Plain Carrot and Zucchini'&&/R115.*No Fish/.test(await page.locator('#door-alt-save-issue').innerText()));
  if(process.env.PLAIN_ALT_SCREEN_DIR) {
   fs.mkdirSync(process.env.PLAIN_ALT_SCREEN_DIR,{recursive:true});
   await page.setViewportSize({width:1440,height:1000});
@@ -200,11 +202,11 @@ try {
  check('mixed optional row labels refresh against current missing CODEX evidence in both renderers',allocationProof.mixedUnknown);
  check('missing optional recipe evidence is labelled unverified rather than borrowing main facts',allocationProof.unknown.includes('UNVERIFIED'));
  await page.evaluate(()=>{openMenuEdit(1,'SUNDAY','lunch');setAltMealsNone(false);doorUsePlainPlate(0,'chicken-yams');});
- check('controlling row feedback includes actual non-processed resident 614b',/614b/.test(await page.locator('#door-alt-feedback-0').innerText())&&/non-processed plate/.test(await page.locator('#door-alt-feedback-0').innerText()));
+ check('controlling row feedback includes actual non-processed resident R117 (614b)',/R117/.test(await page.locator('#door-alt-feedback-0').innerText())&&/non-processed plate/.test(await page.locator('#door-alt-feedback-0').innerText()));
  await page.evaluate(()=>saveMenuEdit());await current.b.publish();
  const nonproc=await current.h.boot(structuredClone(current.b.remote.files),{storage});
  const np=await nonproc.page.evaluate(()=>{const pd=computePlatingData('lunch',1,'SUNDAY'),section=pd.sections.find(s=>s.rule.key==='no_processed');return {members:section.residents.map(r=>r.room),meal:getAltMeal(section.rule.altType,pd.ctx),preview:buildPlatingHtml(pd,false),components:buildRoutingByMealJSON().routing['1'].SUNDAY.lunch._components};});
- check('explicit non-processed option saves, replays and exports its actual named components',np.members.includes('614b')&&np.meal==='Plain Chicken Leg, Plain Roasted Yams, Plain Carrot and Zucchini'&&np.preview.includes(np.meal)&&np.components['Plain Roasted Yams']>=1);
+ check('explicit non-processed option saves, replays and exports its actual named components',np.members.includes('R117')&&np.meal==='Plain Chicken Leg, Plain Roasted Yams, Plain Carrot and Zucchini'&&np.preview.includes(np.meal)&&np.components['Plain Roasted Yams']>=1);
  check('browser scenarios have no uncaught errors',!old.b.errors.length&&!current.b.errors.length&&!replay.errors.length&&!nonproc.errors.length);
  if(process.env.PLAIN_ALT_RECEIPT)fs.writeFileSync(process.env.PLAIN_ALT_RECEIPT,JSON.stringify({baseline,asOf:new Date().toISOString(),sourceSha256:createHash('sha256').update(fs.readFileSync('index.html')).digest('hex'),checks,
   recipeMode:fixture.base?'Full served canonical catalogue and base recipe feed':'Limited CI test fixture',worksheetMode:process.env.PLAIN_ALT_LIB_DIR?'Real pinned XLSX library':'Actual worksheet builder with coordinate utility adapter',

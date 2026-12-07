@@ -14,28 +14,34 @@
 //   7  a plate tick no dish holds moves to a dish;
 //   8  after a sort the meal opens and an unchanged Save writes nothing (the sort is what Edit Menu would save).
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published, live } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + String(JSON.stringify(detail)).slice(0, 900) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync('menu_overlay.json', 'utf8'));
+// 2026-12-07 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md §7): 1 is a rule over every published meal, so it reads the
+// live files (live()); 2 to 8 act on named meals, so they start from the frozen publication (published()).
+const page = async ({ m, o }) => {
+  const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  pg.on('pageerror', (e) => errors.push(e.message));
+  pg.on('dialog', async (d) => { await d.accept(); });
+  await pg.route(/^https?:/, (r) => r.abort());
+  await pg.addInitScript(({ m, o }) => {
+    if (sessionStorage.getItem('_s')) return; sessionStorage.setItem('_s', '1');
+    localStorage.setItem('concUploadedMenu', JSON.stringify(m)); localStorage.setItem('concMenuBase', JSON.stringify(o));
+    localStorage.setItem('concOperatorName', 'QA');
+    window.Chart = function () { return { destroy() {}, update() {} }; };
+  }, { m, o });
+  await pg.goto(pathToFileURL(source).href);
+  await pg.waitForFunction(() => typeof getMenuData === 'function' && typeof openMenuEdit === 'function');
+  return pg;
+};
 const browser = await chromium.launch();
-const p = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-p.on('pageerror', (e) => errors.push(e.message));
-p.on('dialog', async (d) => { await d.accept(); });
-await p.route(/^https?:/, (r) => r.abort());
-await p.addInitScript(({ m, o }) => {
-  if (sessionStorage.getItem('_s')) return; sessionStorage.setItem('_s', '1');
-  localStorage.setItem('concUploadedMenu', JSON.stringify(m)); localStorage.setItem('concMenuBase', JSON.stringify(o));
-  localStorage.setItem('concOperatorName', 'QA');
-  window.Chart = function () { return { destroy() {}, update() {} }; };
-}, { m: menu, o: overlay });
-await p.goto(pathToFileURL(source).href);
-await p.waitForFunction(() => typeof getMenuData === 'function' && typeof openMenuEdit === 'function');
+const today = await page({ m: live('menu_current.json').menu, o: live('menu_overlay.json') });
+const p = await page({ m: published('menu_current.json').menu, o: published('menu_overlay.json') });
 try {
-  const r1 = await p.evaluate(() => {
+  const r1 = await today.evaluate(() => {
     if (typeof doorSortList !== 'function') return { missing: true };
     const marks = new Set(FLAG_DEFS.filter((d) => d.mealLevel).map((d) => d.key));
     const list = doorSortList();

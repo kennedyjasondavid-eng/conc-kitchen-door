@@ -3,12 +3,13 @@
 // waits until every item is answered, Undo puts an item back with its own words, and a queued intake whose meal list
 // says anaphylactic reads "Anaphylactic? Generate asks", never "Auto". Invented rooms (39xx), network blocked.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + JSON.stringify(detail).slice(0, 600) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
+const menu = published('menu_current.json').menu;
 const browser = await chromium.launch();
 async function boot(width, height) {
   const ctx = await browser.newContext({ viewport: { width, height } });

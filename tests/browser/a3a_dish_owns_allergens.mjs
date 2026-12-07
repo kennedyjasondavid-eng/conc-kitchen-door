@@ -9,16 +9,19 @@
 //   3  a tick put in the plate box is saved there (_slots.plate) and in the meal line; taken out, it leaves both;
 //   4  a fresh computer (no sweep marker) boots the overlay and loses no meal tick.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published, live } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + String(JSON.stringify(detail)).slice(0, 900) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
-const overlay = JSON.parse(fs.readFileSync('menu_overlay.json', 'utf8'));
-const state = JSON.parse(fs.readFileSync('door_state.json', 'utf8'));
+// 2026-12-07 (docs/DOOR_LIVE_MENU_TESTS_PLAN_2026-12-04.md §7): 1a, 2a and 2b are rules over every published meal, so
+// the census runs on a page holding the live files (live()) for them; 1b names known older additions by day, so it reads
+// the census on the frozen publication (published()), where 3 to 5 also run.
+const FROZEN = { m: published('menu_current.json').menu, o: published('menu_overlay.json'), st: published('door_state.json') };
+const TODAY = { m: live('menu_current.json').menu, o: live('menu_overlay.json'), st: live('door_state.json') };
 const browser = await chromium.launch();
-async function boot(fresh) {
+async function boot(fresh, data = FROZEN) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('dialog', async (d) => { await d.accept(); });
@@ -31,14 +34,14 @@ async function boot(fresh) {
     if (!fresh) localStorage.setItem('concAltFlagSweepV1', 'done');
     localStorage.setItem('concOperatorName', 'QA');
     window.Chart = function () { return { destroy() {}, update() {} }; };
-  }, { m: menu, o: overlay, st: state, fresh });
+  }, { ...data, fresh });
   await p.goto(pathToFileURL(source).href);
   await p.waitForFunction(() => typeof openMenuEdit === 'function' && typeof computePlatingData === 'function');
   return p;
 }
 try {
   const p = await boot(false);
-  const census = await p.evaluate(() => {
+  const takeCensus = () => {
     const out = { meals: 0, lost: [], added: [], plateMismatch: [], mainCarries: [] };
     const marks = new Set(FLAG_DEFS.filter((d) => d.mealLevel).map((d) => d.key));
     for (const wk of ['1', '2', '3', '4']) for (const day of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const per of ['breakfast', 'lunch', 'dinner']) {
@@ -63,12 +66,16 @@ try {
       closeMenuEdit(true);
     }
     return out;
-  });
+  };
+  const today = await boot(false, TODAY);
+  const census = await today.evaluate(takeCensus);
+  await today.close();
+  const frozenCensus = await p.evaluate(takeCensus);
   check('1a census: what Save would write loses no allergen on any published meal (' + census.meals + ' meals)', census.meals >= 50 && census.lost.length === 0, census.lost);
   // Additions that predate A3a, left for their own slices (review fold: checked on the base build): Wk2 SUN dinner gains
   // Turkey from its halal box (DOOR CLAUDE.md, 2026-11-20), and the Saturday breakfasts gain Carb-swap from their words.
   const KNOWN = ['2 SUN dinner hasTurkey', '1 SAT breakfast isCarb', '2 SAT breakfast isCarb', '3 SAT breakfast isCarb', '4 SAT breakfast isCarb'];
-  check('1b census: and adds none but the known older ones', census.added.every((x) => KNOWN.indexOf(x) >= 0), census.added);
+  check('1b census: and adds none but the known older ones (the frozen publication)', frozenCensus.added.every((x) => KNOWN.indexOf(x) >= 0), frozenCensus.added);
   check('2a the plate box opens with exactly the meal ticks no dish box holds', census.plateMismatch.length === 0, census.plateMismatch);
   check('2b no dish box holds an allergen the meal does not carry', census.mainCarries.length === 0, census.mainCarries);
   // 3. the plate box round trip, on a made-up meal
@@ -123,7 +130,7 @@ try {
       Object.keys(was).forEach((k) => { if (was[k] === true && now[k] !== true) lost.push(wk + ' ' + day + ' ' + per + ' ' + k); });
     }
     return { lost, marker: localStorage.getItem('concAltFlagSweepV1') };
-  }, menu);
+  }, FROZEN.m);
   check('4 a fresh computer boots the overlay and loses no meal tick (no sweep runs)', lost4.lost.length === 0 && lost4.marker === null, lost4);
   check('no uncaught browser errors', errors.length === 0, errors);
 } finally { await browser.close(); }

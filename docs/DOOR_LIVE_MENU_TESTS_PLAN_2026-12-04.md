@@ -196,3 +196,38 @@ goes here.
     staff publish (`scripts/ci_door_scope.mjs` skips browser contracts on data commits), so they send no email, but a
     menu change turns them red on the next app PR. The fix is one frozen copy of the published files the browser gates
     load. `halal_plate_a5` 1b and 1c and `a4_sort_allergens` 1 are converted here.
+- 2026-12-07: the browser half ("Left for its own slice" above), test-only (DOOR #347):
+  - `tests/fixtures/published_2026-12-06/`, written by `scripts/freeze_published.mjs 9f5537d 2026-12-06`: every root
+    `.json` of `main` at `9f5537d` (publication 89, menu exported 2026-12-06T13:11:38.809Z). The menu, overlay, routing,
+    summary, dated files and flow receipt are byte for byte. The repository is public, so the resident files are reduced:
+    rooms become R001 to R163 (anaphRooms follow), notes and history are dropped, a compliance record keeps its shape but
+    not its words, and `recent_log.json` and `learned_nr.json` are empty. A README lists the digests.
+  - `tests/helpers/published.mjs` reads it (`published(name)`, `publishedFiles()`) and refuses a name it does not hold;
+    it never falls back to the live file. `live(name)` is for a rule over every published meal.
+  - 54 files in `tests/browser/` read it instead of the root files. No assertion was loosened. Two gates pinned real
+    rooms and now name the same residents' frozen rooms: `plain_plate_options` (613a is R115, 614b is R117) and
+    `anaph_recipe_binding`'s staged breakfast capture (R139, R037, R039).
+  - On the live files, each on a page of its own: `halal_plate_a5` 1a to 1c, `a4_sort_allergens` 1 and
+    `a3a_dish_owns_allergens` 1a, 2a, 2b (1b, which names known additions by day, reads the frozen census).
+    `flag_resident_census` and `routing_replay` (by-hand tools describing today's publication) read the live files.
+  - **Moved to the frozen copy** (checks over every meal of the publication, which now see the 12-06 publication, not
+    later staff edits): `plate_warnings_b` 1, `a3b_answered_plate_floor` 10, `alt_plates_f8`, `answered_fold_d` 1,
+    `check_view_g` 1, `dish_line_j` 1, `empty_boxes_i` 1, `every_box_h` 1 and 2, `other_plates_list_e` 1, `plate_cards_c`
+    1, `plate_cards_s4b`, `plate_summary_s2b`, `menu_words_kept_s4a`, `line_words_kept`, `what_changes_s5b`,
+    `words_type_f` 1, `when_meal_k` 1, `split_box_l` 1 and `served_with_suggest_f6`. Most pin a count or day
+    (`meals === 84`, a known list), so they could not run on live data. They test the code on one fixed publication;
+    live menus are covered by the node lane's `served_dish` checks (§2) and the three live rules above.
+  - `tests/browser_published_fixture_gate.mjs` (node lane, 6 checks): every filesystem read in the browser gates and the
+    modules they import is on a reviewed list with its reason (BF-1), none reaches a root file through a generic reader,
+    a JSON import or a readdir (BF-1b), `live()` only where named and its page runs one block (BF-2), the frozen files
+    match their digests (BF-3) and are one publication by DOOR's own `validatePublishedFlow` (BF-4), the helper refuses
+    unknown names (BF-5). Red on `main`'s `tests/browser/`, on a hand edit to a frozen file, and on each of the review's
+    bypass probes (`new URL(...)`, `path.join(root, ...)`, `fs.promises.readFile`, a split line, `readdirSync(path.resolve
+    ('.'))`, a JSON import, `live(x)`). `.gitattributes` keeps the folder byte for byte on a Windows checkout.
+  - `scripts/browser_churn_rehearsal.mjs` (by hand): on a copy, `churnMenu` and `restampFlow` (every meal a day later,
+    Wk2 SAT lunch replaced, a swap and a special meal ahead) plus the resident day of `resident_churn_gate` (moved to
+    `tests/helpers/resident_churn.mjs`), then every browser gate CI lists. With `main`'s `tests/`: 23 of 76 red. With
+    this branch: see the PR for the final run. The odd one, `menu_flow_f6_delivery` (synthetic files, five-second timing
+    checks, untouched here), also fails in this container on `main` with no churn.
+  - Independent review (FIX FIRST: P1 resident data in a public repository; P2 the whole-menu checks unnamed, BF-1
+    bypassable, CRLF on Windows): folded as above.

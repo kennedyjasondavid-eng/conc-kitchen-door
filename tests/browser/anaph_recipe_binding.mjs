@@ -7,6 +7,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import { publishedFiles } from '../helpers/published.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 process.env.HOUSE_FLOW_HTML=path.join(root,'index.html');
 const {harness,clone,sourceHash}=await import('./menu_flow_f6_harness.mjs');
@@ -29,7 +30,7 @@ const bindings=[
  ['A05',3,'THURSDAY','plain-chicken-leg-with-rice-and-vegetables'],
  ['A06',4,'MONDAY','plain-basa-with-rice-and-vegetables']
 ].map(([decision,week,day,recipeId])=>({decision,week,day,period:'dinner',recipeId,recipeName:byId[recipeId].recipeName}));
-const files=Object.fromEntries(fs.readdirSync(root).filter(n=>n.endsWith('.json')).map(n=>[n,sourceRead(n)]));
+const files=baseline?Object.fromEntries(fs.readdirSync(root).filter(n=>n.endsWith('.json')).map(n=>[n,sourceRead(n)])):publishedFiles();
 const CLOCK=process.env.ANAPH_BINDING_CLOCK||'2026-11-17T00:30:00.000Z';
 const storage={concOperatorName:'Codex (Jason-directed)',concLastImportDate:files['door_state.json'].lastImportDate||'',concLastImportFile:files['door_state.json'].lastImportFile||'',concLastImportCount:String(files['door_state.json'].lastImportCount||''),concAltFlagSweepV1:'done',concRegistryProvenance:files['door_state.json']._meta.registryModifiedAt,
  concRecentLog:JSON.stringify(files['recent_log.json']),concLearnedNR:JSON.stringify(files['learned_nr.json']),concCustomTagRules:JSON.stringify(files['custom_tag_rules.json'])};
@@ -134,7 +135,8 @@ try {
   const cases=[];
   try {
    localStorage.setItem('concMenuBase',JSON.stringify(doorNormalizeMenuOverlay(doorStampOverlayEdits(current,trial,Date.now()))));
-   for(const [day,rooms]of [['TUESDAY',['301a','1207']],['SUNDAY',['304','412']]]) {
+   // 2026-12-07: the frozen copy (tests/helpers/published.mjs) renumbers rooms; R139, R037 and R039 are 301a, 1207 and 304.
+   for(const [day,rooms]of [['TUESDAY',['R139','R037']],['SUNDAY',['R039','412']]]) {
     const pd=computePlatingData('breakfast',1,day);
     // 2026-11-26: these sample rooms are real residents, so one can leave (412 left in publication 59's import, Nov 25);
     // a room no longer in the registry is recorded as gone in the staged capture instead of crashing the gate.

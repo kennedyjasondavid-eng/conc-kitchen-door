@@ -4,12 +4,13 @@
 // nothing (it used to reword the menu text EXPO, HUB and the sheets read). Real app in Chromium, the published menu,
 // network blocked, no resident data. Authored red on main a1059f4.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+import { published } from '../helpers/published.mjs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
 const source = path.resolve(process.env.DOOR_GATE_HTML || 'index.html');
 const results = [], errors = [];
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log((pass ? 'PASS ' : 'FAIL ') + name + (!pass ? ' ' + JSON.stringify(detail) : '')); };
-const menu = JSON.parse(fs.readFileSync('menu_current.json', 'utf8')).menu;
+const menu = published('menu_current.json').menu;
 // Wk4 SAT lunch as published: its main opens as the typed dish "Lime-Spiced Chicken Legs", read from the menu words,
 // carrying the meal's ticks; CODEX has a recipe of exactly that name (the walkthrough's H4 case).
 // Review fold (2026-11-19, P1): Wk3 SUN dinner made a meal whose one dish was linked while its label was not checked;
