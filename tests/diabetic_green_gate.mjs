@@ -16,3 +16,11 @@ test('DG-2 green on screen, in print and in the Excel file; red still wins', () 
   assert.ok(!/\.ps-diabetic\{background:#e8f0ff;\}/.test(html), 'not pale blue');
   assert.match(html, /else if \(r\.diabetic\) addRow\(xCell\(r\.rawRestriction, F\.std, '92D050'/, 'the Excel row is filled green');
 });
+// Review fold (2026-12-07): dark mode kept the notes rows grey over the green; an Excel breakfast row with an amber note
+// lost its green; an empty note cell said nothing; the Diabetics total left out Low Carb.
+test('DG-3 dark mode, the Excel breakfast row, the empty note and the total', () => {
+  assert.match(html, /\[data-theme="dark"\] \.ps-notes-row \{[^}]*\}\n\s*\[data-theme="dark"\] \.ps-notes-row\.ps-diabetic \{ background:#2a5a1a/, 'dark green wins over the dark notes row');
+  assert.match(html, /else if \(bfAmber\(r\.room\)\) \{ const _g = r\.diabetic \? '92D050'/, 'Excel: green beside an amber breakfast note');
+  assert.match(html, /noteCell\(note \|\| 'diabetic', bfNotes\[r\.room\]\)/, 'an empty note cell says diabetic');
+  assert.match(html, /const diabCount = registry\.filter\(r => hasCarbAccommodation\(r\)\)\.length;/, 'the total counts Low Carb too');
+});

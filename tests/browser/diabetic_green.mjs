@@ -47,11 +47,17 @@ try {
     // The Excel sheet: a diabetic on the regular plate is filled 92D050.
     const pd = computePlatingData('breakfast', '3', 'TUESDAY');
     const regDiab = (pd.regularNotes || []).filter((r) => r.diabetic).map((r) => r.room);
-    return { diab, meals, regDiab };
+    // Review fold: dark mode. A diabetic notes row reads green, not the dark grey of a notes row.
+    document.documentElement.setAttribute('data-theme', 'dark');
+    const host = document.createElement('div'); host.id = 'dg-dark'; host.innerHTML = buildPlatingHtml(pd, false); document.body.appendChild(host);
+    const darkRows = [...host.querySelectorAll('tr.ps-notes-row.ps-diabetic')].map((tr) => getComputedStyle(tr).backgroundColor);
+    host.remove(); document.documentElement.removeAttribute('data-theme');
+    return { diab, meals, regDiab, darkRows };
   }, { residents: state.residents, rooms: state.anaphRooms });
   check('the frozen list has diabetic residents', res.diab.length >= 5, res.diab.length);
   for (const m of res.meals) check('Wk3 ' + m.meal + ': every diabetic is listed, in green', !m.missing.length && !m.notGreen.length, m);
   check('a diabetic on the regular plate is marked for the Excel and print copies', res.regDiab.length > 0, res.regDiab);
+  check('dark mode: a diabetic notes row is green', res.darkRows.length > 0 && res.darkRows.every((c) => c === 'rgb(42, 90, 26)'), res.darkRows.slice(0, 3));
   const src = await p.evaluate(() => document.documentElement.outerHTML.length);
   check('page loaded', src > 0, src);
 } finally { await browser.close(); }

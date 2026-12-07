@@ -163,6 +163,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
     [data-theme="dark"] .ps-roommate-row { background:#3d2a10 !important; color:#f0a050 !important; border-color:#8a5a20; }
     [data-theme="dark"] .ps-diabetic { background:#2a5a1a !important; color:#d4f0c0 !important; }
     [data-theme="dark"] .ps-notes-row { background:#252a32 !important; color:var(--ink); }
+    [data-theme="dark"] .ps-notes-row.ps-diabetic { background:#2a5a1a !important; color:#d4f0c0 !important; }
   }
   /* Dark mode: amber info panels (alt meals, allergen flags) */
   [data-theme="dark"] .amber-panel { background:#2a2520 !important; border-color:#5c4d30 !important; }
@@ -32949,7 +32950,7 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
   const regCount = regularSection ? regularSection.residents.length : 0;
   const halalCount = sections.filter(s=>s.rule.key==='halal').reduce((sum,s)=>sum+s.residents.length,0);
   const veganCount = sections.filter(s=>s.rule.key==='vegan').reduce((sum,s)=>sum+s.residents.length,0);
-  const diabCount = registry.filter(r => (r.tags||[]).includes('Diabetic')).length;
+  const diabCount = registry.filter(r => hasCarbAccommodation(r)).length;   // review fold 2026-12-07: Low Carb rows are green too
   const ctx = {_period: period, mealName, mealVeg, allergenStr, softAlt: mealSoftAlt, altMeals: mealAltMeals, altMealsNone: mealAltMealsNone, noPorkAlt: mealNoPorkAlt, mainAlt: mealMainAlt, mainItem: mealMainItem, sides: mealSides, mealFlags, _gfAlt: mealGfAlt, _altAnswers: typeof doorAltPlateAnswers === 'function' ? doorAltPlateAnswers(dayData, period) : {}, halalAllergenStr, noPorkAllergenStr: null, mealHalal: mealHalal, ...mealKitchenAlts};
 
   // v31: Regular-with-notes — find Regular residents with active conflicts or service notes
@@ -33304,8 +33305,8 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
     regularNotes.forEach(r => {
       const note = bfText([r.conflictNote, r.serviceNote, r.labelNote].filter(Boolean).join(' \u00B7 '), r.room);
       if (r.labelRed) addRow(xCell(r.rawRestriction, F.anaph, 'F2DCDC', B.anaph), xCell(r.room, F.anaph, 'F2DCDC', B.anaph, A.center), xCell(note, F.noteRed, 'F2DCDC', B.anaph), 14);
-      else if (bfAmber(r.room)) addRow(xCell(r.rawRestriction, F.std, 'E8EDF5', B.thin), xCell(r.room, F.std, 'E8EDF5', B.thin, A.center), xCell(note, F.noteAmb, 'FFE699', B.thin), 14);
-      else if (r.diabetic) addRow(xCell(r.rawRestriction, F.std, '92D050', B.thin), xCell(r.room, F.std, '92D050', B.thin, A.center), xCell(note, F.std, '92D050', B.thin), 14);   // 2026-12-07: diabetics in green
+      else if (bfAmber(r.room)) { const _g = r.diabetic ? '92D050' : 'E8EDF5'; addRow(xCell(r.rawRestriction, F.std, _g, B.thin), xCell(r.room, F.std, _g, B.thin, A.center), xCell(note || (r.diabetic ? 'diabetic' : ''), F.noteAmb, 'FFE699', B.thin), 14); }
+      else if (r.diabetic) addRow(xCell(r.rawRestriction, F.std, '92D050', B.thin), xCell(r.room, F.std, '92D050', B.thin, A.center), xCell(note || 'diabetic', F.std, '92D050', B.thin), 14);   // 2026-12-07: diabetics in green
       else addRow(xCell(r.rawRestriction, F.std, 'E8EDF5', B.thin), xCell(r.room, F.std, 'E8EDF5', B.thin, A.center), xCell(note, F.std, 'E8EDF5', B.thin), 14);
     });
   }
@@ -34034,7 +34035,7 @@ function buildPlatingHtml(pd, isTest) {
       h += r.labelRed
         ? `<tr class="ps-anaph-row"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note, bfNotes[r.room])}</td></tr>`
         : r.diabetic
-        ? `<tr class="ps-notes-row ps-diabetic"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note, bfNotes[r.room])}</td></tr>`
+        ? `<tr class="ps-notes-row ps-diabetic"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note || 'diabetic', bfNotes[r.room])}</td></tr>`
         : `<tr class="ps-notes-row" style="background:#E8EDF5;"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note, bfNotes[r.room])}</td></tr>`;
     });
   }

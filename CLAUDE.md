@@ -64,7 +64,10 @@ only Wk3 SUN dinner, which has the kitchen diabetic plate, showed them all green
   (`computePlatingData`: `hasCarbAccommodation`, row `diabetic`), as a green row (`.ps-diabetic`) on screen and in print
   (`#92d050`) and filled `92D050` in the Excel file. A red row (anaphylactic, check label) stays red. Display only:
   sections, counts and the routing file are unchanged.
-- **Gates:** `tests/diabetic_green_gate.mjs` (2) and browser `tests/browser/diabetic_green.mjs` (25: every Week 3
+- **Independent review (SHIP WITH FIXES), folded:** P2, in dark mode the notes row's grey beat the green; P3: an Excel
+  breakfast row with an amber note keeps its green cells, an empty note cell reads "diabetic", and the Diabetics total
+  counts Low Carb too (`hasCarbAccommodation`).
+- **Gates:** `tests/diabetic_green_gate.mjs` (3) and browser `tests/browser/diabetic_green.mjs` (26: every Week 3
   breakfast, lunch and dinner from the frozen publication, in CI), red on `main` `7aa8092`.
 
 ## Recent (2026-12-07) — remembered import answers you can see and take back (import answers R1–R3, `v31-standard.190`)
