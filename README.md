@@ -172,7 +172,7 @@ Why this shape: the repo will be private (the resident-data privacy plan), and a
 
 ### Versioning
 
-DOOR is at **`DOOR_APP_VERSION = 'v31-standard.1'`** (build 2026-06-26; ~18.9K lines). The standard menu is live: `_meta.version` is **31** in `menu_current.json` and `routing_by_meal.json` (`menu_reno.json` stays at 2, legacy). Per-feature `[DOOR vN]` console markers still appear. *Cross-app version facts are owned by the HOUSE status ledger (`~/.claude/CLAUDE.md`); this is the DOOR-local stamp.*
+`DOOR_APP_VERSION` in `index.html` is DOOR's build stamp, shown to staff beside `DOOR_BUILD_DATE`; it moves with every app change. The published files carry their own schema stamps in `_meta.version` (see "The version contract" in `CLAUDE.md`). The current version and stamps are recorded once, in the HOUSE status ledger (`conc-kitchen-house/HOUSE_STATUS_LEDGER.md`), not here.
 
 ### House rules
 
