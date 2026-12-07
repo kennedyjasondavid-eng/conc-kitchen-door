@@ -73,6 +73,10 @@ try {
   // order of Wk4 SUN lunch's halal CONTAINS moves (the tzatziki Dairy now comes from its dish). a3b_answered_plate_floor
   // 13/13b own it; the old reading is put back here, with A3b itself.
   await b.b.page.evaluate(()=>{window.doorPlateAnswered=()=>false;const g=window.getVegAltSlotAllergenStr;window.getVegAltSlotAllergenStr=(s,i)=>g(s,i);});
+  // 2026-12-07 (Joan: every diabetic in green): every Diabetic or Low Carb resident on the regular plate is a green notes
+  // row at every meal, and the Diabetics total counts Low Carb. tests/diabetic_green_gate.mjs and browser diabetic_green own
+  // it; the rows only the diabetic mark adds are taken out and the old total put back here.
+  await b.b.page.evaluate(()=>{const cp=window.computePlatingData;window.computePlatingData=(...a)=>{const pd=cp(...a);if(pd&&Array.isArray(pd.regularNotes)){pd.regularNotes=pd.regularNotes.filter(r=>!r.diabetic||r.conflictNote||r.serviceNote||r.labelNote||r.labelRed).map(r=>{const x={...r};delete x.diabetic;return x;});pd.diabCount=REGISTRY_LIST.filter(r=>(r.tags||[]).includes('Diabetic')).length;}return pd;};});
   const withSwap=await snapshot(b.b);
   await b.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});
   const guard=await snapshot(b.b);
