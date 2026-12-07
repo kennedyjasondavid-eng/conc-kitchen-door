@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { learnedAnswersSrc, learnedAnswersStubs } from './helpers/learned_answers_src.mjs';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -114,18 +115,20 @@ function nrSandbox(registry, unresolved) {
     // one; with an empty queue the answer goes onto the record, as this test expects.
     changesQueue: [], renderQueue() {} };
   vm.createContext(sb);
-  const a0 = html.indexOf('function doorNrQueuedChange('), a0End = html.indexOf('\nfunction nrDoneReview(', a0);
-  vm.runInContext([a0 >= 0 ? html.slice(a0, a0End) : '', fnBlock('nrAddAmbiguous'), fnBlock('nrDoneReview')].join('\n'), sb);
+  // Re-pinned 2026-12-07 (import answers R1 to R3): nrDoneReview is async and writes the store through the
+  // learned-answers core.
+  const a0 = html.indexOf('function doorNrQueuedChange('), a0End = html.indexOf('\nasync function nrDoneReview(', a0);
+  vm.runInContext([a0 >= 0 ? html.slice(a0, a0End) : '', learnedAnswersSrc(html), learnedAnswersStubs, fnBlock('nrAddAmbiguous'), fnBlock('nrDoneReview')].join('\n'), sb);
   return sb;
 }
 
-test('nrAddAmbiguous: No X → note "No X"; Prefers X → note "Prefers X"; Not applicable → skip; then Done applies the SPECIFIC note, not the whole raw line', () => {
+test('nrAddAmbiguous: No X → note "No X"; Prefers X → note "Prefers X"; Not applicable → skip; then Done applies the SPECIFIC note, not the whole raw line', async () => {
   const r = { room: '1106', tags: ['Diabetic', 'No Beef'], rawRestriction: 'Diabetic, No Beef', serviceNote: '' };
   const sb = nrSandbox([r], [{ room: '1106', text: 'Diabetic /No Red Meat /White Rice /Bread', isAnaphCandidate: false, ambiguous: ['White Rice', 'Bread'] }]);
   vm.runInContext("nrAddAmbiguous('1106', 'sid1', 'White Rice', 'prefers'); nrAddAmbiguous('1106', 'sid1', 'Bread', 'no'); nrAddAmbiguous('1106', 'sid1', 'Bread', 'skip')", sb);
   const pending = JSON.parse(sb.localStorage._store.concNRResolutions)['_pending_1106'];
   assert.deepEqual(pending.map(p => [p.action, p.value, p.noun]), [['note', 'Prefers White Rice', 'White Rice'], ['skip', '', 'Bread']], 'a second answer for the same noun REPLACES the first');
-  vm.runInContext("nrDoneReview('1106')", sb);
+  await vm.runInContext("nrDoneReview('1106')", sb);
   assert.equal(r.serviceNote, 'Prefers White Rice', 'the specific answer becomes the service note — never the whole raw line');
   assert.ok(!r.tags.includes('No White Rice'));
   const learned = JSON.parse(sb.localStorage._store.concLearnedNR)['1106'];

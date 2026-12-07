@@ -15,6 +15,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { learnedAnswersSrc, learnedAnswersStubs } from './helpers/learned_answers_src.mjs';
 
 const html = fs.readFileSync(process.env.A0_HTML || new URL('../index.html', import.meta.url), 'utf8');
 function between(a, b) { const s = html.indexOf(a); assert.ok(s >= 0, 'missing ' + a); const e = html.indexOf(b, s); assert.ok(e > s, 'missing ' + b); return html.slice(s, e); }
@@ -45,7 +46,7 @@ function parserBox() {
 const parse = (box, t) => out(vm.runInContext('normalizeRestriction(' + JSON.stringify(t) + ')', box));
 const on = (tags) => Object.keys(tags).filter((k) => tags[k]).sort();
 
-test('1. the parser reads an allergy written as an allergy; EpiPen and "anaphylactic" are never foods', () => {
+test('1. the parser reads an allergy written as an allergy; EpiPen and "anaphylactic" are never foods', async () => {
   const b = parserBox();
   const r = parse(b, 'Halal, Peanut allergy - ANAPHYLACTIC (epipen)');
   assert.deepEqual(on(r.tags), ['halal', 'noPeanuts'], 'the walkthrough intake');
@@ -86,27 +87,29 @@ function reviewBox({ registry = [], queue = [], nrItems = [] } = {}) {
   };
   vm.createContext(box);
   const src = [bracedConst('TAG_LABELS_MAP'), TAGSETS(), fn('importTagLabels'), between('const SYSTEM_NOTE_PATTERNS = [', '\nfunction isSystemNote('), fn('isSystemNote'), fn('filterServiceNote'), fn('dedupeServiceNote')];
-  if (html.includes('const DOOR_NR_RECORD_FIELDS')) src.push(between('function doorNrQueuedChange(', '\nfunction nrDoneReview('));
-  src.push(fn('nrDoneReview'), fn('nrUndoReview'), fn('doorRegistryQueueTransition'));
+  // Re-pinned 2026-12-07 (import answers R1 to R3): nrDoneReview is async (a tag answer asks which words it means) and
+  // writes the store through the learned-answers core; the stubs tick every word.
+  if (html.includes('const DOOR_NR_RECORD_FIELDS')) src.push(between('function doorNrQueuedChange(', '\nasync function nrDoneReview('));
+  src.push(learnedAnswersSrc(html), learnedAnswersStubs, asyncFn('nrDoneReview'), fn('nrUndoReview'), fn('doorRegistryQueueTransition'));
   vm.runInContext(src.join('\n'), box, { filename: 'index.html#review', timeout: 5000 });
   box.__store = store;
   return box;
 }
-function answer(box, room, pending) {
+async function answer(box, room, pending) {
   const res = JSON.parse(box.__store.concNRResolutions);
   res['_pending_' + room] = pending;
   box.__store.concNRResolutions = JSON.stringify(res);
-  vm.runInContext('nrDoneReview(' + JSON.stringify(room) + ')', box);
+  await vm.runInContext('nrDoneReview(' + JSON.stringify(room) + ')', box);
 }
 const generate = (box) => vm.runInContext('doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, [], {})', box);
 const rec = (box, room) => out(box.REGISTRY_LIST.find((r) => r.room === room) || null);
 
-test('2. an answer for an intake lands on its queued change and survives Generate', () => {
+test('2. an answer for an intake lands on its queued change and survives Generate', async () => {
   const box = reviewBox({
     queue: [{ room: '3725', type: 'intake', tags: { halal: true }, tagLabels: ['Halal'], route: 'Halal', notes: 'From daily list import', isAnaph: false }],
     nrItems: [{ room: '3725', text: 'Halal, Peanut allergy - ANAPHYLACTIC (epipen)', isAnaphCandidate: true }],
   });
-  answer(box, '3725', [{ action: 'map', value: 'noPeanuts' }]);
+  await answer(box, '3725', [{ action: 'map', value: 'noPeanuts' }]);
   const c = out(box.changesQueue[0]);
   assert.equal(c.tags.noPeanuts, true, 'the queued intake carries the answer');
   assert.deepEqual(c.tagLabels.sort(), ['Halal', 'No Peanuts'].sort());
@@ -115,13 +118,13 @@ test('2. an answer for an intake lands on its queued change and survives Generat
   assert.ok(rec(box, '3725').allergenFlags.includes('No Peanuts'));
 });
 
-test('3. an answer for an update lands on its queued change, never on the record, and survives Generate', () => {
+test('3. an answer for an update lands on its queued change, never on the record, and survives Generate', async () => {
   const box = reviewBox({
     registry: [{ room: '3106', tags: ['Diabetic'], section: 'Diabetic', rawRestriction: 'Diabetic', serviceNote: '' }],
     queue: [{ room: '3106', type: 'update', tags: { diabetic: true }, tagLabels: ['Diabetic'], route: 'Regular', isAnaph: false }],
     nrItems: [{ room: '3106', text: 'No Spicy, Diabetic' }],
   });
-  answer(box, '3106', [{ action: 'map', value: 'noSpicy' }]);
+  await answer(box, '3106', [{ action: 'map', value: 'noSpicy' }]);
   assert.deepEqual(rec(box, '3106').tags, ['Diabetic'], 'the record is left for the change to update');
   assert.equal(box.changesQueue[0].route, 'Bland / No Spicy', 'the plate is worked out again from the answered tags');
   generate(box);
@@ -132,24 +135,24 @@ test('3. an answer for an update lands on its queued change, never on the record
     queue: [{ room: '3220', type: 'intake', tags: { halal: true }, tagLabels: ['Halal'], route: 'Halal', isAnaph: false }],
     nrItems: [{ room: '3220', text: 'Halal, sesame allergy' }],
   });
-  answer(box2, '3220', [{ action: 'map', value: 'noSesame' }]);
+  await answer(box2, '3220', [{ action: 'map', value: 'noSesame' }]);
   assert.deepEqual(rec(box2, '3220').tags, ['Vegan'], 'the leaving resident is untouched');
   generate(box2);
   assert.deepEqual(rec(box2, '3220').tags.sort(), ['Halal', 'No Sesame'].sort());
   // A note answer travels on the change too.
   const box3 = reviewBox({ queue: [{ room: '3301', type: 'intake', tags: {}, tagLabels: [], route: 'Regular', isAnaph: false }],
     nrItems: [{ room: '3301', text: 'Prefers white rice' }] });
-  answer(box3, '3301', [{ action: 'note', value: 'Prefers White Rice' }]);
+  await answer(box3, '3301', [{ action: 'note', value: 'Prefers White Rice' }]);
   generate(box3);
   assert.match(rec(box3, '3301').serviceNote || '', /Prefers White Rice/);
 });
 
-test('4. with no queued change the answer goes onto the record with its lists; Undo puts either back', () => {
+test('4. with no queued change the answer goes onto the record with its lists; Undo puts either back', async () => {
   const box = reviewBox({
     registry: [{ room: '3410', tags: ['Halal'], section: 'Halal', rawRestriction: 'Halal', restrictions: ['Halal'], allergenFlags: [], accommodations: [], avoidances: [] }],
     nrItems: [{ room: '3410', text: 'Halal, sesame allergy' }],
   });
-  answer(box, '3410', [{ action: 'map', value: 'noSesame' }]);
+  await answer(box, '3410', [{ action: 'map', value: 'noSesame' }]);
   const r = rec(box, '3410');
   assert.deepEqual(r.tags.sort(), ['Halal', 'No Sesame'].sort());
   assert.ok(r.allergenFlags.includes('No Sesame') && r.avoidances.includes('No Sesame'), 'the allergen lists follow the tags');
@@ -159,7 +162,7 @@ test('4. with no queued change the answer goes onto the record with its lists; U
   assert.deepEqual(rec(box, '3410').allergenFlags, []);
   const box2 = reviewBox({ queue: [{ room: '3725', type: 'intake', tags: { halal: true }, tagLabels: ['Halal'], route: 'Halal', isAnaph: false }],
     nrItems: [{ room: '3725', text: 'Halal, Peanut allergy' }] });
-  answer(box2, '3725', [{ action: 'map', value: 'noPeanuts' }]);
+  await answer(box2, '3725', [{ action: 'map', value: 'noPeanuts' }]);
   vm.runInContext('nrUndoReview("3725")', box2);
   const c = out(box2.changesQueue[0]);
   assert.deepEqual(c.tags, { halal: true }, 'Undo puts the queued change back');
@@ -211,7 +214,7 @@ test('5. a change whose meal-list text says anaphylactic is offered the list; th
   assert.equal(b5.__asked.length, 0);
 });
 
-test('6. Generate asks before the other anaphylactic questions; the import marks candidates; Needs a look shows the line', () => {
+test('6. Generate asks before the other anaphylactic questions; the import marks candidates; Needs a look shows the line', async () => {
   const gen = between('async function generateFiles(', '\n}\n');
   const i = gen.indexOf('doorAskAnaphCandidates(changesQueue)');
   assert.ok(i > 0, 'Generate asks');
@@ -222,7 +225,7 @@ test('6. Generate asks before the other anaphylactic questions; the import marks
   assert.match(fn('commitImportToQueue'), /existing_q\.route = routeResident\(existing_q\.tags/, 'an import-dialog answer works out the plate too');
 });
 
-test('7. review fold: a reassign takes the list answer and a note; EpiPen after "No X"; severe; nut; oat milk; Undo keeps edits', () => {
+test('7. review fold: a reassign takes the list answer and a note; EpiPen after "No X"; severe; nut; oat milk; Undo keeps edits', async () => {
   // A reassign (moved resident) put on the list at Generate, with an answered note, through the real transition.
   const box = reviewBox({
     registry: [{ room: '3302', tags: ['Halal'], section: 'Halal', rawRestriction: 'Halal', serviceNote: '' }],
@@ -248,7 +251,7 @@ test('7. review fold: a reassign takes the list answer and a note; EpiPen after 
   // Undo after the queue editor changed the change: only the answer's tag comes off.
   const box2 = reviewBox({ queue: [{ room: '3725', type: 'intake', tags: { halal: true }, tagLabels: ['Halal'], route: 'Halal', isAnaph: false }],
     nrItems: [{ room: '3725', text: 'Halal, Peanut allergy' }] });
-  answer(box2, '3725', [{ action: 'map', value: 'noPeanuts' }]);
+  await answer(box2, '3725', [{ action: 'map', value: 'noPeanuts' }]);
   vm.runInContext('changesQueue[0].tags.glutenFree = true', box2);
   vm.runInContext('nrUndoReview("3725")', box2);
   assert.deepEqual(on(box2.changesQueue[0].tags), ['glutenFree', 'halal'], 'the edit made since is kept');
