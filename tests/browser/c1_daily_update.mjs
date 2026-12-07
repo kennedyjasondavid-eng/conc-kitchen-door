@@ -44,6 +44,15 @@ const state = (p) => p.evaluate(() => {
     sideScroll: document.documentElement.scrollWidth > window.innerWidth + 1,
     q: changesQueue.find((c) => c.room === '3921') };
 });
+// Re-pinned 2026-12-07 (import answers R3): a tag answer first asks which words it means. answerWords ticks every word
+// and remembers (or presses Today only, or Go back).
+async function answerWords(p, how = 'remember') {
+  await p.waitForSelector('.door-ask .door-ask-checks', { timeout: 5000 });
+  if (how === 'back') { await p.click('.door-ask .door-ask-cancel'); return; }
+  if (how === 'today') { await p.click('.door-ask .door-ask-alt'); return; }
+  for (const cb of await p.$$('.door-ask .door-ask-checks input[type=checkbox]')) await cb.check();
+  await p.click('.door-ask .door-ask-go');
+}
 try {
   for (const [w, h] of [[1280, 900], [390, 860]]) {
     const { p, ctx } = await boot(w, h);
@@ -58,20 +67,39 @@ try {
     check(w + ' choosing a tag alone answers nothing', /0\/2 done/.test(s.text), s.text.slice(0, 200));
     const learned0 = await p.evaluate(() => JSON.stringify((JSON.parse(localStorage.getItem('concLearnedNR') || '{}'))['3921'] || null));
     await p.click('#nr-row-rvw_3921 button:has-text("Use this tag")');
+    // R3: the question names the words; its go button waits for a tick; Go back writes nothing.
+    const q = await p.waitForSelector('.door-ask', { timeout: 5000 }).then(() => p.evaluate(() => ({
+      title: document.querySelector('.door-ask h2').textContent, boxes: document.querySelectorAll('.door-ask .door-ask-checks input').length,
+      goOff: document.querySelector('.door-ask .door-ask-go').disabled, words: document.querySelector('.door-ask .door-ask-checks').textContent })));
+    check(w + ' R3: a tag answer asks which words mean it; Remember waits for a tick', /Which words mean No Spicy\?/.test(q.title) && q.boxes >= 1 && q.goOff && /spicey food please/.test(q.words), q);
+    await answerWords(p, 'back');
+    s = await state(p);
+    check(w + ' R3: Go back writes nothing', /0\/2 done/.test(s.text) && !(s.q && s.q.tags.noSpicy), s.text.slice(0, 200));
+    await p.click('#nr-row-rvw_3921 button:has-text("Use this tag")');
+    await answerWords(p);
     s = await state(p);
     check(w + ' one pick answers the item: 1/2 done, it shows No Spicy and Undo', /1\/2 done/.test(s.text) && /No Spicy/.test(s.text) && /Undo/.test(s.text), s.text.slice(0, 400));
     check(w + ' the answer lands on the queued intake (A0)', s.q && s.q.tags.noSpicy === true, s.q);
     // + another tag, then Undo: the learned entry is as it was before the answer.
     await p.selectOption('#nr-more-rvw_3921', 'noSesame');
     await p.click('#nr-block-banner button:has-text("Add")');
+    await answerWords(p);
+    await p.waitForFunction(() => { const c = changesQueue.find((x) => x.room === '3921'); return c && c.tags.noSesame; }, null, { timeout: 5000 }).catch(() => {});
     s = await state(p);
     check(w + ' + another tag gives both tags on the change', s.q && s.q.tags.noSpicy && s.q.tags.noSesame, s.q);
     await p.click('#nr-block-banner button:has-text("Undo") >> nth=0');
     const after = await p.evaluate(() => ({ learned: JSON.stringify((JSON.parse(localStorage.getItem('concLearnedNR') || '{}'))['3921'] || null), log: RECENT_LOG[0] && RECENT_LOG[0].desc }));
     s = await state(p);
-    check(w + ' Undo puts the learned entry back and the log says so', after.learned === learned0 && /answer undone/i.test(after.log || '') && s.q && !s.q.tags.noSesame && !s.q.tags.noSpicy, after);
+    // Re-pinned 2026-12-07 (R1): with no entry before the answer, Undo writes a dated take-back (a delete would let the
+    // kitchen copy bring the answer back).
+    const _back = JSON.parse(after.learned || 'null');
+    check(w + ' Undo puts the learned entry back and the log says so', learned0 === 'null' && _back && _back._takenBack && /answer undone/i.test(after.log || '') && s.q && !s.q.tags.noSesame && !s.q.tags.noSpicy, after);
     await p.selectOption('#nr-tag-rvw_3921', 'noSpicy');
     await p.click('#nr-row-rvw_3921 button:has-text("Use this tag")');
+    await answerWords(p, 'today');
+    s = await state(p);
+    const learnedToday = await p.evaluate(() => (JSON.parse(localStorage.getItem('concLearnedNR') || '{}'))['3921'] || null);
+    check(w + ' R3: Today only answers the item and remembers no tag', /No Spicy \(today only\)/.test(s.text) && s.q && s.q.tags.noSpicy && learnedToday && !(learnedToday._tags || []).length, { t: s.text.slice(0, 300), learnedToday });
     // Not applicable answers the other at once; Generate is ready.
     await p.click('#nr-row-rvw_3922 button:has-text("Not applicable")');
     s = await state(p);

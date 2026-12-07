@@ -53,6 +53,35 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-07) — remembered import answers you can see and take back (import answers R1–R3, `v31-standard.190`)
+Joan, 2026-12-07: rooms 405 and 709 read the same on the Dec 8 meal list but differently on the plating sheets. A Needs
+Review answer given on Nov 16 to a broken cell ("No sp+B4:B23icy Meals") was Halal; DOOR remembered it for 405
+(`learned_nr.json`) and added Halal on every import with nothing on screen, and the same answer marked "No Sauce …" as
+answered, so it never reached the cook. **Owner of the line:** `docs/DOOR_IMPORT_ANSWERS_PLAN_2026-12-07.md` (§0; R4 and
+R5 next).
+- **R1, the line and Take back:** one reading of an entry, `doorLearnedEntryUse` (testable core `learned-answers`), read
+  by `doorApplyLearnedTags` and the Needs Review check. The import review shows "Earlier answers DOOR remembers"
+  (`#import-learned-lines`, `doorLearnedLinesHTML`): a tag an answer adds that the row does not give, red for an allergen,
+  with **Take back** (`doorLearnedTakeBack`, allowlisted, asks first): a dated take-back record, sent, and the import read
+  again, so the tag shows as a removal (held for an allergen or unread words). An entry is used only for a room on the
+  resident list: a new resident never inherits one.
+- **R1, one merge:** `doorMergeLearnedNR` (per room the newer entry wins, by `_at` else the newest piece `ts`) for boot,
+  `pullSecondaryState` and the full publish; every side send reads the kitchen copy first (`doorSendLearnedNR`; an
+  unreadable copy sends nothing), and a sync that keeps a newer entry sends it (`doorAdoptKitchenLearnedNR`). Undo with
+  nothing before writes a take-back. New entries carry `_v: 2`, `_at`, `_by`.
+- **R2, broken cells:** `doorLooksLikeSheetJunk` (a range, a `$` reference, `+`/`=` before a reference or function, an
+  Excel error; never a bare B12 or D3). A row with one gets a red line and remembers nothing; an entry remembered from one
+  is not used, so 405 reads as its words say: Halal proposed off (held) and its words asked again.
+- **R3, words not rows:** a tag answer asks "Which words mean …?" (`doorAskLearnPieces`; `doorAsk` gains boxes):
+  Remember for these words, Today only, Go back (writes nothing). Only unread words are remembered, each with its own
+  answer (`doorLearnedEntryFromAnswer`); a note covers the rest. An earlier one-tag answer that cannot be what the words
+  meant is asked again once (502, 1211, 701a on today's store). The Needs Review item keeps its `unmatched` pieces.
+- **Gates:** `tests/import_answers_r1_r3_gate.mjs` (8, red 8/8 on `main` `0a5196c`) and browser
+  `tests/browser/import_answers_r1_r3.mjs` (17 at 1280 and 390 px, made-up rooms, in CI; stops at boot on `main`).
+  Re-pinned with dated notes (the answer functions are async; `tests/helpers/learned_answers_src.mjs` loads the core and
+  stubs the question): `needs_review_reaches_a0_gate`, `c1_daily_update_words_gate`, `ambiguous_token_confirm_gate`,
+  `import_keeps_restrictions_gate`, browser `c1_daily_update` (27; Go back, Today only, Undo writes a take-back).
+
 ## Recent (2026-12-06) — a box holding several dishes offers Split (rise to meet, slice l, `v31-standard.189`)
 Slice l of `docs/DOOR_MEAL_PANEL_RISE_PLAN_2026-12-06.md` (owner of the line; rewritten before it was built, its spec
 reviewed for food safety). On screen until Save; Save writes the boxes, never other words.

@@ -15,10 +15,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { learnedAnswersSrc, learnedAnswersStubs } from './helpers/learned_answers_src.mjs';
 
 const html = fs.readFileSync(process.env.C1_HTML || new URL('../index.html', import.meta.url), 'utf8');
 function between(a, b) { const s = html.indexOf(a); assert.ok(s >= 0, 'missing ' + a); const e = html.indexOf(b, s); assert.ok(e > s, 'missing ' + b); return html.slice(s, e); }
 function fn(name) { return between('function ' + name + '(', '\n}\n') + '\n}\n'; }
+function afn(name) { return between('async function ' + name + '(', '\n}\n') + '\n}\n'; }
+const flush = () => new Promise((r) => setImmediate(r));
 function bracedConst(name) {
   const start = html.indexOf('const ' + name + ' =');
   assert.ok(start >= 0, 'missing ' + name);
@@ -45,23 +48,26 @@ function reviewBox({ registry = [], queue = [], nrItems = [] } = {}) {
   vm.createContext(box);
   const src = [bracedConst('TAG_LABELS_MAP'), TAGSETS(), fn('importTagLabels'), between('const SYSTEM_NOTE_PATTERNS = [', '\nfunction isSystemNote('),
     fn('isSystemNote'), fn('filterServiceNote'), fn('dedupeServiceNote'), fn('nrGetAction'), fn('nrGetTag'),
-    between('function doorNrQueuedChange(', '\nfunction nrDoneReview('), fn('nrDoneReview'), fn('nrUndoReview'),
-    fn('nrQuickAnswer'), fn('nrTagAlreadyThere'), fn('nrPickTag'), fn('nrAddAnother'), fn('doorRegistryQueueTransition')];
+    // Re-pinned 2026-12-07 (import answers R1 to R3): the answer functions are async (a tag answer asks which words it
+    // means; the stubs tick every word) and write the store through the learned-answers core.
+    between('function doorNrQueuedChange(', '\nasync function nrDoneReview('), learnedAnswersSrc(html), learnedAnswersStubs, afn('nrDoneReview'), fn('nrUndoReview'),
+    afn('nrQuickAnswer'), fn('nrTagAlreadyThere'), afn('nrPickTag'), afn('nrAddAnother'), fn('doorRegistryQueueTransition')];
   vm.runInContext(src.join('\n'), box, { filename: 'index.html#review', timeout: 5000 });
   box.__store = store; box.__els = els;
   return box;
 }
-const pick = (box, el, room, sid, value) => { box.__els[el + sid] = { value }; vm.runInContext((el === 'nr-tag-' ? 'nrPickTag(' : 'nrAddAnother(') + JSON.stringify(room) + ',' + JSON.stringify(sid) + ')', box); };
+const pick = async (box, el, room, sid, value) => { box.__els[el + sid] = { value }; await vm.runInContext((el === 'nr-tag-' ? 'nrPickTag(' : 'nrAddAnother(') + JSON.stringify(room) + ',' + JSON.stringify(sid) + ')', box); await flush(); };
 const res = (box) => JSON.parse(box.__store.concNRResolutions);
 const unresolved = (box) => JSON.parse(box.__store.concUnresolvedNR || '[]');
 
-test('1. picking a tag answers the item at once, on the queued change; Undo puts it back with its own words', () => {
+test('1. picking a tag answers the item at once, on the queued change; Undo puts it back with its own words', async () => {
   const box = reviewBox({
     queue: [{ room: '3901', type: 'intake', tags: { halal: true }, tagLabels: ['Halal'], route: 'Halal', isAnaph: false }],
     nrItems: [{ room: '3901', text: 'Halal, no spicey foods please', unmatched: ['spicey foods please'] }],
   });
-  pick(box, 'nr-tag-', '3901', 's1', 'noSpicy');
-  assert.deepEqual(out(res(box)['3901']), [{ action: 'map', value: 'noSpicy' }], 'answered with one pick');
+  await pick(box, 'nr-tag-', '3901', 's1', 'noSpicy');
+  // Re-pinned 2026-12-07 (R3): the answer carries the words it was remembered for (the stub ticks every one).
+  assert.deepEqual(out(res(box)['3901']), [{ action: 'map', value: 'noSpicy', pieces: ['spicey foods please'] }], 'answered with one pick');
   assert.equal(res(box)['_pending_3901'], undefined, 'nothing left pending');
   assert.equal(box.changesQueue[0].tags.noSpicy, true, 'A0: the answer lands on the queued intake');
   assert.equal(unresolved(box).length, 1, 'the list stays until Generate, so the last answer keeps its Undo');
@@ -73,23 +79,23 @@ test('1. picking a tag answers the item at once, on the queued change; Undo puts
   assert.equal(back && back.text, 'Halal, no spicey foods please', 'Undo puts the item back with the import words');
   assert.equal(res(box)['3901'], undefined);
   // With no tag chosen, nothing is answered.
-  pick(box, 'nr-tag-', '3901', 's1', '');
+  await pick(box, 'nr-tag-', '3901', 's1', '');
   assert.equal(res(box)['3901'], undefined, 'an empty pick answers nothing');
 });
 
-test('2. another tag gives both tags; one Undo takes both off', () => {
+test('2. another tag gives both tags; one Undo takes both off', async () => {
   const box = reviewBox({
     queue: [{ room: '3902', type: 'update', tags: { diabetic: true }, tagLabels: ['Diabetic'], route: 'Regular', isAnaph: false }],
     registry: [{ room: '3902', tags: ['Diabetic'], section: 'Diabetic' }],
     nrItems: [{ room: '3902', text: 'Diabetic, no spicy no sesame seeds' }, { room: '3903', text: 'Halal, kosher?' }],
   });
-  pick(box, 'nr-tag-', '3902', 's2', 'noSpicy');
-  pick(box, 'nr-more-', '3902', 's2', 'noSesame');
+  await pick(box, 'nr-tag-', '3902', 's2', 'noSpicy');
+  await pick(box, 'nr-more-', '3902', 's2', 'noSesame');
   const c = out(box.changesQueue[0]);
   assert.equal(c.tags.noSpicy, true); assert.equal(c.tags.noSesame, true);
   assert.deepEqual(out(res(box)['3902']).map((d) => d.value).sort(), ['noSesame', 'noSpicy']);
   assert.deepEqual(out(box.REGISTRY_LIST[0].tags), ['Diabetic'], 'A0: the record is not written while a change is queued');
-  pick(box, 'nr-more-', '3902', 's2', 'noSesame');
+  await pick(box, 'nr-more-', '3902', 's2', 'noSesame');
   assert.equal(out(res(box)['3902']).length, 2, 'the same tag twice is not added twice');
   vm.runInContext("nrUndoReview('3902')", box);
   const after = out(box.changesQueue[0]);
@@ -97,14 +103,14 @@ test('2. another tag gives both tags; one Undo takes both off', () => {
   assert.equal(after.tags.diabetic, true, 'what the change had before stays');
 });
 
-test('3. a service note or Not applicable answers at once; the row offers them without + Add / Done', () => {
+test('3. a service note or Not applicable answers at once; the row offers them without + Add / Done', async () => {
   const box = reviewBox({
     queue: [{ room: '3904', type: 'intake', tags: {}, tagLabels: [], route: 'Regular', isAnaph: false }],
     nrItems: [{ room: '3904', text: 'small portions' }, { room: '3905', text: 'likes tea' }],
   });
-  vm.runInContext("nrQuickAnswer('3904', 'note')", box);
+  await vm.runInContext("nrQuickAnswer('3904', 'note')", box);
   assert.match(box.changesQueue[0].serviceNote || '', /small portions/, 'the note lands on the change');
-  vm.runInContext("nrQuickAnswer('3905', 'skip')", box);
+  await vm.runInContext("nrQuickAnswer('3905', 'skip')", box);
   assert.deepEqual(out(res(box)['3905']), [{ action: 'skip', value: '' }]);
   const rows = between('const cardsHtml = nrItems.map(r => {', 'const doneCount = resolved.length;');
   assert.match(rows, /data-nr-quick="1"/, 'a row with nothing pending shows the quick answers');
@@ -118,44 +124,46 @@ test('3. a service note or Not applicable answers at once; the row offers them w
   for (const h of ['nrQuickAnswer', 'nrAddAnother']) assert.match(fn(h), /doorSiteGuard\(\)/, h + ' is refused on another site');
 });
 
-test('3b. review fold: a tag already on the change answers nothing; Undo puts the learned entry back; + another writes once', () => {
+test('3b. review fold: a tag already on the change answers nothing; Undo puts the learned entry back; + another writes once', async () => {
   const box = reviewBox({
     queue: [{ room: '3931', type: 'intake', tags: { halal: true }, tagLabels: ['Halal'], route: 'Halal', isAnaph: false }],
     nrItems: [{ room: '3931', text: 'halal no spicey no sesmae' }, { room: '3932', text: 'small portions' }],
   });
   box.__store.concLearnedNR = JSON.stringify({ '3931': { _resolved_text: 'older words', _tags: ['noFish'] } });
-  pick(box, 'nr-tag-', '3931', 'a', 'halal');
+  await pick(box, 'nr-tag-', '3931', 'a', 'halal');
   assert.equal(res(box)['3931'], undefined, 'a tag the change already has answers nothing');
   assert.match(box.__toasts.at(-1) || '', /already on this change\. Pick what the words mean/);
-  pick(box, 'nr-tag-', '3931', 'a', 'noSpicy');
+  await pick(box, 'nr-tag-', '3931', 'a', 'noSpicy');
   const learnedAfter = JSON.parse(box.__store.concLearnedNR)['3931'];
   assert.deepEqual(learnedAfter._tags, ['noSpicy'], 'the answer is learned');
   const logBefore = box.RECENT_LOG.length, sentBefore = box.__sent.length;
-  pick(box, 'nr-more-', '3931', 'a', 'noSesame');
+  await pick(box, 'nr-more-', '3931', 'a', 'noSesame');
   assert.deepEqual(JSON.parse(box.__store.concLearnedNR)['3931']._tags.sort(), ['noSesame', 'noSpicy'], 'both tags learned');
   assert.equal(box.RECENT_LOG.length - logBefore, 1, '+ another tag logs only the new tag');
   assert.equal(box.__sent.length - sentBefore, 1, '+ another tag sends the learned file once');
   assert.equal(box.RECENT_LOG.filter((e) => /classified as No Spicy/.test(e.desc)).length, 1, 'the first tag is logged once');
-  vm.runInContext("nrUndoReview('3931')", box);
-  assert.deepEqual(JSON.parse(box.__store.concLearnedNR)['3931'], { _resolved_text: 'older words', _tags: ['noFish'] }, 'Undo puts the learned entry back as before the answer');
+  vm.runInContext("nrUndoReview('3931')", box); await flush();
+  // Re-pinned 2026-12-07 (R1): the entry from before comes back stamped now (_at), so it wins the merge.
+  const _back = JSON.parse(box.__store.concLearnedNR)['3931']; assert.equal(typeof _back._at, 'number'); delete _back._at;
+  assert.deepEqual(_back, { _resolved_text: 'older words', _tags: ['noFish'] }, 'Undo puts the learned entry back as before the answer');
   assert.match(box.RECENT_LOG[0].desc, /answer undone/i, 'the log says the answer was undone');
   assert.equal(box.__sent.at(-1), 'learned_nr.json', 'and the learned file is sent');
   // No change queued (the answer went onto the resident): + another tag says so and writes nothing.
   const box2 = reviewBox({ registry: [{ room: '3933', tags: ['Vegan'], section: 'Vegan' }], nrItems: [{ room: '3933', text: 'vegan, no gluten pls' }] });
-  pick(box2, 'nr-tag-', '3933', 'b', 'glutenFree');
+  await pick(box2, 'nr-tag-', '3933', 'b', 'glutenFree');
   const tagsBefore = JSON.stringify(box2.REGISTRY_LIST[0].tags);
-  pick(box2, 'nr-more-', '3933', 'b', 'noSoy');
+  await pick(box2, 'nr-more-', '3933', 'b', 'noSoy');
   assert.match(box2.__toasts.at(-1) || '', /no change in today’s queue/);
   assert.equal(JSON.stringify(box2.REGISTRY_LIST[0].tags), tagsBefore, 'the record is not written');
   // A per-word Not applicable stays when a tag is added.
   const box3 = reviewBox({ queue: [{ room: '3934', type: 'update', tags: {}, tagLabels: [], route: 'Regular', isAnaph: false }], nrItems: [{ room: '3934', text: 'beans? x' }] });
   const r3 = res(box3); r3['_pending_3934'] = [{ action: 'skip', value: '', noun: 'beans' }, { action: 'map', value: 'noSpicy' }];
-  box3.__store.concNRResolutions = JSON.stringify(r3); vm.runInContext("nrDoneReview('3934')", box3);
-  pick(box3, 'nr-more-', '3934', 'c', 'noSoy');
+  box3.__store.concNRResolutions = JSON.stringify(r3); await vm.runInContext("nrDoneReview('3934')", box3);
+  await pick(box3, 'nr-more-', '3934', 'c', 'noSoy');
   assert.ok(out(res(box3)['3934']).some((d) => d.action === 'skip' && d.noun === 'beans'), 'the per-word Not applicable is kept');
 });
 
-test('3c. review fold: a soft plate set in the alternatives list counts as set; none needed shows no badge', () => {
+test('3c. review fold: a soft plate set in the alternatives list counts as set; none needed shows no badge', async () => {
   const box = { console };
   vm.createContext(box);
   vm.runInContext(fn('doorSoftBadgeState'), box);
@@ -177,12 +185,12 @@ test('3c. review fold: a soft plate set in the alternatives list counts as set; 
   assert.match(html, /const _softState = doorSoftBadgeState\(dayData, period, hasSoftResidents\);/);
 });
 
-test('3d. review fold: the import starts its rooms fresh; stopped sends say why', () => {
+test('3d. review fold: the import starts its rooms fresh; stopped sends say why', async () => {
   assert.match(html, /unresolved\.forEach\(r => \{ delete res\[r\.room\]; delete res\['_pending_' \+ r\.room\]; delete ap\[r\.room\]; \}\)/);
   for (const k of ['routing-invalid', 'meal-unavailable', 'plating-unavailable']) assert.match(bracedConst('DOOR_PUBLISH_SKIP_REASONS'), new RegExp("'" + k + "':\\s+\\{ label: '[^']+didn’t send it'"));
 });
 
-test('4. the import says the words are answered next, and has one continue button', () => {
+test('4. the import says the words are answered next, and has one continue button', async () => {
   assert.ok(!/won.t block you/.test(html), 'no "won\'t block you"');
   assert.match(fn('renderNeedsReviewPane'), /answer these on the next screen before the sheets are made/);
   const f = fn('updateImportFooterCount');
@@ -191,7 +199,7 @@ test('4. the import says the words are answered next, and has one continue butto
   assert.match(f, /nrWarnEl\.style\.display = 'none'/, 'the count no longer sits beside the button');
 });
 
-test('5. a room listed twice in the same words is one row; different words are still asked about', () => {
+test('5. a room listed twice in the same words is one row; different words are still asked about', async () => {
   const box = { console };
   vm.createContext(box);
   vm.runInContext(fn('importRowWords') + fn('importDuplicateGroups') + fn('importCollapseEntries'), box);
@@ -207,25 +215,25 @@ test('5. a room listed twice in the same words is one row; different words are s
   assert.equal(three[0].options.length, 2, 'each wording once');
 });
 
-test('6. Review never says Auto for a change whose meal list says anaphylactic', () => {
+test('6. Review never says Auto for a change whose meal list says anaphylactic', async () => {
   const b = fn('buildReview');
   assert.match(b, /c\.anaphCandidate && !c\.anaphAsked\) \? \(/);
   assert.match(b, /Anaphylactic\? Generate asks/);
 });
 
-test('7. a card names three or fewer allergens; the soft badge says set or not named', () => {
+test('7. a card names three or fewer allergens; the soft badge says set or not named', async () => {
   assert.match(html, /_rest\.length && _rest\.length <= 3 \? _rest\.map\(f => _chip\(f\.label, f\.label, '#6b7280'\)\)/);
   assert.match(html, /soft plate set<\/span>/);
   assert.match(html, /soft plate not named<\/span>/);
 });
 
-test('8. the Active swaps banner shows Revert first, with the same weight', () => {
+test('8. the Active swaps banner shows Revert first, with the same weight', async () => {
   const s = between("const orphanMark = orphans.has(k)", '</div>`;');
   const rev = s.indexOf("'revertSwapFromBanner'"), perm = s.indexOf("'makeSwapPermanentFromBanner'");
   assert.ok(rev > 0 && perm > rev, 'Revert comes first');
   assert.ok(!/background:#be185d/.test(s), 'Make Permanent is not the loud one');
 });
 
-test('9. the build stamp moved', () => {
+test('9. the build stamp moved', async () => {
   assert.match(html, /const DOOR_APP_VERSION = 'v31-standard\.(159|1[6-9]\d|[2-9]\d\d)';/);
 });

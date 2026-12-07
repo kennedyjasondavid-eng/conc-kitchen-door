@@ -1583,8 +1583,8 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.189';
-const DOOR_BUILD_DATE = '2026-12-06';
+const DOOR_APP_VERSION = 'v31-standard.190';
+const DOOR_BUILD_DATE = '2026-12-07';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
   menu_reno: 2,
@@ -6300,6 +6300,7 @@ function highlightHtml(value, query) {
 }
 
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
+  doorLearnedTakeBack: true,  // 2026-12-07 import answers R1: take back an earlier Needs Review answer
   doorJustOnNextTurn: true,
   doorResolveHeldDay: true,
   slotKeepOldWords: true,
@@ -8296,13 +8297,15 @@ function doorNrRoute(tags, room, isAnaph) {
   try { return routeResident(tags, doorTodayMealFlags('lunch'), room, !!isAnaph); } catch (e) { return null; }
 }
 
-function nrDoneReview(room, opts) {
+async function nrDoneReview(room, opts) {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   const _o = opts || {};   // C1 review: { learnedBefore, logOnly } when + another tag answers again
   let nrRes = {};
   try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch(e) {}
   const pending = nrRes['_pending_' + room] || [];
   if (!pending.length) { showToast('Add at least one classification first.'); return; }
+  // R3 (2026-12-07): a tag added the long way asks which words it means; Go back leaves the pending answers as they are.
+  if (!(await doorNrAskPiecesFor(room, pending))) return false;
   // Commit pending to final
   nrRes[room] = pending;
   delete nrRes['_pending_' + room];
@@ -8333,30 +8336,17 @@ function nrDoneReview(room, opts) {
     const _ap = JSON.parse(localStorage.getItem('concNRApplied') || '{}');
     if (_ap[room]) { _ap[room].learnedBefore = _learnedBefore; localStorage.setItem('concNRApplied', JSON.stringify(_ap)); }
   } catch (e) {}
-  if (!learned[roomKey]) learned[roomKey] = {};
   const nrItem2 = nrItems.find(x => x.room === room);
-  if (nrItem2) {
-    // Store the full raw text as the primary resolution key — if the same text
-    // appears on next import, the room is skipped entirely (no token matching needed)
-    learned[roomKey]['_resolved_text'] = nrItem2.text.toLowerCase().trim();
-    // The tags this answer gave (2026-10-19): the next import reads the row with them (doorApplyLearnedTags).
-    learned[roomKey]['_tags'] = pending.filter(d => d.action === 'map' && d.value && TAG_LABELS_MAP[d.value]).map(d => d.value);
-    // Also store individual tokens (both raw text splits and unmatched fragments)
-    // as fallback for partial matching
-    nrItem2.text.split(/[\/,()]/).map(t => t.trim()).filter(Boolean).forEach(tok => {
-      learned[roomKey][tok.toLowerCase().trim()] = { action: pending[0]?.action || 'skip', ts: Date.now() };
-    });
-    // If anaph candidate was resolved, record that too
-    if (nrItem2.isAnaphCandidate) learned[roomKey]['_anaph'] = { action: pending[0]?.action || 'skip', ts: Date.now() };
+  // R3 (2026-12-07): the answer is remembered piece by piece, only for the unread words it answers (a tag only for the
+  // words the person ticked), stamped and signed; a row from a broken cell remembers nothing. Sent through the one merge.
+  const _entry = nrItem2 ? doorLearnedEntryFromAnswer(pending.filter(d => d.action !== 'map' || TAG_LABELS_MAP[d.value]), doorNrItemPieces(nrItem2),
+    { text: nrItem2.text, anaph: !!nrItem2.isAnaphCandidate, by: typeof getOperatorName === 'function' ? getOperatorName() : '', before: learned[roomKey] }) : null;
+  if (_entry) {
+    _entry._at = Math.max(_entry._at, doorLearnedAt(learned[roomKey]) + 1);
+    learned[roomKey] = _entry;
+    localStorage.setItem('concLearnedNR', JSON.stringify(learned));
+    doorSendLearnedNR('Learned review rule', true);
   }
-  localStorage.setItem('concLearnedNR', JSON.stringify(learned));
-
-  // Push to GitHub immediately so other devices get it without waiting for next Sync
-  (async function pushLearnedNR() {
-    try {
-      await PublishAuth.sidePublish('learned_nr.json', JSON.stringify(learned, null, 2), 'Learned review rule', true);
-    } catch(e) { console.warn('learned_nr push:', e); }
-  })();
 
   // Audit log — record every decision so there's a trail regardless of action type
   const nrItem = nrItems.find(x => x.room === room);
@@ -8407,11 +8397,12 @@ function nrUndoReview(room, opts) {
     let learned = {};
     try { learned = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch (e) {}
     const k = String(room).toLowerCase();
-    if (_undone.learnedBefore) learned[k] = _undone.learnedBefore; else delete learned[k];
+    // R1 (2026-12-07): the entry from before, stamped now so it wins the merge; with none, a dated take-back (a delete
+    // would let the kitchen copy bring the undone answer back).
+    const _stamp = Math.max(Date.now(), doorLearnedAt(learned[k]) + 1);
+    learned[k] = _undone.learnedBefore ? Object.assign({}, _undone.learnedBefore, { _at: _stamp }) : { _takenBack: _stamp, _at: _stamp };
     localStorage.setItem('concLearnedNR', JSON.stringify(learned));
-    if (typeof PublishAuth !== 'undefined' && PublishAuth.sidePublish) {
-      PublishAuth.sidePublish('learned_nr.json', JSON.stringify(learned, null, 2), 'Learned review rule', true).catch(e => console.warn('learned_nr push:', e));
-    }
+    doorSendLearnedNR('Learned review rule', true);
     if (typeof RECENT_LOG !== 'undefined') {
       RECENT_LOG.unshift({ ts: new Date().toISOString(), date: new Date().toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }), room,
         type: 'import_review', desc: 'Import answer undone for room ' + room + '; it will be asked again', color: '#6b7280', _real: true });
@@ -8450,7 +8441,59 @@ function doorNrUnansweredCount() {
 }
 // C1 (HOUSE walkthrough fix plan, log 95): picking what the words mean answers the item at once; Undo puts it back.
 // It took four actions before (Known tag, a tag, + Add, Done) and the counter stayed at 0 until Done.
-function nrQuickAnswer(room, decision) {
+// R2 and R3 (2026-12-07): the red line for a broken cell, and the line for an earlier one-tag answer asked again.
+function doorNrItemNoteHTML(item) {
+  if (!item) return '';
+  const junk = item.junk || doorLooksLikeSheetJunk(item.text);
+  const out = [];
+  if (junk) out.push('<div class="door-nr-junk" style="padding-left:58px;margin-bottom:6px;font-size:11px;font-weight:600;color:var(--danger-ink, #991b1b);">' + doorIcon('warning') +
+    ' This cell looks broken in the meal list (“' + escapeHtml(junk) + '”). Fix it in the spreadsheet; DOOR won’t remember an answer for it.</div>');
+  if (item.askAgain) out.push('<div class="door-nr-again" style="padding-left:58px;margin-bottom:6px;font-size:11px;color:var(--warn-ink, #92400e);">' +
+    'An earlier answer gave one tag for all of these words. Say what each means, so the right ones reach the cook.</div>');
+  return out.join('');
+}
+// R3 (2026-12-07): the unread pieces of a Needs Review item (kept on the item since this change; read again from its
+// words for one saved before).
+function doorNrItemPieces(item) {
+  if (!item) return [];
+  if (Array.isArray(item.unmatched)) return item.unmatched.slice();
+  try { return (normalizeRestriction(item.text || '').unmatched || []).slice(); } catch (e) { return []; }
+}
+// R3: which of the item unread words a tag answer is remembered for. Returns the ticked pieces, [] for today only, or
+// null for Go back (nothing is written).
+async function doorAskLearnPieces(room, tag, pieces, junk) {
+  const label = TAG_LABELS_MAP[tag] || tag;
+  if (junk) {
+    const ok = await doorAsk({ title: 'This cell looks broken in the meal list', danger: true,
+      lines: ['Room ' + room + '’s cell holds “' + junk + '”. Fix it in the spreadsheet.',
+        'DOOR adds ' + label + ' to today’s change but won’t remember it for next time.'],
+      goLabel: 'Use ' + label + ' today' });
+    return ok ? [] : null;
+  }
+  if (!pieces || !pieces.length) return [];
+  const res = await doorAsk({ title: 'Which words mean ' + label + '?',
+    lines: ['Tick the words on room ' + room + '’s meal list that mean ' + label + '. DOOR adds ' + label + ' to today’s change either way, and remembers it only for the words you tick.'],
+    checks: pieces, goLabel: 'Remember for these words', altLabel: 'Today only' });
+  if (!res || !res.answer) return null;
+  return res.answer === 'alt' ? [] : res.checked.slice();
+}
+// R3: ask about every tag answer that has no pieces yet. False when the person went back (nothing changed).
+async function doorNrAskPiecesFor(room, decisions) {
+  let items = [];
+  try { items = JSON.parse(localStorage.getItem('concUnresolvedNR') || '[]'); } catch (e) {}
+  const item = items.find(x => x.room === room);
+  const pieces = doorNrItemPieces(item);
+  const junk = item ? (item.junk || doorLooksLikeSheetJunk(item.text)) : '';
+  for (const d of decisions) {
+    if (!d || d.action !== 'map' || !d.value || Array.isArray(d.pieces)) continue;
+    const got = await doorAskLearnPieces(room, d.value, pieces, junk);
+    if (got === null) return false;
+    d.pieces = got;
+  }
+  return true;
+}
+
+async function nrQuickAnswer(room, decision) {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   const d = typeof decision === 'string' ? { action: decision, value: '' } : decision;
   if (!d || !d.action || (d.action === 'map' && !d.value)) return false;
@@ -8459,11 +8502,14 @@ function nrQuickAnswer(room, decision) {
     showToast((TAG_LABELS_MAP[d.value] || d.value) + ' is already on this change. Pick what the words mean.');
     return false;
   }
+  const _d = { action: d.action, value: d.value || '' };
+  if (Array.isArray(d.pieces)) _d.pieces = d.pieces.slice();
+  if (!(await doorNrAskPiecesFor(room, [_d]))) return false;   // R3: Go back writes nothing
   let nrRes = {};
   try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch (e) {}
   const key = '_pending_' + room;
   const pending = nrRes[key] || [];
-  if (!pending.find(x => x.action === d.action && x.value === d.value)) pending.push({ action: d.action, value: d.value || '' });
+  if (!pending.find(x => x.action === d.action && x.value === d.value)) pending.push(_d);
   nrRes[key] = pending;
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
   return nrDoneReview(room);
@@ -8475,14 +8521,14 @@ function nrTagAlreadyThere(room, tag) {
   return !!(r && (r.tags || []).includes(TAG_LABELS_MAP[tag]));
 }
 // Review P2-1: the tag list never answers on its own (a key press or a mis-pick on a closed list would); "Use this tag" does.
-function nrPickTag(room, sid) {
+async function nrPickTag(room, sid) {
   const value = nrGetTag(sid);
   if (!value) { showToast('Choose a tag first.'); return false; }
   return nrQuickAnswer(room, { action: 'map', value });
 }
 // A second tag for an item already answered: the answer is put back quietly and given again with both, so Undo still
 // takes off exactly what was written (A0), and the learned entry, the send and the log are written once.
-function nrAddAnother(room, sid) {
+async function nrAddAnother(room, sid) {
   if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
   const value = document.getElementById('nr-more-' + sid)?.value || '';
   if (!value) { showToast('Choose a tag first.'); return false; }
@@ -8499,12 +8545,15 @@ function nrAddAnother(room, sid) {
     showToast('Room ' + room + ' has no change in today’s queue. Add another tag in the resident’s record.');
     return false;
   }
+  // R3 (2026-12-07): the words for the new tag are asked before anything is put back, so Go back changes nothing.
+  const _asked = prev.map(x => Object.assign({}, x)).concat([{ action: 'map', value }]);
+  if (!(await doorNrAskPiecesFor(room, _asked))) return false;
   const undone = nrUndoReview(room, { quiet: true });
   const learnedBefore = undone && ('learnedBefore' in undone) ? undone.learnedBefore : undefined;
   try { nrRes = JSON.parse(localStorage.getItem('concNRResolutions') || '{}'); } catch (e) { nrRes = {}; }
-  const added = { action: 'map', value };
+  const added = _asked[_asked.length - 1];
   // Review P3: a per-word Not applicable stays; only a whole-item Not applicable gives way to the tag.
-  nrRes['_pending_' + room] = prev.filter(d => d.action !== 'skip' || d.noun).concat([added]);
+  nrRes['_pending_' + room] = _asked.slice(0, -1).filter(d => d.action !== 'skip' || d.noun).concat([added]);
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
   return nrDoneReview(room, learnedBefore === undefined ? { logOnly: [added] } : { learnedBefore, logOnly: [added] });
 }
@@ -8670,7 +8719,8 @@ function buildReview() {
         const badgesHtml = decisions.map(d => {
           if (d.action === 'skip') return `<span style="background:var(--neutral-faint, #e2e8f0);color:var(--text-2, #475569);padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;">Not applicable</span>`;
           if (d.action === 'note') return `<span style="background:var(--info-faint, #dbeafe);color:var(--blue-text);padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;">${doorIcon("edit")} Note</span>`;
-          return `<span style="background:var(--ok-faint, #dcfce7);color:var(--ok-ink, #166534);padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;">→ ${escapeHtml(TAG_LABELS_MAP[d.value]||d.value)}</span>`;
+          const _today = Array.isArray(d.pieces) && !d.pieces.length && (doorNrItemPieces(r).length || r.junk);   // R3
+          return `<span style="background:var(--ok-faint, #dcfce7);color:var(--ok-ink, #166534);padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;">→ ${escapeHtml(TAG_LABELS_MAP[d.value]||d.value)}${_today ? ' (today only)' : ''}</span>`;
         }).join('');
         const allSkip = decisions.every(d => d.action === 'skip');
         return `<div style="background:${allSkip?'var(--neutral-faint, #f1f5f9)':'var(--ok-faint, #f0fdf4)'};border:1px solid ${allSkip?'#e2e8f0':'#86efac'};border-radius:6px;padding:10px 12px;display:flex;align-items:center;gap:12px;">
@@ -8704,6 +8754,7 @@ function buildReview() {
           <span style="font-family:monospace;font-size:16px;font-weight:700;color:var(--warn-ink, #92400e);min-width:48px;">Rm ${escapeHtml(r.room)}</span>
           <span style="font-size:11px;color:var(--warn-ink, #78350f);font-style:italic;flex:1;">"${escapeHtml(r.text)}"</span>
         </div>
+        ${doorNrItemNoteHTML(r)}
         ${pendingHtml}
         ${(() => {
           // P6: bare nouns the sheet listed without "No" — a human judgment, one per noun.
@@ -10483,10 +10534,7 @@ async function pullSecondaryState(repo) {
       localStorage.setItem('concCustomTagRules', JSON.stringify(merged));
       merged.forEach(r => { if (r.tag && r.label) TAG_LABELS_MAP[r.tag] = r.label; });
     }],
-    ['learned_nr.json',      d => {
-      const local = JSON.parse(localStorage.getItem('concLearnedNR') || '{}');
-      localStorage.setItem('concLearnedNR', JSON.stringify(Object.assign({}, local, d)));
-    }],
+    ['learned_nr.json',      d => { doorAdoptKitchenLearnedNR(d); }],   // R1 (2026-12-07): the one merge
     ['recent_log.json',      d => {
       if (!Array.isArray(d)) return;
       const local = RECENT_LOG.filter(e => e._real !== false);
@@ -14358,7 +14406,7 @@ function doorPublishCapture(revision) {
     specials:(typeof doorDatedStorePorkNeverHalal === 'function' ? doorDatedStorePorkNeverHalal : (x => x))(doorMergeSwapStores(local('concSpecialMeals',{}),cloud['special_meals.json'],removed,'')),
     reverted, removed,
     custom:custom.concat(cloud['custom_tag_rules.json'].filter(r => !patterns.has(r.pattern))),
-    learned:Object.assign({},local('concLearnedNR',{}),cloud['learned_nr.json']),
+    learned:(typeof doorMergeLearnedNR === 'function' ? doorMergeLearnedNR(local('concLearnedNR',{}),cloud['learned_nr.json']) : Object.assign({},local('concLearnedNR',{}),cloud['learned_nr.json'])),
     flowRecipe:doorFlowRecipeInput(),menuEdits:local('concMenuEdits',{}) };
   return inputs;
 }
@@ -26656,6 +26704,18 @@ function doorAsk(opts) {
       o.items.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
       body.insertBefore(ul, body.children[1] || null);
     })();
+    // 2026-12-07 (import answers R3): optional boxes to tick; the answer is then { answer, checked }, and go waits for a tick.
+    const boxes = [];
+    if (Array.isArray(o.checks) && o.checks.length) {
+      const list = document.createElement('div'); list.className = 'door-ask-checks'; list.style.margin = '0 0 12px';
+      o.checks.forEach((c, i) => {
+        const lab = document.createElement('label'); lab.style.display = 'flex'; lab.style.gap = '8px'; lab.style.alignItems = 'flex-start'; lab.style.fontSize = '13px'; lab.style.padding = '4px 0'; lab.style.cursor = 'pointer';
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = String(i); cb.style.marginTop = '3px';
+        const sp = document.createElement('span'); sp.textContent = String(c);
+        lab.appendChild(cb); lab.appendChild(sp); list.appendChild(lab); boxes.push(cb);
+      });
+      body.appendChild(list);
+    }
     const row = document.createElement('div'); row.style.display = 'flex'; row.style.gap = '8px'; row.style.justifyContent = 'flex-end'; row.style.marginTop = '6px';
     // B4 (2026-11-29): cancelPrimary makes going back the main button (the soft question with soft residents on the list).
     const back = document.createElement('button'); back.className = (o.cancelPrimary ? 'btn btn-primary' : 'btn btn-ghost') + ' door-ask-cancel'; back.textContent = o.cancelLabel || 'Go back';
@@ -26666,7 +26726,12 @@ function doorAsk(opts) {
     row.appendChild(go); body.appendChild(row);
     box.appendChild(head); box.appendChild(body); overlay.appendChild(box);
     let done = false;
-    const finish = (v) => { if (done) return; done = true; document.removeEventListener('keydown', onKey, true); overlay.remove(); resolve(v); };
+    const picked = () => boxes.filter(b => b.checked).map(b => o.checks[Number(b.value)]);
+    if (boxes.length) {
+      const sync = () => { go.disabled = !picked().length; };
+      boxes.forEach(b => b.addEventListener('change', sync)); sync();
+    }
+    const finish = (v) => { if (done) return; done = true; document.removeEventListener('keydown', onKey, true); overlay.remove(); resolve(boxes.length ? { answer: v, checked: v ? picked() : [] } : v); };
     const onKey = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); finish(false); } };
     overlay.addEventListener('click', ev => { if (ev.target === overlay) finish(false); });
     back.onclick = () => finish(false);
@@ -30373,18 +30438,185 @@ function dismissImportUpdate(room, rawText) {
 // import stayed quiet about them, read the row without those tags and proposed taking them off (the Sep 11 import did,
 // for four rooms). Now the answer keeps the tags it gave (_tags), and a row whose words it answered
 // (the same text, or every unread word one it answered) reads with them.
+// 2026-12-07 (import answers plan R1 to R3, docs/DOOR_IMPORT_ANSWERS_PLAN_2026-12-07.md): one Halal answer given on a
+// broken cell of the meal list kept adding Halal to a room for three weeks, with nothing on screen saying so. Each entry
+// is now read by doorLearnedEntryUse, which says which tags it adds, which unread words it answers, and why it is not
+// used; the import shows a line for each tag it adds (Take back), and every copy of the store merges through
+// doorMergeLearnedNR.
 function doorApplyLearnedTags(entries) {
   let learned = {};
   try { learned = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch (err) {}
+  const known = Object.keys(TAG_LABELS_MAP);
   (entries || []).forEach((e) => {
-    const L = learned[String(e.room || '').toLowerCase()];
-    if (!L || !Array.isArray(L._tags) || !L._tags.length || !e.parsed) return;
-    const rawNorm = (e.parsed.rawText || '').toLowerCase().trim();
-    const unread = e.parsed.unmatched || [];
-    const answered = unread.length > 0 && unread.every((t) => L[String(t).toLowerCase().trim()]);
-    if (L._resolved_text !== rawNorm && !answered) return;
-    L._tags.forEach((k) => { if (TAG_LABELS_MAP[k]) e.parsed.tags[k] = true; });
+    if (!e || !e.parsed) return;
+    // The diff runs again after a duplicate pick or a Take back, on the same parsed rows: start from the row own tags.
+    if (!e.parsed._ownTags) e.parsed._ownTags = Object.assign({}, e.parsed.tags || {});
+    e.parsed.tags = Object.assign({}, e.parsed._ownTags);
+    const room = String(e.room || '').toLowerCase();
+    const use = doorLearnedEntryUse(learned[room], e.parsed, { inRegistry: !!(typeof REGISTRY_MAP !== 'undefined' && REGISTRY_MAP[room]), known });
+    e.parsed.learned = use;
+    use.tags.forEach((k) => { e.parsed.tags[k] = true; });
   });
+}
+
+/* DOOR_TESTABLE_CORE_START learned-answers */
+// R2: words a broken spreadsheet cell leaves in the meal list. A range (B4:B23), a reference anchored with a dollar
+// sign, a plus or equals sign straight before a reference or a function name, or an Excel error. A bare reference is
+// not enough: B12, D3 and A1 are words on a meal list.
+function doorLooksLikeSheetJunk(text) {
+  const t = String(text || '');
+  if (!t) return '';
+  const tests = [
+    /\$?[A-Z]{1,3}\$?\d{1,7}\s*:\s*\$?[A-Z]{1,3}\$?\d{1,7}/i,
+    /\$[A-Z]{1,3}\$?\d{1,7}|[A-Z]{1,3}\$\d{1,7}/i,
+    /[=+]\s*\$?[A-Z]{1,3}\$?\d{1,7}(?![a-z])/i,
+    /[=+]\s*[A-Z]{2,12}\(/i,
+    /#(?:REF!|VALUE!|NAME\?|N\/A|DIV\/0!|NULL!|NUM!)/i
+  ];
+  for (const re of tests) { const m = t.match(re); if (m) return m[0].trim(); }
+  return '';
+}
+// When an entry was last written: its own stamp, else the newest stamp of its pieces (an entry an older build wrote).
+function doorLearnedAt(entry) {
+  if (!entry || typeof entry !== 'object') return 0;
+  if (typeof entry._at === 'number' && isFinite(entry._at)) return entry._at;
+  let at = 0;
+  Object.keys(entry).forEach((k) => { const v = entry[k]; if (v && typeof v === 'object' && typeof v.ts === 'number' && v.ts > at) at = v.ts; });
+  return at;
+}
+// R1: the one merge of two copies of the store. Per room the newer entry wins; a tie keeps the first copy.
+function doorMergeLearnedNR(a, b) {
+  const A = (a && typeof a === 'object' && !Array.isArray(a)) ? a : {};
+  const B = (b && typeof b === 'object' && !Array.isArray(b)) ? b : {};
+  const out = {};
+  new Set(Object.keys(A).concat(Object.keys(B))).forEach((room) => {
+    const x = A[room], y = B[room];
+    if (x === undefined) out[room] = y;
+    else if (y === undefined) out[room] = x;
+    else out[room] = doorLearnedAt(y) > doorLearnedAt(x) ? y : x;
+  });
+  return out;
+}
+// The rooms whose entry in the merged copy is not the one in the kitchen copy (a sync then sends the merged copy).
+function doorLearnedNewerThanKitchen(merged, kitchen) {
+  const K = kitchen || {};
+  return Object.keys(merged || {}).filter((room) => JSON.stringify(merged[room]) !== JSON.stringify(K[room]));
+}
+// One reading of a room entry against the row on today list. Returns { tags, reads, ignored, ignoredTags, silenced, resolvedAll,
+// anaphDone, askAgain }. tags: the tags it adds that the row does not give; silenced: the unread pieces it answers.
+function doorLearnedEntryUse(entry, parsed, opts) {
+  const o = opts || {};
+  const none = { tags: [], reads: [], ignored: '', ignoredTags: [], silenced: [], resolvedAll: false, anaphDone: false, askAgain: false, at: 0, by: '' };
+  if (!entry || typeof entry !== 'object' || !parsed) return none;
+  const known = Array.isArray(o.known) ? o.known : null;
+  const ok = (k) => !!k && (!known || known.indexOf(k) >= 0);
+  const at = doorLearnedAt(entry), by = typeof entry._by === 'string' ? entry._by : '';
+  const given = parsed.tags || {};
+  const rawNorm = String(parsed.rawText || '').toLowerCase().trim();
+  const unread = (parsed.unmatched || []).map((t) => String(t).toLowerCase().trim()).filter(Boolean);
+  const piece = (u) => { const v = entry[u]; return (v && typeof v === 'object' && v.action) ? v : null; };
+  const listed = Array.isArray(entry._tags) ? entry._tags.filter(ok) : [];
+  const res = Object.assign({}, none, { at, by });
+  if (entry._takenBack && !listed.length && !unread.some(piece)) return res;
+  const junk = doorLooksLikeSheetJunk(entry._resolved_text);
+  const why = !o.inRegistry ? 'new-resident' : (junk ? 'broken-cell' : '');
+  if (why) {
+    res.ignored = why;
+    res.ignoredTags = listed.filter((k) => !given[k]);
+    return res;
+  }
+  let tags = [];
+  if (entry._v === 2) {
+    const answered = unread.filter(piece);
+    answered.forEach((u) => { const p = piece(u); if (p.action === 'map' && ok(p.value)) tags.push(p.value); });
+    res.resolvedAll = !!entry._resolved_text && entry._resolved_text === rawNorm;
+    if (res.resolvedAll) tags = tags.concat(listed);
+    res.silenced = res.resolvedAll ? unread.slice() : answered;
+  } else {
+    const allAnswered = unread.length > 0 && unread.every(piece);
+    const same = !!entry._resolved_text && entry._resolved_text === rawNorm;
+    if (same || allAnswered) tags = listed.slice();
+    // R3: an answer from before 2026-12-07 that gave one tag for all of the unread words is asked again, once, when
+    // that tag cannot be what they meant: there were several of them, or the row gives the tag itself.
+    res.askAgain = listed.length === 1 && unread.length > 0 && (same || unread.every(piece)) && (unread.length > 1 || !!given[listed[0]]);
+    res.resolvedAll = same && !res.askAgain;
+    res.silenced = res.askAgain ? [] : (res.resolvedAll ? unread.slice() : unread.filter(piece));
+  }
+  res.anaphDone = !res.askAgain && !!entry._anaph;
+  res.tags = Array.from(new Set(tags)).filter((k) => !given[k]);
+  res.reads = res.tags.map((tag) => ({ tag, at, by }));
+  return res;
+}
+// R3: the entry a Needs Review answer leaves. pending: the answers ({action, value, pieces?, noun?}); pieces: the unread
+// pieces of the item. A tag is remembered only for the pieces the person ticked (pieces: []: today only); a note or Not
+// applicable for the whole item covers the pieces no tag answer took. Returns null for a row from a broken cell.
+function doorLearnedEntryFromAnswer(pending, pieces, opts) {
+  const o = opts || {};
+  const text = String(o.text || '');
+  if (doorLooksLikeSheetJunk(text)) return null;
+  const now = typeof o.now === 'number' ? o.now : Date.now();
+  const P = (pieces || []).map((t) => String(t).toLowerCase().trim()).filter(Boolean);
+  const e = { _v: 2, _at: now };
+  if (o.by) e._by = String(o.by);
+  const tags = [];
+  // The pieces an earlier answer still answers stay, unless it was a broken cell, a take-back, or a one-tag answer from
+  // before this change (that one is being answered again).
+  const B = o.before;
+  if (B && typeof B === 'object' && !B._takenBack && !doorLooksLikeSheetJunk(B._resolved_text) && (B._v === 2 || !(Array.isArray(B._tags) && B._tags.length))) {
+    Object.keys(B).forEach((k) => { const v = B[k]; if (k.charAt(0) !== '_' && v && typeof v === 'object' && v.action && P.indexOf(k) < 0) e[k] = v; });
+    if (B._v === 2 && Array.isArray(B._tags)) B._tags.forEach((t) => tags.push(t));
+  }
+  const set = (p, d) => { if (!e[p]) e[p] = { action: d.action, value: d.value || '', ts: now }; };
+  const list = Array.isArray(pending) ? pending : [];
+  list.filter((d) => d && d.action === 'map' && d.value).forEach((d) => {
+    if (!P.length) { tags.push(d.value); return; }
+    (Array.isArray(d.pieces) ? d.pieces : []).map((t) => String(t).toLowerCase().trim()).filter((p) => P.indexOf(p) >= 0).forEach((p) => { set(p, d); tags.push(d.value); });
+  });
+  list.filter((d) => d && d.action !== 'map' && d.noun).forEach((d) => {
+    const n = String(d.noun).toLowerCase().trim();
+    P.filter((p) => p === n || p === 'no ' + n).forEach((p) => set(p, d));
+  });
+  list.filter((d) => d && d.action !== 'map' && !d.noun).forEach((d) => P.forEach((p) => set(p, d)));
+  e._tags = Array.from(new Set(tags));
+  if (P.every((p) => e[p])) e._resolved_text = text.toLowerCase().trim();
+  if (o.anaph && list.length) e._anaph = { action: list[0].action, ts: now };
+  return e;
+}
+/* DOOR_TESTABLE_CORE_END learned-answers */
+
+// R1: the kitchen copy is read and merged before every side send of the store, so an answer another computer gave (or
+// took back) is never sent over. An unreadable kitchen copy sends nothing; this computer keeps its own.
+async function doorSendLearnedNR(label, visible) {
+  let local = {};
+  try { local = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch (e) {}
+  let kitchen = {};
+  try {
+    const r = await doorReadKitchenFile('learned_nr.json');
+    if (r && r.ok) kitchen = (r.data && typeof r.data === 'object') ? r.data : {};
+    else if (!(r && r.absent)) {
+      console.warn('[DOOR] learned_nr.json not sent: the kitchen copy could not be read (' + ((r && (r.error || (r.noKey && 'no key'))) || 'unknown') + ')');
+      return { skipped: true, reason: 'error' };
+    }
+  } catch (e) { return { skipped: true, reason: 'error' }; }
+  const merged = doorMergeLearnedNR(local, kitchen);
+  try { localStorage.setItem('concLearnedNR', JSON.stringify(merged)); } catch (e) {}
+  if (typeof PublishAuth === 'undefined' || !PublishAuth.sidePublish) return { skipped: true, reason: 'missing_auth' };
+  try { return await PublishAuth.sidePublish('learned_nr.json', JSON.stringify(merged, null, 2), label || 'Learned review rule', visible !== false); }
+  catch (e) { console.warn('learned_nr push:', e); return { skipped: true, reason: 'error' }; }
+}
+// R1: a sync takes the kitchen copy through the one merge, and sends the merged copy when this computer holds an entry
+// newer than the kitchen (an older build may have sent its whole file over a take-back).
+function doorAdoptKitchenLearnedNR(remote) {
+  if (!remote || typeof remote !== 'object' || Array.isArray(remote)) return [];
+  let local = {};
+  try { local = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch (e) {}
+  const merged = doorMergeLearnedNR(local, remote);
+  try { localStorage.setItem('concLearnedNR', JSON.stringify(merged)); } catch (e) {}
+  const newer = doorLearnedNewerThanKitchen(merged, remote);
+  if (newer.length && typeof PublishAuth !== 'undefined' && PublishAuth.sidePublish && typeof PublishAuth.getSavedToken === 'function' && PublishAuth.getSavedToken()) {
+    PublishAuth.sidePublish('learned_nr.json', JSON.stringify(merged, null, 2), 'Learned review rule', false).catch((e) => console.warn('learned_nr push:', e));
+  }
+  return newer;
 }
 
 function diffImportAgainstRegistry(entries) {
@@ -30440,14 +30672,16 @@ function diffImportAgainstRegistry(entries) {
     // TAG SET did not change (one room's "White Rice / Bread") used to be silent forever. The
     // learned map + _resolved_text below still silence a room once a person has answered.
     if (!(e.parsed.unmatched.length || e.parsed.isAnaphCandidate)) return;
-    let learned = {};
-    try { learned = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch(err) {}
-    const roomLearned = learned[e.room.toLowerCase()] || {};
-    const rawNorm = (e.parsed.rawText || '').toLowerCase().trim();
-    if (roomLearned['_resolved_text'] === rawNorm) return;
-    const stillUnmatched = e.parsed.unmatched.filter(tok => !roomLearned[tok.toLowerCase().trim()]);
-    if (stillUnmatched.length || (e.parsed.isAnaphCandidate && !roomLearned['_anaph'])) {
+    // R1 to R3 (2026-12-07): the room entry is read once, by doorLearnedEntryUse (doorApplyLearnedTags ran first). It
+    // answers nothing for a new resident, a broken cell, or an earlier one-tag answer to several words.
+    const use = e.parsed.learned || doorLearnedEntryUse(null, e.parsed, {});
+    if (use.resolvedAll) return;
+    const done = new Set(use.silenced || []);
+    const stillUnmatched = e.parsed.unmatched.filter(tok => !done.has(tok.toLowerCase().trim()));
+    const junk = doorLooksLikeSheetJunk(e.parsed.rawText);
+    if (stillUnmatched.length || (e.parsed.isAnaphCandidate && !use.anaphDone)) {
       needsReview.push({ room: e.room, unmatched: stillUnmatched, addedReads: e.parsed.addedReads || [], isAnaphCandidate: e.parsed.isAnaphCandidate, rawText: e.parsed.rawText,
+        junk, askAgain: !!use.askAgain,
         ambiguous: (e.parsed.ambiguous || []).filter(n => stillUnmatched.some(u => { const l = u.toLowerCase().trim(); return l === ('no ' + n).toLowerCase() || l === n.toLowerCase(); })) });
     }
   };
@@ -30585,7 +30819,14 @@ function diffImportAgainstRegistry(entries) {
     }
   }
 
-  return { intakes, discharges, updates, needsReview, reassignments };
+  // R1 (2026-12-07): every tag an earlier answer adds (or would have added) that the row does not give, for the line
+  // at the top of the import review.
+  const learnedLines = (entries || []).map(e => {
+    const u = e && e.parsed && e.parsed.learned;
+    if (!u || !((u.reads && u.reads.length) || (u.ignoredTags && u.ignoredTags.length))) return null;
+    return { room: e.room, tags: u.tags.slice(), ignored: u.ignored, ignoredTags: u.ignoredTags.slice(), at: u.at, by: u.by, askAgain: !!u.askAgain };
+  }).filter(Boolean);
+  return { intakes, discharges, updates, needsReview, reassignments, learnedLines };
 }
 
 // ─── Import UI state ────────────────────────────────────────────
@@ -30747,6 +30988,70 @@ function _impEsc(s) {
   return escapeHtml(s);
 }
 
+// R1 (2026-12-07): one line per tag an earlier Needs Review answer adds to a room, which the row does not give. An
+// allergen reads in red. An answer not used (a new resident, a broken cell) says so, with no button.
+function doorLearnedWhen(at) {
+  if (!at) return '';
+  try { return new Date(at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }); } catch (e) { return ''; }
+}
+function doorLearnedLinesHTML(lines) {
+  if (!Array.isArray(lines) || !lines.length) return '';
+  const label = (k) => TAG_LABELS_MAP[k] || k;
+  const isAllergen = (k) => typeof doorIsAnaphAllergenTag === 'function' && doorIsAnaphAllergenTag(label(k));
+  const rows = lines.map((x) => {
+    const when = doorLearnedWhen(x.at);
+    const src = 'an earlier answer' + (when ? ' (' + when + (x.by ? ', ' + x.by : '') + ')' : '');
+    if (x.ignored) {
+      const why = x.ignored === 'broken-cell' ? 'it was given to a broken cell of the meal list' : 'the room has a new resident';
+      return '<div class="door-learned-line" data-learned-room="' + _escAttr(x.room) + '" style="font-size:12px;padding:4px 0;color:var(--text-2, #475569);">' +
+        'Room ' + _impEsc(x.room) + ': ' + _impEsc(src) + ' gave ' + _impEsc(x.ignoredTags.map(label).join(', ')) + '. Not used: ' + _impEsc(why) + '.</div>';
+    }
+    const danger = x.tags.some(isAllergen);
+    return '<div class="door-learned-line" data-learned-room="' + _escAttr(x.room) + '" style="font-size:12px;padding:4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;' +
+      (danger ? 'color:var(--danger-ink, #991b1b);font-weight:600;' : 'color:var(--warn-ink, #92400e);') + '">' +
+      '<span>Room ' + _impEsc(x.room) + ': ' + _impEsc(x.tags.map(label).join(', ')) + ' added by ' + _impEsc(src) + ', not by today’s words.' +
+      (x.askAgain ? ' The words are asked again in Needs Review.' : '') + '</span>' +
+      '<button class="btn btn-ghost btn-sm" onclick="' + _escJsAttrCall('doorLearnedTakeBack', [x.room]) + '">Take back</button></div>';
+  }).join('');
+  return '<div style="background:var(--warn-faint, #fffbeb);border:1px solid #fcd34d;border-radius:8px;padding:10px 14px;">' +
+    '<div style="font-weight:700;font-size:13px;color:var(--warn-ink, #92400e);margin-bottom:4px;">Earlier answers DOOR remembers</div>' + rows + '</div>';
+}
+// R1: Take back an earlier answer for a room. A dated take-back record replaces it (sent through the one merge), and the
+// import is read again: a tag that leaves shows as a removal, unticked for an allergen or a row with unread words.
+async function doorLearnedTakeBack(room) {
+  if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return false;   // G1: another site picked
+  const key = String(room || '').toLowerCase();
+  let learned = {};
+  try { learned = JSON.parse(localStorage.getItem('concLearnedNR') || '{}'); } catch (e) {}
+  const entry = learned[key];
+  if (!entry) { showToast('Room ' + room + ' has no earlier answer.'); return false; }
+  const line = ((IMPORT_STATE && IMPORT_STATE.diff && IMPORT_STATE.diff.learnedLines) || []).find((x) => String(x.room).toLowerCase() === key);
+  const tags = (line ? line.tags : (entry._tags || [])).map((k) => TAG_LABELS_MAP[k] || k);
+  const allergens = tags.filter((t) => typeof doorIsAnaphAllergenTag === 'function' && doorIsAnaphAllergenTag(t));
+  const ok = await doorAsk({
+    title: 'Take back the earlier answer for room ' + room + '?', danger: allergens.length > 0,
+    lines: ['DOOR stops adding ' + (tags.join(', ') || 'its tags') + ' and reads room ' + room + '’s meal list as written. Words it can’t read go back to Needs Review.']
+      .concat(allergens.length ? [allergens.join(', ') + (allergens.length > 1 ? ' are allergens' : ' is an allergen') + ': the import then proposes taking it off, unticked, for you to decide.'] : []),
+    goLabel: 'Take it back' });
+  if (!ok) return false;
+  const now = Date.now();
+  const rec = { _takenBack: now, _at: Math.max(now, doorLearnedAt(entry) + 1) };
+  const by = typeof getOperatorName === 'function' ? getOperatorName() : '';
+  if (by) rec._by = by;
+  learned[key] = rec;
+  localStorage.setItem('concLearnedNR', JSON.stringify(learned));
+  doorSendLearnedNR('Learned review rule', true);
+  if (typeof RECENT_LOG !== 'undefined') {
+    RECENT_LOG.unshift({ ts: new Date().toISOString(), date: new Date().toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }), room,
+      type: 'import_review', desc: 'Earlier import answer taken back for room ' + room + (tags.length ? ' (' + tags.join(', ') + ')' : ''), color: '#6b7280', _real: true });
+    if (typeof saveRecentLog === 'function') saveRecentLog();
+    if (typeof renderRecentLog === 'function') renderRecentLog();
+  }
+  if (IMPORT_STATE && IMPORT_STATE.entries && typeof recomputeImportDiff === 'function') recomputeImportDiff(true);
+  showToast('Taken back for room ' + room + '.');
+  return true;
+}
+
 function renderImportReview(keepTab) {
   document.getElementById('import-step-pick').style.display = 'none';
   document.getElementById('import-step-review').style.display = 'block';
@@ -30804,6 +31109,14 @@ function renderImportReview(keepTab) {
     } else {
       dupWarnEl.style.display = 'none';
     }
+  }
+
+  // R1 (2026-12-07): the tags earlier answers add, each with Take back.
+  const learnedEl = document.getElementById('import-learned-lines');
+  if (learnedEl) {
+    const html = doorLearnedLinesHTML(diff.learnedLines || []);
+    learnedEl.style.display = html ? 'block' : 'none';
+    learnedEl.innerHTML = html;
   }
 
   // Summary strip
@@ -30964,6 +31277,7 @@ function renderNeedsReviewPane() {
       <div class="import-row-room">Room ${_impEsc(r.room)}</div>
       <div style="font-size:11px;color:var(--muted);margin-top:2px;">Source: <em>${_impEsc(r.rawText)}</em></div>
       <div style="margin-top:6px;">${tokenChips}</div>
+      ${r.junk ? '<div class="door-nr-junk" style="font-size:11px;font-weight:600;color:var(--danger-ink, #991b1b);margin-top:6px;">' + doorIcon('warning') + ' This cell looks broken in the meal list (“' + _impEsc(r.junk) + '”). Fix it in the spreadsheet; DOOR won’t remember an answer for it.</div>' : ''}
       ${typeof doorRulesAddedReadsHTML === 'function' ? doorRulesAddedReadsHTML(r.addedReads) : ''}
       ${anaphNote}
     </div>`;
@@ -31385,7 +31699,8 @@ function commitImportToQueue() {
     });
     if (unresolved.length) {
       localStorage.setItem('concUnresolvedNR', JSON.stringify(
-        unresolved.map(r => ({ room: r.room, text: r.rawText || r.unmatched.join(', '), isAnaphCandidate: r.isAnaphCandidate || false, ambiguous: r.ambiguous || [] }))
+        unresolved.map(r => ({ room: r.room, text: r.rawText || r.unmatched.join(', '), isAnaphCandidate: r.isAnaphCandidate || false, ambiguous: r.ambiguous || [],
+          unmatched: (r.unmatched || []).slice(), junk: r.junk || '', askAgain: !!r.askAgain }))
       ));
       // C1 review P3: a second import the same day starts its rooms fresh: an earlier answer (and its Undo record) for a
       // room this list asks about again belongs to the earlier list.
@@ -31742,8 +32057,7 @@ initDynamic();
       .then(r => (r && r.ok) ? r.data : null)
       .then(remote => {
         if (!remote) return;
-        const local  = JSON.parse(localStorage.getItem('concLearnedNR') || '{}');
-        localStorage.setItem('concLearnedNR', JSON.stringify(Object.assign({}, local, remote)));
+        doorAdoptKitchenLearnedNR(remote);   // R1 (2026-12-07): the one merge
       })
       .catch(() => {}); // timeout or network error — silent, localStorage version used
   } catch(e) {}
@@ -34145,6 +34459,7 @@ window.addEventListener('load', initSiteSelector);
         <div id="import-seed-banner" class="seed-banner" style="display:none;"></div>
         <!-- v31: Duplicate-room warning (rooms listed more than once in the upload) -->
         <div id="import-dup-warning" style="display:none;margin-bottom:14px;"></div>
+        <div id="import-learned-lines" style="display:none;margin-bottom:14px;"></div>
         <!-- Summary strip -->
         <div id="import-summary" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;"></div>
         <!-- Tab nav -->
