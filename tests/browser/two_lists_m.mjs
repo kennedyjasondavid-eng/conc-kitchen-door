@@ -21,7 +21,9 @@ const menu = published('menu_current.json').menu;
 const TAGS = [['Halal'], ['Vegan'], ['Soft Meals'], ['GF'], ['Diabetic'], ['No Dairy'], ['Halal', 'Soft Meals'], ['No Eggs'], []];
 const RES = TAGS.map((tags, i) => ({ room: 'R' + String(500 + i), tags, rawRestriction: tags.join(', ') }));
 const OLD = ['Show every box', 'Every box', 'Side (starch)', 'Vegetable side', 'Shown on menu as', 'On the plate, not in the name',
-  'The whole meal', 'Other plates the kitchen makes', 'None needed', 'No soft or plain plate needed'];
+  'The whole meal', 'Other plates the kitchen makes', 'None needed', 'No soft or plain plate needed', 'Also on the plate',
+  'Soft / plain alternatives', 'no soft plate needed'];
+const hasOld = (text) => OLD.filter((o) => text.toLowerCase().includes(o.toLowerCase()));
 const browser = await chromium.launch();
 async function boot(width) {
   const p = await browser.newPage({ viewport: { width, height: 900 } });
@@ -51,11 +53,11 @@ try {
         const sw = document.getElementById('mc-show-every-box');
         if (!sw || !/Show all details/.test(sw.textContent) || !/All details/.test(sw.textContent)) bad.push([key, 'switch words', sw && sw.textContent]);
         const all = panel().textContent;
-        OLD.forEach((o) => { if (all.includes(o)) bad.push([key, 'old words', o]); });
+        OLD.forEach((o) => { if (all.toLowerCase().includes(o.toLowerCase())) bad.push([key, 'old words', o]); });
         if (!/Meal marks/.test(document.getElementById('mc-whole-meal-line').textContent)) bad.push([key, 'Meal marks']);
         const kt = document.getElementById('mc-kitchen-alts-title') || [...panel().querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent.trim() === 'Who gets what');
         if (per !== 'breakfast' && !kt) bad.push([key, 'Who gets what']);
-        const regular = (all.match(/Regular plate contains/g) || []).length;
+        const regular = (panel().innerText.match(/Regular plate contains/g) || []).length;   // what shows, hidden lines aside
         const footerHas = /^Regular plate contains: /.test(document.getElementById('mc-footer-summary').textContent);
         if (regular !== (footerHas ? 1 : 0)) bad.push([key, 'Regular plate contains', regular]);
         const prev = document.getElementById('mc-menu-edit-preview');
@@ -97,16 +99,36 @@ try {
           out.soft = { req: req.textContent.trim(), button: !!btn };
           if (btn) { btn.click(); out.soft.after = document.getElementById('mc-alt-meals').textContent; out.soft.dirty = doorMenuDraftIsDirty(); }
         }
+        // review fold P2-2, P2-3: a change to the vegan main only; What changes in the new words, and the regular plate
+        // contents still in sight once the footer turns into gains and losses
+        for (const w of [1, 2, 3, 4]) for (const d of DAYS) for (const per of ['lunch', 'dinner']) {
+          if (out.vegan) break;
+          reopen(w, d, per);
+          const st = MEAL_SLOT_STATE.veganalt;
+          if (!st || !(st.recipeName || st.manual) || (st.flags || {}).hasSesame) continue;
+          slotToggleFlag('veganalt', 'hasSesame'); updateSlotSummary();
+          const foot = document.getElementById('mc-footer-summary').textContent;
+          const reg = document.querySelector('#mc-menu-edit-panel .door-sum-regular');
+          out.vegan = { key: w + d + per, foot, regShown: !!reg && !reg.hidden && /Regular plate contains/.test(reg.textContent),
+            regCount: (document.getElementById('mc-menu-edit-panel').innerText.match(/Regular plate contains/g) || []).length,
+            changes: (document.getElementById('mc-what-changes') || {}).textContent || '' };
+        }
         if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); }
         return out;
       }, DAYS);
-      check(width + ' 2a a linked dish reads "Name on the menu" with no recipe bracket', two.name === 'Name on the menu', two.name);
+      check(width + ' 2a a linked dish reads "Name on the menu" and names its recipe', /^Name on the menu \(recipe: “.+”\)$/.test(two.name || ''), two.name);
       check(width + ' 2b the soft and plain row reads Needs a plate; They can eat the regular plate turns it into They eat the regular plate',
-        two.soft && two.soft.req === 'Needs a plate' && two.soft.button && /They eat the regular plate/.test(two.soft.after) && /Add a plate instead/.test(two.soft.after) && two.soft.dirty === true, two.soft);
+        two.soft && two.soft.req === 'Needs a plate' && !hasOld(two.soft.after).length && two.soft.button && /They eat the regular plate/.test(two.soft.after) && /Add a plate instead/.test(two.soft.after) && two.soft.dirty === true, two.soft);
+      check(width + ' 2c a vegan-only change: the footer names the vegan plate, the regular plate line shows once, What changes has no old words',
+        two.vegan && /Vegan plate gains/.test(two.vegan.foot) && !/Regular plate contains/.test(two.vegan.foot) && two.vegan.regShown && two.vegan.regCount === 1 && !hasOld(two.vegan.changes).length && two.vegan.changes.length > 0, two.vegan);
     }
     await p.close();
   }
   const html = fs.readFileSync(source, 'utf8');
+  const ask = html.slice(html.indexOf('function doorPlateItemSaveQuestion'), html.indexOf('function doorPlateItemSaveQuestion') + 2500);
+  const changes = html.slice(html.indexOf('if (m.softNone)'), html.indexOf('if (m.softNone)') + 300);
+  check('3b the plate-item question at Save and the soft line in What changes use the new words',
+    ask.length > 100 && !hasOld(ask).length && /Part of the dish \(not on the menu\)/.test(ask) && changes.length > 100 && !hasOld(changes).length, [hasOld(ask), hasOld(changes)]);
   const fn = html.slice(html.indexOf('_alts = buildAltMeals();'), html.indexOf('_alts = buildAltMeals();') + 2200);
   check('3 the soft question at Save answers "They can eat the regular plate", never "None needed"',
     (fn.match(/goLabel: 'They can eat the regular plate'/g) || []).length === 2 && !/None needed/.test(fn), fn.slice(0, 300));

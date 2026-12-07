@@ -57,14 +57,20 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 Slice m of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (owner of the line, §9). Words only; nothing saved,
 published or printed changes. Show every box → **Show all details** ("All details" at 420 px and under); the starch and
 vegetable boxes read **Side** and **Vegetable**; "Shown on menu as (recipe: …; its allergens stay)" → **Name on the menu**
-(and the held-words note that points to it); "+ On the plate, not in the name" and the box label → **Part of the dish
+and still names its recipe (and the held-words note that points to it); "+ On the plate, not in the name" and the box label → **Part of the dish
 (not on the menu)** (What changes says the same; the plating sheet keeps "Also on the plate:"); The whole meal → **Meal
 marks**; Other plates the kitchen makes → **Who gets what**; the soft and plain row's Required → **Needs a plate**, None
 needed → **They eat the regular plate**, its button and Save's soft question → **They can eat the regular plate** (the
 green line says soft residents eat the plate their line gets, noted "soft"). Duplicates: "Regular plate contains" is the
 footer only (the plate summary keeps the vegan and halal lines); Who gets which plate shows one count per plate (it drew
-a badge and the same number). Gate browser `tests/browser/two_lists_m.mjs` (10 at 2000, 820, 390 and 320 px, in CI),
-red 9/10 on `main` `059b151`. Re-pinned with dated notes: browser `save_asks_b4` (the soft answer), `w3e_slot_commit_ticks_gate` 3, `two_computers_one_day_a10_gate`
+a badge and the same number). Gate browser `tests/browser/two_lists_m.mjs` (13 at 2000, 820, 390 and 320 px, in CI),
+red on `main` `059b151`. **Independent review (SHIP WITH FIXES), folded:** P2, a change that left the regular plate alone
+(a vegan main) turned the footer into gains and losses and nothing showed the regular plate's contents; the summary's
+regular line now shows exactly while the footer does not say it (`.door-sum-regular`, set by `doorRefreshFooterSummary`).
+P2, Save's plate-item question and What changes' soft line still used the old words. P3: the soft line no longer promises
+a "soft" note on the halal plate of a pork meal (`doorSectionLineNotes` writes none there); the Rex plate check, its
+soft fallback and the differences list use the new words. Noted, not changed: "Who gets what" (the plates list) and "Who
+gets which plate" (the check view's counts) sit in one panel until slice q makes them one list. Re-pinned with dated notes: browser `save_asks_b4` (the soft answer), `other_plates_s8` (the title), `words_type_f` (the soft words, Meal marks), `w3e_slot_pick` (not in CI), `w3e_slot_commit_ticks_gate` 3, `two_computers_one_day_a10_gate`
 A10-3, `other_plates_s8_gate` S8-1.
 
 ## Recent (2026-12-07) — a remembered import answer expires when the row changes (import answers Q1, `v31-standard.194`)
