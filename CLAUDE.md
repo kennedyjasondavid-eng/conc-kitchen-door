@@ -65,8 +65,12 @@ contains and a fit line from the residents the row seats (`doorPlateFitConflicts
 resident cannot eat is disabled and refused (`doorUsePlainPlate`, `doorSoftStart('ready')`); an unreadable one is "not
 available"; the list links to CODEX. With no house plate on the list, the built-in nine as before
 (`doorBuiltInPlateRoster`). Stored as the plate words and ticks only (no plate items), so EXPO plans nothing new.
-Gate browser `tests/browser/house_plates_s2.mjs` (20, in CI, frozen Library `tests/fixtures/house_plates_library_2026-12-08.json`),
-stops at its first check on `main` `423ca31`.
+Gate browser `tests/browser/house_plates_s2.mjs` (26, in CI, frozen Library `tests/fixtures/house_plates_library_2026-12-08.json`),
+stops at its first check on `main` `423ca31`. **Independent food-safety review (FIX FIRST), folded:** P1, the anaphylactic
+row read residents with the general conflict map (a shellfish-anaphylactic resident "fit" a basa plate); it reads them as
+containment does, refuses a room with no allergen recorded and never says "fits all". P2: a label marked not checked is
+never known; a saved house plate the list no longer holds reads UNVERIFIED (`concHousePlateNames`); a ready plate typed
+by hand is held at Save like one picked. P3: one outcome run per draw; the house plate list once per recipe list.
 
 ## Recent (2026-12-08) — soft and plain in the plate editor: Start from, Type the plate (two lists, slice r, `v31-standard.201`)
 Slice r of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T13, rule 9; owner of the line, §9). The soft or plain row

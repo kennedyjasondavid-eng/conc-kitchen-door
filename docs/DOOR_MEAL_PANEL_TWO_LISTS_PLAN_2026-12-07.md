@@ -426,4 +426,17 @@ to show people or they'll just get frustrated and their feedback will not be con
   its ticks), as the built-in nine do; no `housePlate` block and no plate items are stored, so EXPO, which plans an
   alternative plate only from its items (F8), plans nothing new for it, as for the nine today (the paired EXPO check;
   gate 4e). The identity and signature block for the T8 update offer (s3) are s3's.
+- **s2's food-safety review (FIX FIRST), folded.** P1: on the anaphylactic row the fit check read residents with the
+  general conflict map, so a shellfish-anaphylactic resident read "fits all" on a basa plate (containment reads No
+  Shellfish as fish too); the anaphylactic row now reads each resident as containment does (`getAnaphDisplayAllergens`,
+  `anaphTagMealFlags`), refuses a room with no allergen recorded, and never says "fits all" ("check the anaphylactic
+  list"). P2: a recipe whose label is marked not checked read as known (`doorNamedPlateFacts` now reads it as missing,
+  for the built-in nine too); a saved house plate the recipe list no longer holds (the Library not read yet, a rename,
+  a removal) stays a ready plate and reads UNVERIFIED, never nothing (the nine names, and every house plate name this
+  computer has seen, `concHousePlateNames`, `doorHousePlateKnownName`); a ready plate typed by hand (its exact name) is
+  held at Save like one picked (`doorPlateTextAtOpen`: any row whose ready plate differs from what the meal held). P3:
+  one outcome run per draw for the kitchen rows' fit lines, and the house plate list worked out once per recipe list; a
+  fit check that cannot run says so on the console. Noted, not changed: the soft row's Start from list is drawn with the
+  soft row and can be one summary behind (Use reads the residents again, so the refusal holds). Gate 26 (checks 9a to 9e
+  red on the pre-fold build `48ad04b`).
 

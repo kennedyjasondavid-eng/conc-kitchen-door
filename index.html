@@ -17200,17 +17200,49 @@ function doorTurnkeyPlateParts(text) {
   // Two lists s2: a house plate (a CODEX whole-plate recipe marked with the plates it suits) named exactly, as the
   // picker writes it. The one dish is its recipe; its facts are read from it like any ready plate.
   const hp = typeof doorHousePlateNamed === 'function' ? doorHousePlateNamed(text) : null;
-  return hp ? [hp.recipeName] : null;
+  if (hp) return [hp.recipeName];
+  // s2 review P3: a house plate this computer has seen (or one of the nine) stays a ready plate when the recipe list no
+  // longer lists it (the Library not read yet, a rename, a removal), so its facts read unknown and the sheet says
+  // UNVERIFIED instead of nothing.
+  const known = typeof doorHousePlateKnownName === 'function' ? doorHousePlateKnownName(text) : null;
+  return known ? [known] : null;
 }
 // Two lists s2 (DOOR two-lists plan 6; Jason, 2026-12-08: "Whole-plate recipes"): the house plates are the recipes on
 // the recipe list (the CODEX Library laid over the feed) whose record names the DOOR plates they suit. A name two
 // records hold, or a record with no recipe ID, is never one. Words are matched exactly (case and spaces aside).
+let _doorHousePlatesCache = { of: null, list: [] };
 function doorHousePlates() {
   const records = typeof DOOR_RECIPE_DATA !== 'undefined' && Array.isArray(DOOR_RECIPE_DATA) ? DOOR_RECIPE_DATA : [];
+  if (_doorHousePlatesCache.of === records) return _doorHousePlatesCache.list;   // s2 review P3: once per recipe list
   const norm = x => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLowerCase();
-  return records.filter(r => r && Array.isArray(r.plateFor) && r.plateFor.length && r.recipeId && typeof r.recipeName === 'string'
-    && records.filter(o => o && norm(o.recipeName) === norm(r.recipeName)).length === 1
-    && records.filter(o => o && o.recipeId === r.recipeId).length === 1);
+  const names = {}, ids = {};
+  records.forEach(o => { if (!o) return; const n = norm(o.recipeName); names[n] = (names[n] || 0) + 1; if (o.recipeId) ids[o.recipeId] = (ids[o.recipeId] || 0) + 1; });
+  const list = records.filter(r => r && Array.isArray(r.plateFor) && r.plateFor.length && r.recipeId && typeof r.recipeName === 'string'
+    && names[norm(r.recipeName)] === 1 && ids[r.recipeId] === 1);
+  _doorHousePlatesCache = { of: records, list };
+  doorRememberHousePlateNames(list.map(r => r.recipeName));
+  return list;
+}
+// The house plate names this computer has seen, and the nine as named in the Library on 2026-12-08: a meal that holds one
+// reads it as a ready plate even when the recipe list no longer lists it (doorTurnkeyPlateParts).
+const DOOR_HOUSE_PLATE_NAMES_BUILTIN = ['Chicken Leg', 'Basa', 'Tofu'].flatMap(p => ['Rice, ', 'Roasted Yams, ', '']
+  .map(st => 'Plain ' + p + ' Plate (' + st + 'Carrot and Zucchini)'));
+function doorHousePlateNamesSeen() {
+  try { const v = JSON.parse(localStorage.getItem('concHousePlateNames') || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; }
+  catch (e) { return []; }
+}
+function doorRememberHousePlateNames(names) {
+  if (typeof localStorage === 'undefined' || !names.length) return;
+  const seen = doorHousePlateNamesSeen();
+  const add = names.filter(n => seen.indexOf(n) < 0);
+  if (!add.length) return;
+  try { if (typeof doorSetItemSafe === 'function') doorSetItemSafe('concHousePlateNames', JSON.stringify(seen.concat(add).slice(-200))); } catch (e) {}
+}
+function doorHousePlateKnownName(text) {
+  const t = String(text == null ? '' : text).trim().replace(/\s+/g, ' ').toLowerCase();
+  if (!t) return null;
+  const all = DOOR_HOUSE_PLATE_NAMES_BUILTIN.concat(doorHousePlateNamesSeen());
+  return all.find(n => n.trim().replace(/\s+/g, ' ').toLowerCase() === t) || null;
 }
 function doorHousePlateNamed(text) {
   const t = String(text == null ? '' : text).trim().replace(/\s+/g, ' ').toLowerCase();
@@ -17226,13 +17258,21 @@ function doorHousePlateKeyFor(target) {
   }
   return DOOR_HOUSE_PLATE_TARGET_KEY[target] || '';
 }
-// The residents a plate would seat and what each cannot eat on it: one rule for the editor's row feedback and the
-// house plate list's fit line (doorAltEditorOutcomes and doorPlainPlateRoster).
-function doorPlateFitConflicts(facts, text, residents) {
+// The residents a plate would seat and what each cannot eat on it: one rule for the editor row feedback and the house
+// plate list fit line (doorAltEditorOutcomes and doorPlainPlateRoster). On the anaphylactic plate (opts.anaph) each
+// resident is also read as containment reads them (getAnaphDisplayAllergens, anaphTagMealFlags: No Shellfish holds Fish
+// too), and one with no allergen recorded is never a fit (s2 review P1).
+function doorPlateFitConflicts(facts, text, residents, opts) {
   const conflicts = [];
   if (!facts || !facts.known) return conflicts;
+  const anaph = !!(opts && opts.anaph);
   for (const r of residents) {
     const reasons = checkResidentMealConflicts(facts.flags,r).map(c => c.tag);
+    if (anaph) {
+      const labels = getAnaphDisplayAllergens(r);
+      if (!labels.length) reasons.push('no anaphylactic allergen recorded');
+      labels.forEach(t => { if (anaphTagMealFlags(t).some(f => facts.flags[f])) reasons.push(t + ' (anaphylactic)'); });
+    }
     if ((r.tags || []).some(t => t === 'Vegan' || t === 'Vegetarian') &&
         Object.keys(facts.flags).some(k => /^has(Pork|Beef|Chicken|Turkey|Fish|Shellfish)$/.test(k) && facts.flags[k])) reasons.push('Vegetarian / Vegan');
     if (/no\s+rice\s*\/?\s*pasta/i.test(r.serviceNote || '') && /\b(rice|pasta)\b/i.test(text)) reasons.push('No Rice / Pasta instruction');
@@ -17271,10 +17311,10 @@ function doorPlainPlateRoster(target, opts) {
   const residents = (opts && Array.isArray(opts.residents)) ? opts.residents : null;
   return house.map(r => {
     const facts = doorNamedPlateFacts(r.recipeName);
-    const conflicts = residents ? doorPlateFitConflicts(facts, r.recipeName, residents) : [];
+    const conflicts = residents ? doorPlateFitConflicts(facts, r.recipeName, residents, { anaph: target === 'anaphAlt' }) : [];
     return { id: 'house:' + r.recipeId, house: true, label: r.recipeName, text: r.recipeName, recipeIds: [r.recipeId], suits: r.plateFor.slice(),
       suitsHere: !!key && r.plateFor.indexOf(key) >= 0, available: !!facts.known, flags: facts.flags || {}, facts,
-      fit: residents ? { n: residents.length, conflicts, refused: conflicts.length > 0 } : null };
+      fit: residents ? { n: residents.length, conflicts, refused: conflicts.length > 0, anaph: target === 'anaphAlt' } : null };
   }).sort((a, b) => (b.suitsHere - a.suitsHere) || a.label.localeCompare(b.label));
 }
 function doorBuiltInPlateRoster() {
@@ -17299,6 +17339,7 @@ function doorNamedPlateFacts(text) {
     const matches = (typeof DOOR_RECIPE_DATA !== 'undefined' ? DOOR_RECIPE_DATA : []).filter(r => exact(r.recipeName) === exact(part));
     const recipe = matches.length === 1 ? matches[0] : null;
     if (!recipe || !recipe.recipeId || DOOR_RECIPE_DATA.filter(r => r.recipeId === recipe.recipeId).length !== 1 ||
+        (typeof doorRecipeLabelUnchecked === 'function' && doorRecipeLabelUnchecked(recipe)) ||   // s2 review P2: a label not checked is never known
         !Array.isArray(recipe.allergens) || !recipe.allergens.length || recipe.allergens.some(a => typeof a !== 'string' || !a.trim()) || _hubAllergenResolve(recipe.allergens).unknown.size) {
       missing.push(part); continue;
     }
@@ -17316,12 +17357,17 @@ function doorHousePlateOptionWords(p) {
   const contains = doorEditorAllergenWords(flagsToAllergenStr(p.flags)) || 'nothing on the allergen list';
   let fit = '';
   if (p.fit && p.fit.refused) fit = ' · not for ' + p.fit.conflicts.map(c => 'room ' + c.room + ' (' + c.reasons.join(', ') + ')').join(', ');
+  // Never a fits-all on the anaphylactic plate: it is prepared separately and checked against the anaphylactic list.
+  else if (p.fit && p.fit.anaph) fit = ' · check the anaphylactic list';
   else if (p.fit && p.fit.n) fit = ' · fits all ' + p.fit.n;
   return p.label + ' · contains ' + contains + fit;
 }
 // The residents a plate row would seat, for the fit line: the editor own outcome for that row.
+let _doorRowResidentsCache = null;
 function doorPlateRowResidents(target) {
   if (typeof DOOR_LAST_ALT_FLAGS === 'undefined' || !DOOR_LAST_ALT_FLAGS || !Array.isArray(REGISTRY_LIST) || !REGISTRY_LIST.length) return null;
+  const sig = typeof target === 'string' && _doorRowResidentsCache && _doorRowResidentsCache.flags === DOOR_LAST_ALT_FLAGS ? _doorRowResidentsCache : null;
+  if (sig && Object.prototype.hasOwnProperty.call(sig.rows, target)) return sig.rows[target];
   try {
     const values = { ...doorKitchenAltInputValues(), noPorkAlt: buildNoPorkAlt() };
     if (typeof target === 'string' && !values[target]) values[target] = 'x';
@@ -17331,9 +17377,18 @@ function doorPlateRowResidents(target) {
       if (!alts[target]) alts[target] = { text: '', type: 'soft', flags: {} };
       if (!String(alts[target].text || '').trim()) alts[target].text = 'x';
     }
-    const o = doorAltEditorOutcomes(DOOR_LAST_ALT_FLAGS, values, alts).find(x => x.target === target);
-    return o ? REGISTRY_LIST.filter(r => o.residents.some(x => x.room === r.room)) : null;
-  } catch (e) { return null; }
+    // Kitchen rows: one outcome run fills every row (each empty box counted as made), reused until the flags change.
+    if (typeof target === 'string') Object.keys(DOOR_KITCHEN_ALT_LABELS).forEach(k => { if (!values[k]) values[k] = 'x'; });
+    const all = doorAltEditorOutcomes(DOOR_LAST_ALT_FLAGS, values, alts);
+    const rowsOf = o => o ? REGISTRY_LIST.filter(r => o.residents.some(x => x.room === r.room)) : null;
+    if (typeof target === 'string') {
+      const rows = {};
+      Object.keys(DOOR_KITCHEN_ALT_LABELS).forEach(k => { rows[k] = rowsOf(all.find(x => x.target === k)); });
+      _doorRowResidentsCache = { flags: DOOR_LAST_ALT_FLAGS, rows };
+      return rows[target];
+    }
+    return rowsOf(all.find(x => x.target === target));
+  } catch (e) { console.warn('[DOOR] house plate fit check could not run', target, e); return null; }
 }
 const DOOR_CODEX_HOUSE_PLATES_URL = 'https://kennedyjasondavid-eng.github.io/conc-recipe-hub/#library';
 function doorPlainPlatePickerHTML(target) {
@@ -17402,7 +17457,7 @@ function doorAltEditorOutcomes(flags, values, altMeals, registry = REGISTRY_LIST
   const outcomes = [];
   const add = (target,text,residents,explanation) => {
     const facts = text ? doorNamedPlateFacts(text) : {known:false,flags:{},missing:[]};
-    const conflicts = doorPlateFitConflicts(facts, text, residents);
+    const conflicts = doorPlateFitConflicts(facts, text, residents, { anaph: target === 'anaphAlt' });
     outcomes.push({target,text,residents:residents.map(r => ({room:r.room,note:r.serviceNote || ''})),explanation,facts,conflicts});
   };
   for (const [target,key] of Object.entries(keys)) {
@@ -17426,13 +17481,32 @@ function doorTurnkeyAltLabel(alt) {
   const facts = doorNamedPlateFacts(alt.text);
   return facts.known ? flagsToAllergenStr(facts.flags).toUpperCase() || 'NONE LISTED IN CODEX — CHECK INGREDIENT LABELS' : 'UNVERIFIED — CHECK CODEX RECIPE FACTS';
 }
+// s2 review P4: the text a plate row held when the meal opened, so a ready plate typed by hand (its exact name) is
+// checked like one picked from the list.
+function doorPlateTextAtOpen(target) {
+  if (_doorPlainChoiceTargets.has(target)) return _doorPlainChoiceTargets.get(target);
+  const m = String(mcMenuEditKey || '').match(/^(\d+)-([A-Z]+)-(lunch|dinner)$/);
+  if (!m) return null;
+  const day = ((typeof getMenuData === 'function' ? getMenuData() : {})[m[1]] || {})[m[2]] || {};
+  if (typeof target === 'number') { const a = Array.isArray(day[m[3] + '_altMeals']) ? day[m[3] + '_altMeals'][target] : null; return a && typeof a.text === 'string' ? a.text : ''; }
+  return typeof day[m[3] + '_' + target] === 'string' ? day[m[3] + '_' + target] : '';
+}
 function doorCheckNewPlainChoices(flags) {
-  if (!doorAltOptionsEnabled() || !_doorPlainChoiceTargets.size) return true;
+  if (!doorAltOptionsEnabled()) return true;
+  // Nothing to check (no plate picked, and no row holding a ready plate it did not hold at open): as before, no work.
+  const _rows = [];
+  (typeof ALT_MEALS !== 'undefined' ? ALT_MEALS : []).forEach((a, i) => { if (a && a.text) _rows.push([i, a.text]); });
+  const _kv = typeof doorKitchenAltInputValues === 'function' ? doorKitchenAltInputValues() : {};
+  Object.keys(_kv).forEach(k => { if (_kv[k]) _rows.push([k, _kv[k]]); });
+  if (!_doorPlainChoiceTargets.size && !_rows.some(([t, x]) => doorTurnkeyPlateParts(x) && String(x).trim() !== String(doorPlateTextAtOpen(t) == null ? '' : doorPlateTextAtOpen(t)).trim())) return true;
   const veg = buildVegAltFlags();
   const f = {...flags,_altMealsNone:ALT_MEALS_NONE,_vegAltSafe:!veg.hasEgg && !veg.hasMustard};
   const values = {...doorKitchenAltInputValues(),noPorkAlt:buildNoPorkAlt()};
-  const issues = doorAltEditorOutcomes(f,values,ALT_MEALS).filter(o =>
-    _doorPlainChoiceTargets.has(o.target) && o.text !== _doorPlainChoiceTargets.get(o.target) && doorTurnkeyPlateParts(o.text))
+  const issues = doorAltEditorOutcomes(f,values,ALT_MEALS).filter(o => {
+    if (!o.text || !doorTurnkeyPlateParts(o.text)) return false;
+    const was = doorPlateTextAtOpen(o.target);
+    return was === null || String(o.text).trim() !== String(was).trim();
+  })
     .flatMap(o => !o.facts.known ? ['Recipe facts are unavailable for '+o.text] :
       o.conflicts.map(c => 'Room '+c.room+': '+c.reasons.join(', ')));
   const el = document.getElementById('door-alt-save-issue');
@@ -17446,6 +17520,7 @@ function doorCheckNewPlainChoices(flags) {
 }
 function doorRenderAltEditorFeedback(flags) {
   DOOR_ALT_FEEDBACK_WARN = {};
+  if (typeof _doorRowResidentsCache !== 'undefined') _doorRowResidentsCache = null;   // s2: the fit lines read this draw residents
   DOOR_LAST_ALT_FLAGS = flags;   // slice b review fold (P2-3): the plain / soft rows are filled again after their section redraws
   if (!doorAltOptionsEnabled()) return;
   const values = {...doorKitchenAltInputValues(),noPorkAlt:buildNoPorkAlt()};

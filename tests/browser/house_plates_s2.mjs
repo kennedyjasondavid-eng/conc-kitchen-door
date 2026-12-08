@@ -13,7 +13,10 @@
 //   5 a kitchen row (gluten free) lists the house plates, with the link to change them in CODEX;
 //   6 a house plate whose label is not checked is listed "not available" and cannot be chosen;
 //   7 at 2000 and 390 px every published meal opens with nothing changed while the house plates are loaded;
-//   8 no uncaught browser errors.
+//   8 no uncaught browser errors;
+//   9 review fold (FIX FIRST): the anaphylactic row reads each resident as containment does and never says fits all; a
+//     label marked not checked is not available; a saved house plate the list no longer holds reads UNVERIFIED; a house
+//     plate typed by hand is held at Save like one picked.
 // Nothing sent; no network.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 import { published } from '../helpers/published.mjs';
@@ -147,6 +150,80 @@ try {
   await load(p, library);
   await p.evaluate(() => { REGISTRY_LIST.length = 0; });
   await p.close();
+  // ── 9 (review fold), on a fresh page (an earlier check can leave a Save question open) ──
+  {
+  const p = await boot(2000);
+  await load(p, library);
+  // ── 9 (review fold): the anaphylactic row, a label not checked, a saved name the list no longer holds, a typed name ──
+  // A lunch or dinner that holds fish and gluten, so the anaphylactic and gluten-free rows seat these residents.
+  const FISHMEAL = await p.evaluate((MEALS) => {
+    // Read as the editor reads the meal (its draft flags), not the stored flags alone.
+    for (const [w, d, per] of MEALS) { if (per === 'breakfast') continue; openMenuEdit(w, d, per); updateSlotSummary(); const f = DOOR_LAST_ALT_FLAGS || {}; closeMenuEdit(); if (f.hasFish && f.hasGluten) return [w, d, per]; }
+    return null;
+  }, MEALS);
+  check('9 a published lunch or dinner with fish and gluten exists', !!FISHMEAL, FISHMEAL);
+  const t9 = await p.evaluate(([w, d, per]) => {
+    REGISTRY_LIST.length = 0;
+    REGISTRY_LIST.push({ room: 'R9101', tags: ['No Shellfish'], isAnaph: true, rawRestriction: 'No Shellfish', section: 'Regular', restrictions: [], allergenFlags: ['No Shellfish'], accommodations: [], preferences: [], avoidances: ['No Shellfish'] });
+    REGISTRY_LIST.push({ room: 'R9102', tags: ['Regular'], isAnaph: true, rawRestriction: 'Regular', section: 'Regular', restrictions: [], allergenFlags: [], accommodations: [], preferences: [], avoidances: [] });
+    const saveRooms = anaphRooms; anaphRooms = ['R9101', 'R9102'];
+    openMenuEdit(w, d, per);
+    doorAddPlateRow('anaphAlt');
+    updateSlotSummary();
+    const rowRes = doorPlateRowResidents('anaphAlt');
+    const roster = doorPlainPlateRoster('anaphAlt', { residents: rowRes });
+    const basa = roster.find((x) => x.label === 'Plain Basa Plate (Rice, Carrot and Zucchini)');
+    const chicken = roster.find((x) => x.label === 'Plain Chicken Leg Plate (Rice, Carrot and Zucchini)');
+    const words = roster.map((x) => doorHousePlateOptionWords(x));
+    const usedBasa = doorUsePlainPlate('anaphAlt', basa && basa.id);
+    closeMenuEdit();
+    const direct = doorPlateFitConflicts(doorNamedPlateFacts('Plain Chicken Leg Plate (Rice, Carrot and Zucchini)'), 'x', [{ room: 'R9102', tags: ['Regular'] }], { anaph: true });
+    anaphRooms = saveRooms; REGISTRY_LIST.length = 0;
+    return { basaRefused: basa && basa.fit && basa.fit.refused, basaWhy: basa && basa.fit && basa.fit.conflicts, chickenRefused: chicken && chicken.fit && chicken.fit.refused,
+      chickenWhy: chicken && chicken.fit && chicken.fit.conflicts, fitsAll: words.some((x) => /fits all/.test(x)), usedBasa,
+      direct, seated: rowRes && rowRes.map((r) => r.room) };
+  }, FISHMEAL);
+  check('9a on the anaphylactic row a shellfish-anaphylactic resident refuses a basa plate (containment reads No Shellfish as fish too)',
+    t9.basaRefused === true && JSON.stringify(t9.basaWhy).includes('R9101') && t9.usedBasa === false, t9);
+  check('9b an anaphylactic room with no allergen recorded is never a fit, and the row never says fits all', t9.direct.length === 1 && /no anaphylactic allergen recorded/.test(JSON.stringify(t9.direct)) && t9.fitsAll === false, t9);
+  const t9c = await p.evaluate((fx) => {
+    const recs = JSON.parse(JSON.stringify(fx.recipes));
+    const r = recs.find((x) => x.recipeName === 'Plain Tofu Plate (Carrot and Zucchini)');
+    r.door.labelUnchecked = true;
+    _doorSharedLibrary = { _meta: { version: 1 }, recipes: recs }; _doorApplySharedRecipes();
+    const rec = DOOR_RECIPE_DATA.find((x) => x.recipeName === 'Plain Tofu Plate (Carrot and Zucchini)');
+    if (rec) rec.labelUnchecked = true;
+    const p0 = doorPlainPlateRoster(0).find((x) => x.label === 'Plain Tofu Plate (Carrot and Zucchini)');
+    // A saved name the list no longer holds (the Library not read, a rename): still a ready plate, read as unverified.
+    _doorSharedLibrary = { _meta: { version: 1 }, recipes: [] }; _doorApplySharedRecipes();
+    const parts = doorTurnkeyPlateParts('Plain Basa Plate (Rice, Carrot and Zucchini)');
+    const label = doorTurnkeyAltLabel({ text: 'Plain Basa Plate (Rice, Carrot and Zucchini)' });
+    return { available: p0 && p0.available, parts, label };
+  }, library);
+  check('9c a house plate whose label is marked not checked is not available', t9c.available === false, t9c);
+  check('9d a saved house plate the recipe list no longer holds stays a ready plate and reads UNVERIFIED, never nothing',
+    JSON.stringify(t9c.parts) === JSON.stringify(['Plain Basa Plate (Rice, Carrot and Zucchini)']) && /^UNVERIFIED/.test(t9c.label || ''), t9c);
+  await load(p, library);
+  const t9e = await p.evaluate(([w, d, per]) => {
+    REGISTRY_LIST.length = 0;
+    REGISTRY_LIST.push({ room: 'R9201', tags: ['GF', 'No Soy'], rawRestriction: 'GF, No Soy', section: 'Gluten Free', restrictions: ['GF'], allergenFlags: ['No Soy'], accommodations: [], preferences: [], avoidances: ['No Soy'] });
+    openMenuEdit(w, d, per);
+    doorAddPlateRow('gfAlt');
+    const box = document.getElementById('mc-kalt-gfAlt');
+    box.value = 'Plain Tofu Plate (Rice, Carrot and Zucchini)';
+    box.dispatchEvent(new Event('input'));
+    updateSlotSummary();
+    const flags = DOOR_LAST_ALT_FLAGS || {};
+    const ok = doorCheckNewPlainChoices(flags);
+    const issue = (document.getElementById('door-alt-save-issue') || {}).textContent || '';
+    box.value = ''; box.dispatchEvent(new Event('input'));
+    closeMenuEdit();
+    REGISTRY_LIST.length = 0;
+    return { ok, issue };
+  }, FISHMEAL);
+  check('9e a house plate typed by hand into a row is held at Save like one picked (a No Soy gluten-free resident, a tofu plate)', t9e.ok === false && /R9201/.test(t9e.issue), t9e);
+  await p.close();
+  }
   // ── 7: every published meal opens with nothing changed, with the house plates loaded ──
   for (const width of [2000, 390]) {
     const q = await boot(width);
