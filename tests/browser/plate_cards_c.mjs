@@ -36,7 +36,9 @@ async function boot(width) {
 // The cards as drawn, and what the warning list says each holds.
 const READ = () => {
   const pw = doorPlateWarnings();
-  return ['regular', 'vegan', 'halal', 'other'].map((k) => {
+  // Re-pinned 2026-12-08 (two lists slice q): the other plates are rows of Who gets what, never a folded card; the census
+  // checks below that they are drawn and never hidden.
+  return ['regular', 'vegan', 'halal'].map((k) => {
     const sec = document.querySelector('[data-plate-card="' + k + '"]');
     const head = sec && sec.querySelector('.door-plate-head');
     const body = document.getElementById('door-plate-body-' + k);
@@ -82,6 +84,7 @@ try {
           if (!document.querySelector('#mc-slot-panel [data-plate-card="' + pc.key + '"] [data-slot="' + id + '"]')) bad.push([key, pc.key, 'box not drawn', id]);
         }));
         if (document.getElementById('mc-kitchen-alt-fields') && !document.querySelector('#door-plate-body-other #mc-kitchen-alt-fields')) bad.push([key, 'other', 'kitchen plates not in the card']);
+        if (document.getElementById('door-plate-body-other').hidden) bad.push([key, 'other', 'the other plates are hidden']);   // slice q
         if (doorMenuDraftIsDirty()) bad.push([key, 'opening changed the meal']);
       }
       return { meals, closedCounted, autoOpen, bad: bad.slice(0, 12), nBad: bad.length };
@@ -143,7 +146,8 @@ try {
       return { r1, r2, r3 };
     });
     check(width + ' 4 doorRevealSlot, Name their meal now and + Add a plate open the card and put the cursor in the box',
-      reveal.r1.was && reveal.r1.ok && !reveal.r1.now && /veganalt/.test(reveal.r1.focused || '') && reveal.r2.was && !reveal.r2.now && reveal.r2.focused === 'mc-kalt-anaphAlt' && !reveal.r3.now && reveal.r3.focused === 'mc-kalt-gfAlt', reveal);
+      // Re-pinned 2026-12-08 (two lists slice q): the other plates are never folded, so they are open before and after.
+      reveal.r1.was && reveal.r1.ok && !reveal.r1.now && /veganalt/.test(reveal.r1.focused || '') && !reveal.r2.was && !reveal.r2.now && reveal.r2.focused === 'mc-kalt-anaphAlt' && !reveal.r3.now && reveal.r3.focused === 'mc-kalt-gfAlt', reveal);
     // 3b (review fold P1): a card a red warning opened stays open while the cook fixes it. A made-up anaphylactic
     // resident makes the Other plates card red (the anaphylactic meal not named); typing the meal into its box keeps the
     // card open and every letter in the box; the same after Name their meal now.
@@ -185,7 +189,8 @@ try {
 
     if (width === 390) {
       const fit = await p.evaluate(() => Array.from(document.querySelectorAll('.door-plate-head')).map((h) => { const r = h.getBoundingClientRect(); return r.right <= window.innerWidth + 1 && r.left >= -1; }));
-      check('390 the card heads fit the phone screen', fit.length === 4 && fit.every(Boolean), fit);
+      check('390 the card heads fit the phone screen', fit.length === 3 &&   // re-pinned 2026-12-08 (slice q): three cards
+      fit.every(Boolean), fit);
     }
     await p.close();
   }
