@@ -17803,7 +17803,10 @@ function doorAltPlateAnswers(dayData, period) {
     if (DOOR_ALT_PLATE_KEYS.indexOf(k) < 0 || !alts[k] || !Array.isArray(alts[k].items)) return;
     const text = doorAltPlateStoredText(dayData, period, k).trim();
     if (!text || doorAltPlateText(alts[k], slots) !== text) return;
-    const a = doorAltPlateAnswer(alts[k], slots, doorAltPlateFloor(dayData[period + '_flags'], slots));
+    const floor = doorAltPlateFloor(dayData[period + '_flags'], slots);
+    // Two lists r review fold (P1): what the soft entry records about itself (Fish on a plain fish plate) stays on the plate.
+    if (k === 'soft') { const am = dayData[period + '_altMeals']; const si = doorAltSoftIndex(am); const ef = si >= 0 && am[si] && am[si].flags; if (ef) Object.keys(ef).forEach(x => { if (ef[x] === true) floor[x] = true; }); }
+    const a = doorAltPlateAnswer(alts[k], slots, floor);
     if (a.answered) out[k] = a.flags;
   });
   return out;
@@ -17983,7 +17986,9 @@ function doorRenderAltPlate(k) {
     const what = s.plain ? 'the whole plate for “' + s.items.join(', ') + '”' : '“' + s.replaces + '” for “' + s.manual + '”';
     return '<div class="door-alt-suggestion" style="font-size:11px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px;"><span>Suggested: swap ' + escapeHtml(what) + ' (' + escapeHtml(s.why) + ').</span><button type="button" class="btn btn-ghost btn-sm door-alt-use" onclick="doorAltPlateAct(' + K + ',\'suggest\',' + i + ')">Use</button></div>';
   }).join('');
-  const ans = doorAltPlateAnswer(P, MEAL_SLOT_STATE, doorAltEditorFloor());
+  const _floor = doorAltEditorFloor();
+  if (k === 'soft' && typeof doorSoftEntryFlags === 'function') Object.assign(_floor, doorSoftEntryFlags());   // review fold P1, as the sheet reads it
+  const ans = doorAltPlateAnswer(P, MEAL_SLOT_STATE, _floor);
   const contains = !made ? '<div style="font-size:11px;color:var(--muted);">Not made yet: the plate starts as the regular plate. Change an item or use a suggestion to make it.</div>'
     : ans.answered ? '<div class="door-alt-contains" style="font-size:11px;">The sheet prints: Contains ' + escapeHtml(doorEditorAllergenWords(flagsToAllergenStr(ans.flags)) || 'nothing on the allergen list') + '.</div>'
     : '<div class="door-alt-contains" data-door-warn="alt-unanswered" style="font-size:11px;color:var(--warn-ink, #92400e);">Not every item says what it contains, so the sheet reads this plate as it does today.</div>';
@@ -24783,7 +24788,7 @@ function initSlotState() {
   if (typeof DOOR_SERVED_WITH_ASKS !== 'undefined') { DOOR_SERVED_WITH_ASKS = {}; DOOR_SERVED_WITH_NOTES = {}; }   // F6: a suggestion lasts while this meal is open
   DOOR_ALT_FEEDBACK_WARN = {}; DOOR_ALT_CARD_WARN = {}; DOOR_SUMMARY_WARN = []; DOOR_ALT_REQUIRED = false; DOOR_LAST_ALT_FLAGS = null;   // slice b: drawn again for this meal
   if (typeof DOOR_LAST_WGW !== 'undefined') { DOOR_LAST_WGW = null; DOOR_LAST_DRAFT_DAY = null; }   // two lists q: worked out again for this meal
-  if (typeof DOOR_SOFT_TYPING !== 'undefined') DOOR_SOFT_TYPING = false;   // two lists r
+  if (typeof DOOR_SOFT_TYPING !== 'undefined') { DOOR_SOFT_TYPING = false; DOOR_SOFT_REPLACED = ''; }   // two lists r
   // slice c: each meal opens with the regular plate open and the others closed; after Save the same meal opens again
   // with the cards as the cook left them (review fold P3-1).
   if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) {
@@ -24880,13 +24885,27 @@ function buildAltMeals() { return ALT_MEALS.filter(a => a.text); }
 // a typed plate asks once what it contains. Until every item is answered the sheet reads the plate as it does today
 // (doorAltPlateAnswers). What Save writes is unchanged: _altMeals, _altMealsNone and _slots.alts.soft.
 let DOOR_SOFT_TYPING = false;
+let DOOR_SOFT_REPLACED = '';   // the soft plate words Start from replaced while this meal is open
 // The soft entry of the alternatives list; with create, a lone empty entry becomes it (one entry seats everyone alike).
 function doorSoftEntryIndex(create) {
   let i = doorAltSoftIndex(ALT_MEALS);
   if (i >= 0 || !create) return i;
-  if (ALT_MEALS.length === 1 && !String(ALT_MEALS[0].text || '').trim()) { ALT_MEALS[0].type = 'soft'; return 0; }
+  // Review fold P2: a lone plate (empty or plain) is the one Start from replaces; one entry seats everyone alike.
+  if (ALT_MEALS.length === 1) { ALT_MEALS[0].type = 'soft'; return 0; }
   ALT_MEALS.push({ text: '', type: 'soft', flags: {} });
   return ALT_MEALS.length - 1;
+}
+// Review fold P1: what the soft entry records it contains (its old What it contains ticks).
+function doorSoftEntryFlags() {
+  const i = doorAltSoftIndex(ALT_MEALS);
+  const f = i >= 0 && ALT_MEALS[i] && ALT_MEALS[i].flags;
+  const out = {};
+  if (f) Object.keys(f).forEach(k => { if (f[k] === true) out[k] = true; });
+  return out;
+}
+function doorSoftEntryFlagWords() {
+  const f = doorSoftEntryFlags();
+  return FLAG_DEFS.filter(d => f[d.key]).map(d => d.label).join(', ');
 }
 // The old controls (type, words, What it contains) show when the item editor does not cover the plate, or with every box.
 function doorSoftClassicShown() {
@@ -24895,16 +24914,20 @@ function doorSoftClassicShown() {
   if (ALT_MEALS.length > 1) return true;   // a second plate is edited with the old controls
   const withText = ALT_MEALS.filter(a => a && String(a.text || '').trim());
   if (!withText.length) return false;
+  if (Object.keys(doorSoftEntryFlags()).length) return true;   // review fold P1: a plate that records what it contains keeps its controls in sight
   return !(withText.length === 1 && withText[0].type === 'soft');
 }
 // The soft plate items still waiting for an answer (typed items only; a kept regular item answers for itself).
 function doorSoftToAnswer() {
   const P = typeof ALT_PLATE_ITEMS !== 'undefined' ? ALT_PLATE_ITEMS.soft : null;
-  if (!P || !doorAltEditorText('soft')) return 0;
+  const text = doorAltEditorText('soft');
+  if (!P || !text || P.lastText !== text) return 0;
+  if (typeof doorTurnkeyPlateParts === 'function' && doorTurnkeyPlateParts(text)) return 0;   // review fold P3-1: a ready plate reads the recipe book
   return P.items.filter(it => it && it.mode !== 'keep' && it.mode !== 'off' && String(it.manual || '').trim() && !doorAltTypedAnswered(it)).length;
 }
 function doorSoftStartHTML() {
   if (typeof doorAltPlatesActive !== 'function' || !doorAltPlatesActive()) return '';
+  if (ALT_MEALS.length > 1) return '';   // review fold P2: with two plates the old controls name each; Start from would add a third
   const roster = typeof doorPlainPlateRoster === 'function' ? doorPlainPlateRoster() : [];
   let h = '<div class="door-soft-start" role="group" aria-labelledby="door-soft-start-label" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px;">'
     + '<span id="door-soft-start-label" style="font-size:12px;font-weight:600;color:var(--ink);">Start from:</span>'
@@ -24917,15 +24940,21 @@ function doorSoftStartHTML() {
     + '<input id="door-soft-type-input" class="form-input" placeholder="e.g. Plain chicken, rice, steamed carrots" style="flex:1;min-width:12em;font-size:13px;padding:5px 8px;" onkeydown="if(event.key===\'Enter\'){event.preventDefault();doorSoftStart(\'typed\');}">'
     + '<button type="button" class="btn btn-primary btn-sm door-soft-type-use" onclick="' + _escJsAttrCall('doorSoftStart', ['typed']) + '">Use these words</button>'
     + '<button type="button" class="btn btn-ghost btn-sm" onclick="' + _escJsAttrCall('doorSoftStart', ['cancel']) + '">Cancel</button></div>';
+  if (DOOR_SOFT_REPLACED) h += '<div class="door-soft-replaced" style="font-size:12px;color:var(--muted);margin:0 0 6px;">Replaces “' + escapeHtml(DOOR_SOFT_REPLACED) + '” (Close without saving to keep it).</div>';   // review fold P3-4
   const n = doorSoftToAnswer();
+  const recorded = doorSoftEntryFlagWords();
+  // Review fold P1, P3-2: the plate words beside the question; a plate that records an allergen is never offered Nothing to declare.
   if (n) h += '<div class="door-soft-ask" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;">'
-    + '<span class="door-soft-to-answer" style="font-size:13px;font-weight:600;color:var(--ink);">' + (n === 1 ? '1 to answer' : n + ' to answer') + ': what does this plate contain?</span>'
-    + '<button type="button" class="btn btn-ghost btn-sm door-soft-none" onclick="' + _escJsAttrCall('doorSoftStart', ['none']) + '">Nothing to declare</button>'
+    + '<span class="door-soft-to-answer" style="font-size:13px;font-weight:600;color:var(--ink);">' + escapeHtml(doorAltEditorText('soft')) + ': ' + (n === 1 ? '1 to answer' : n + ' to answer') + ', what does this plate contain?</span>'
+    + (recorded ? '<span class="door-soft-recorded" style="font-size:12px;">The plate is recorded as containing ' + escapeHtml(recorded) + '.</span>'
+      : '<button type="button" class="btn btn-ghost btn-sm door-soft-none" onclick="' + _escJsAttrCall('doorSoftStart', ['none']) + '">Nothing to declare</button>')
     + '<button type="button" class="btn btn-ghost btn-sm door-soft-tick" onclick="' + _escJsAttrCall('doorSoftStart', ['tick']) + '">Tick per item</button></div>';
   return h;
 }
 function doorSoftSetItems(items) {
   const i = doorSoftEntryIndex(true);
+  const was = String(ALT_MEALS[i].text || '').trim();
+  DOOR_SOFT_REPLACED = was || '';
   const text = doorAltPlateText({ items }, MEAL_SLOT_STATE);
   ALT_MEALS[i].text = text;
   ALT_MEALS[i].flags = {};
@@ -24954,7 +24983,8 @@ function doorSoftStart(kind, v) {
   } else if (kind === 'none') {
     const P = ALT_PLATE_ITEMS.soft;
     if (!P) return false;
-    P.items.forEach(it => { if (it && it.mode !== 'keep' && it.mode !== 'off' && String(it.manual || '').trim() && !doorAltTypedAnswered(it)) { it.declared = true; it.flags = {}; } });
+    if (Object.keys(doorSoftEntryFlags()).length) return false;   // review fold P1: never on a plate that records an allergen
+    P.items.forEach(it => { if (it && it.mode !== 'keep' && it.mode !== 'off' && String(it.manual || '').trim() && !doorAltTypedAnswered(it)) it.declared = true; });   // review fold P3-3: a meat tick stays
     P.edited = true;
   } else if (kind === 'tick') {
     DOOR_ALT_CARD_OPEN.add('soft');

@@ -63,7 +63,12 @@ answer", `doorSoftToAnswer`): **Nothing to declare** or **Tick per item**. Until
 today. The old type, words and What it contains controls (`.door-soft-classic`) stay in the page, out of sight while the
 item editor covers the plate (`doorSoftClassicShown`); each plate count and warning stays in sight. Name their plate
 opens Type the plate when the old box is out of sight. Save writes the same fields. Gate browser
-`tests/browser/two_lists_r.mjs` (19 at 2000, 820, 390 and 320 px, in CI), red on `main` `141af5d`.
+`tests/browser/two_lists_r.mjs` (20 at 2000, 820, 390 and 320 px, in CI), red on `main` `141af5d`.
+**Independent review (FIX FIRST), folded:** P1, a stored soft plate recording Fish (Wk3 WED lunch, Wk4 MON dinner) could be
+declared Nothing to declare with its old controls hidden, so the sheet lost FISH; the soft entry's own ticks now join the
+plate floor (`doorAltPlateAnswers`, the editor card), such a plate keeps its controls and is never offered Nothing to
+declare. P2: Start from replaces a lone plain plate (it added a second, moving soft residents); not offered with two
+plates. P3: no question for a ready plate; the question shows the plate words; a meat tick stays; "Replaces …".
 
 ## Recent (2026-12-08) — Who gets what: counts from the plating engine; Stop making this plate (two lists, slice q, `v31-standard.200`)
 Slice q of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T4, T5, rules 7 and 8; owner of the line, §9). Under the

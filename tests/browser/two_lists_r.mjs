@@ -14,7 +14,10 @@
 //   5 A ready plate from the recipe book (frozen Library) sets the plate and is checked by the save gate;
 //   6 with no recipe book (the Library unreachable) a plate is typed, answered and read by the sheet;
 //   7 the cursor: Type the plate to its box, Use these words to Nothing to declare;
-//   8 no uncaught browser errors.
+//   8 no uncaught browser errors;
+//   9 review fold: a soft plate that records an allergen (Wk3 WED lunch, Fish) keeps its old controls in sight, is never
+//     offered Nothing to declare, and answering its items keeps Fish on what the sheet prints; on a meal with one plain
+//     plate (Wk3 SUN dinner) Start from replaces that plate (one plate, nobody moves) and says what it replaced.
 // Nothing sent; no network.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 import { published } from '../helpers/published.mjs';
@@ -61,14 +64,16 @@ try {
           if (start) bad.push([key, 'Start from where it does not belong']);
           classic.forEach((x) => { if (x.hidden) bad.push([key, 'breakfast or none hides the old controls']); });
         } else {
-          if (!start) { bad.push([key, 'no Start from']); }
+          if (ALT_MEALS.length > 1) { if (start) bad.push([key, 'Start from with two plates']); }   // review fold P2
+          else if (!start) { bad.push([key, 'no Start from']); }
           else {
             starts++;
             const words = start.textContent;
             if (!/The regular plate/.test(words) || !/A ready plate/.test(words) || !/Type the plate/.test(words)) bad.push([key, 'Start from choices', words]);
           }
           const withText = ALT_MEALS.filter((a) => a && String(a.text || '').trim());
-          const want = ALT_MEALS.length > 1 ? false : (!withText.length || (withText.length === 1 && withText[0].type === 'soft'));
+          const recorded = ALT_MEALS.some((a) => a && a.type === 'soft' && a.flags && Object.keys(a.flags).some((k) => a.flags[k] === true));   // review fold P1
+          const want = ALT_MEALS.length > 1 || recorded ? false : (!withText.length || (withText.length === 1 && withText[0].type === 'soft'));
           classic.forEach((x) => {
             if (x.hidden !== want) bad.push([key, 'old controls hidden', x.hidden, 'want', want]);
             if (x.hidden) hiddenRows++; else shownRows++;
@@ -118,7 +123,7 @@ try {
         return o;
       });
       check(width + ': 2 Type the plate: its words become the items, the row asks once, the sheet waits for the answer, Nothing to declare answers it, Save writes the same shape',
-        t2.entries && t2.entries.length === 1 && t2.entries[0] === 'soft:Plain chicken, plain rice, Steamed carrots' && /^3 to answer/.test(t2.ask) && t2.unansweredSheet.indexOf('soft') < 0 && t2.dirty && !t2.dirtyTyping
+        t2.entries && t2.entries.length === 1 && t2.entries[0] === 'soft:Plain chicken, plain rice, Steamed carrots' && /: 3 to answer, what does this plate contain/.test(t2.ask) && t2.unansweredSheet.indexOf('soft') < 0 && t2.dirty && !t2.dirtyTyping
         && t2.answered && !t2.ask2 && Array.isArray(t2.saved.altMeals) && t2.saved.altMeals[0].type === 'soft' && t2.saved.alts && t2.saved.alts.items.filter((x) => x.declared).length === 3, t2);
       check(width + ': 7 the cursor: Type the plate goes to its box, Use these words to Nothing to declare', t2.focusBox && t2.focusNone, t2);
 
@@ -165,6 +170,28 @@ try {
   check('5 a ready plate from the recipe book sets the soft plate and the save gate sees it', t5.ok && t5.available && t5.text.length === 1 && t5.text[0] === 'soft:' + t5.want && t5.gated > 0, t5);
   check('6 with no recipe book a typed plate is answered and read by the sheet; a ready plate changes nothing', t5.noBook === 'answered' && t5.noBookReady === false, t5);
   await p.close();
+  const p9 = await boot(2000);
+  const t9 = await p9.evaluate(() => {
+    REGISTRY_LIST.push({ room: 'R9001', tags: ['Soft Meals'], rawRestriction: 'Soft Meals', section: '' });
+    openMenuEdit('3', 'WEDNESDAY', 'lunch');
+    const o = { classic: [...document.querySelectorAll('#mc-alt-meals .door-soft-classic')].map((x) => x.hidden), none: !!document.querySelector('.door-soft-none'),
+      recorded: (document.querySelector('.door-soft-recorded') || {}).textContent || '', bulk: doorSoftStart('none') };
+    (ALT_PLATE_ITEMS.soft.items || []).forEach((it, i) => { if (it && it.mode === 'own') doorAltPlateAct('soft', 'none', i); });
+    o.sheet = doorAltPlateAnswers(DOOR_LAST_DRAFT_DAY.dayData, DOOR_LAST_DRAFT_DAY.period).soft || null;
+    closeMenuEdit(true);
+    openMenuEdit('3', 'SUNDAY', 'dinner');
+    o.before = ALT_MEALS.map((a) => a.type + ':' + a.text);
+    doorSoftStart('type'); document.getElementById('door-soft-type-input').value = 'Minced chicken, mashed squash'; doorSoftStart('typed');
+    o.after = ALT_MEALS.map((a) => a.type + ':' + a.text);
+    o.replaced = (document.querySelector('.door-soft-replaced') || {}).textContent || '';
+    closeMenuEdit(true);
+    REGISTRY_LIST.length = 0;
+    return o;
+  });
+  await p9.close();
+  check('9 review fold: a plate recording Fish keeps its controls, gets no Nothing to declare, and the sheet keeps Fish; Start from replaces a lone plain plate and says so',
+    t9.classic.length && t9.classic.every((h) => !h) && !t9.none && /Fish/.test(t9.recorded) && t9.bulk === false && t9.sheet && t9.sheet.hasFish === true
+    && t9.before.length === 1 && t9.after.length === 1 && /^soft:Minced chicken, mashed squash$/.test(t9.after[0]) && /Replaces/.test(t9.replaced), t9);
   check('8 no uncaught browser errors', errors.length === 0, errors.slice(0, 5));
 } catch (e) {
   check('gate ran', false, String(e && e.stack || e));

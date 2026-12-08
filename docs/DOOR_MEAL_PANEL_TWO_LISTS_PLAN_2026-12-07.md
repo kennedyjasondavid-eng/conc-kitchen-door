@@ -384,3 +384,20 @@ to show people or they'll just get frustrated and their feedback will not be con
   none named yet); with a plain plate or a second plate, or Show all details, they show. Each plate count and warning
   stays in sight. Breakfast keeps today's controls. Save writes the same fields (`_altMeals`, `_altMealsNone`,
   `_slots.alts.soft`).
+- **r's review (FIX FIRST), folded.**
+  - P1: a stored soft plate whose entry records an allergen (Wk3 WED lunch and Wk4 MON dinner: Fish) could be
+    declared Nothing to declare in one press, with its old What it contains out of sight, so the sheet's FISH became
+    NOTHING TO DECLARE. Now:
+    - what the soft entry records joins the floor of the plate answer, on the sheet (`doorAltPlateAnswers`) and in the
+      editor, so an answered plate is never quieter than the stored one;
+    - such a plate keeps its old controls in sight;
+    - the question names the recorded allergens instead of offering Nothing to declare.
+  - P2: on a meal with one plain plate, Start from added a second plate (soft residents moved, and the card claimed a
+    CONTAINS line the sheet never prints with two plates). Start from now replaces the lone plate and says what it
+    replaced; with two plates it is not offered.
+  - P3:
+    - a ready plate is not asked about (it reads the recipe book);
+    - the question shows the plate words;
+    - Nothing to declare keeps a meat tick;
+    - "Replaces …" names the words replaced.
+  - The gate's check 9 is red on the pre-fold build.
