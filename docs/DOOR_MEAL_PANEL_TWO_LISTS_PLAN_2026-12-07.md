@@ -248,7 +248,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 | m | Words and duplicates | built (`v31-standard.195`): gate `tests/browser/two_lists_m.mjs`, review folded in its PR |
 | m2 | Answer the menu's dishes, one at a time | built (`v31-standard.196`): gate `tests/browser/two_lists_m2.mjs`, review folded in its PR |
 | n | An old unanswered dish is one line; Confirm | built (`v31-standard.197`): gate `tests/browser/two_lists_n.mjs`, review folded in its PR |
-| o | Contains shows what is ticked | not started |
+| o | Contains shows what is ticked | built (`v31-standard.198`): gate `tests/browser/two_lists_o.mjs`, review folded in its PR |
 | p | One list of dishes, one Add | not started |
 | q | Who gets what; add with counts; Stop making this plate | not started |
 | r | Soft and plain in the plate editor | not started |
@@ -323,3 +323,13 @@ to show people or they'll just get frustrated and their feedback will not be con
   allergens, so an unanswered typed side with no ticks on a meal whose main is linked folds even with a peanut-anaphylactic
   resident (it was a quiet grey note before this slice); a later lean may keep every unanswered dish open while any
   anaphylactic resident is listed.
+- **o as built.** An open allergen row shows the ticked buttons (head "Contains:") or, with none ticked, "Add what it contains:", then **+ Add an allergen**, which shows all of them with the cursor on the first that was out of sight. The
+  others stay in the page with `hidden` (R1). A button pressed while the meal is open stays in sight after it is unticked
+  (`DOOR_PILL_SHOWN`), so a slip can be put right in place; Done puts the full list away; opening a meal starts fresh. With
+  Show all details on every button is in sight (rule 6). Nothing to declare stays above the row in the typed question.
+- **o's review (SHIP WITH FIXES), folded.** P2: on phones and touch screens a size rule showed every hidden allergen
+  button (`.slot-pill[hidden]` now stays hidden there); the gate judges what is drawn, not the attribute (red 12/25 on the
+  pre-fold build); the typed questions say "Use + Add an allergen to tick what it contains" (they said "Tick each allergen
+  below" over a row that shows none). P3: the shown state moves with a renumbered list item and goes when a box is cleared;
+  + Add an allergen no longer claims `aria-expanded`; an unused variable removed.
+

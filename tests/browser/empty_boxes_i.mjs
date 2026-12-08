@@ -143,6 +143,8 @@ try {
     check(width + ' 4 quick picks and allergen buttons are buttons; Enter on a quick pick fills the box', qp && filled === true && pills.n > 0 && pills.allButtons, { filled, pills });
     // Re-pinned 2026-12-08 (two lists slice n, T1): an old unanswered main is one line now; Answer opens it first.
     await p.evaluate(() => { if (document.querySelector('[data-slot="main"] > .slot-dish-unanswered')) doorDishToggle('main'); });
+    // Re-pinned 2026-12-08 (two lists slice o): an open row shows only what is ticked; + Add an allergen shows the rest.
+    await p.evaluate(() => { const a = document.querySelector('[data-slot="main"] .slot-add-allergen'); if (a) a.click(); });
     const pill = await p.$('[data-slot="main"] .slot-pill[data-flag="hasSesame"]');
     let pillFocus = null;
     if (pill) { await pill.focus(); await p.keyboard.press('Enter'); pillFocus = await p.evaluate(() => { const a = document.activeElement; return { flag: a && a.getAttribute('data-flag'), on: !!(MEAL_SLOT_STATE.main.flags || {}).hasSesame }; }); }
