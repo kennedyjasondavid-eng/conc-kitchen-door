@@ -1588,7 +1588,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.198';
+const DOOR_APP_VERSION = 'v31-standard.199';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -6381,7 +6381,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   cxToggleGroup: true,  // compliance C2: Show N more / Show fewer
   doorWalkAnswer: true, doorWalkSkip: true, doorWalkLeave: true, doorWalkMode: true, doorWalkPick: true, doorWalkRestart: true, doorWalkGoSort: true, doorWalkAlso: true,   // two lists m2: answer the dishes
   doorDishConfirm: true, doorDishConfirmYes: true, doorDishConfirmNotSure: true, doorDishGoSort: true,   // two lists n: an old unanswered dish
-  doorShowAllAllergens: true   // two lists o: + Add an allergen
+  doorShowAllAllergens: true,   // two lists o: + Add an allergen
+  doorAddDishOpen: true, doorAddDishPlace: true, doorAddDishCancel: true, doorNotOnDishPick: true, doorNotOnDishMove: true, doorNotOnDishKeep: true   // two lists p
 };
 
 function _escJsAttrCall(functionName, args) {
@@ -25234,11 +25235,183 @@ function doorBoxShown(id) {
 }
 function doorAddBoxRowHTML(defs) {
   const hidden = defs.filter(d => Object.prototype.hasOwnProperty.call(DOOR_OPTIONAL_BOXES, d.id) && !doorBoxShown(d.id));
+  // Two lists, slice p (T6): on the regular plate the dish boxes are added through one "+ Add a dish". The other plates
+  // keep their own buttons until slice q.
+  if (defs.some(d => d.id === 'main')) return doorAddDishRowHTML(hidden.length > 0) + doorNotOnDishHTML();
   if (!hidden.length) return '';
   return '<div class="door-add-box" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--text-2, var(--muted));">Add to this plate: '
     + hidden.map(d => '<button type="button" class="btn btn-ghost btn-sm door-add-box-btn" data-box="' + _escAttr(d.id) + '" onclick="' + _escJsAttrCall('doorAddBox', [d.id]) + '">' + escapeHtml(DOOR_OPTIONAL_BOXES[d.id]) + '</button>').join('')
     + '</div>';
 }
+// Two lists, slice p (T6; Jason, 2026-12-07: "Follow leans"). One "+ Add a dish" on the regular plate: the row asks for
+// the dish and where it goes. On the menu, DOOR places it by kind (a recipe of the same name says its kind, else the
+// kind words parseMealNameIntoSlots uses), else Also served; or Part of the dish (not on the menu); or Event name. The
+// words then go through the box own path (slotAutoSave), so a recipe of the same name links, held words are held and
+// the questions a dish asks are asked. Nothing is written until Add; Cancel writes nothing.
+let DOOR_ADD_DISH = null;   // { words, where, note } while the row is open
+const DOOR_ADD_STARCH_KW = ['rice', 'naan', 'bread', 'pasta', 'mashed potato', 'couscous', 'biscuit', 'roti', 'potato', 'pita', 'noodle', 'quinoa', 'bun', 'tortilla', 'cornbread'];
+const DOOR_ADD_VEG_KW = ['seasonal veg', 'vegetable', 'broccoli', 'green bean', 'coleslaw', 'slaw', 'corn', 'cabbage', 'peas', 'salad', 'carrot', 'cauliflower', 'zucchini', 'spinach', 'kale', 'collard', 'squash', 'bok choy'];
+function doorAddDishKind(words) {
+  const w = String(words || '').trim();
+  if (!w) return null;
+  const low = w.toLowerCase();
+  const norm = typeof doorNormDishName === 'function' ? doorNormDishName(w) : low;
+  const rec = (typeof isHubLoaded === 'function' && isHubLoaded() && Array.isArray(DOOR_RECIPE_DATA))
+    ? DOOR_RECIPE_DATA.find(r => r && (typeof doorNormDishName === 'function' ? doorNormDishName(r.recipeName) : String(r.recipeName || '').toLowerCase()) === norm) : null;
+  if (rec && rec.category === 'starch_side') return { kind: 'starch', why: 'recipe' };
+  if (rec && (rec.category === 'veg_side' || rec.category === 'stew_side')) return { kind: 'vegside', why: 'recipe' };
+  const has = kw => kw.some(k => new RegExp('\\b' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(e?s)?\\b').test(low));
+  if (has(DOOR_ADD_STARCH_KW)) return { kind: 'starch', why: 'words' };
+  if (has(DOOR_ADD_VEG_KW)) return { kind: 'vegside', why: 'words' };
+  return { kind: 'xtra', why: 'none' };
+}
+// The box a dish goes in: its kind when that box is free, else Also served, else the next free box of Part of the dish
+// is never chosen for a menu dish (its words would leave the menu). Returns null when no box is free.
+function doorAddDishTarget(words, where) {
+  // Review fold P3-2: a box holding words not saved yet (SLOT_HELD) is not free.
+  const free = id => { const st = MEAL_SLOT_STATE[id]; return (!st || !_slotText(st)) && !(typeof SLOT_HELD !== 'undefined' && SLOT_HELD[id]); };
+  if (where === 'event') return free('extras') ? 'extras' : null;
+  if (where === 'part') return typeof doorPlateItemNextKey === 'function' ? doorPlateItemNextKey(MEAL_SLOT_STATE) : (free('platextras') ? 'platextras' : null);
+  const k = doorAddDishKind(words);
+  if (!k) return null;
+  if (free(k.kind)) return k.kind;
+  if (free('xtra')) return 'xtra';
+  return ['starch', 'vegside'].find(free) || null;
+}
+function doorAddDishRowHTML(anyHidden) {
+  if (!DOOR_ADD_DISH) {
+    if (!anyHidden) return '';
+    return '<div class="door-add-box door-add-dish" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><button type="button" class="btn btn-ghost btn-sm door-add-dish-btn" onclick="' + _escJsAttrCall('doorAddDishOpen', []) + '">+ Add a dish</button></div>';
+  }
+  const a = DOOR_ADD_DISH;
+  const opt = (v, label) => '<label style="display:inline-flex;gap:4px;align-items:center;font-size:13px;margin-right:10px;"><input type="radio" name="door-add-dish-where" value="' + v + '"' + (a.where === v ? ' checked' : '') + ' onchange="DOOR_ADD_DISH.where=this.value">' + escapeHtml(label) + '</label>';
+  return '<div class="door-add-dish-row" role="group" aria-label="Add a dish" style="display:flex;flex-direction:column;gap:6px;padding:8px;border:1px dashed var(--border);border-radius:8px;">'
+    + '<label for="door-add-dish-input" style="font-size:13px;">The dish</label>'
+    + '<input type="text" id="door-add-dish-input" autocomplete="off" value="' + _escAttr(a.words || '') + '" oninput="DOOR_ADD_DISH.words=this.value" onkeydown="if(event.key===\'Enter\'){event.preventDefault();doorAddDishPlace();}else if(event.key===\'Escape\'){doorAddDishCancel();}" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:14px;box-sizing:border-box;">'
+    + '<fieldset style="border:0;margin:0;padding:0;"><legend style="font-size:13px;padding:0;margin-bottom:2px;">Where it goes</legend>' + opt('menu', 'On the menu (Side, Vegetable or Also served)') + opt('part', 'Part of the dish (not on the menu)') + opt('event', 'Event name') + '</fieldset>'
+    + '<div class="door-add-dish-note" role="status" aria-live="polite" style="font-size:13px;color:var(--text-2, var(--muted));">' + escapeHtml(a.note || '') + '</div>'
+    + '<div style="display:flex;gap:6px;"><button type="button" class="btn btn-primary btn-sm door-add-dish-place" onclick="' + _escJsAttrCall('doorAddDishPlace', []) + '">Add</button>'
+    + '<button type="button" class="btn btn-ghost btn-sm door-add-dish-cancel" onclick="' + _escJsAttrCall('doorAddDishCancel', []) + '">Cancel</button></div></div>';
+}
+function doorAddDishOpen() {
+  DOOR_ADD_DISH = { words: '', where: 'menu', note: '' };
+  renderSlots();
+  const inp = typeof document !== 'undefined' ? document.getElementById('door-add-dish-input') : null;
+  if (inp && inp.focus) inp.focus();
+}
+function doorAddDishCancel() {
+  DOOR_ADD_DISH = null;
+  renderSlots();
+  const b = typeof document !== 'undefined' ? document.querySelector('.door-add-dish-btn') : null;
+  if (b && b.focus) b.focus();
+}
+function doorAddDishPlace() {
+  if (!DOOR_ADD_DISH) return;
+  const inp = typeof document !== 'undefined' ? document.getElementById('door-add-dish-input') : null;
+  if (inp) DOOR_ADD_DISH.words = inp.value;
+  const words = String(DOOR_ADD_DISH.words || '').trim();
+  if (!words) { DOOR_ADD_DISH.note = 'Type the dish first.'; renderSlots(); const i2 = document.getElementById('door-add-dish-input'); if (i2 && i2.focus) i2.focus(); return; }
+  const id = doorAddDishTarget(words, DOOR_ADD_DISH.where);
+  if (!id) {
+    DOOR_ADD_DISH.note = DOOR_ADD_DISH.where === 'event' ? 'The meal already has an event name. Change it in its box.' : 'Every box for a menu dish is in use. Add it to a box that holds a dish, or choose Part of the dish.';
+    renderSlots(); const i3 = document.getElementById('door-add-dish-input'); if (i3 && i3.focus) i3.focus(); return;
+  }
+  const where = DOOR_ADD_DISH.where;
+  const row = DOOR_ADD_DISH;
+  DOOR_ADD_DISH = null;
+  DOOR_BOX_ADDED.add(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id);
+  DOOR_BOX_ADDED.add(id);
+  if (typeof DOOR_DISH_OPEN !== 'undefined') DOOR_DISH_OPEN.add(id);
+  if (where === 'event') {
+    // Review fold P2: the Event name box holds typed words only, never a recipe link (as typing in it does).
+    slotSetManual('extras', words);
+  } else {
+    // On the menu answers the part-of-the-dish question already (its words join the menu); Part of the dish goes straight
+    // to its box, so nothing is asked twice. The answer is for this dish only (review fold P3-3).
+    const toName = typeof DOOR_PLATE_ITEM_TO_NAME !== 'undefined' ? DOOR_PLATE_ITEM_TO_NAME : null;
+    const had = toName ? toName.has(words.toLowerCase()) : true;
+    if (where === 'menu' && toName) toName.add(words.toLowerCase());
+    slotAutoSave(id, words, 'enter');   // Add is a choice, as Enter in the box is: a recipe of the same name links
+    if (where === 'menu') {
+      if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined' && DOOR_PLATE_ITEM_ASKS[id]) { delete DOOR_PLATE_ITEM_ASKS[id]; if (typeof doorPlateItemSync === 'function') doorPlateItemSync(); }
+      if (toName && !had) toName.delete(words.toLowerCase());
+    }
+  }
+  // Review fold P3-1: a dish that did not land (the box own path refused it, say a name two recipes hold) keeps the row
+  // open with its words, saying why.
+  if (!_slotText(MEAL_SLOT_STATE[id]) && !(typeof SLOT_HELD !== 'undefined' && SLOT_HELD[id])) {
+    DOOR_ADD_DISH = { ...row, note: 'That dish was not added. Check its name, then Add again.' };
+    renderSlots(); const i4 = document.getElementById('door-add-dish-input'); if (i4 && i4.focus) i4.focus(); return;
+  }
+  renderSlots(); updateSlotSummary();
+  const boxEl = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
+  if (boxEl && typeof doorOpenPlateCardFor === 'function') doorOpenPlateCardFor(boxEl);
+  if (typeof doorFocusDish === 'function') doorFocusDish(id); else doorFocusBox(id);
+}
+// Two lists, slice p: the plate box ticks (on the plate, no dish names it) are a "Not on any dish" row on the regular
+// plate. It belongs to a dish... moves the tick from the plate box to a dish box (an ordinary draft edit, saved by Save
+// with its usual questions); Keep it on the meal leaves it (nothing is written). The grid stays the owner of the tick.
+let DOOR_NOT_ON_DISH_KEPT = new Set();
+let DOOR_NOT_ON_DISH_PICK = null;
+function doorNotOnDishKeys() {
+  if (typeof document === 'undefined') return [];
+  return FLAG_DEFS.filter(fd => !fd.mealLevel).filter(fd => { const cb = document.getElementById('mc-edit-flag-' + fd.key); return !!(cb && cb.checked); }).map(fd => fd.key);
+}
+function doorNotOnDishDishes() {
+  const ids = (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, ['main', 'starch', 'vegside', 'xtra', 'platextras']) : ['main', 'starch', 'vegside', 'xtra', 'platextras']);
+  return ids.filter(id => MEAL_SLOT_STATE[id] && _slotText(MEAL_SLOT_STATE[id]));
+}
+function doorNotOnDishHTML() {
+  return '<div id="door-not-on-dish" class="door-not-on-dish">' + doorNotOnDishInner() + '</div>';
+}
+function doorNotOnDishInner() {
+  const keys = doorNotOnDishKeys().filter(k => !DOOR_NOT_ON_DISH_KEPT.has(k));
+  if (!keys.length) return '';
+  const label = k => { const fd = FLAG_DEFS.find(f => f.key === k); return fd ? (typeof doorEditorAllergenWords === 'function' ? doorEditorAllergenWords([fd.label]) : fd.label) : k; };
+  const dishes = doorNotOnDishDishes();
+  return keys.map(k => {
+    const picking = DOOR_NOT_ON_DISH_PICK === k;
+    return '<div class="door-not-on-dish-row" data-flag="' + _escAttr(k) + '" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--text-2, var(--muted));">'
+      + '<span>' + escapeHtml(label(k)) + ': not on any dish</span>'
+      + (picking
+        ? (dishes.length ? '<span>Which dish?</span>' + dishes.map(id => '<button type="button" class="btn btn-ghost btn-sm door-not-on-dish-move" onclick="' + _escJsAttrCall('doorNotOnDishMove', [k, id]) + '">' + escapeHtml(_slotText(MEAL_SLOT_STATE[id])) + '</button>').join('') : '<span>No dish on the regular plate yet.</span>')
+          + '<button type="button" class="btn btn-ghost btn-sm door-not-on-dish-back" onclick="' + _escJsAttrCall('doorNotOnDishPick', [null]) + '">Go back</button>'
+        : '<button type="button" class="btn btn-ghost btn-sm door-not-on-dish-belongs" onclick="' + _escJsAttrCall('doorNotOnDishPick', [k]) + '">It belongs to a dish…</button>'
+          + '<button type="button" class="btn btn-ghost btn-sm door-not-on-dish-keep" onclick="' + _escJsAttrCall('doorNotOnDishKeep', [k]) + '">Keep it on the meal</button>')
+      + '</div>';
+  }).join('');
+}
+function doorRefreshNotOnDish() {
+  const el = typeof document !== 'undefined' ? document.getElementById('door-not-on-dish') : null;
+  if (!el) return;
+  const h = doorNotOnDishInner();
+  if (el.innerHTML !== h) el.innerHTML = h;
+}
+function doorNotOnDishPick(key) {
+  DOOR_NOT_ON_DISH_PICK = key || null;
+  doorRefreshNotOnDish();
+  const el = typeof document !== 'undefined' ? document.querySelector('#door-not-on-dish ' + (key ? '.door-not-on-dish-move, .door-not-on-dish-back' : '.door-not-on-dish-belongs')) : null;
+  if (el && el.focus) el.focus();
+}
+function doorNotOnDishKeep(key) {
+  DOOR_NOT_ON_DISH_KEPT.add(key);
+  doorRefreshNotOnDish();
+  const el = typeof document !== 'undefined' ? document.querySelector('#door-not-on-dish button') : null;
+  if (el && el.focus) el.focus();
+}
+function doorNotOnDishMove(key, id) {
+  const st = MEAL_SLOT_STATE[id];
+  const cb = typeof document !== 'undefined' ? document.getElementById('mc-edit-flag-' + key) : null;
+  if (!st || !cb) return;
+  // A typed dish takes the tick as moved here, so it does not count as answering what the dish contains (A2, S3).
+  const typed = !st.recipeName && st.manual;
+  MEAL_SLOT_STATE[id] = { ...st, flags: { ...(st.flags || {}), [key]: true }, ...(typed && !(st.flags || {})[key] ? { moved: [...new Set([...(st.moved || []), key])] } : {}) };
+  cb.checked = false;
+  DOOR_NOT_ON_DISH_PICK = null;
+  renderSlots(); updateSlotSummary();
+  if (typeof doorFocusDish === 'function') doorFocusDish(id);
+}
+
 // Slice i review fold (P3-1): after a quick pick redraws the boxes, the cursor goes back into that box.
 function doorFocusBox(id) {
   const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
@@ -27450,6 +27623,7 @@ function doorRefreshWholeMeal() {
   const open = doorWholeMealIsOpen();
   const w = doorWholeMealWords();
   if (words.textContent !== w) words.textContent = w;
+  if (typeof doorRefreshNotOnDish === 'function') doorRefreshNotOnDish();   // two lists p
   body.hidden = !open;
   b.setAttribute('aria-expanded', open ? 'true' : 'false');
   b.textContent = open ? 'Done' : 'Change';
@@ -28746,7 +28920,7 @@ function doorMenuDraftSignature() {
     if (e.tagName === 'SELECT') return Array.from(e.options).every(o => o.selected === o.defaultSelected);
     return e.value === e.defaultValue;
   };
-  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
+  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && e.id !== 'door-add-dish-input' && e.name !== 'door-add-dish-where' && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
     e.id || e.getAttribute('data-slot-line') || e.getAttribute('data-slot-line-text') || e.name || '',
     e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value
   ]).filter(f => !(f[1] === '' && /_\d+$/.test(String(f[0])) && /extras_\d+$/.test(String(f[0]))));   // F1: an empty added item box is no change
@@ -29089,6 +29263,7 @@ function openMenuEdit(week, day, period) {
   DOOR_SORT_AT_OPEN = (typeof doorSortMeal === 'function' && dayData) ? doorSortMeal(dayData, period) : null;
   DOOR_CONFIRM_ASK = null;
   if (typeof DOOR_PILLS_ALL !== 'undefined') { DOOR_PILLS_ALL.clear(); DOOR_PILL_SHOWN.clear(); }   // two lists o
+  if (typeof DOOR_NOT_ON_DISH_KEPT !== 'undefined') { DOOR_ADD_DISH = null; DOOR_NOT_ON_DISH_KEPT = new Set(); DOOR_NOT_ON_DISH_PICK = null; }   // two lists p
   if (typeof DOOR_LINES_FOLD_OPEN !== "undefined") DOOR_LINES_FOLD_OPEN.clear();
   if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.clear(); Object.keys(DOOR_LINE_NOTE).forEach(k => { delete DOOR_LINE_NOTE[k]; }); }
   if (typeof DOOR_PLATE_ITEM_ASK !== 'undefined') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_ASKS = {}; DOOR_PLATE_ITEM_TO_NAME.clear(); }
