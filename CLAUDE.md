@@ -70,8 +70,17 @@ We don't need walk throughs at each slice" (T12 amended, plan §12).
   ticks plus every tick the box held); a tick it adds reaches the meal ticks and allergen line, none comes off; the menu
   words and every other field stay; the kept original, the change log (`via: 'answer_dishes'`) and one send. Refused
   while a meal is open in Edit Menu, on another site (G1) and on a newer DOOR's list (F1a).
-- **Gate:** browser `tests/browser/two_lists_m2.mjs` (10 at 2000, 820, 390 and 320 px, in CI), red on `main`
+- **Gate:** browser `tests/browser/two_lists_m2.mjs` (13 at 2000, 820, 390 and 320 px, in CI), red on `main`
   `7c9d2da`.
+- **Independent food-safety review (FIX FIRST), folded:** P1-1, an answer on a vegan or halal box reached the regular
+  meal ticks, and a meat tick cleared the halal-certified mark with no question; now only regular boxes feed the meal
+  ticks (`doorWalkRegularBox`), no meat is offered as a tick (`DOOR_WALK_MEATS`), and an answer that would bring a meat
+  to a meal (a linked recipe, ticks a box held) is not written there and is named, to answer in the meal. P1-2, "Yes,
+  that is all" reached other meals without the first dish ticks (a bare Nothing to declare there); the first dish ticks
+  now go with every answer. P2: a recipe name or ID two records hold is not offered; a link drops `moved`, `notIn` and
+  `confirmed` and keeps every tick the box held (only adds, documented); a main box says its ticks may come from an
+  older dish or the whole meal (T2); the count follows dishes answered elsewhere. P3: the status line is a live region,
+  focus after Leave, one menu read per screen, grammar. Gate checks 3b, 4b, 6b red on the pre-fold build `e312191`.
 
 ## Recent (2026-12-07) — the meal editor in the kitchen's words; each fact said once (two lists, slice m, `v31-standard.195`)
 Slice m of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (owner of the line, §9). Words only; nothing saved,

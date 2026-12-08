@@ -13,6 +13,11 @@
 //     meal gains the allergen (never loses one);
 //   6 Use the recipe: the box links the recipe and keeps its words on the menu; the menu words are as before; the meal
 //     ticks only gain;
+//   3b (820, review fold P1-2) a made-up dish on two meals, the first holding Soy: "Yes, that is all it contains" gives
+//     the second meal Soy too, never a bare Nothing to declare;
+//   4b (390, review fold P1-1) a vegan or halal box answered with a tick leaves the meal ticks, its allergen line and its
+//     halal-certified mark as they were; the walk offers no meat tick;
+//   6b (320, review fold P2-1) a recipe name two records hold is not offered;
 //   7 no uncaught browser errors.
 // Nothing sent; no network.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
@@ -128,6 +133,38 @@ try {
         return { closed, four: /^Dish 4 of/.test(t), same: doorWalkCurrent().g.key === next, store: __store() === store0 };
       });
       check('820 3 Leave and come back: dish 4, the same dish, nothing written', three.closed && three.four && three.same && three.store, three);
+      const threeB = await p.evaluate(() => {
+        // two lunches or dinners with dish boxes, in menu order; their main box becomes a made-up typed dish (a main box
+        // holding a tick still waits for an answer, as a carried main does); its words name Soy, so Sort lists nothing
+        const m = getMenuData(), spots = [];
+        ['1', '2', '3', '4'].forEach(w => DOOR_WALK_DAYS.forEach(d => ['lunch', 'dinner'].forEach(per => {
+          const sl = ((m[w] || {})[d] || {})[per + '_slots'];
+          if (spots.length < 2 && sl && typeof sl === 'object' && sl.main && !doorDayMealHasList(m[w][d], per)) spots.push([w, d, per]);
+        })));
+        const ov = loadMenuBaseOverlay();
+        spots.forEach(([w, d, per], i) => {
+          const sl = JSON.parse(JSON.stringify(m[w][d][per + '_slots']));
+          sl.main = i === 0 ? { manual: 'Gate Soy Stew', flags: { hasSoy: true } } : { manual: 'Gate Soy Stew' };
+          ov[w] = ov[w] || {}; ov[w][d] = ov[w][d] || {}; ov[w][d][per + '_slots'] = sl;
+        });
+        saveMenuBaseOverlay(ov);
+        DOOR_WALK = null; document.getElementById('mc-answer-walk-btn').click();
+        let gg, guard = 0;
+        while (guard++ < 200) { gg = doorWalkCurrent().g; if (!gg || gg.key === 'gate soy stew') break; doorWalkSkip(); }
+        if (!gg) return { none: true };
+        const label = [...document.querySelectorAll('#mc-answer-walk .door-walk-answers button')].map(b => b.textContent.trim());
+        const cb = document.querySelector('#mc-answer-walk input.door-walk-also');
+        const defOn = !!(cb && cb.checked);
+        const before = __snap();
+        [...document.querySelectorAll('#mc-answer-walk .door-walk-answers button')].find(b => b.textContent.trim() === 'Yes, that is all it contains').click();
+        const after = __snap();
+        const [w2, d2, p2] = spots[1];
+        const s2 = __slot(after, [w2, d2, p2, 'main'].join('|'));
+        return { label, defOn, second: s2, meal2: (after[w2][d2][p2 + '_flags'] || {}).hasSoy === true, line2: /soy/i.test(after[w2][d2]['allergens_' + p2] || ''),
+          halal: spots.every(([w, d, per]) => (before[w][d][per + '_flags'] || {}).halalCertifiedMeat === (after[w][d][per + '_flags'] || {}).halalCertifiedMeat) };
+      });
+      check('820 3b a dish on two meals whose first holds Soy: "Yes, that is all" gives the second Soy too, and its meal',
+        !threeB.none && threeB.label.indexOf('Yes, that is all it contains') >= 0 && threeB.defOn && threeB.second && threeB.second.declared === true && (threeB.second.flags || {}).hasSoy === true && threeB.meal2 && threeB.line2 && threeB.halal, threeB);
     }
 
     if (width === 390) {
@@ -153,6 +190,29 @@ try {
       });
       check('390 4 Nothing to declare (' + four.name + '): only the box gains declared; menu words, ticks, every other meal as before; the meal opens unchanged',
         !four.none && four.label[0] === 'Nothing to declare' && !four.diff.length && four.slotOk && !four.dirty && four.gone && four.status, four);
+      const fourB = await p.evaluate(() => {
+        const LINE = ['veganalt', 'vegextras', 'mainalt', 'halalextras', 'noporkalt'];
+        DOOR_WALK = null; document.getElementById('mc-answer-walk-btn').click();
+        let gg, guard = 0;
+        while (guard++ < 200) { gg = doorWalkCurrent().g; if (!gg) break; const f = gg.places.find(p => !p.why); if (LINE.indexOf(doorBaseSlotId(f.id)) >= 0) break; doorWalkSkip(); }
+        if (!gg) return { none: true };
+        const first = gg.places.find(p => !p.why);
+        [...document.querySelectorAll('#mc-answer-walk input.door-walk-also')].forEach(b => { if (b.checked) b.click(); });
+        [...document.querySelectorAll('#mc-answer-walk .door-walk-answers button')].find(b => b.textContent.trim() === 'Tick what it contains').click();
+        const meatBoxes = ['hasPork', 'hasBeef', 'hasChicken', 'hasTurkey'].filter(k => document.querySelector('#mc-answer-walk .door-walk-ticks input[value="' + k + '"]'));
+        const key = ['hasSesame', 'hasSoy', 'hasMustard'].find(k => first.ticks.indexOf(k) < 0);
+        const cb = document.querySelector('#mc-answer-walk .door-walk-ticks input[value="' + key + '"]');
+        cb.checked = true; cb.dispatchEvent(new Event('change'));
+        const before = __snap();
+        document.querySelector('#mc-answer-walk .door-walk-ticks .btn-primary').click();
+        const after = __snap();
+        const B = before[first.week][first.day], A = after[first.week][first.day];
+        const s = __slot(after, doorWalkPlaceKey(first));
+        return { name: gg.name, box: first.id, meatBoxes, key, boxGot: (s.flags || {})[key] === true && s.declared === true,
+          same: JSON.stringify(B[first.period + '_flags']) === JSON.stringify(A[first.period + '_flags']) && B['allergens_' + first.period] === A['allergens_' + first.period] };
+      });
+      check('390 4b a vegan or halal box (' + fourB.name + ', ' + fourB.box + ') answered with a tick: the box gets it; the meal ticks, allergen line and halal mark stay; no meat tick offered',
+        !fourB.none && !fourB.meatBoxes.length && fourB.boxGot && fourB.same, fourB);
     }
 
     if (width === 320) {
@@ -186,10 +246,11 @@ try {
         const mealGain = chosen.every(p => after[p.week][p.day][p.period + '_flags'][flag.key] === true
           && Object.keys(before[p.week][p.day][p.period + '_flags'] || {}).every(k => !before[p.week][p.day][p.period + '_flags'][k] || after[p.week][p.day][p.period + '_flags'][k]));
         const words = chosen.every(p => ['', '_veg', '_halal', '_sides', '_mainItem'].every(s => JSON.stringify(before[p.week][p.day][p.period + s]) === JSON.stringify(after[p.week][p.day][p.period + s])));
-        return { name: g.name, n: ask.length, defaults, kept, go0, flag: flag.key, diffOther, slotsOk, offSame, mealGain, words };
+        const halal = chosen.every(p => (before[p.week][p.day][p.period + '_flags'] || {}).halalCertifiedMeat === (after[p.week][p.day][p.period + '_flags'] || {}).halalCertifiedMeat);
+        return { halal, name: g.name, n: ask.length, defaults, kept, go0, flag: flag.key, diffOther, slotsOk, offSame, mealGain, words };
       });
       check('320 5 a dish on ' + five.n + ' meals (' + five.name + '): other meals start ticked only for the same words and no ticks; the choices survive Tick what it contains; an unticked meal is not written; the tick and answer reach each ticked meal; meal ticks only gain; words unchanged',
-        !five.none && five.defaults.every(d => d.on === d.want) && five.kept && five.go0 === true && !five.diffOther.length && five.slotsOk && five.offSame && five.mealGain && five.words, five);
+        !five.none && five.defaults.every(d => d.on === d.want) && five.kept && five.go0 === true && !five.diffOther.length && five.slotsOk && five.offSame && five.mealGain && five.words && five.halal, five);
 
       const six = await p.evaluate(() => {
         DOOR_WALK = null; document.getElementById('mc-answer-walk-btn').click();
@@ -210,10 +271,22 @@ try {
         const words = ['', '_veg', '_halal', '_sides', '_mainItem'].every(x => JSON.stringify(before[first.week][first.day][first.period + x]) === JSON.stringify(after[first.week][first.day][first.period + x]));
         return { name: g.name, recipe: recipe.recipeName, label, linked: s.recipeName === recipe.recipeName && !s.manual && (s.displayText || s.recipeName) && String(s.recipeId || '') === String(recipe.recipeId || ''),
           shown: (s.displayText || s.recipeName).toLowerCase() === first.words.toLowerCase() || s.displayText === first.words,
-          diffOther, gainOnly: Object.keys(bf).every(k => !bf[k] || af[k]), words };
+          diffOther, gainOnly: Object.keys(bf).every(k => !bf[k] || af[k]), halal: bf.halalCertifiedMeat === af.halalCertifiedMeat, words };
       });
+      const sixB = await p.evaluate(() => {
+        let gg, guard = 0;
+        DOOR_WALK = null; document.getElementById('mc-answer-walk-btn').click();
+        while (guard++ < 200) { gg = doorWalkCurrent().g; if (!gg) break; if (doorWalkRecipeFor(gg.places.find(p => !p.why))) break; doorWalkSkip(); }
+        if (!gg) return { none: true };
+        const first = gg.places.find(p => !p.why), r = doorWalkRecipeFor(first);
+        DOOR_RECIPE_DATA.push(Object.assign({}, r, { recipeId: 'gate-duplicate' }));
+        const offered = !!doorWalkRecipeFor(first);
+        DOOR_RECIPE_DATA.pop();
+        return { name: gg.name, offered, back: !!doorWalkRecipeFor(first) };
+      });
+      check('320 6b a recipe name two records hold is not offered (' + sixB.name + ')', !sixB.none && !sixB.offered && sixB.back, sixB);
       check('320 6 Use the recipe (' + six.name + ' → ' + six.recipe + '): linked, its words kept on the menu; nothing else moves; the meal ticks only gain',
-        !six.none && six.label === 'Use the recipe “' + six.recipe + '”' && six.linked && six.shown && !six.diffOther.length && six.gainOnly && six.words, six);
+        !six.none && six.label === 'Use the recipe “' + six.recipe + '”' && six.linked && six.shown && !six.diffOther.length && six.gainOnly && six.halal && six.words, six);
     }
     await p.close();
   }

@@ -303,3 +303,6 @@ to show people or they'll just get frustrated and their feedback will not be con
 - **m2 as built.** On the frozen publication the walk asks 35 dish names (48 boxes); 30 more names are main dishes
   that Sort the allergens lists first, or a bought dish whose label is not read, and are not asked: the walk says how many
   and links to the sort, instead of a screen each. The plan's "77" counted every unanswered box name, these included.
+  An answer moves on to the next dish by itself (no Next button). The walk never adds a meat to a meal and never feeds a
+  vegan or halal box into the meal ticks (its review, P1-1); a linked recipe keeps every tick the box held, where Edit
+  Menu takes the recipe ticks, because the walk shows no box and asks no question.
