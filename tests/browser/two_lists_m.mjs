@@ -5,7 +5,7 @@
 //   1 on every published meal, the panel (hidden parts included) holds none of the old words and the new ones are drawn:
 //     Show all details, Meal marks, Who gets what, Side, Vegetable, + Part of the dish (not on the menu); "Regular plate
 //     contains" is written once (the footer); each plate in Who gets which plate shows one count; opening changes nothing;
-//   2 a linked dish reads "Name on the menu" (no recipe bracket); the soft and plain row reads Needs a plate, and
+//   2 a linked dish reads "Name on the menu (recipe: …)"; the soft and plain row reads Needs a plate, and
 //     They can eat the regular plate turns it into They eat the regular plate;
 //   3 the soft question at Save answers "They can eat the regular plate", never "None needed" (source);
 //   4 no uncaught browser errors.
