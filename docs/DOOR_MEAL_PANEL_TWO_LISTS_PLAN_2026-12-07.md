@@ -1,6 +1,6 @@
 # DOOR meal editor: two lists, one plate editor, house plates (plan), 2026-12-07
 
-Owner of this line's status: §9 below. Slices m to r are built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
+Owner of this line's status: §9 below. **The line is complete** (2026-12-08): every slice, m to t, is built and merged (DOOR #355 to #364, `v31-standard.195` to `.204`; s1 in conc-recipe-hub #459 and #461). Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it (T12 amended 2026-12-08, §12: no walk-through at each slice).
 
 ## 1. Why
 Jason, 2026-12-07: "I want to do another pass on dish editing, it's still feeling a bit complicated … simplify it as much
@@ -243,19 +243,21 @@ only what breakfast has; a breakfast with no dish boxes reads its dishes in from
 writes nothing until edited). Portion sizes. Any change to routing rules, plate priorities or anaphylactic containment.
 
 ## 9. Status
+Complete, 2026-12-08: every slice is merged to `main`.
+
 | Slice | What | State |
 |---|---|---|
-| m | Words and duplicates | built (`v31-standard.195`): gate `tests/browser/two_lists_m.mjs`, review folded in its PR |
-| m2 | Answer the menu's dishes, one at a time | built (`v31-standard.196`): gate `tests/browser/two_lists_m2.mjs`, review folded in its PR |
-| n | An old unanswered dish is one line; Confirm | built (`v31-standard.197`): gate `tests/browser/two_lists_n.mjs`, review folded in its PR |
-| o | Contains shows what is ticked | built (`v31-standard.198`): gate `tests/browser/two_lists_o.mjs`, review folded in its PR |
-| p | One list of dishes, one Add | built (`v31-standard.199`): gate `tests/browser/two_lists_p.mjs`, review folded in its PR |
-| q | Who gets what; add with counts; Stop making this plate | built (`v31-standard.200`): gate `tests/browser/two_lists_q.mjs`, review folded in its PR |
-| r | Soft and plain in the plate editor | built (`v31-standard.201`): gate `tests/browser/two_lists_r.mjs`, review folded in its PR |
+| m | Words and duplicates | built (#355, `v31-standard.195`): gate `tests/browser/two_lists_m.mjs`, review folded in its PR |
+| m2 | Answer the menu's dishes, one at a time | built (#356, `v31-standard.196`): gate `tests/browser/two_lists_m2.mjs`, review folded in its PR |
+| n | An old unanswered dish is one line; Confirm | built (#357, `v31-standard.197`): gate `tests/browser/two_lists_n.mjs`, review folded in its PR |
+| o | Contains shows what is ticked | built (#358, `v31-standard.198`): gate `tests/browser/two_lists_o.mjs`, review folded in its PR |
+| p | One list of dishes, one Add | built (#359, `v31-standard.199`): gate `tests/browser/two_lists_p.mjs`, review folded in its PR |
+| q | Who gets what; add with counts; Stop making this plate | built (#360, `v31-standard.200`): gate `tests/browser/two_lists_q.mjs`, review folded in its PR |
+| r | Soft and plain in the plate editor | built (#361, `v31-standard.201`): gate `tests/browser/two_lists_r.mjs`, review folded in its PR |
 | s1 | House plates in CODEX: the plate record, its contract, the nine entries (conc-recipe-hub) | done: whole-plate recipes marked `plateFor` (conc-recipe-hub #459, #461); the nine in the Library (2026-12-08) |
-| s2 | House plates in a DOOR meal: Start from, one stored-plate reader, fit and save gate | built (`v31-standard.202`): gate `tests/browser/house_plates_s2.mjs`, food-safety review in its PR |
-| s3 | House plates: the update offer (T8) | built (`v31-standard.203`): gate `tests/browser/house_plates_s3.mjs`, independent review SHIP WITH FIXES, folded |
-| t | Vegan and halal in the plate editor | built (`v31-standard.204`): gate `tests/browser/two_lists_t.mjs`, food-safety review SHIP WITH FIXES, folded |
+| s2 | House plates in a DOOR meal: Start from, one stored-plate reader, fit and save gate | built (#362, `v31-standard.202`): gate `tests/browser/house_plates_s2.mjs`, food-safety review in its PR |
+| s3 | House plates: the update offer (T8) | built (#363, `v31-standard.203`): gate `tests/browser/house_plates_s3.mjs`, independent review SHIP WITH FIXES, folded |
+| t | Vegan and halal in the plate editor | built (#364, `v31-standard.204`): gate `tests/browser/two_lists_t.mjs`, food-safety review SHIP WITH FIXES, folded |
 
 ## 10. Independent review (FIX FIRST), folded 2026-12-07
 Reviewed against the code before any slice was built. Its three main code claims were re-checked here
