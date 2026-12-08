@@ -11,7 +11,9 @@ test('S8-1 one name, one plain sentence, one row per plate the meal has, + Add a
   // 2026-12-07, two lists slice m: the title reads “Who gets what” (was “Other plates the kitchen makes”).
   assert.match(f, /title\.textContent = 'Who gets what';/);
   assert.match(f, /class="mc-kalt-row" data-kalt="' \+ k \+ '" style="display:' \+ \(stored\(k\)\.trim\(\) \? 'contents' : 'none'\)/);
-  assert.match(fn('doorRenderAddPlate'), /\+ Add a plate for/);
+  // Re-pinned 2026-12-08 (two lists slice q): one button per plate not made, after "Add a plate for:", each with its count.
+  assert.match(fn('doorRenderAddPlate'), /Add a plate for:/);
+  assert.match(fn('doorRenderAddPlate'), /class="btn btn-ghost btn-sm door-add-plate"/);
   assert.match(f, /id="mc-kalt-' \+ k \+ '"/, 'the box ids stay (they are what Save reads)');
 });
 test('S8-2 each plate says how many residents get it, and what happens when it is not made', () => {
