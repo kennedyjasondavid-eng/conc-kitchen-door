@@ -53,6 +53,31 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-08) — an old unanswered dish is one line (two lists, slice n, `v31-standard.197`)
+Slice n of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T1, T2, rule 11; owner of the line, §9).
+- **One line** (`doorDishOldUnanswered`, `doorDishUnansweredLineHTML`): a typed dish whose only warning is the quiet
+  typed one (unanswered when the meal opened) folds like a settled dish, its controls hidden in the page. It reads
+  "Allergens not answered yet" with **Answer** (opens the box, as Change), or its ticks "not confirmed yet" with
+  **Confirm**, or, when Sort the allergens lists the box (`DOOR_SORT_AT_OPEN`), "Sort this meal’s allergens first" with
+  **Sort first** (`doorDishGoSort`: closes the meal, asking about unsaved changes, and opens the sort list). The line
+  carries the `typed` quiet warning. A dish typed or changed since open, words held back, a plate-item question or a
+  split offer keep the box open.
+- **Confirm** (`doorDishConfirm`, `doorDishConfirmHTML`, `doorDishHeldTicks`): "Is this everything it contains?", each
+  tick and where it came from (moved here from the meal, from the dish it replaced, from the whole meal on the main box);
+  **Yes, that is all** sets `declared` only (the answers-only Save), **+ Add an allergen** opens the box, **Not sure yet**
+  writes nothing.
+- **Rule 11** (`doorAnaphHoldsUnanswered`): on a meal that seats or contains an anaphylactic room (the stored ticks, the
+  dish ticks and the grid as drawn, `getAnaphConflictRooms`), or holds an anaphylactic resident list while no regular
+  dish is answered, the typed question is red (`danger`), never quiet, and stays open.
+- **Footer:** "N dishes to answer" (`doorDishesToAnswer`). With Show all details on, the box note offers the same
+  Confirm or Sort first.
+- **Gate:** browser `tests/browser/two_lists_n.mjs` (49 at 2000, 820, 390 and 320 px, in CI), red on `main` `983ff70`.
+  Re-pinned with dated notes: `dish_line_j` (an old unanswered dish is a line), `empty_boxes_i` 4b and `save_in_view_s5a`
+  (open the folded box first).
+- **Independent food-safety review (SHIP WITH FIXES), folded:** P2, with no resident list the line says "Anaphylactic
+  check not run"; P3, a split-off part red under rule 11, Yes re-checks, the answers-only Save only when the stored ticks
+  are those shown, no fold for dishes carried by Just on, the main box wording.
+
 ## Recent (2026-12-08) — answer the menu's dishes, one at a time (two lists, slice m2, `v31-standard.196`)
 Slice m2 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T10; owner of the line, §9). Jason, 2026-12-08: "Proceed.
 We don't need walk throughs at each slice" (T12 amended, plan §12).

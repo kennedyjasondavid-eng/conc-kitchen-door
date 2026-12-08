@@ -1587,8 +1587,8 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.196';
-const DOOR_BUILD_DATE = '2026-12-07';
+const DOOR_APP_VERSION = 'v31-standard.197';
+const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
   menu_reno: 2,
@@ -6378,7 +6378,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorSplitKeep: true,         // rise to meet slice l: Keep as one
   doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
   cxToggleGroup: true,  // compliance C2: Show N more / Show fewer
-  doorWalkAnswer: true, doorWalkSkip: true, doorWalkLeave: true, doorWalkMode: true, doorWalkPick: true, doorWalkRestart: true, doorWalkGoSort: true, doorWalkAlso: true   // two lists m2: answer the dishes
+  doorWalkAnswer: true, doorWalkSkip: true, doorWalkLeave: true, doorWalkMode: true, doorWalkPick: true, doorWalkRestart: true, doorWalkGoSort: true, doorWalkAlso: true,   // two lists m2: answer the dishes
+  doorDishConfirm: true, doorDishConfirmYes: true, doorDishConfirmNotSure: true, doorDishGoSort: true   // two lists n: an old unanswered dish
 };
 
 function _escJsAttrCall(functionName, args) {
@@ -19674,12 +19675,24 @@ function doorTypedDishNoteHTML(def, state) {
   const legacy = SLOT_TYPED_AT_OPEN[def.id] === String(state.manual || '').trim();
   const dish = escapeHtml(String(state.manual).trim());
   const btn = '<button type="button" onclick="' + _escAttr('slotDeclareNothing(' + _jsArgLiteral(def.id) + ')') + '" class="btn btn-ghost btn-sm" style="font-size:11px;margin-left:6px;">Nothing to declare</button>';
-  if (state._splitFrom) {   // slice l review P2-4: a split-off part names the box it came from and that box ticks
+  if (state._splitFrom && !(typeof doorAnaphHoldsUnanswered === 'function' && doorAnaphHoldsUnanswered())) {   // slice l review P2-4 (two lists n review P3-1: rule 11 first): a split-off part names the box it came from and that box ticks
     const t = (state._splitTicks || []).length ? ', which keeps ' + doorEditorAllergenWords(state._splitTicks) + ' ticked' : '';
     return '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? It was part of “' + escapeHtml(state._splitWhole || '') + '”' + escapeHtml(t) + '. Tick what “' + dish + '” itself contains below, or ' + btn + '</div>';
   }
+  if (typeof doorAnaphHoldsUnanswered === 'function' && doorAnaphHoldsUnanswered()) {   // two lists n, rule 11
+    return '<div class="slot-typed-note slot-typed-anaph" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--red-pale, #fee2e2);color:var(--danger-ink, #991b1b);font-size:12px;font-weight:600;">What does “' + dish + '” contain? An anaphylactic resident eats from this meal, so answer it before service. Tick each allergen below, or ' + btn + '</div>';
+  }
+  // Two lists, slice n: an open old dish offers what its one line offers (Show all details keeps every way in, rule 6).
+  let next = '';
+  if (legacy && typeof doorDishHeldTicks === 'function') {
+    const ticks = doorDishHeldTicks(def.id);
+    if (ticks.length && DOOR_CONFIRM_ASK === def.id && !doorDishSortHolds(def.id)) return doorDishConfirmHTML(def, state, '', ticks);
+    if (ticks.length) next = doorDishSortHolds(def.id)
+      ? ' <button type="button" class="btn btn-ghost btn-sm slot-dish-answer" style="font-size:11px;margin-left:6px;" onclick="' + _escJsAttrCall('doorDishGoSort', [def.id]) + '">Sort first</button>'
+      : ' <button type="button" class="btn btn-ghost btn-sm slot-dish-answer" style="font-size:11px;margin-left:6px;" onclick="' + _escJsAttrCall('doorDishConfirm', [def.id]) + '">Confirm</button>';
+  }
   return legacy
-    ? '<div class="slot-typed-note slot-typed-old" data-door-warn="typed" data-quiet="1" style="margin-top:6px;font-size:11px;color:var(--muted);">Allergens not answered yet for “' + dish + '”. Tick what it contains below, or ' + btn + '</div>'
+    ? '<div class="slot-typed-note slot-typed-old" data-door-warn="typed" data-quiet="1" style="margin-top:6px;font-size:11px;color:var(--muted);">Allergens not answered yet for “' + dish + '”. Tick what it contains below, or ' + btn + next + '</div>'
     : '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? Tick each allergen below, or ' + btn + '</div>';
 }
 function slotDeclareNothing(slotId) {
@@ -25003,7 +25016,7 @@ function doorDishCanFold(id) {
   if (!st || !_slotText(st)) return false;
   if (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn()) return false;
   if (typeof SLOT_HELD !== 'undefined' && SLOT_HELD[id]) return false;
-  if (typeof doorSlotWarnings === 'function' && (doorSlotWarnings(id) || []).length) return false;
+  if (typeof doorSlotWarnings === 'function' && (doorSlotWarnings(id) || []).length && !doorDishOldUnanswered(id)) return false;   // two lists n (T1): an old unanswered dish is one line too
   if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined' && DOOR_PLATE_ITEM_ASKS[id]) return false;
   if (typeof doorSplitOffer === 'function' && doorSplitOffer(id)) return false;   // slice l: the split offer is shown
   if (['vegan', 'halal'].some(l => { const v = (st.lines || {})[l]; return v && v.mode === 'swap' && typeof doorSlotLabelUnchecked === 'function' && doorSlotLabelUnchecked(v); })) return false;   // review fold P3-1
@@ -25036,6 +25049,7 @@ function doorDishContainsList(defs, fromRecipe) {
     + (mine.length ? (theirs.length ? '; ' : '') + 'added here: ' + doorEditorAllergenWords(mine.map(fd => fd.label)) : '');
 }
 function doorDishLineHTML(def, state, label, binding) {
+  if (typeof doorDishOldUnanswered === 'function' && doorDishOldUnanswered(def.id)) return doorDishUnansweredLineHTML(def, state, label);
   const words = _slotText(state);
   const src = state.recipeName
     ? 'Recipe book' + (String(state.recipeName).trim().toLowerCase() !== String(words).trim().toLowerCase() ? ': ' + state.recipeName : '')
@@ -25050,6 +25064,131 @@ function doorDishLineHTML(def, state, label, binding) {
     + '</div>'
     + '<button type="button" class="btn btn-ghost btn-sm slot-dish-change" aria-expanded="false" aria-label="' + _escAttr('Change ' + (words || label)) + '" onclick="' + _escJsAttrCall('doorDishToggle', [def.id]) + '">Change</button>'
     + '</div>';
+}
+// Two lists, slice n (T1, T2; Jason, 2026-12-07: "Follow leans"). A typed dish that was already unanswered when the
+// meal opened (its only warning is the quiet typed one) reads as one line: "Allergens not answered yet" with Answer, or,
+// when its box holds ticks, those ticks "not confirmed yet" with Confirm. Confirm asks "Is this everything it contains?"
+// and says where each tick came from; Yes records declared with those ticks as the dish own; Not sure yet writes
+// nothing. A box Sort the allergens lists says "Sort this meal allergens first" instead (T2). A dish typed or changed
+// since open keeps its question open, as before, and so does every dish on a meal with an anaphylactic room (rule 11).
+var DOOR_MEAL_FLAGS_AT_OPEN = {};   // the stored meal ticks when the meal opened
+var DOOR_SORT_AT_OPEN = null;       // doorSortMeal of the stored meal when it opened
+var DOOR_CONFIRM_ASK = null;        // the box whose Confirm question is open
+function doorDishOldUnanswered(id) {
+  if (typeof _doorCarriedFrom !== 'undefined' && _doorCarriedFrom) return false;   // review P3-4: carried boxes belong to another slot
+  const ws = typeof doorSlotWarnings === 'function' ? (doorSlotWarnings(id) || []) : [];
+  return ws.length === 1 && ws[0].kind === 'typed' && ws[0].quiet === true;
+}
+// Rule 11: does this meal seat or contain an anaphylactic room (the stored ticks, the dish ticks and the meal grid as
+// drawn), or hold an anaphylactic resident list while no dish on the regular plate is answered.
+function doorAnaphHoldsUnanswered() {
+  if (typeof REGISTRY_LIST === 'undefined' || typeof doorIsAnaphResident !== 'function' || typeof MEAL_SLOT_STATE === 'undefined') return false;
+  if (!(REGISTRY_LIST || []).some(r => doorIsAnaphResident(r))) return false;
+  const flags = Object.assign({}, DOOR_MEAL_FLAGS_AT_OPEN || {});
+  const u = typeof buildUnionFlags === 'function' ? buildUnionFlags() : {};
+  Object.keys(u).forEach(k => { if (u[k]) flags[k] = true; });
+  if (typeof document !== 'undefined' && typeof FLAG_DEFS !== 'undefined') FLAG_DEFS.forEach(f => { const el = document.getElementById('mc-edit-flag-' + f.key); if (el && el.checked) flags[f.key] = true; });
+  if (typeof getAnaphConflictRooms === 'function' && getAnaphConflictRooms(flags, {}).size) return true;
+  const ids = (typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, DOOR_PLATE_CARDS[0].ids) : DOOR_PLATE_CARDS[0].ids).filter(i => MEAL_SLOT_STATE[i] && _slotText(MEAL_SLOT_STATE[i]));
+  return !!ids.length && !ids.some(i => typeof doorSlotAnswered === 'function' && doorSlotAnswered(i));
+}
+// The allergens the box holds (not the meal marks), each with where it came from (T2).
+function doorDishHeldTicks(id) {
+  const st = MEAL_SLOT_STATE[id] || {};
+  const f = st.flags || {};
+  const moved = Array.isArray(st.moved) ? st.moved : [];
+  const main = (typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) === 'main';
+  return FLAG_DEFS.filter(d => !d.mealLevel && f[d.key] === true).map(d => ({ key: d.key, label: d.label,
+    from: moved.indexOf(d.key) >= 0 ? 'moved here from the meal' : st._carried === true ? 'from the dish it replaced' : main ? 'on the main box, which may hold ticks from the whole meal' : 'ticked on this dish' }));
+}
+// Sort the allergens lists this box (the meal as it opened): it goes to the sort first (T2).
+function doorDishSortHolds(id) {
+  return !!(DOOR_SORT_AT_OPEN && (DOOR_SORT_AT_OPEN.held || []).some(h => h.id === id));
+}
+function doorDishUnansweredLineHTML(def, state, label) {
+  const id = def.id;
+  const words = _slotText(state);
+  const ticks = doorDishHeldTicks(id);
+  const amber = 'btn btn-sm slot-dish-answer';
+  const amberStyle = 'background:var(--amber-pale);color:var(--warn-ink, #92400e);border:1px solid var(--warn-ink, #92400e);font-weight:600;';
+  const change = '<button type="button" class="btn btn-ghost btn-sm slot-dish-change" aria-expanded="false" aria-label="' + _escAttr('Change ' + (words || label)) + '" onclick="' + _escJsAttrCall('doorDishToggle', [id]) + '">Change</button>';
+  let facts, buttons;
+  // Review P2: with no resident list on this computer, rule 11 cannot run, and the line says so.
+  const noList = typeof REGISTRY_LIST === 'undefined' || !(REGISTRY_LIST || []).length;
+  const noListWords = noList ? ' · Anaphylactic check not run: no resident list on this computer' : '';
+  if (!ticks.length) {
+    facts = 'Typed · Allergens not answered yet';
+    buttons = '<button type="button" class="' + amber + '" style="' + amberStyle + '" aria-expanded="false" aria-label="' + _escAttr('Answer what ' + words + ' contains') + '" onclick="' + _escJsAttrCall('doorDishToggle', [id]) + '">Answer</button>';
+  } else if (doorDishSortHolds(id)) {
+    facts = 'Typed · ' + doorEditorAllergenWords(ticks.map(t => t.label)) + ' ticked, not confirmed yet · Sort this meal’s allergens first';
+    buttons = '<button type="button" class="' + amber + '" style="' + amberStyle + '" onclick="' + _escJsAttrCall('doorDishGoSort', [id]) + '">Sort first</button>' + change;
+  } else if (DOOR_CONFIRM_ASK === id) {
+    return doorDishConfirmHTML(def, state, label, ticks);
+  } else {
+    facts = 'Typed · ' + doorEditorAllergenWords(ticks.map(t => t.label)) + ' ticked, not confirmed yet';
+    buttons = '<button type="button" class="' + amber + '" style="' + amberStyle + '" aria-expanded="false" aria-label="' + _escAttr('Confirm what ' + words + ' contains') + '" onclick="' + _escJsAttrCall('doorDishConfirm', [id]) + '">Confirm</button>' + change;
+  }
+  return '<div class="slot-dish-line slot-dish-unanswered" data-door-warn="typed" data-quiet="1" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;">'
+    + '<div style="min-width:0;"><div style="font-size:12px;color:var(--text-2, var(--muted));">' + escapeHtml(label) + '</div>'
+    + '<div class="slot-dish-words" style="font-weight:600;">' + escapeHtml(words) + '</div>'
+    + '<div class="slot-dish-facts" style="font-size:12px;color:var(--warn-ink, #92400e);">' + escapeHtml(facts + noListWords) + '</div>'
+    + '</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">' + buttons + '</div>'
+    + '</div>';
+}
+function doorDishConfirmHTML(def, state, label, ticks) {
+  const id = def.id;
+  const words = _slotText(state);
+  const hid = 'slot-confirm-head-' + id;
+  const main = (typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) === 'main';
+  const btn = (cls, text, call) => '<button type="button" class="btn ' + cls + ' btn-sm" onclick="' + _escJsAttrCall(call, [id]) + '">' + text + '</button>';
+  return '<div class="slot-dish-line slot-dish-confirm" data-door-warn="typed" data-quiet="1" role="group" aria-labelledby="' + _escAttr(hid) + '">'
+    + (label ? '<div style="font-size:12px;color:var(--text-2, var(--muted));">' + escapeHtml(label) + '</div>' : '')
+    + '<div id="' + _escAttr(hid) + '" class="slot-confirm-head" tabindex="-1" style="font-weight:600;margin:2px 0 6px;">Is this everything “' + escapeHtml(words) + '” contains?</div>'
+    + '<ul style="margin:0 0 6px 18px;padding:0;font-size:13px;">' + ticks.map(t => '<li>' + escapeHtml(doorEditorAllergenWords(t.label)) + ' <span style="color:var(--text-2, var(--muted));">(' + escapeHtml(t.from) + ')</span></li>').join('') + '</ul>'
+    + (main ? '<div style="font-size:12px;color:var(--text-2, var(--muted));margin-bottom:6px;">The main box may carry ticks from an older dish or from the whole meal. Say “that is all” only if you know this dish holds each one.</div>' : '')
+    + '<div style="display:flex;flex-wrap:wrap;gap:6px;">'
+    + btn('btn-primary', 'Yes, that is all', 'doorDishConfirmYes')
+    + '<button type="button" class="btn btn-ghost btn-sm" onclick="' + _escJsAttrCall('doorDishToggle', [id]) + '">+ Add an allergen</button>'
+    + btn('btn-ghost', 'Not sure yet', 'doorDishConfirmNotSure')
+    + '</div></div>';
+}
+function doorDishConfirmFocus(id, sel) {
+  const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + String(id).replace(/"/g, '') + '"]') : null;
+  const el = box && box.querySelector(sel);
+  if (el && el.focus) el.focus();
+}
+function doorDishConfirm(id) {
+  if (!doorDishOldUnanswered(id) || doorDishSortHolds(id)) return;
+  DOOR_CONFIRM_ASK = id;
+  renderSlots(); updateSlotSummary();
+  doorDishConfirmFocus(id, '.slot-confirm-head');
+}
+function doorDishConfirmYes(id) {
+  const s = MEAL_SLOT_STATE[id];
+  if (!s || s.recipeName || !s.manual || DOOR_CONFIRM_ASK !== id || doorDishSortHolds(id) || !doorDishOldUnanswered(id)) { DOOR_CONFIRM_ASK = null; return; }   // review P3-2
+  s.declared = true;   // the ticks it holds are the dish own (T2); nothing else in the box changes
+  delete s._carried;
+  DOOR_CONFIRM_ASK = null;
+  DOOR_DISH_OPEN.delete(id);
+  renderSlots(); updateSlotSummary();
+  doorFocusDish(id);
+}
+function doorDishConfirmNotSure(id) {
+  if (DOOR_CONFIRM_ASK === id) DOOR_CONFIRM_ASK = null;
+  renderSlots(); updateSlotSummary();
+  doorDishConfirmFocus(id, '.slot-dish-answer');
+}
+function doorDishGoSort(id) {
+  const go = () => { closeMenuEdit(true); if (typeof doorWalkGoSort === 'function') doorWalkGoSort(); };
+  if (typeof doorMenuDraftIsDirty === 'function' && doorMenuDraftIsDirty()) doorMenuDraftLeave(go); else go();
+}
+// The dishes the meal still asks about (the footer count).
+function doorDishesToAnswer() {
+  if (typeof mcMenuEditKey === 'undefined' || !mcMenuEditKey || typeof DOOR_PLATE_CARDS === 'undefined') return 0;
+  let n = 0;
+  DOOR_PLATE_CARDS.forEach(pc => doorPlateCardSlotIds(pc).forEach(i => { if ((doorSlotWarnings(i) || []).some(w => w.kind === 'typed')) n++; }));
+  return n;
 }
 // Review fold P3-4: the cursor goes to the box Change, or Done, or its first box, never to the page.
 function doorFocusDish(id) {
@@ -26429,7 +26568,9 @@ function doorSlotWarnings(id) {
   const h = typeof SLOT_HELD !== 'undefined' ? SLOT_HELD[id] : null;
   if (h) add('held', 'todo', '“' + h.typed + '” is not saved yet');
   if (has && typeof doorTypedDishUnanswered === 'function' && doorTypedDishUnanswered(s, id)) {
-    add('typed', 'todo', 'What does “' + String(s.manual).trim() + '” contain?', { quiet: SLOT_TYPED_AT_OPEN[id] === String(s.manual || '').trim() });
+    // Two lists, slice n (rule 11): on a meal that seats or contains an anaphylactic room the question is red and never quiet.
+    if (typeof doorAnaphHoldsUnanswered === 'function' && doorAnaphHoldsUnanswered()) add('typed', 'danger', 'What does “' + String(s.manual).trim() + '” contain? An anaphylactic resident eats from this meal', { anaph: true });
+    else add('typed', 'todo', 'What does “' + String(s.manual).trim() + '” contain?', { quiet: SLOT_TYPED_AT_OPEN[id] === String(s.manual || '').trim() });
   }
   if (has && s.manual && !s.recipeName && typeof doorRecipeSuggestionFor === 'function' && doorRecipeSuggestionFor(def, s.manual)) add('link-suggest', 'offer', 'Link to its recipe?');
   if (has && s.recipeName && s.displayText && typeof _slotDisplayRoutingWarn === 'function' && _slotDisplayRoutingWarn(s.recipeName, s.displayText).length) add('route-offer', 'offer', 'Show the recipe words on the menu?');
@@ -28248,7 +28389,9 @@ function doorWriteAnswersOnly(ids) {
   const dayData = (getMenuData()[String(week)] || {})[day] || {};
   const stored = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(dayData[period + '_slots']) : dayData[period + '_slots']);   // F1: item keys, as the editor holds them
   if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[dayData, period]], 'the answers save')) return false;   // F1a
-  if (!stored || typeof stored !== 'object' || !ids.every(id => stored[id] && !stored[id].recipeName && String(stored[id].manual || '').trim() === String(MEAL_SLOT_STATE[id].manual).trim())) return null;
+  // Two lists n review P3-3: a confirmed dish declares only the ticks the cook saw; stored ticks that differ take the full Save.
+  const _ticks = x => Object.keys((x && x.flags) || {}).filter(k => x.flags[k] === true).sort().join();
+  if (!stored || typeof stored !== 'object' || !ids.every(id => stored[id] && !stored[id].recipeName && String(stored[id].manual || '').trim() === String(MEAL_SLOT_STATE[id].manual).trim() && _ticks(stored[id]) === _ticks(MEAL_SLOT_STATE[id]))) return null;
   const overlay = loadMenuBaseOverlay();
   const before = doorMealCopy(doorStoredMenuDay(overlay, week, day), period);
   if (!overlay[week]) overlay[week] = {};
@@ -28690,7 +28833,8 @@ function doorRefreshFooterSummary() {
   const f = typeof window !== 'undefined' ? window.__DOOR_PLATE_SUMMARY__ : null;
   const m = typeof window !== 'undefined' ? window.__DOOR_WHAT_CHANGES__ : null;
   const t = doorFooterSummaryText(f, m);
-  sum.textContent = t.text;
+  const ans = typeof doorDishesToAnswer === 'function' ? doorDishesToAnswer() : 0;   // two lists n: the dishes still to answer
+  sum.textContent = t.text + (ans ? (t.text ? ' · ' : '') + (ans === 1 ? '1 dish to answer' : ans + ' dishes to answer') : '');
   const reg = typeof document !== 'undefined' ? document.querySelector('#mc-menu-edit-panel .door-sum-regular') : null;
   if (reg) reg.hidden = !m;   // two lists slice m review fold: the regular plate line, once the footer stops saying it
   sum.style.color = t.warn ? 'var(--warn-ink, #92400e)' : 'var(--text-2, var(--muted))';
@@ -28916,6 +29060,9 @@ function openMenuEdit(week, day, period) {
   // last meal's slot state.
   _LAST_SLOT_FLAGS = {};
   SLOT_TYPED_AT_OPEN = {}; SLOT_DECLARED_AT_OPEN = {};
+  DOOR_MEAL_FLAGS_AT_OPEN = Object.assign({}, (dayData && dayData[period + '_flags']) || {});   // two lists n
+  DOOR_SORT_AT_OPEN = (typeof doorSortMeal === 'function' && dayData) ? doorSortMeal(dayData, period) : null;
+  DOOR_CONFIRM_ASK = null;
   if (typeof DOOR_LINES_FOLD_OPEN !== "undefined") DOOR_LINES_FOLD_OPEN.clear();
   if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.clear(); Object.keys(DOOR_LINE_NOTE).forEach(k => { delete DOOR_LINE_NOTE[k]; }); }
   if (typeof DOOR_PLATE_ITEM_ASK !== 'undefined') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_ASKS = {}; DOOR_PLATE_ITEM_TO_NAME.clear(); }

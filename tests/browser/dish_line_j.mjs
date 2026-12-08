@@ -54,16 +54,21 @@ try {
           const isFolded = card.hasAttribute('data-dish-folded');
           const body = card.querySelector('.slot-dish-body');
           // Re-pinned 2026-12-06 (rise to meet slice l): a box offered a split stays open too (rule R3).
-          const quiet = !SLOT_HELD[id] && !(doorSlotWarnings(id) || []).length && !(DOOR_PLATE_ITEM_ASKS || {})[id] && !(typeof doorSplitOffer === 'function' && doorSplitOffer(id));
+          // Re-pinned 2026-12-08 (two lists slice n, T1): a dish whose only warning is the quiet typed one (unanswered when
+          // the meal opened) is one line too, with Answer, Confirm or Sort first; its line carries that warning.
+          const ws = doorSlotWarnings(id) || [];
+          const oldUnanswered = ws.length === 1 && ws[0].kind === 'typed' && ws[0].quiet === true;
+          const quiet = !SLOT_HELD[id] && (!ws.length || oldUnanswered) && !(DOOR_PLATE_ITEM_ASKS || {})[id] && !(typeof doorSplitOffer === 'function' && doorSplitOffer(id));
           if (isFolded !== quiet) bad.push([key, id, isFolded ? 'folded with something to look at' : 'open with nothing to look at']);
           if (isFolded) {
             folded++;
             if (!body || !body.hidden) bad.push([key, id, 'body not hidden']);
-            if (body && body.querySelector('[data-door-warn]')) bad.push([key, id, 'a warning inside a folded box', body.querySelector('[data-door-warn]').getAttribute('data-door-warn')]);
+            if (oldUnanswered && !card.querySelector(':scope > .slot-dish-unanswered[data-door-warn="typed"][data-quiet="1"]')) bad.push([key, id, 'old unanswered line untagged']);
+            if (body && body.querySelector('[data-door-warn]') && !(oldUnanswered && [...body.querySelectorAll('[data-door-warn]')].every((e) => e.getAttribute('data-door-warn') === 'typed'))) bad.push([key, id, 'a warning inside a folded box', body.querySelector('[data-door-warn]').getAttribute('data-door-warn')]);
             if (!body || !body.querySelector('input')) bad.push([key, id, 'controls not kept']);
             const words = card.querySelector('.slot-dish-words');
             if (!words || words.textContent !== _slotText(st)) bad.push([key, id, 'words', words && words.textContent]);
-            if (!card.querySelector('.slot-dish-change')) bad.push([key, id, 'no Change']);
+            if (!card.querySelector('.slot-dish-change') && !(oldUnanswered && card.querySelector('.slot-dish-answer'))) bad.push([key, id, 'no Change']);
           } else { open++; if (body && body.hidden) bad.push([key, id, 'open but hidden']); }
         });
         const snap = JSON.stringify(_buildSlotSnapshot()), sig = doorMenuDraftSignature(), wr = warn();

@@ -53,7 +53,8 @@ try {
     // Review fold (P2-2): a meal left open after Save does not hold an out-of-date page's reload; unsaved changes do.
     const reload = await p.evaluate(() => { const a = doorStaleReloadState().editOpen; slotSaveManual('starch', 'Audit Rice'); const b = doorStaleReloadState().editOpen; return { afterSave: a, unsaved: b }; });
     check(w + ' after Save the open meal does not hold the reload; unsaved changes do', reload.afterSave === false && reload.unsaved === true, reload);
-    await p.evaluate(() => { closeMenuEdit(true); openMenuEdit(2, 'TUESDAY', 'dinner'); });
+    // Re-pinned 2026-12-08 (two lists slice n, T1): an old unanswered vegetable is one line now; Answer opens it first.
+    await p.evaluate(() => { closeMenuEdit(true); openMenuEdit(2, 'TUESDAY', 'dinner'); if (document.querySelector('[data-slot="vegside"] > .slot-dish-unanswered, [data-slot="vegside"][data-dish-folded]')) doorDishToggle('vegside'); });
     // Review fold (P2-1): type in a dish box and press Save once: it saves (the first click is not lost to the box).
     await p.locator('#slot-search-vegside').fill('Audit Typed Greens');
     await p.locator('#mc-menu-save-btn').click();

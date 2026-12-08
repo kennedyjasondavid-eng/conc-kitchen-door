@@ -1,6 +1,6 @@
 # DOOR meal editor: two lists, one plate editor, house plates (plan), 2026-12-07
 
-Owner of this line's status: §9 below. Slices m and m2 are built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
+Owner of this line's status: §9 below. Slices m, m2 and n are built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
 
 ## 1. Why
 Jason, 2026-12-07: "I want to do another pass on dish editing, it's still feeling a bit complicated … simplify it as much
@@ -247,7 +247,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 |---|---|---|
 | m | Words and duplicates | built (`v31-standard.195`): gate `tests/browser/two_lists_m.mjs`, review folded in its PR |
 | m2 | Answer the menu's dishes, one at a time | built (`v31-standard.196`): gate `tests/browser/two_lists_m2.mjs`, review folded in its PR |
-| n | An old unanswered dish is one line; Confirm | not started |
+| n | An old unanswered dish is one line; Confirm | built (`v31-standard.197`): gate `tests/browser/two_lists_n.mjs`, review folded in its PR |
 | o | Contains shows what is ticked | not started |
 | p | One list of dishes, one Add | not started |
 | q | Who gets what; add with counts; Stop making this plate | not started |
@@ -306,3 +306,20 @@ to show people or they'll just get frustrated and their feedback will not be con
   An answer moves on to the next dish by itself (no Next button). The walk never adds a meat to a meal and never feeds a
   vegan or halal box into the meal ticks (its review, P1-1); a linked recipe keeps every tick the box held, where Edit
   Menu takes the recipe ticks, because the walk shows no box and asks no question.
+- **n as built.** With no resident list on the computer, the frozen publication opens 81 old unanswered dishes as one line
+  (54 Answer, 1 Confirm, 26 Sort first: a box holding ticks that Sort the allergens lists goes there first, T2). With the
+  frozen resident list (three anaphylactic rooms, one anaphylactic to peanuts with no anaphylactic tags), rule 11 keeps
+  the unanswered dishes of 54 of the 84 meals red and open: the meal holds a resident allergen, or no dish on its regular
+  plate is answered. Answer opens the box as Change does (Nothing to declare and the allergen buttons, with Done); Confirm
+  asks in the line; Yes records `declared` and nothing else, so Save takes the answers-only path. The footer adds "N dishes
+  to answer" (every typed question, quiet or not). With Show all details on, the open box offers the same Confirm or Sort
+  first in its note (rule 6). A box held open for another reason (words held back, a plate-item question, a split offer)
+  stays open.
+- **n's review (SHIP WITH FIXES), folded.** P2: with no resident list on the computer rule 11 cannot run, so each line
+  says "Anaphylactic check not run: no resident list on this computer". P3: a split-off part is red under rule 11; Yes
+  re-checks that the dish still waits for a confirm; the answers-only Save declares a confirmed dish only when its stored
+  ticks are the ones shown, else the full Save runs; dishes carried to another slot (Just on) never fold; the main box
+  ticks read "on the main box, which may hold ticks from the whole meal". Noted, not changed: rule 11 fires on ticked
+  allergens, so an unanswered typed side with no ticks on a meal whose main is linked folds even with a peanut-anaphylactic
+  resident (it was a quiet grey note before this slice); a later lean may keep every unanswered dish open while any
+  anaphylactic resident is listed.
