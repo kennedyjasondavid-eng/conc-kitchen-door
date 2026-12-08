@@ -25268,7 +25268,8 @@ function doorAddDishKind(words) {
 // The box a dish goes in: its kind when that box is free, else Also served, else the next free box of Part of the dish
 // is never chosen for a menu dish (its words would leave the menu). Returns null when no box is free.
 function doorAddDishTarget(words, where) {
-  const free = id => { const st = MEAL_SLOT_STATE[id]; return !st || !_slotText(st); };
+  // Review fold P3-2: a box holding words not saved yet (SLOT_HELD) is not free.
+  const free = id => { const st = MEAL_SLOT_STATE[id]; return (!st || !_slotText(st)) && !(typeof SLOT_HELD !== 'undefined' && SLOT_HELD[id]); };
   if (where === 'event') return free('extras') ? 'extras' : null;
   if (where === 'part') return typeof doorPlateItemNextKey === 'function' ? doorPlateItemNextKey(MEAL_SLOT_STATE) : (free('platextras') ? 'platextras' : null);
   const k = doorAddDishKind(words);
@@ -25280,15 +25281,15 @@ function doorAddDishTarget(words, where) {
 function doorAddDishRowHTML(anyHidden) {
   if (!DOOR_ADD_DISH) {
     if (!anyHidden) return '';
-    return '<div class="door-add-box door-add-dish" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><button type="button" class="btn btn-ghost btn-sm door-add-dish-btn" aria-expanded="false" onclick="' + _escJsAttrCall('doorAddDishOpen', []) + '">+ Add a dish</button></div>';
+    return '<div class="door-add-box door-add-dish" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><button type="button" class="btn btn-ghost btn-sm door-add-dish-btn" onclick="' + _escJsAttrCall('doorAddDishOpen', []) + '">+ Add a dish</button></div>';
   }
   const a = DOOR_ADD_DISH;
   const opt = (v, label) => '<label style="display:inline-flex;gap:4px;align-items:center;font-size:13px;margin-right:10px;"><input type="radio" name="door-add-dish-where" value="' + v + '"' + (a.where === v ? ' checked' : '') + ' onchange="DOOR_ADD_DISH.where=this.value">' + escapeHtml(label) + '</label>';
   return '<div class="door-add-dish-row" role="group" aria-label="Add a dish" style="display:flex;flex-direction:column;gap:6px;padding:8px;border:1px dashed var(--border);border-radius:8px;">'
     + '<label for="door-add-dish-input" style="font-size:13px;">The dish</label>'
     + '<input type="text" id="door-add-dish-input" autocomplete="off" value="' + _escAttr(a.words || '') + '" oninput="DOOR_ADD_DISH.words=this.value" onkeydown="if(event.key===\'Enter\'){event.preventDefault();doorAddDishPlace();}else if(event.key===\'Escape\'){doorAddDishCancel();}" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:14px;box-sizing:border-box;">'
-    + '<div>' + opt('menu', 'On the menu (Side, Vegetable or Also served)') + opt('part', 'Part of the dish (not on the menu)') + opt('event', 'Event name') + '</div>'
-    + (a.note ? '<div class="door-add-dish-note" role="status" style="font-size:13px;color:var(--text-2, var(--muted));">' + escapeHtml(a.note) + '</div>' : '')
+    + '<fieldset style="border:0;margin:0;padding:0;"><legend style="font-size:13px;padding:0;margin-bottom:2px;">Where it goes</legend>' + opt('menu', 'On the menu (Side, Vegetable or Also served)') + opt('part', 'Part of the dish (not on the menu)') + opt('event', 'Event name') + '</fieldset>'
+    + '<div class="door-add-dish-note" role="status" aria-live="polite" style="font-size:13px;color:var(--text-2, var(--muted));">' + escapeHtml(a.note || '') + '</div>'
     + '<div style="display:flex;gap:6px;"><button type="button" class="btn btn-primary btn-sm door-add-dish-place" onclick="' + _escJsAttrCall('doorAddDishPlace', []) + '">Add</button>'
     + '<button type="button" class="btn btn-ghost btn-sm door-add-dish-cancel" onclick="' + _escJsAttrCall('doorAddDishCancel', []) + '">Cancel</button></div></div>';
 }
@@ -25316,14 +25317,32 @@ function doorAddDishPlace() {
     renderSlots(); const i3 = document.getElementById('door-add-dish-input'); if (i3 && i3.focus) i3.focus(); return;
   }
   const where = DOOR_ADD_DISH.where;
+  const row = DOOR_ADD_DISH;
   DOOR_ADD_DISH = null;
   DOOR_BOX_ADDED.add(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id);
   DOOR_BOX_ADDED.add(id);
   if (typeof DOOR_DISH_OPEN !== 'undefined') DOOR_DISH_OPEN.add(id);
-  // On the menu answers the part-of-the-dish question already (its words join the menu); Part of the dish goes straight
-  // to its box, so nothing is asked twice.
-  if (where === 'menu' && typeof DOOR_PLATE_ITEM_TO_NAME !== 'undefined') DOOR_PLATE_ITEM_TO_NAME.add(words.toLowerCase());
-  slotAutoSave(id, words, 'enter');   // Add is a choice, as Enter in the box is: a recipe of the same name links
+  if (where === 'event') {
+    // Review fold P2: the Event name box holds typed words only, never a recipe link (as typing in it does).
+    slotSetManual('extras', words);
+  } else {
+    // On the menu answers the part-of-the-dish question already (its words join the menu); Part of the dish goes straight
+    // to its box, so nothing is asked twice. The answer is for this dish only (review fold P3-3).
+    const toName = typeof DOOR_PLATE_ITEM_TO_NAME !== 'undefined' ? DOOR_PLATE_ITEM_TO_NAME : null;
+    const had = toName ? toName.has(words.toLowerCase()) : true;
+    if (where === 'menu' && toName) toName.add(words.toLowerCase());
+    slotAutoSave(id, words, 'enter');   // Add is a choice, as Enter in the box is: a recipe of the same name links
+    if (where === 'menu') {
+      if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined' && DOOR_PLATE_ITEM_ASKS[id]) { delete DOOR_PLATE_ITEM_ASKS[id]; if (typeof doorPlateItemSync === 'function') doorPlateItemSync(); }
+      if (toName && !had) toName.delete(words.toLowerCase());
+    }
+  }
+  // Review fold P3-1: a dish that did not land (the box own path refused it, say a name two recipes hold) keeps the row
+  // open with its words, saying why.
+  if (!_slotText(MEAL_SLOT_STATE[id]) && !(typeof SLOT_HELD !== 'undefined' && SLOT_HELD[id])) {
+    DOOR_ADD_DISH = { ...row, note: 'That dish was not added. Check its name, then Add again.' };
+    renderSlots(); const i4 = document.getElementById('door-add-dish-input'); if (i4 && i4.focus) i4.focus(); return;
+  }
   renderSlots(); updateSlotSummary();
   const boxEl = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
   if (boxEl && typeof doorOpenPlateCardFor === 'function') doorOpenPlateCardFor(boxEl);

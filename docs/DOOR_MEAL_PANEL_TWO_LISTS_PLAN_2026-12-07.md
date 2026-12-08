@@ -342,4 +342,12 @@ to show people or they'll just get frustrated and their feedback will not be con
   dishes and moves the tick there (a typed dish takes it as moved, not as an answer), **Keep it on the meal** writes
   nothing. The vegan and halal plates keep their own add buttons until slice q. With Show all details on every box
   shows, so there is no + Add a dish.
+- **p's review (SHIP WITH FIXES), folded.** P2: an Event name named like a recipe was linked to it, its allergens joining
+  the meal behind a typed-only box; it is now typed words (`slotSetManual`). P3: a box holding words not saved yet is not
+  free; a dish that did not land keeps the row and its words; the part-of-the-dish answer is for that dish only, and a
+  linked recipe shown in other words is not asked; the row has a legend and a live note; no `aria-expanded` on the
+  button; the gate checks the recipe link, a recipe-named event name, and that Keep it on the meal changes nothing (the
+  fold's checks red on the pre-fold build). Noted, not changed: the kind words can guess wrong ("Carrot Cake" reads as a
+  vegetable), which changes only the box label and the word placement; Keep it on the meal is kept per allergen while
+  the meal is open; an unticked grid box keeps its tint until the grid is drawn again.
 

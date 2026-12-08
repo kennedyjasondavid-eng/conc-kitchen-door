@@ -89,6 +89,7 @@ try {
       const rec = DOOR_RECIPE_DATA.find((r) => r.category === 'veg_side' && r.recipeName && !/,|&/.test(r.recipeName));
       add(rec.recipeName);
       const recPlaced = _slotText(MEAL_SLOT_STATE.vegside);
+      const recLinked = (MEAL_SLOT_STATE.vegside || {}).recipeName === rec.recipeName;   // review fold P3-8: it links
       add('Jasmine Rice');
       const starch = _slotText(MEAL_SLOT_STATE.starch);
       add('Steamed Carrots');   // vegetable box full: goes to Also served
@@ -96,8 +97,9 @@ try {
       add('Pickled Onions', 'part');
       const part = _slotText(MEAL_SLOT_STATE.platextras);
       const hadEvent = !!_slotText(MEAL_SLOT_STATE.extras);
-      add('Harvest Lunch', 'event');
+      add(rec.recipeName, 'event');   // review fold P2: an event name named like a recipe stays typed words
       const event = _slotText(MEAL_SLOT_STATE.extras);
+      const eventTyped = !!MEAL_SLOT_STATE.extras && !MEAL_SLOT_STATE.extras.recipeName && !MEAL_SLOT_STATE.extras.recipeId && !Object.keys(MEAL_SLOT_STATE.extras.flags || {}).length;
       const before = JSON.stringify(_buildSlotSnapshot());
       add('Cake');
       const note = (document.querySelector('.door-add-dish-note') || {}).textContent || '';
@@ -118,10 +120,10 @@ try {
       const esc = !document.getElementById('door-add-dish-input') && !['vegside', 'xtra'].some((id) => _slotText(MEAL_SLOT_STATE[id]) === 'Soup');
       const asks = Object.keys(DOOR_PLATE_ITEM_ASKS).length;
       closeMenuEdit(true);
-      return { free, focusIn, notDirtyOpen, cancelClean, rec: rec.recipeName, recPlaced, starch, xtra, part, event, hadEvent, note, fullWritesNothing, enter, esc, asks };
+      return { free, focusIn, notDirtyOpen, cancelClean, rec: rec.recipeName, recPlaced, recLinked, eventTyped, starch, xtra, part, event, hadEvent, note, fullWritesNothing, enter, esc, asks };
     });
     check(width + ': 2 the row opens with the cursor in it; Cancel writes nothing and gives the cursor back', t2.free && t2.focusIn && t2.notDirtyOpen && t2.cancelClean, t2);
-    check(width + ': 2 placed by kind (recipe category, words, then Also served); Part of the dish and Event name go to their boxes', t2.recPlaced === t2.rec && t2.starch === 'Jasmine Rice' && t2.xtra === 'Steamed Carrots' && t2.part === 'Pickled Onions' && (t2.hadEvent || t2.event === 'Harvest Lunch'), t2);
+    check(width + ': 2 placed by kind (recipe category, words, then Also served); Part of the dish and Event name go to their boxes', t2.recPlaced === t2.rec && t2.recLinked && t2.starch === 'Jasmine Rice' && t2.xtra === 'Steamed Carrots' && t2.part === 'Pickled Onions' && !t2.hadEvent && t2.event === t2.rec && t2.eventTyped, t2);
     check(width + ': 2 every menu box full: it says so and writes nothing; Enter adds, Escape writes nothing', /in use/.test(t2.note) && t2.fullWritesNothing && t2.enter === 'Garlic Bread' && t2.esc, t2);
     check(width + ': 3 a dish added on the menu is not asked the part-of-the-dish question', t2.asks === 0, t2);
 
@@ -133,8 +135,9 @@ try {
       cb.checked = true; updateSlotSummary();
       const row = document.querySelector('.door-not-on-dish-row[data-flag="hasSesame"]');
       const dirtyBefore = doorMenuDraftIsDirty();
+      const sigBefore = doorMenuDraftSignature();
       document.querySelector('.door-not-on-dish-row[data-flag="hasSesame"] .door-not-on-dish-keep').click();
-      const keptGone = !document.querySelector('.door-not-on-dish-row[data-flag="hasSesame"]') && cb.checked;
+      const keptGone = !document.querySelector('.door-not-on-dish-row[data-flag="hasSesame"]') && cb.checked && doorMenuDraftSignature() === sigBefore && dirtyBefore === true;
       closeMenuEdit(true);
       openMenuEdit('3', 'SUNDAY', 'lunch');
       doorAddDishOpen(); document.getElementById('door-add-dish-input').value = 'Jasmine Rice'; doorAddDishPlace();
