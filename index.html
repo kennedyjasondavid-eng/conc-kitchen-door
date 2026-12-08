@@ -13521,6 +13521,29 @@ function doorMergeMeal3(p, base, mine, theirs) {
       const label = id => (typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[id]) || id;
       ids.forEach(id => {
         const b = bs[id], m = ms[id], t = ts[id];
+        // s3 review fold (P3): the alternative plates merge plate by plate and, within a plate, its items and its house
+        // plate record apart, so a house plate record one computer saved never clashes with items another changed.
+        if (id === 'alts' && [b, m, t].every(x => x === undefined || doorIsPlainObject(x))) {
+          const B = b || {}, M = m || {}, T = t || {}, alts = {};
+          new Set(Object.keys(B).concat(Object.keys(M), Object.keys(T))).forEach(k => {
+            const pb = B[k], pm = M[k], pt = T[k];
+            if (![pb, pm, pt].every(x => x === undefined || doorIsPlainObject(x))) {
+              if (doorMergeSame(pm, pb)) { if (pt !== undefined) alts[k] = doorCloneJSON(pt); return; }
+              if (doorMergeSame(pt, pb) || doorMergeSame(pm, pt)) { if (pm !== undefined) alts[k] = doorCloneJSON(pm); return; }
+              items.push({ meal: p, what: label(id) + ' ' + k, mine: 'changed', theirs: 'changed' });
+              return;
+            }
+            const fb = pb || {}, fm = pm || {}, ft = pt || {}, plate = {};
+            new Set(Object.keys(fb).concat(Object.keys(fm), Object.keys(ft))).forEach(f => {
+              if (doorMergeSame(fm[f], fb[f])) { if (ft[f] !== undefined) plate[f] = doorCloneJSON(ft[f]); return; }
+              if (doorMergeSame(ft[f], fb[f]) || doorMergeSame(fm[f], ft[f])) { if (fm[f] !== undefined) plate[f] = doorCloneJSON(fm[f]); return; }
+              items.push({ meal: p, what: label(id) + ' ' + k + ' ' + f, mine: 'changed', theirs: 'changed' });
+            });
+            if (Object.keys(plate).length) alts[k] = plate;
+          });
+          if (Object.keys(alts).length) merged[id] = alts;
+          return;
+        }
         if (doorMergeSame(m, b)) { if (t !== undefined) merged[id] = doorCloneJSON(t); return; }
         if (doorMergeSame(t, b) || doorMergeSame(m, t)) { if (m !== undefined) merged[id] = doorCloneJSON(m); return; }
         items.push({ meal: p, what: label(id), mine: text(m), theirs: text(t) });
@@ -17240,10 +17263,32 @@ function doorRememberHousePlateNames(names) {
   if (!add.length) return;
   try { if (typeof doorSetItemSafe === 'function') doorSetItemSafe('concHousePlateNames', JSON.stringify(seen.concat(add).slice(-200))); } catch (e) {}
 }
+// s3 review fold (P2-1): the house plate names the saved menu keeps (_slots.alts.<plate>.housePlate.name), so a plate
+// renamed or removed in the recipe book reads UNVERIFIED on a computer that never saw its old name. Read at most every
+// 5 seconds (plating asks once per section).
+let _doorHpMenuNames = { at: 0, names: [] };
+function doorHousePlateNamesInMenu() {
+  const now = Date.now();
+  if (now - _doorHpMenuNames.at < 5000) return _doorHpMenuNames.names;
+  const names = [];
+  _doorHpMenuNames = { at: now, names };   // set first: a read in progress never reads again
+  try {
+    const m = typeof getMenuData === 'function' ? getMenuData() : {};
+    Object.keys(m || {}).forEach(w => Object.keys(m[w] || {}).forEach(d => {
+      const day = m[w][d] || {};
+      Object.keys(day).forEach(f => {
+        if (!/_slots$/.test(f) || !day[f] || typeof day[f] !== 'object') return;
+        const alts = day[f].alts;
+        if (alts && typeof alts === 'object') Object.keys(alts).forEach(k => { const hp = alts[k] && doorHousePlateStored(alts[k].housePlate); if (hp && names.indexOf(hp.name) < 0) names.push(hp.name); });
+      });
+    }));
+  } catch (e) { console.warn('[s3] house plate names in the menu:', e); }
+  return names;
+}
 function doorHousePlateKnownName(text) {
   const t = String(text == null ? '' : text).trim().replace(/\s+/g, ' ').toLowerCase();
   if (!t) return null;
-  const all = DOOR_HOUSE_PLATE_NAMES_BUILTIN.concat(doorHousePlateNamesSeen());
+  const all = DOOR_HOUSE_PLATE_NAMES_BUILTIN.concat(doorHousePlateNamesSeen(), typeof doorHousePlateNamesInMenu === 'function' ? doorHousePlateNamesInMenu() : []);
   return all.find(n => n.trim().replace(/\s+/g, ' ').toLowerCase() === t) || null;
 }
 function doorHousePlateNamed(text) {
@@ -17289,10 +17334,26 @@ function doorHousePlateChange(stored, text, plates) {
   const list = Array.isArray(plates) ? plates : [];
   if (!list.length) return null;
   const cur = list.find(r => r && String(r.recipeId) === st.id);
-  if (!cur) return { kind: 'gone', stored: st, now: null };
+  if (!cur) {
+    // s3 review fold (P3): a recipe still on the list that is no longer a house plate (its mark taken off, or a name two
+    // records now hold) is not gone from the recipe book.
+    const all = typeof DOOR_RECIPE_DATA !== 'undefined' && Array.isArray(DOOR_RECIPE_DATA) ? DOOR_RECIPE_DATA : [];
+    return { kind: all.some(r => r && String(r.recipeId) === st.id) ? 'unmarked' : 'gone', stored: st, now: null };
+  }
   const now = doorHousePlateRecord(cur);
   if (!now) return null;
-  const same = (a, b) => (a === null && b === null) || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x.toLowerCase() === b[i].toLowerCase()));
+  // s3 review fold (P3): compared as DOOR reads them (Milk and Dairy are one), so a new label word alone is no change.
+  const keysOf = a => {
+    if (!Array.isArray(a)) return null;
+    const out = new Set();
+    a.forEach(x => {
+      const f = typeof hubAllergenToFlags === 'function' ? hubAllergenToFlags([x]) : {};
+      const on = Object.keys(f).filter(y => f[y] === true);
+      if (on.length) on.forEach(y => out.add(y)); else out.add('word:' + x.toLowerCase());
+    });
+    return Array.from(out).sort().join('|');
+  };
+  const same = (a, b) => keysOf(a) === keysOf(b);
   const renamed = norm(now.name) !== norm(st.name);
   const changed = !same(st.contains, now.contains);
   if (!renamed && !changed) return null;
@@ -17613,9 +17674,14 @@ function doorRenderAltEditorFeedback(flags) {
     }
     for (const c of o.conflicts) h += '<div data-door-warn="room-conflict" style="color:var(--danger-ink, #b91c1c);font-weight:600;">Check room '+escapeHtml(c.room)+': '+escapeHtml(c.reasons.join(', '))+'.</div>';
     // Two lists s3: the house plate this row holds changed in the recipe book since the meal took it.
-    const _hpKey = typeof o.target === 'number' ? (o.target === doorAltSoftIndex(ALT_MEALS) ? 'soft' : null) : o.target;
+    const _hpKey = typeof o.target === 'number' ? doorHousePlateRowKey(o.target) : o.target;
     const _hpLine = _hpKey ? doorHousePlateChangeHTML(_hpKey) : '';
-    if (_hpLine) { h = _hpLine + h; _w.push({ kind: 'house-plate-changed', level: 'todo', text: 'The house plate changed in the recipe book.' }); }
+    if (_hpLine) {
+      const _hc = doorHousePlateRowChange(_hpKey);
+      h = _hpLine + h;
+      _w.push({ kind: 'house-plate-changed', level: _hc && _hc.kind !== 'changed' ? 'danger' : 'todo',
+        text: !_hc || _hc.kind === 'changed' ? 'The house plate changed in the recipe book.' : _hc.kind === 'renamed' ? 'The house plate was renamed in the recipe book: the sheet reads it as not verified.' : 'The house plate is no longer in the recipe book: the sheet reads it as not verified.' });
+    }
     const notes = o.residents.filter(r => r.note);
     if (notes.length) h += '<details><summary>Resident preparation instructions</summary>'+notes.map(r => '<div>'+escapeHtml(r.room)+': '+escapeHtml(r.note)+'</div>').join('')+'</details>';
     el.innerHTML = h+'</div>';
@@ -18061,7 +18127,7 @@ var DOOR_HP_ACK = {};
 function doorHousePlatesSnapshot(alts) {
   if (!doorAltPlatesActive()) return null;
   const out = {};
-  DOOR_ALT_PLATE_KEYS.forEach(k => {
+  doorHousePlateRowKeys().forEach(k => {
     if (alts && alts[k] && Array.isArray(alts[k].items)) return;
     const text = doorAltEditorText(k);
     if (!text) return;
@@ -18082,9 +18148,10 @@ function doorHousePlateChangeHTML(k) {
   const c = doorHousePlateRowChange(k);
   if (!c) return '';
   const was = c.stored, now = c.now;
-  let h = '<div class="door-hp-change" data-door-warn="house-plate-changed" data-hp-key="' + _escAttr(k) + '" role="status" style="margin:4px 0;padding:6px 8px;border:1px solid #fde68a;border-radius:6px;background:var(--warn-faint, #fffbeb);color:var(--warn-ink, #92400e);font-size:12px;line-height:1.45;">';
-  if (c.kind === 'gone') {
-    h += '<strong>The house plate \u201C' + escapeHtml(was.name) + '\u201D is no longer in the recipe book.</strong> The plating sheet reads it as not verified. Choose another plate, or type the plate.';
+  const red = c.kind !== 'changed';   // the sheet reads a renamed or removed plate as not verified
+  let h = '<div class="door-hp-change" data-door-warn="house-plate-changed" data-hp-key="' + _escAttr(k) + '" role="status" style="margin:4px 0;padding:6px 8px;border:1px solid ' + (red ? '#fecaca' : '#fde68a') + ';border-radius:6px;background:' + (red ? 'var(--danger-faint, #fef2f2)' : 'var(--warn-faint, #fffbeb)') + ';color:' + (red ? 'var(--danger-ink, #991b1b)' : 'var(--warn-ink, #92400e)') + ';font-size:12px;line-height:1.45;">';
+  if (c.kind === 'gone' || c.kind === 'unmarked') {
+    h += '<strong>The house plate \u201C' + escapeHtml(was.name) + '\u201D is ' + (c.kind === 'gone' ? 'no longer in the recipe book' : 'no longer marked as a house plate in the recipe book') + '.</strong> The plating sheet reads it as not verified. Choose another plate, or type the plate.';
     return h + '</div>';
   }
   if (c.kind === 'renamed') {
@@ -18101,8 +18168,8 @@ function doorHousePlateChangeHTML(k) {
 }
 // The soft row ready plate carries the plate ticks itself: they follow the recipe as it is now.
 function doorHousePlateSoftFlags(k) {
-  if (k !== 'soft' || typeof ALT_MEALS === 'undefined') return;
-  const i = doorAltSoftIndex(ALT_MEALS);
+  if (typeof ALT_MEALS === 'undefined' || (k !== 'soft' && !/^plain_\d+$/.test(String(k)))) return;
+  const i = k === 'soft' ? doorAltSoftIndex(ALT_MEALS) : doorAltPlainIndex(ALT_MEALS, k);
   if (i < 0 || !ALT_MEALS[i].text) return;
   const facts = doorNamedPlateFacts(ALT_MEALS[i].text);
   if (facts && facts.known) ALT_MEALS[i] = { ...ALT_MEALS[i], flags: { ...(facts.flags || {}) } };
@@ -18112,7 +18179,7 @@ function doorHousePlateAck(k) {
   if (!c || c.kind !== 'changed') return false;
   DOOR_HP_ACK[k] = true;
   doorHousePlateSoftFlags(k);
-  if (k === 'soft' && typeof renderAltMealsSection === 'function') renderAltMealsSection();
+  if ((k === 'soft' || /^plain_/.test(k)) && typeof renderAltMealsSection === 'function') renderAltMealsSection();
   if (typeof updateSlotSummary === 'function') updateSlotSummary();
   return true;
 }
@@ -18122,18 +18189,44 @@ function doorHousePlateUseNew(k) {
   DOOR_HP_ACK[k] = true;
   doorAltEditorSetText(k, c.now.name);
   doorHousePlateSoftFlags(k);
-  if (k === 'soft' && typeof renderAltMealsSection === 'function') renderAltMealsSection();
+  if ((k === 'soft' || /^plain_/.test(k)) && typeof renderAltMealsSection === 'function') renderAltMealsSection();
   doorAltPlatesRefresh();
   if (typeof updateSlotSummary === 'function') updateSlotSummary();
   return true;
 }
 var _doorAltPlatesKey = null;
+// s3 review fold (P2-2): the soft or plain row has one soft entry and any number of plain ones; a plain entry is known
+// by its place among the plain entries (plain_0, plain_1, ...) for the house plate record.
+function doorAltPlainIndex(list, k) {
+  const m = /^plain_(\d+)$/.exec(String(k || ''));
+  if (!m) return -1;
+  const a = Array.isArray(list) ? list : [];
+  let n = -1;
+  for (let i = 0; i < a.length; i++) if (a[i] && a[i].type === 'plain' && ++n === Number(m[1])) return i;
+  return -1;
+}
+function doorHousePlateRowKey(i) {
+  const a = typeof ALT_MEALS !== 'undefined' && Array.isArray(ALT_MEALS) ? ALT_MEALS : [];
+  if (!a[i]) return null;
+  if (a[i].type === 'soft') return i === doorAltSoftIndex(a) ? 'soft' : null;
+  if (a[i].type !== 'plain') return null;
+  let n = 0;
+  for (let j = 0; j < i; j++) if (a[j] && a[j].type === 'plain') n++;
+  return 'plain_' + n;
+}
+function doorHousePlateRowKeys() {
+  const out = DOOR_ALT_PLATE_KEYS.slice();
+  (typeof ALT_MEALS !== 'undefined' && Array.isArray(ALT_MEALS) ? ALT_MEALS : []).forEach((a, i) => { const k = a && a.type === 'plain' ? doorHousePlateRowKey(i) : null; if (k) out.push(k); });
+  return out;
+}
 function doorAltEditorText(k) {
+  if (/^plain_\d+$/.test(String(k))) { const i = doorAltPlainIndex(typeof ALT_MEALS !== 'undefined' ? ALT_MEALS : [], k); return i >= 0 ? String(ALT_MEALS[i].text || '').trim() : ''; }
   if (k === 'soft') { const i = doorAltSoftIndex(typeof ALT_MEALS !== 'undefined' ? ALT_MEALS : []); return i >= 0 ? String(ALT_MEALS[i].text || '').trim() : ''; }
   const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-' + k) : null;
   return el ? String(el.value || '').trim() : '';
 }
 function doorAltEditorSetText(k, t) {
+  if (/^plain_\d+$/.test(String(k))) { const i = doorAltPlainIndex(ALT_MEALS, k); if (i >= 0) ALT_MEALS[i].text = t; return; }
   if (k === 'soft') {
     let i = doorAltSoftIndex(ALT_MEALS);
     if (i < 0) { ALT_MEALS.push({ text: '', type: 'soft', flags: {} }); i = ALT_MEALS.length - 1; }
@@ -18150,7 +18243,7 @@ function doorAltPlatesOpen(dayData, period) {
   if (period === 'breakfast') return;
   const slots = dayData && dayData[period + '_slots'];
   const saved = slots && typeof slots === 'object' && slots.alts && typeof slots.alts === 'object' ? slots.alts : {};
-  DOOR_ALT_PLATE_KEYS.forEach(k => { const hp = saved[k] && doorHousePlateStored(saved[k].housePlate); if (hp) DOOR_HP_OPEN[k] = hp; });
+  Object.keys(saved).forEach(k => { if (DOOR_ALT_PLATE_KEYS.indexOf(k) < 0 && !/^plain_\d+$/.test(k)) return; const hp = saved[k] && doorHousePlateStored(saved[k].housePlate); if (hp) DOOR_HP_OPEN[k] = hp; });
   DOOR_ALT_PLATE_KEYS.forEach(k => {
     const text = doorAltEditorText(k);
     const sv = saved[k];

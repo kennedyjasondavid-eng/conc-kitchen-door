@@ -62,7 +62,10 @@ in the recipe book: it now contains … (it contained …)" with **Got it** (`do
 offers **Use the new name** (`doorHousePlateUseNew`), the sheet reading it as not verified until then; a plate gone from
 the recipe book is named. Nothing is said with no recipe list read; an unanswered change keeps the old record across
 other Saves; on the soft row an answer brings the plate ticks up to date. The line is a tagged warning
-(`house-plate-changed`). Gate browser `tests/browser/house_plates_s3.mjs` (26, in CI), red on the s2 build.
+(`house-plate-changed`; red for a renamed or removed plate). A plain entry is keyed `plain_0`, `plain_1` …; the
+names the saved menu keeps count as known house plates (UNVERIFIED, never nothing, on any computer); A10 merges the
+alternative plates plate by plate. Gate browser `tests/browser/house_plates_s3.mjs` (32, in CI), red on the s2 build;
+re-pinned with a dated note: browser `house_plates_s2` 4e. Independent review SHIP WITH FIXES, folded.
 
 ## Recent (2026-12-08) — house plates in a meal: the CODEX Library's whole-plate recipes (two lists, slice s2, `v31-standard.202`)
 Slice s2 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (§6 amended, §12; owner of the line, §9). Jason,

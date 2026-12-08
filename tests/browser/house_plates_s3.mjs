@@ -17,7 +17,11 @@
 //   7 a plate gone from the recipe book is named, with no button; with no recipe list read at all, nothing is said;
 //   8 the names are escaped;
 //   9 at 2000 and 390 px every published meal opens with nothing changed and no line;
-//  10 no uncaught browser errors.
+//  10 no uncaught browser errors;
+//  11 review fold (SHIP WITH FIXES): a plain entry of the soft or plain row keeps its record and says so too (P2-1);
+//     a computer that never saw a removed plate name reads it UNVERIFIED from the saved record (P2-2); the
+//     alternative plates merge plate by plate (A10); a recipe no longer marked is not called gone; a new label word for
+//     the same allergen is no change.
 // Nothing sent; no network.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 import { published } from '../helpers/published.mjs';
@@ -189,6 +193,48 @@ try {
   await load(p, variant((rs) => { const r = rs.find((x) => x.recipeName === NEW) || rs.find((x) => x.recipeId === 'plain-basa-with-rice-carrot-and-zucchini'); r.recipeName = 'Basa <img src=x onerror=alert(1)>'; r.door.recipeName = r.recipeName; }));
   const t8 = await look(p, MEAL);
   check('8 a name is escaped in the line', /&lt;img/.test((t8.lines.gfAlt || {}).html || '') && !/<img/.test((t8.lines.gfAlt || {}).html || ''), t8.lines);
+  await p.evaluate(() => { closeMenuEdit(); });
+  // ── 11 (review fold) ──
+  await load(p, without('plain-basa-with-rice-carrot-and-zucchini'));
+  const t11b = await p.evaluate((NEW) => {
+    localStorage.removeItem('concHousePlateNames');
+    _doorHpMenuNames = { at: 0, names: [] };
+    return { known: doorHousePlateKnownName(NEW), label: doorTurnkeyAltLabel({ text: NEW }) };
+  }, 'Plain Basa Plate (Rice, Carrots and Zucchini)');
+  check('11b a computer that never saw a removed plate name reads it UNVERIFIED from the saved record, never nothing', !!t11b.known && /^UNVERIFIED/.test(t11b.label || ''), t11b);
+  await load(p, variant((rs) => { const r = rs.find((x) => x.recipeName === BASA); delete r.plateFor; delete r.door.plateFor; }));
+  const t11c = await p.evaluate(() => doorHousePlateChange({ id: 'plain-basa-with-rice-carrot-and-zucchini', name: 'Plain Basa Plate (Rice, Carrot and Zucchini)', contains: ['Fish'] }, 'Plain Basa Plate (Rice, Carrot and Zucchini)', doorHousePlates()));
+  check('11c a recipe no longer marked as a house plate is not called gone', t11c && t11c.kind === 'unmarked', t11c);
+  const t11d = await p.evaluate(() => {
+    const plates = [{ recipeId: 'x', recipeName: 'X Plate', plateFor: ['soft'], allergens: ['Dairy (Cheese)'] }];
+    return { same: doorHousePlateChange({ id: 'x', name: 'X Plate', contains: ['Milk'] }, 'X Plate', plates), more: doorHousePlateChange({ id: 'x', name: 'X Plate', contains: ['Milk'] }, 'X Plate', [{ ...plates[0], allergens: ['Dairy (Cheese)', 'Eggs'] }]) };
+  });
+  check('11d a new label word for the same allergen is no change; a new allergen is', t11d.same === null && t11d.more && t11d.more.kind === 'changed', t11d);
+  const t11e = await p.evaluate(() => {
+    const hp = { id: 'a', name: 'A', contains: [] };
+    const base = { lunch: 'x', lunch_slots: { alts: { soft: { items: [{ mode: 'own', manual: 'Rice', flags: {} }] } } } };
+    const mine = { lunch: 'x', lunch_slots: { alts: { soft: { items: [{ mode: 'own', manual: 'Rice', flags: {} }] }, gfAlt: { housePlate: hp } } } };
+    const theirs = { lunch: 'x', lunch_slots: { alts: { soft: { items: [{ mode: 'own', manual: 'Pasta', flags: {} }] } } } };
+    return doorMergeMeal3('lunch', base, mine, theirs);
+  });
+  check('11e two computers: a house plate record on one plate and items changed on another merge with no clash', t11e.ok === true && JSON.stringify(t11e.fields.lunch_slots.alts) === JSON.stringify({ soft: { items: [{ mode: 'own', manual: 'Pasta', flags: {} }] }, gfAlt: { housePlate: { id: 'a', name: 'A', contains: [] } } }), t11e);
+  await load(p, library);
+  const t11a = await p.evaluate(async ([w, d, per]) => {
+    openMenuEdit(w, d, per);
+    ALT_MEALS.push({ text: '', type: 'plain', flags: {} });
+    const i = ALT_MEALS.length - 1;
+    renderAltMealsSection(); updateSlotSummary();
+    const pick = doorPlainPlateRoster(i).find((x) => x.label === 'Plain Chicken Leg Plate (Rice, Carrot and Zucchini)');
+    const used = doorUsePlainPlate(i, pick && pick.id);
+    await saveMenuEdit();
+    const stored = doorStoredMenuDay(JSON.parse(localStorage.getItem('concMenuBase') || '{}'), w, d) || {};
+    closeMenuEdit();
+    return { used, rec: (((stored[per + '_slots'] || {}).alts) || {}).plain_0 };
+  }, MEAL);
+  check('11a a plain entry keeps its house plate record', t11a.used === true && t11a.rec && t11a.rec.housePlate && t11a.rec.housePlate.name === 'Plain Chicken Leg Plate (Rice, Carrot and Zucchini)', t11a);
+  await load(p, withAllergen('Plain Chicken Leg Plate (Rice, Carrot and Zucchini)', 'Mustard (Rub)'));
+  const t11f = await look(p, MEAL);
+  check('11f and says so when the plate changes', /now contains Mustard \(it contained nothing on the allergen list\)/.test((t11f.lines.plain_0 || {}).text || '') && t11f.dirty === false, t11f.lines);
   await p.evaluate(() => { closeMenuEdit(); REGISTRY_LIST.length = 0; });
   await p.close();
   // ── 9: every published meal opens with nothing changed and no line ──
