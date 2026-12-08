@@ -1588,7 +1588,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.202';
+const DOOR_APP_VERSION = 'v31-standard.203';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -6330,6 +6330,8 @@ function highlightHtml(value, query) {
 }
 
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
+  doorHousePlateAck: true,     // 2026-12-08 two lists s3: a house plate changed in the recipe book, Got it
+  doorHousePlateUseNew: true,  // 2026-12-08 two lists s3: use the new name of a renamed house plate
   doorLearnedTakeBack: true,  // 2026-12-07 import answers R1: take back an earlier Needs Review answer
   doorJustOnNextTurn: true,
   doorResolveHeldDay: true,
@@ -17249,6 +17251,53 @@ function doorHousePlateNamed(text) {
   if (!t) return null;
   return doorHousePlates().find(r => r.recipeName.trim().replace(/\s+/g, ' ').toLowerCase() === t) || null;
 }
+// Two lists s3 (T8; Jason, 2026-12-08: "Say so, follow CODEX"). A meal keeps which house plate a plate row holds, at
+// <period>_slots.alts.<plate>.housePlate = { id, name, contains }: the recipe ID, its name, and what it contained when
+// the meal last took it (allergen words, or null when its label is not checked). The plating sheet always reads the
+// recipe as it is now; this record only lets the meal say, when it is opened, that the plate changed in the recipe book.
+function doorHousePlateRecord(r) {
+  if (!r || !r.recipeId || typeof r.recipeName !== 'string') return null;
+  let contains = null;
+  const unchecked = typeof doorRecipeLabelUnchecked === 'function' ? doorRecipeLabelUnchecked(r) : !Array.isArray(r.allergens);
+  if (!unchecked && Array.isArray(r.allergens)) {
+    const seen = {};
+    contains = [];
+    r.allergens.forEach(a => {
+      const w = String(a == null ? '' : a).split(' (')[0].trim();
+      if (!w || /^none$/i.test(w) || seen[w.toLowerCase()]) return;
+      seen[w.toLowerCase()] = true; contains.push(w);
+    });
+    contains.sort((x, y) => x.toLowerCase() < y.toLowerCase() ? -1 : x.toLowerCase() > y.toLowerCase() ? 1 : 0);
+  }
+  return { id: String(r.recipeId), name: r.recipeName, contains };
+}
+function doorHousePlateStored(v) {
+  if (!v || typeof v !== 'object' || typeof v.id !== 'string' || !v.id || typeof v.name !== 'string' || !v.name.trim()) return null;
+  const contains = Array.isArray(v.contains) ? v.contains.filter(x => typeof x === 'string') : null;
+  return { id: v.id, name: v.name, contains };
+}
+function doorHousePlateContainsWords(list) {
+  if (!Array.isArray(list)) return 'no allergen record (its label is not checked)';
+  return list.length ? list.join(', ') : 'nothing on the allergen list';
+}
+// Pure: what changed for a stored house plate the row still names (text). plates: the house plates on the recipe list
+// now. Null when nothing changed, the row no longer names it, or no recipe list is read yet (never a false alarm).
+function doorHousePlateChange(stored, text, plates) {
+  const st = doorHousePlateStored(stored);
+  const norm = x => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLowerCase();
+  if (!st || !norm(text) || norm(text) !== norm(st.name)) return null;
+  const list = Array.isArray(plates) ? plates : [];
+  if (!list.length) return null;
+  const cur = list.find(r => r && String(r.recipeId) === st.id);
+  if (!cur) return { kind: 'gone', stored: st, now: null };
+  const now = doorHousePlateRecord(cur);
+  if (!now) return null;
+  const same = (a, b) => (a === null && b === null) || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x.toLowerCase() === b[i].toLowerCase()));
+  const renamed = norm(now.name) !== norm(st.name);
+  const changed = !same(st.contains, now.contains);
+  if (!renamed && !changed) return null;
+  return { kind: renamed ? 'renamed' : 'changed', changed, stored: st, now };
+}
 // Which house-plate key a plate row is: an alternatives entry by its type (soft or plain), a kitchen row by its box.
 const DOOR_HOUSE_PLATE_TARGET_KEY = { gfAlt: 'gf', diabeticAlt: 'diabetic', noDairyAlt: 'noDairy', noEggAlt: 'noEgg', blandAlt: 'bland', anaphAlt: 'anaph', noProcessedAlt: 'noProcessed' };
 function doorHousePlateKeyFor(target) {
@@ -17563,6 +17612,10 @@ function doorRenderAltEditorFeedback(flags) {
       h += ' Check the labels and each resident’s instructions.';
     }
     for (const c of o.conflicts) h += '<div data-door-warn="room-conflict" style="color:var(--danger-ink, #b91c1c);font-weight:600;">Check room '+escapeHtml(c.room)+': '+escapeHtml(c.reasons.join(', '))+'.</div>';
+    // Two lists s3: the house plate this row holds changed in the recipe book since the meal took it.
+    const _hpKey = typeof o.target === 'number' ? (o.target === doorAltSoftIndex(ALT_MEALS) ? 'soft' : null) : o.target;
+    const _hpLine = _hpKey ? doorHousePlateChangeHTML(_hpKey) : '';
+    if (_hpLine) { h = _hpLine + h; _w.push({ kind: 'house-plate-changed', level: 'todo', text: 'The house plate changed in the recipe book.' }); }
     const notes = o.residents.filter(r => r.note);
     if (notes.length) h += '<details><summary>Resident preparation instructions</summary>'+notes.map(r => '<div>'+escapeHtml(r.room)+': '+escapeHtml(r.note)+'</div>').join('')+'</details>';
     el.innerHTML = h+'</div>';
@@ -18000,6 +18053,80 @@ function doorAltPlateAnswers(dayData, period) {
 
 // The editor: one record per plate of the open meal, { items, edited, lastText }.
 var ALT_PLATE_ITEMS = {};
+// Two lists s3: the house plate record each plate row held at open, and the rows where someone answered its change.
+var DOOR_HP_OPEN = {};
+var DOOR_HP_ACK = {};
+// What Save stores for each row naming a house plate: the record it held, kept until someone answers a change, else the
+// recipe as it is now. A plate whose items someone changed is the meal own plate (no record).
+function doorHousePlatesSnapshot(alts) {
+  if (!doorAltPlatesActive()) return null;
+  const out = {};
+  DOOR_ALT_PLATE_KEYS.forEach(k => {
+    if (alts && alts[k] && Array.isArray(alts[k].items)) return;
+    const text = doorAltEditorText(k);
+    if (!text) return;
+    const norm = x => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLowerCase();
+    const st = DOOR_HP_OPEN[k];
+    if (st && !DOOR_HP_ACK[k] && norm(text) === norm(st.name)) { out[k] = JSON.parse(JSON.stringify(st)); return; }
+    const rec = doorHousePlateRecord(doorHousePlateNamed(text));
+    if (rec) out[k] = rec;
+  });
+  return Object.keys(out).length ? out : null;
+}
+// The change a plate row shows now (none once answered).
+function doorHousePlateRowChange(k) {
+  if (!doorAltPlatesActive() || DOOR_HP_ACK[k] || !DOOR_HP_OPEN[k]) return null;
+  return doorHousePlateChange(DOOR_HP_OPEN[k], doorAltEditorText(k), doorHousePlates());
+}
+function doorHousePlateChangeHTML(k) {
+  const c = doorHousePlateRowChange(k);
+  if (!c) return '';
+  const was = c.stored, now = c.now;
+  let h = '<div class="door-hp-change" data-door-warn="house-plate-changed" data-hp-key="' + _escAttr(k) + '" role="status" style="margin:4px 0;padding:6px 8px;border:1px solid #fde68a;border-radius:6px;background:var(--warn-faint, #fffbeb);color:var(--warn-ink, #92400e);font-size:12px;line-height:1.45;">';
+  if (c.kind === 'gone') {
+    h += '<strong>The house plate \u201C' + escapeHtml(was.name) + '\u201D is no longer in the recipe book.</strong> The plating sheet reads it as not verified. Choose another plate, or type the plate.';
+    return h + '</div>';
+  }
+  if (c.kind === 'renamed') {
+    h += '<strong>The house plate \u201C' + escapeHtml(was.name) + '\u201D is now \u201C' + escapeHtml(now.name) + '\u201D in the recipe book.</strong>';
+    if (c.changed) h += ' It now contains ' + escapeHtml(doorHousePlateContainsWords(now.contains)) + ' (it contained ' + escapeHtml(doorHousePlateContainsWords(was.contains)) + ').';
+    h += ' Until this meal uses the new name, the plating sheet reads the plate as not verified.';
+    h += ' <button type="button" class="btn btn-sm door-hp-use-new" onclick="' + _escJsAttrCall('doorHousePlateUseNew', [k]) + '">Use the new name</button>';
+    return h + '</div>';
+  }
+  h += '<strong>The house plate changed in the recipe book:</strong> it now contains ' + escapeHtml(doorHousePlateContainsWords(now.contains))
+    + ' (it contained ' + escapeHtml(doorHousePlateContainsWords(was.contains)) + '). The plating sheet already prints what it contains now.';
+  h += ' <button type="button" class="btn btn-sm door-hp-ack" onclick="' + _escJsAttrCall('doorHousePlateAck', [k]) + '">Got it</button>';
+  return h + '</div>';
+}
+// The soft row ready plate carries the plate ticks itself: they follow the recipe as it is now.
+function doorHousePlateSoftFlags(k) {
+  if (k !== 'soft' || typeof ALT_MEALS === 'undefined') return;
+  const i = doorAltSoftIndex(ALT_MEALS);
+  if (i < 0 || !ALT_MEALS[i].text) return;
+  const facts = doorNamedPlateFacts(ALT_MEALS[i].text);
+  if (facts && facts.known) ALT_MEALS[i] = { ...ALT_MEALS[i], flags: { ...(facts.flags || {}) } };
+}
+function doorHousePlateAck(k) {
+  const c = doorHousePlateRowChange(k);
+  if (!c || c.kind !== 'changed') return false;
+  DOOR_HP_ACK[k] = true;
+  doorHousePlateSoftFlags(k);
+  if (k === 'soft' && typeof renderAltMealsSection === 'function') renderAltMealsSection();
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+  return true;
+}
+function doorHousePlateUseNew(k) {
+  const c = doorHousePlateRowChange(k);
+  if (!c || c.kind !== 'renamed') return false;
+  DOOR_HP_ACK[k] = true;
+  doorAltEditorSetText(k, c.now.name);
+  doorHousePlateSoftFlags(k);
+  if (k === 'soft' && typeof renderAltMealsSection === 'function') renderAltMealsSection();
+  doorAltPlatesRefresh();
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+  return true;
+}
 var _doorAltPlatesKey = null;
 function doorAltEditorText(k) {
   if (k === 'soft') { const i = doorAltSoftIndex(typeof ALT_MEALS !== 'undefined' ? ALT_MEALS : []); return i >= 0 ? String(ALT_MEALS[i].text || '').trim() : ''; }
@@ -18018,10 +18145,12 @@ function doorAltEditorSetText(k, t) {
 }
 function doorAltPlatesOpen(dayData, period) {
   ALT_PLATE_ITEMS = {};
+  DOOR_HP_OPEN = {}; DOOR_HP_ACK = {};   // two lists s3: the house plates the meal held when it opened
   _doorAltPlatesKey = typeof mcMenuEditKey !== 'undefined' ? mcMenuEditKey : null;
   if (period === 'breakfast') return;
   const slots = dayData && dayData[period + '_slots'];
   const saved = slots && typeof slots === 'object' && slots.alts && typeof slots.alts === 'object' ? slots.alts : {};
+  DOOR_ALT_PLATE_KEYS.forEach(k => { const hp = saved[k] && doorHousePlateStored(saved[k].housePlate); if (hp) DOOR_HP_OPEN[k] = hp; });
   DOOR_ALT_PLATE_KEYS.forEach(k => {
     const text = doorAltEditorText(k);
     const sv = saved[k];
@@ -26372,7 +26501,10 @@ function _buildSlotSnapshot() {
   const plate = typeof doorEditorPlateBoxFlags === 'function' ? doorEditorPlateBoxFlags() : null;
   if (plate) snap.plate = { flags: plate };
   // F8: the items of each alternative plate someone changed (no key otherwise).
-  const alts = typeof doorAltPlatesSnapshot === 'function' ? doorAltPlatesSnapshot() : null;
+  let alts = typeof doorAltPlatesSnapshot === 'function' ? doorAltPlatesSnapshot() : null;
+  // Two lists s3: which house plate each row holds (no key otherwise, so most meals stay byte-identical).
+  const hps = typeof doorHousePlatesSnapshot === 'function' ? doorHousePlatesSnapshot(alts) : null;
+  if (hps) { alts = alts || {}; Object.keys(hps).forEach(k => { alts[k] = { housePlate: hps[k] }; }); }
   if (alts) snap.alts = alts;
   return (typeof doorSlotsCollapse === 'function' ? doorSlotsCollapse(snap) : snap);
 }
@@ -29465,7 +29597,7 @@ function doorMenuDraftSignature() {
   const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort().map(k => [k, sorted(value[k])])) : value;
   const event = typeof _doorSaveWhen !== 'undefined' && _doorSaveWhen === 'date' && typeof _doorEventName !== 'undefined' ? String(_doorEventName || '').trim() : '';
-  return JSON.stringify(sorted({slots:_slots, held:SLOT_HELD, alternatives:ALT_MEALS, none:ALT_MEALS_NONE, fields, event, altPlates: typeof doorAltPlatesSig === 'function' ? doorAltPlatesSig() : null}));
+  return JSON.stringify(sorted({slots:_slots, held:SLOT_HELD, alternatives:ALT_MEALS, none:ALT_MEALS_NONE, fields, event, altPlates: typeof doorAltPlatesSig === 'function' ? doorAltPlatesSig() : null, hpAck: typeof DOOR_HP_ACK !== 'undefined' ? Object.keys(DOOR_HP_ACK).sort() : []}));
 }
 // S5c (D3): held words are never saved, so whether the meal changed is decided with them set aside (the boxes show
 // their saved values for the moment of the check). Otherwise a box holding only unsaved words rewrote the meal.
