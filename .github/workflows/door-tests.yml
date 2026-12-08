@@ -33,7 +33,9 @@ jobs:
     runs-on: ubuntu-24.04
     # 2026-11-19: a PR run took 9.5 of its 10 minutes (run 827) and the next was cancelled at the limit (run 829)
     # with every check passing, so the job has room again.
-    timeout-minutes: 15
+    # 2026-12-08: the browser gates grew past 15 minutes; main's own runs for 141af5d and 423ca31 were cancelled at
+    # the limit while running them, so the job has 25.
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
