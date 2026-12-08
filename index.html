@@ -19675,7 +19675,7 @@ function doorTypedDishNoteHTML(def, state) {
   const legacy = SLOT_TYPED_AT_OPEN[def.id] === String(state.manual || '').trim();
   const dish = escapeHtml(String(state.manual).trim());
   const btn = '<button type="button" onclick="' + _escAttr('slotDeclareNothing(' + _jsArgLiteral(def.id) + ')') + '" class="btn btn-ghost btn-sm" style="font-size:11px;margin-left:6px;">Nothing to declare</button>';
-  if (state._splitFrom) {   // slice l review P2-4: a split-off part names the box it came from and that box ticks
+  if (state._splitFrom && !(typeof doorAnaphHoldsUnanswered === 'function' && doorAnaphHoldsUnanswered())) {   // slice l review P2-4 (two lists n review P3-1: rule 11 first): a split-off part names the box it came from and that box ticks
     const t = (state._splitTicks || []).length ? ', which keeps ' + doorEditorAllergenWords(state._splitTicks) + ' ticked' : '';
     return '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? It was part of “' + escapeHtml(state._splitWhole || '') + '”' + escapeHtml(t) + '. Tick what “' + dish + '” itself contains below, or ' + btn + '</div>';
   }
@@ -25075,6 +25075,7 @@ var DOOR_MEAL_FLAGS_AT_OPEN = {};   // the stored meal ticks when the meal opene
 var DOOR_SORT_AT_OPEN = null;       // doorSortMeal of the stored meal when it opened
 var DOOR_CONFIRM_ASK = null;        // the box whose Confirm question is open
 function doorDishOldUnanswered(id) {
+  if (typeof _doorCarriedFrom !== 'undefined' && _doorCarriedFrom) return false;   // review P3-4: carried boxes belong to another slot
   const ws = typeof doorSlotWarnings === 'function' ? (doorSlotWarnings(id) || []) : [];
   return ws.length === 1 && ws[0].kind === 'typed' && ws[0].quiet === true;
 }
@@ -25098,7 +25099,7 @@ function doorDishHeldTicks(id) {
   const moved = Array.isArray(st.moved) ? st.moved : [];
   const main = (typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) === 'main';
   return FLAG_DEFS.filter(d => !d.mealLevel && f[d.key] === true).map(d => ({ key: d.key, label: d.label,
-    from: moved.indexOf(d.key) >= 0 ? 'moved here from the meal' : st._carried === true ? 'from the dish it replaced' : main ? 'from the whole meal, as the main box holds it' : 'ticked on this dish' }));
+    from: moved.indexOf(d.key) >= 0 ? 'moved here from the meal' : st._carried === true ? 'from the dish it replaced' : main ? 'on the main box, which may hold ticks from the whole meal' : 'ticked on this dish' }));
 }
 // Sort the allergens lists this box (the meal as it opened): it goes to the sort first (T2).
 function doorDishSortHolds(id) {
@@ -25112,6 +25113,9 @@ function doorDishUnansweredLineHTML(def, state, label) {
   const amberStyle = 'background:var(--amber-pale);color:var(--warn-ink, #92400e);border:1px solid var(--warn-ink, #92400e);font-weight:600;';
   const change = '<button type="button" class="btn btn-ghost btn-sm slot-dish-change" aria-expanded="false" aria-label="' + _escAttr('Change ' + (words || label)) + '" onclick="' + _escJsAttrCall('doorDishToggle', [id]) + '">Change</button>';
   let facts, buttons;
+  // Review P2: with no resident list on this computer, rule 11 cannot run, and the line says so.
+  const noList = typeof REGISTRY_LIST === 'undefined' || !(REGISTRY_LIST || []).length;
+  const noListWords = noList ? ' · Anaphylactic check not run: no resident list on this computer' : '';
   if (!ticks.length) {
     facts = 'Typed · Allergens not answered yet';
     buttons = '<button type="button" class="' + amber + '" style="' + amberStyle + '" aria-expanded="false" aria-label="' + _escAttr('Answer what ' + words + ' contains') + '" onclick="' + _escJsAttrCall('doorDishToggle', [id]) + '">Answer</button>';
@@ -25127,7 +25131,7 @@ function doorDishUnansweredLineHTML(def, state, label) {
   return '<div class="slot-dish-line slot-dish-unanswered" data-door-warn="typed" data-quiet="1" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;">'
     + '<div style="min-width:0;"><div style="font-size:12px;color:var(--text-2, var(--muted));">' + escapeHtml(label) + '</div>'
     + '<div class="slot-dish-words" style="font-weight:600;">' + escapeHtml(words) + '</div>'
-    + '<div class="slot-dish-facts" style="font-size:12px;color:var(--warn-ink, #92400e);">' + escapeHtml(facts) + '</div>'
+    + '<div class="slot-dish-facts" style="font-size:12px;color:var(--warn-ink, #92400e);">' + escapeHtml(facts + noListWords) + '</div>'
     + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">' + buttons + '</div>'
     + '</div>';
@@ -25162,7 +25166,7 @@ function doorDishConfirm(id) {
 }
 function doorDishConfirmYes(id) {
   const s = MEAL_SLOT_STATE[id];
-  if (!s || s.recipeName || !s.manual || DOOR_CONFIRM_ASK !== id || doorDishSortHolds(id)) return;
+  if (!s || s.recipeName || !s.manual || DOOR_CONFIRM_ASK !== id || doorDishSortHolds(id) || !doorDishOldUnanswered(id)) { DOOR_CONFIRM_ASK = null; return; }   // review P3-2
   s.declared = true;   // the ticks it holds are the dish own (T2); nothing else in the box changes
   delete s._carried;
   DOOR_CONFIRM_ASK = null;
@@ -28385,7 +28389,9 @@ function doorWriteAnswersOnly(ids) {
   const dayData = (getMenuData()[String(week)] || {})[day] || {};
   const stored = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(dayData[period + '_slots']) : dayData[period + '_slots']);   // F1: item keys, as the editor holds them
   if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[dayData, period]], 'the answers save')) return false;   // F1a
-  if (!stored || typeof stored !== 'object' || !ids.every(id => stored[id] && !stored[id].recipeName && String(stored[id].manual || '').trim() === String(MEAL_SLOT_STATE[id].manual).trim())) return null;
+  // Two lists n review P3-3: a confirmed dish declares only the ticks the cook saw; stored ticks that differ take the full Save.
+  const _ticks = x => Object.keys((x && x.flags) || {}).filter(k => x.flags[k] === true).sort().join();
+  if (!stored || typeof stored !== 'object' || !ids.every(id => stored[id] && !stored[id].recipeName && String(stored[id].manual || '').trim() === String(MEAL_SLOT_STATE[id].manual).trim() && _ticks(stored[id]) === _ticks(MEAL_SLOT_STATE[id]))) return null;
   const overlay = loadMenuBaseOverlay();
   const before = doorMealCopy(doorStoredMenuDay(overlay, week, day), period);
   if (!overlay[week]) overlay[week] = {};

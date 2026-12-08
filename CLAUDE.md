@@ -74,6 +74,9 @@ Slice n of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T1, T2, rule 11;
 - **Gate:** browser `tests/browser/two_lists_n.mjs` (49 at 2000, 820, 390 and 320 px, in CI), red on `main` `983ff70`.
   Re-pinned with dated notes: `dish_line_j` (an old unanswered dish is a line), `empty_boxes_i` 4b and `save_in_view_s5a`
   (open the folded box first).
+- **Independent food-safety review (SHIP WITH FIXES), folded:** P2, with no resident list the line says "Anaphylactic
+  check not run"; P3, a split-off part red under rule 11, Yes re-checks, the answers-only Save only when the stored ticks
+  are those shown, no fold for dishes carried by Just on, the main box wording.
 
 ## Recent (2026-12-08) — answer the menu's dishes, one at a time (two lists, slice m2, `v31-standard.196`)
 Slice m2 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T10; owner of the line, §9). Jason, 2026-12-08: "Proceed.

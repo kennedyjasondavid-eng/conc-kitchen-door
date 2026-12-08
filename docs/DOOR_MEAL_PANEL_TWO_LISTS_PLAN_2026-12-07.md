@@ -315,3 +315,11 @@ to show people or they'll just get frustrated and their feedback will not be con
   to answer" (every typed question, quiet or not). With Show all details on, the open box offers the same Confirm or Sort
   first in its note (rule 6). A box held open for another reason (words held back, a plate-item question, a split offer)
   stays open.
+- **n's review (SHIP WITH FIXES), folded.** P2: with no resident list on the computer rule 11 cannot run, so each line
+  says "Anaphylactic check not run: no resident list on this computer". P3: a split-off part is red under rule 11; Yes
+  re-checks that the dish still waits for a confirm; the answers-only Save declares a confirmed dish only when its stored
+  ticks are the ones shown, else the full Save runs; dishes carried to another slot (Just on) never fold; the main box
+  ticks read "on the main box, which may hold ticks from the whole meal". Noted, not changed: rule 11 fires on ticked
+  allergens, so an unanswered typed side with no ticks on a meal whose main is linked folds even with a peanut-anaphylactic
+  resident (it was a quiet grey note before this slice); a later lean may keep every unanswered dish open while any
+  anaphylactic resident is listed.

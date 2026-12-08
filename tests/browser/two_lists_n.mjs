@@ -14,6 +14,7 @@
 //   5 a dish typed over since the meal opened keeps its question open;
 //   6 rule 11: with an anaphylactic resident who eats from the meal (peanuts), an unanswered dish is red, open and counted,
 //     never one line; on a meal with no peanuts and an answered dish, the same resident list leaves the old dish one line;
+//   (review fold P2) with no resident list on the computer each line says the anaphylactic check did not run;
 //   7 no uncaught browser errors.
 // Made-up residents only. Nothing sent; no network.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
@@ -74,6 +75,7 @@ try {
           if (!body || !body.hidden || !body.querySelector('input[type="text"]')) bad.push(key + ' ' + id + ' controls not kept hidden');
           if (line.getAttribute('data-door-warn') !== 'typed' || line.getAttribute('data-quiet') !== '1') bad.push(key + ' ' + id + ' line untagged');
           const t = line.textContent;
+          if (!/Anaphylactic check not run: no resident list on this computer/.test(t)) bad.push(key + ' ' + id + ' does not say the anaphylactic check did not run');   // review fold P2
           const ticks = doorDishHeldTicks(id).length;
           const sorts = doorDishSortHolds(id);
           if (!ticks) { answer++; if (!/Allergens not answered yet/.test(t) || !/Answer/.test(t)) bad.push(key + ' ' + id + ' no Answer'); }
@@ -226,7 +228,7 @@ try {
             red: [...document.querySelectorAll('#mc-menu-edit-panel .slot-typed-anaph')].filter((e) => e.getClientRects().length).length,
             foot: document.getElementById('mc-footer-summary').textContent, regularOpen: doorPlateCardIsOpen('regular') };
         }
-        if (!out.quiet && !f.hasPeanuts && document.querySelector('#mc-menu-edit-panel .slot-dish-unanswered')) out.quiet = { at: w + d + per, red: document.querySelectorAll('#mc-menu-edit-panel .slot-typed-anaph').length };
+        if (!out.quiet && !f.hasPeanuts && document.querySelector('#mc-menu-edit-panel .slot-dish-unanswered')) out.quiet = { at: w + d + per, red: document.querySelectorAll('#mc-menu-edit-panel .slot-typed-anaph').length, notRun: /check not run/.test(document.querySelector('#mc-menu-edit-panel .slot-dish-unanswered').textContent) };
         closeMenuEdit(true);
         if (out.peanut && out.quiet) break;
       }
@@ -235,7 +237,7 @@ try {
     }, RES);
     const pn = r6.peanut || {};
     check(width + ': 6 rule 11: on a peanut meal with an anaphylactic resident every unanswered dish is red, open and counted', pn.at && pn.allDanger && pn.lines === 0 && pn.red === pn.n && pn.foot.indexOf(pn.n === 1 ? '1 dish to answer' : pn.n + ' dishes to answer') >= 0, r6.peanut);
-    check(width + ': 6 rule 11: a meal without peanuts and with an answered dish keeps the old dish one line', r6.quiet && r6.quiet.red === 0, r6.quiet);
+    check(width + ': 6 rule 11: a meal without peanuts and with an answered dish keeps the old dish one line', r6.quiet && r6.quiet.red === 0 && !r6.quiet.notRun, r6.quiet);
     await p.close();
   }
 } finally {
