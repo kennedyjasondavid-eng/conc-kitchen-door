@@ -249,7 +249,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 | m2 | Answer the menu's dishes, one at a time | built (`v31-standard.196`): gate `tests/browser/two_lists_m2.mjs`, review folded in its PR |
 | n | An old unanswered dish is one line; Confirm | built (`v31-standard.197`): gate `tests/browser/two_lists_n.mjs`, review folded in its PR |
 | o | Contains shows what is ticked | built (`v31-standard.198`): gate `tests/browser/two_lists_o.mjs`, review folded in its PR |
-| p | One list of dishes, one Add | not started |
+| p | One list of dishes, one Add | built (`v31-standard.199`): gate `tests/browser/two_lists_p.mjs`, review folded in its PR |
 | q | Who gets what; add with counts; Stop making this plate | not started |
 | r | Soft and plain in the plate editor | not started |
 | s1 | House plates in CODEX: the plate record, its contract, the nine entries (conc-recipe-hub) | not started |
@@ -332,4 +332,14 @@ to show people or they'll just get frustrated and their feedback will not be con
   pre-fold build); the typed questions say "Use + Add an allergen to tick what it contains" (they said "Tick each allergen
   below" over a row that shows none). P3: the shown state moves with a renumbered list item and goes when a box is cleared;
   + Add an allergen no longer claims `aria-expanded`; an unused variable removed.
+- **p as built.** On the regular plate the five add buttons (Side, Vegetable, Also served, Part of the dish, Event name)
+  are one **+ Add a dish**, shown while one of those boxes is out of sight. Its row asks for the dish and where: On the
+  menu (DOOR places it by kind: a recipe of the same name by its category, else the kind words, else Also served; a full
+  box falls to Also served, then the other free box), Part of the dish (not on the menu), or Event name. The words go
+  through the box own path as Enter does (`slotAutoSave(..., 'enter')`), so a recipe of the same name links; On the menu
+  is the answer to the part-of-the-dish question, so it is not asked again. With every menu box full it says so and writes
+  nothing. The plate box ticks are "Not on any dish" rows under the dishes: **It belongs to a dish…** lists the regular
+  dishes and moves the tick there (a typed dish takes it as moved, not as an answer), **Keep it on the meal** writes
+  nothing. The vegan and halal plates keep their own add buttons until slice q. With Show all details on every box
+  shows, so there is no + Add a dish.
 

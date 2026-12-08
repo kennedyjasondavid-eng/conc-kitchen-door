@@ -53,6 +53,18 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-08) — one + Add a dish; loose plate ticks say Not on any dish (two lists, slice p, `v31-standard.199`)
+Slice p of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T6; owner of the line, §9). On the regular plate the
+five add buttons are one **+ Add a dish** (`doorAddDishRowHTML`, `doorAddDishOpen`, `doorAddDishPlace`, allowlisted):
+the dish and where it goes. On the menu, DOOR places it by kind (`doorAddDishKind`: a recipe of the same name by its
+category, else the kind words, else Also served; `doorAddDishTarget` falls to Also served, then the other free box).
+Part of the dish and Event name go to their boxes. The words go through `slotAutoSave(..., 'enter')`, and On the menu
+answers the part-of-the-dish question. With every menu box full it says so and writes nothing; Cancel writes nothing;
+the row is left out of the draft signature. The plate box ticks are **Not on any dish** rows (`doorNotOnDishInner`,
+refreshed with the meal marks line): **It belongs to a dish…** moves the tick to a dish (typed: as `moved`), **Keep it
+on the meal** writes nothing. Gate browser `tests/browser/two_lists_p.mjs` (37 at 2000, 820, 390 and 320 px, in CI),
+red on `main` `0d8ba93`. Re-pinned with a dated note: `every_box_h` (+ Add a dish goes while every box shows).
+
 ## Recent (2026-12-08) — an open allergen row shows what is ticked (two lists, slice o, `v31-standard.198`)
 Slice o of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (owner of the line, §9). On screen only. An open row
 (`slotManualFlagRow`) shows the ticked allergen buttons ("Contains:", or "Add what it contains:") and **+ Add an allergen**
