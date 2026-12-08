@@ -54,7 +54,7 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
 ## Recent (2026-12-08) — the vegan and halal plates, dish by dish (two lists, slice t, `v31-standard.204`)
-Slice t of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T3; owner of the line, §9), the last slice of the line.
+Slice t of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T3; owner of the line, §9), the last slice of the line (#364; the line is complete: #355 to #364).
 The Vegan and Halal plate cards each hold "The vegan (halal) plate, dish by dish" (`doorLineEditorHTML`), folded to how
 many dishes differ, with **Change dish by dish**: the main and what the plate gets instead (Name it / Change it opens
 the vegan or halal main box), each shared side Same as the regular plate / Swap for… / Left off (`doorLineEdMode`,
@@ -66,7 +66,9 @@ also by the old button). Gate browser `tests/browser/two_lists_t.mjs` (28 at 200
 the s3 build: every published lunch and dinner with a shared side stores the same fields through both, and the
 stored day holds them. Food-safety review SHIP WITH FIXES, folded: typed words count as a change before they are
 committed; the Contains line follows every box (`doorLineEdRefreshContains`); a plate not recorded says so in red; a
-halal plate not made says so.
+halal plate not made says so. Also in #364 (test only): `import_answers_r1_r3_gate` read rooms in the live
+`learned_nr.json` and was red on `main` after the Dec 8 16:32Z publishes; tests 1, 2 and 7 read
+`tests/fixtures/learned_nr_2026-12-07_ad2f1d0.json` (the file as of #353), with a dated note.
 
 ## Recent (2026-12-08) — a house plate that changed in the recipe book says so (two lists, slice s3, `v31-standard.203`)
 Slice s3 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T8 amended, §12; owner of the line, §9). Jason,
