@@ -1588,7 +1588,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.200';
+const DOOR_APP_VERSION = 'v31-standard.201';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -6392,7 +6392,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorDishConfirm: true, doorDishConfirmYes: true, doorDishConfirmNotSure: true, doorDishGoSort: true,   // two lists n: an old unanswered dish
   doorShowAllAllergens: true,   // two lists o: + Add an allergen
   doorAddDishOpen: true, doorAddDishPlace: true, doorAddDishCancel: true, doorNotOnDishPick: true, doorNotOnDishMove: true, doorNotOnDishKeep: true,   // two lists p
-  doorStopPlate: true, doorWgwNameSoft: true, doorAddPlateRow: true   // two lists q
+  doorStopPlate: true, doorWgwNameSoft: true, doorAddPlateRow: true,   // two lists q
+  doorSoftStart: true   // two lists r
 };
 
 function _escJsAttrCall(functionName, args) {
@@ -17616,8 +17617,10 @@ function doorWgwCardWords(key) {
 }
 function doorWgwNameSoft() {
   const doc = typeof document !== 'undefined' ? document : null;
-  const inp = doc && doc.querySelector('#mc-alt-meals input');
-  if (inp && inp.focus) { inp.focus(); if (inp.scrollIntoView) inp.scrollIntoView({ block: 'nearest' }); }
+  // Two lists r: Type the plate when the old words box is out of sight.
+  const inp = doc && Array.from(doc.querySelectorAll('#mc-alt-meals .door-soft-classic input')).find(e => e.getClientRects().length);
+  if (inp && inp.focus) { inp.focus(); if (inp.scrollIntoView) inp.scrollIntoView({ block: 'nearest' }); return; }
+  if (typeof doorSoftStart === 'function') doorSoftStart('type');
 }
 // T4: the action of a made plate. A copy of the plate dish is not kept: the box empties, as emptying it by hand does.
 function doorStopPlate(k) {
@@ -24780,6 +24783,7 @@ function initSlotState() {
   if (typeof DOOR_SERVED_WITH_ASKS !== 'undefined') { DOOR_SERVED_WITH_ASKS = {}; DOOR_SERVED_WITH_NOTES = {}; }   // F6: a suggestion lasts while this meal is open
   DOOR_ALT_FEEDBACK_WARN = {}; DOOR_ALT_CARD_WARN = {}; DOOR_SUMMARY_WARN = []; DOOR_ALT_REQUIRED = false; DOOR_LAST_ALT_FLAGS = null;   // slice b: drawn again for this meal
   if (typeof DOOR_LAST_WGW !== 'undefined') { DOOR_LAST_WGW = null; DOOR_LAST_DRAFT_DAY = null; }   // two lists q: worked out again for this meal
+  if (typeof DOOR_SOFT_TYPING !== 'undefined') DOOR_SOFT_TYPING = false;   // two lists r
   // slice c: each meal opens with the regular plate open and the others closed; after Save the same meal opens again
   // with the cards as the cook left them (review fold P3-1).
   if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) {
@@ -24871,6 +24875,101 @@ function setAltMealQP(idx, val) {
 
 function buildAltMeals() { return ALT_MEALS.filter(a => a.text); }
 
+// Two lists, slice r (2026-12-08; plan T13, rule 9): the soft or plain row in the plate editor. It starts from the
+// regular plate, a ready plate (the nine from code, as today) or typed words (Type the plate), and opens F8 item editor;
+// a typed plate asks once what it contains. Until every item is answered the sheet reads the plate as it does today
+// (doorAltPlateAnswers). What Save writes is unchanged: _altMeals, _altMealsNone and _slots.alts.soft.
+let DOOR_SOFT_TYPING = false;
+// The soft entry of the alternatives list; with create, a lone empty entry becomes it (one entry seats everyone alike).
+function doorSoftEntryIndex(create) {
+  let i = doorAltSoftIndex(ALT_MEALS);
+  if (i >= 0 || !create) return i;
+  if (ALT_MEALS.length === 1 && !String(ALT_MEALS[0].text || '').trim()) { ALT_MEALS[0].type = 'soft'; return 0; }
+  ALT_MEALS.push({ text: '', type: 'soft', flags: {} });
+  return ALT_MEALS.length - 1;
+}
+// The old controls (type, words, What it contains) show when the item editor does not cover the plate, or with every box.
+function doorSoftClassicShown() {
+  if (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn()) return true;
+  if (typeof doorAltPlatesActive !== 'function' || !doorAltPlatesActive()) return true;
+  if (ALT_MEALS.length > 1) return true;   // a second plate is edited with the old controls
+  const withText = ALT_MEALS.filter(a => a && String(a.text || '').trim());
+  if (!withText.length) return false;
+  return !(withText.length === 1 && withText[0].type === 'soft');
+}
+// The soft plate items still waiting for an answer (typed items only; a kept regular item answers for itself).
+function doorSoftToAnswer() {
+  const P = typeof ALT_PLATE_ITEMS !== 'undefined' ? ALT_PLATE_ITEMS.soft : null;
+  if (!P || !doorAltEditorText('soft')) return 0;
+  return P.items.filter(it => it && it.mode !== 'keep' && it.mode !== 'off' && String(it.manual || '').trim() && !doorAltTypedAnswered(it)).length;
+}
+function doorSoftStartHTML() {
+  if (typeof doorAltPlatesActive !== 'function' || !doorAltPlatesActive()) return '';
+  const roster = typeof doorPlainPlateRoster === 'function' ? doorPlainPlateRoster() : [];
+  let h = '<div class="door-soft-start" role="group" aria-labelledby="door-soft-start-label" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px;">'
+    + '<span id="door-soft-start-label" style="font-size:12px;font-weight:600;color:var(--ink);">Start from:</span>'
+    + '<button type="button" class="btn btn-ghost btn-sm door-soft-from-regular" onclick="' + _escJsAttrCall('doorSoftStart', ['regular']) + '">The regular plate</button>'
+    + '<select id="door-soft-ready" class="form-input" aria-label="Start from a ready plate" style="font-size:12px;max-width:100%;" onchange="doorSoftStart(\'ready\', this.value); this.value=\'\';"><option value="">A ready plate…</option>'
+    + roster.map(p => '<option value="' + _escAttr(p.id) + '"' + (p.available ? '' : ' disabled') + '>' + escapeHtml(p.label + (p.available ? '' : ' (recipe unavailable)')) + '</option>').join('') + '</select>'
+    + '<button type="button" class="btn btn-ghost btn-sm door-soft-from-type" onclick="' + _escJsAttrCall('doorSoftStart', ['type']) + '">Type the plate</button></div>';
+  if (DOOR_SOFT_TYPING) h += '<div class="door-soft-type" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;">'
+    + '<label for="door-soft-type-input" style="font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;margin:0;">The plate:</label>'
+    + '<input id="door-soft-type-input" class="form-input" placeholder="e.g. Plain chicken, rice, steamed carrots" style="flex:1;min-width:12em;font-size:13px;padding:5px 8px;" onkeydown="if(event.key===\'Enter\'){event.preventDefault();doorSoftStart(\'typed\');}">'
+    + '<button type="button" class="btn btn-primary btn-sm door-soft-type-use" onclick="' + _escJsAttrCall('doorSoftStart', ['typed']) + '">Use these words</button>'
+    + '<button type="button" class="btn btn-ghost btn-sm" onclick="' + _escJsAttrCall('doorSoftStart', ['cancel']) + '">Cancel</button></div>';
+  const n = doorSoftToAnswer();
+  if (n) h += '<div class="door-soft-ask" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;">'
+    + '<span class="door-soft-to-answer" style="font-size:13px;font-weight:600;color:var(--ink);">' + (n === 1 ? '1 to answer' : n + ' to answer') + ': what does this plate contain?</span>'
+    + '<button type="button" class="btn btn-ghost btn-sm door-soft-none" onclick="' + _escJsAttrCall('doorSoftStart', ['none']) + '">Nothing to declare</button>'
+    + '<button type="button" class="btn btn-ghost btn-sm door-soft-tick" onclick="' + _escJsAttrCall('doorSoftStart', ['tick']) + '">Tick per item</button></div>';
+  return h;
+}
+function doorSoftSetItems(items) {
+  const i = doorSoftEntryIndex(true);
+  const text = doorAltPlateText({ items }, MEAL_SLOT_STATE);
+  ALT_MEALS[i].text = text;
+  ALT_MEALS[i].flags = {};
+  ALT_MEALS_NONE = false;
+  ALT_PLATE_ITEMS.soft = { items, edited: true, lastText: text };
+  return text;
+}
+function doorSoftStart(kind, v) {
+  if (typeof doorAltPlatesActive !== 'function' || !doorAltPlatesActive()) return false;
+  const doc = typeof document !== 'undefined' ? document : null;
+  const focus = sel => { const el = doc && doc.querySelector(sel); if (el && el.focus) el.focus(); };
+  if (kind === 'type') { DOOR_SOFT_TYPING = true; renderAltMealsSection(); focus('#door-soft-type-input'); return true; }
+  if (kind === 'cancel') { DOOR_SOFT_TYPING = false; renderAltMealsSection(); focus('.door-soft-from-type'); return true; }
+  if (kind === 'typed') {
+    const words = String((doc && doc.getElementById('door-soft-type-input') || {}).value || '').trim();
+    if (!words) { focus('#door-soft-type-input'); return false; }
+    DOOR_SOFT_TYPING = false;
+    doorSoftSetItems(doorAltPlateReadIn(words, MEAL_SLOT_STATE));
+  } else if (kind === 'regular') {
+    doorSoftSetItems(doorAltRegularItems(MEAL_SLOT_STATE).map(r => ({ from: r.id, mode: 'keep' })));
+    DOOR_ALT_CARD_OPEN.add('soft');   // its items open, to swap or leave off
+  } else if (kind === 'ready') {
+    if (!doorPlainPlateRoster().some(x => x.id === v && x.available)) return false;   // nothing changes for a plate that cannot be used
+    const i = doorSoftEntryIndex(true);
+    return doorUsePlainPlate(i, v);
+  } else if (kind === 'none') {
+    const P = ALT_PLATE_ITEMS.soft;
+    if (!P) return false;
+    P.items.forEach(it => { if (it && it.mode !== 'keep' && it.mode !== 'off' && String(it.manual || '').trim() && !doorAltTypedAnswered(it)) { it.declared = true; it.flags = {}; } });
+    P.edited = true;
+  } else if (kind === 'tick') {
+    DOOR_ALT_CARD_OPEN.add('soft');
+    renderAltMealsSection();
+    focus('#door-alt-plate-soft .door-alt-answer');
+    const d = doc && doc.querySelector('#door-alt-plate-soft details.door-alt-answer');
+    if (d) d.open = true;
+    return true;
+  } else return false;
+  renderAltMealsSection();
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+  if (kind === 'typed') focus('.door-soft-none') || null;
+  if (kind === 'none' || kind === 'regular') focus('#door-alt-plate-soft .door-alt-toggle');
+  return true;
+}
 function renderAltMealsSection() {
   const containerId = 'mc-alt-meals';
   const el = document.getElementById(containerId);
@@ -24896,11 +24995,15 @@ function renderAltMealsSection() {
   }
   h += '<div class="door-wgw-line" id="door-wgw-line-soft"></div>';   // two lists q: its count, Name their plate or Stop making this plate
   h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">The plate for residents who cannot eat the regular plate as it is.</div>';
-  if (doorAltOptionsEnabled()) h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Plates from the recipe book: choose chicken, basa or tofu with rice, yams or no starch. Carrot and zucchini come with it. Nothing changes until Save. Keep every resident preparation instruction.</div>';
+  h += doorSoftStartHTML();   // two lists r: Start from, Type the plate, and the one question a typed plate asks
+  const _classic = doorSoftClassicShown();
+  if (_classic && doorAltOptionsEnabled()) h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Plates from the recipe book: choose chicken, basa or tofu with rice, yams or no starch. Carrot and zucchini come with it. Nothing changes until Save. Keep every resident preparation instruction.</div>';
   ALT_MEALS.forEach((alt, i) => {
     const af = alt.flags || {};
     const activeCount = FLAG_DEFS.filter(fd => af[fd.key]).length;
     const expanded = ALT_FLAGS_EXPANDED.has(i);
+    // Two lists r: the type, the words and What it contains stay in the page, out of sight while the item editor covers the plate.
+    h += '<div class="door-soft-classic" data-alt-index="' + i + '"' + (_classic ? '' : ' hidden') + '>';
     h += '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">';
     h += '<select onchange="updateAltMealType('+i+',this.value)" style="padding:4px 6px;border:1px solid var(--border);border-radius:5px;font-size:11px;font-weight:600;background:'+(alt.type==='soft'?'#dbeafe':'#f0fdf4')+';color:'+(alt.type==='soft'?'#1d4ed8':'#166534')+';min-width:60px;">';
     h += '<option value="plain"'+(alt.type==='plain'?' selected':'')+'>Plain</option>';
@@ -24913,7 +25016,8 @@ function renderAltMealsSection() {
     h += '<button onclick="toggleAltMealFlagsPanel('+i+')" title="Set allergens for this alternative" style="font-size:10px;padding:3px 8px;border:1px solid '+(activeCount?'#fecaca':'#d6d3d1')+';border-radius:5px;background:'+restrBg+';color:'+restrColor+';font-weight:600;cursor:pointer;white-space:nowrap;">'+restrLabel+'</button>';
     if (ALT_MEALS.length > 1) h += '<button onclick="removeAltMeal('+i+(')" style="background:none;border:none;color:var(--danger-ink, #b91c1c);cursor:pointer;font-size:14px;padding:2px 4px;" title="Remove">' + doorIcon('close') + '</button>');
     h += '</div>';
-    if (doorAltOptionsEnabled()) h += doorPlainPlatePickerHTML(i)+'<div id="door-alt-feedback-'+i+'" style="margin-bottom:8px;"></div>';
+    if (doorAltOptionsEnabled()) h += doorPlainPlatePickerHTML(i);
+    const _fb = doorAltOptionsEnabled() ? '<div id="door-alt-feedback-'+i+'" style="margin-bottom:8px;"></div>' : '';   // its count and warnings always in sight (rule 4)
     if (expanded) {
       h += '<div style="margin:0 0 8px 66px;padding:8px;background:var(--warn-faint, #fffbeb);border:1px solid #fde68a;border-radius:6px;">';
       h += '<div style="font-size:12px;color:var(--ink-mid, var(--muted));margin-bottom:4px;font-weight:600;">What this plate contains: tap each one</div>';
@@ -24927,6 +25031,7 @@ function renderAltMealsSection() {
       });
       h += '</div></div>';
     }
+    h += '</div>' + _fb;
   });
   h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px;">';
   (doorAltOptionsEnabled() ? [] : ALT_MEAL_QP).forEach(qp => {
@@ -29131,7 +29236,7 @@ function doorMenuDraftSignature() {
     if (e.tagName === 'SELECT') return Array.from(e.options).every(o => o.selected === o.defaultSelected);
     return e.value === e.defaultValue;
   };
-  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && e.id !== 'door-add-dish-input' && e.name !== 'door-add-dish-where' && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
+  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && e.id !== 'door-add-dish-input' && e.name !== 'door-add-dish-where' && e.id !== 'door-soft-ready' && e.id !== 'door-soft-type-input' && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
     e.id || e.getAttribute('data-slot-line') || e.getAttribute('data-slot-line-text') || e.name || '',
     e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value
   ]).filter(f => !(f[1] === '' && /_\d+$/.test(String(f[0])) && /extras_\d+$/.test(String(f[0]))));   // F1: an empty added item box is no change

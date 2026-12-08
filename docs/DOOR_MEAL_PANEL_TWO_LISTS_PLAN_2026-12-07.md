@@ -1,6 +1,6 @@
 # DOOR meal editor: two lists, one plate editor, house plates (plan), 2026-12-07
 
-Owner of this line's status: §9 below. Slices m to q are built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
+Owner of this line's status: §9 below. Slices m to r are built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
 
 ## 1. Why
 Jason, 2026-12-07: "I want to do another pass on dish editing, it's still feeling a bit complicated … simplify it as much
@@ -251,7 +251,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 | o | Contains shows what is ticked | built (`v31-standard.198`): gate `tests/browser/two_lists_o.mjs`, review folded in its PR |
 | p | One list of dishes, one Add | built (`v31-standard.199`): gate `tests/browser/two_lists_p.mjs`, review folded in its PR |
 | q | Who gets what; add with counts; Stop making this plate | built (`v31-standard.200`): gate `tests/browser/two_lists_q.mjs`, review folded in its PR |
-| r | Soft and plain in the plate editor | not started |
+| r | Soft and plain in the plate editor | built (`v31-standard.201`): gate `tests/browser/two_lists_r.mjs`, review folded in its PR |
 | s1 | House plates in CODEX: the plate record, its contract, the nine entries (conc-recipe-hub) | not started |
 | s2 | House plates in a DOOR meal: Start from, one stored-plate reader, fit and save gate | not started |
 | s3 | House plates: the update offer (T8) | not started |
@@ -374,3 +374,13 @@ to show people or they'll just get frustrated and their feedback will not be con
   - No processed food's house default button says that on a pork meal it is the halal plate.
 
   Noted, not changed: Stop keeps no copy of the dish words (the plan's T4 empties the box).
+- **r as built.** The soft or plain row (lunch and dinner) opens with **Start from: The regular plate / A ready plate
+  (the nine, from code) / Type the plate**. Type the plate is one box; its words become the plate items as F8 reads a
+  plate text (`doorAltPlateReadIn`; a piece that is a regular dish is kept as that dish), the soft entry text is written
+  from the items (so Save stores them), and the row asks once: "N to answer: what does this plate contain?" with
+  **Nothing to declare** or **Tick per item** (opens the items). Until every item is answered the sheet reads the plate as
+  it does today (rule 9); a kept regular dish answers on the regular plate. The old type, words and What it contains
+  controls stay in the page and are out of sight when the item editor covers the plate (one soft plate with words, or
+  none named yet); with a plain plate or a second plate, or Show all details, they show. Each plate count and warning
+  stays in sight. Breakfast keeps today's controls. Save writes the same fields (`_altMeals`, `_altMealsNone`,
+  `_slots.alts.soft`).
