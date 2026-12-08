@@ -53,6 +53,21 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-08) — Who gets what: counts from the plating engine; Stop making this plate (two lists, slice q, `v31-standard.200`)
+Slice q of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T4, T5, rules 7 and 8; owner of the line, §9). Under the
+regular plate dishes, **Who gets what** (`#door-wgw-head`): a Regular row, the Vegan and Halal cards (heads always say the
+count and "X instead of Y"; a halal plate not made says why), then the soft or plain row and each kitchen plate, no longer
+in a folded Other plates card (`door-plate-body-other` kept, never hidden; `DOOR_PLATE_CARD_KEYS` lost `other`). Every
+count is the plating engine on the draft (`doorWhoGetsWhatModel`: `doorSeatsForFacts` on `doorPlateFacts` of the day
+`doorDraftPlateFacts(..., { stash: true })` writes to `DOOR_LAST_DRAFT_DAY`). T4 per made plate (`doorStopPlate`,
+`DOOR_WGW_ROWS`): **Stop making this plate** (soft or plain, diabetic, bland, no dairy) or **Use the house default**
+(gluten free, no egg / mustard, no processed food); none on Regular, Vegan, Halal or the anaphylactic meal. Beside each,
+rule 8's sentence from a dry run with the plate stopped (`doorWgwVariant`). The soft row while it needs a plate says
+where its residents are until it is named and after They can eat the regular plate, with **Name their plate**; "+ A
+second plain plate". "+ Add a plate for" is one button per plate not made with the engine's count. Gate browser
+`tests/browser/two_lists_q.mjs` (15 at 2000, 820, 390 and 320 px, in CI), red on `main` `ee774e0`. Re-pinned with a
+dated note: `other_plates_s8_gate` S8-1 (the add buttons).
+
 ## Recent (2026-12-08) — one + Add a dish; loose plate ticks say Not on any dish (two lists, slice p, `v31-standard.199`)
 Slice p of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T6; owner of the line, §9). On the regular plate the
 five add buttons are one **+ Add a dish** (`doorAddDishRowHTML`, `doorAddDishOpen`, `doorAddDishPlace`, allowlisted):

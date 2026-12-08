@@ -1,6 +1,6 @@
 # DOOR meal editor: two lists, one plate editor, house plates (plan), 2026-12-07
 
-Owner of this line's status: §9 below. Slices m, m2 and n are built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
+Owner of this line's status: §9 below. Slices m to q are built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
 
 ## 1. Why
 Jason, 2026-12-07: "I want to do another pass on dish editing, it's still feeling a bit complicated … simplify it as much
@@ -250,7 +250,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 | n | An old unanswered dish is one line; Confirm | built (`v31-standard.197`): gate `tests/browser/two_lists_n.mjs`, review folded in its PR |
 | o | Contains shows what is ticked | built (`v31-standard.198`): gate `tests/browser/two_lists_o.mjs`, review folded in its PR |
 | p | One list of dishes, one Add | built (`v31-standard.199`): gate `tests/browser/two_lists_p.mjs`, review folded in its PR |
-| q | Who gets what; add with counts; Stop making this plate | not started |
+| q | Who gets what; add with counts; Stop making this plate | built (`v31-standard.200`): gate `tests/browser/two_lists_q.mjs`, review folded in its PR |
 | r | Soft and plain in the plate editor | not started |
 | s1 | House plates in CODEX: the plate record, its contract, the nine entries (conc-recipe-hub) | not started |
 | s2 | House plates in a DOOR meal: Start from, one stored-plate reader, fit and save gate | not started |
@@ -351,3 +351,16 @@ to show people or they'll just get frustrated and their feedback will not be con
   vegetable), which changes only the box label and the word placement; Keep it on the meal is kept per allergen while
   the meal is open; an unticked grid box keeps its tint until the grid is drawn again.
 
+- **q as built.** Under the regular plate dishes, **Who gets what**: a Regular row (its count, "Every meal makes it"), the
+  Vegan and Halal rows (the plate cards, their heads always saying the count and "X instead of Y"; a halal plate not made
+  says why: the meat is halal-certified, or the meal has no meat), then the soft or plain row and each kitchen plate, no
+  longer inside a folded Other plates card. Every count is the plating engine on the draft (`doorWhoGetsWhatModel`:
+  `doorSeatsForFacts` on `doorPlateFacts` of the meal as Save would write it). Each made plate gets T4's action with the
+  rule 8 sentence beside it, from a dry run of the same engine with the plate stopped (`doorWgwVariant`): **Stop making
+  this plate** (soft or plain, diabetic, bland, no dairy) or **Use the house default** (gluten free, no egg / mustard, no
+  processed food); the anaphylactic row says it is never stopped. The soft row, while it needs a plate, says who needs one,
+  where they are until it is named and where They can eat the regular plate puts them (on a pork meal, the halal plate and
+  the regular plate), with **Name their plate**; "+ Add another plate" reads "+ A second plain plate". "+ Add a plate for"
+  is one button per plate not made, each with the residents the engine would seat on it (`doorRenderAddPlate`). After a
+  stop the cursor goes to that plate's add button; a live note says what happened. With no resident list the rows say
+  counts are not available and the buttons carry no number.

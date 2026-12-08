@@ -1588,7 +1588,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.199';
+const DOOR_APP_VERSION = 'v31-standard.200';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2996,20 +2996,18 @@ function updateCODEXBadge() {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
         <div>
           <div id="mc-slot-panel" style="display:flex;flex-direction:column;gap:10px;"></div>
-          <!-- Calmer meal panel, slice c (2026-12-06): Other plates is a card that opens and closes, like the plate cards. -->
-          <section class="door-plate-fold" data-plate-card="other" style="margin-top:10px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-alt, var(--cream));">
-          <button type="button" class="door-plate-head" aria-expanded="false" aria-controls="door-plate-body-other" onclick="doorTogglePlateCard('other')"><span class="door-plate-chev" aria-hidden="true"></span><span class="door-plate-title">Other plates</span><span class="door-plate-sum" id="door-plate-sum-other"></span><span class="door-plate-badge" id="door-plate-badge-other"></span></button>
-          <div class="door-plate-body" id="door-plate-body-other" hidden>
+          <!-- Two lists, slice q (2026-12-08): the other plates are rows of the Who gets what list under the Vegan and Halal
+               rows, never folded. The id door-plate-body-other is kept for the warning collector and older checks. -->
+          <div class="door-wgw-others" id="door-plate-body-other" data-plate-list="other">
           <!-- The kitchen's alternatives (2026-10-19, the plating review): the dish each plate gets. Calmer meal panel, slice e
                (2026-12-06): the soft and plain plates are the first row of the same list. -->
           <div id="mc-kitchen-alts" style="margin-top:10px;">
-            <div id="mc-kitchen-alts-title" style="font-size:13px;font-weight:700;color:var(--forest-mid-text);margin-bottom:2px;">Alternatives the kitchen makes</div>
+            <div id="mc-kitchen-alts-title" hidden style="font-size:13px;font-weight:700;color:var(--forest-mid-text);margin-bottom:2px;">Alternatives the kitchen makes</div>
             <div id="mc-kitchen-alts-help" style="font-size:12px;color:var(--muted);margin-bottom:8px;">The dish each plate gets. Leave a box empty when the kitchen makes no such plate: diabetics then eat the regular plate ("extra veg less starch"), No Dairy residents the vegan plate, and No Spicy residents the regular plate, noted "No Spicy".</div>
             <div id="mc-alt-meals" class="door-other-row" style="padding:8px 0 10px;border-bottom:1px solid var(--border);margin-bottom:10px;"></div>
             <div id="mc-kitchen-alt-fields" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:start;font-size:12px;"></div>
           </div>
           </div>
-          </section>
           <div class="door-whole-meal" style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:8px;">
             <!-- Rise to meet, slice k (2026-12-06): one line naming what is ticked, with Change; the grid stays drawn. -->
             <div id="mc-whole-meal-line" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -3082,6 +3080,17 @@ function updateCODEXBadge() {
         .door-plate-chev::before { content: "\25B8"; display: inline-block; width: 12px; color: var(--muted); }
         .door-plate-head[aria-expanded="true"] .door-plate-chev::before { content: "\25BE"; }
         .door-plate-sum { font-size: 12px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+        /* Two lists, slice q (2026-12-08): Who gets what. A heading, then one line per plate, then the add buttons. */
+        .door-wgw-head { margin-top: 6px; }
+        .door-wgw-title { font-size: 15px; font-weight: 700; color: var(--ink); margin: 0 0 4px; text-transform: none; letter-spacing: 0; }
+        .door-wgw-line { font-size: 13px; color: var(--text-2, var(--muted)); margin: 2px 0 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .door-wgw-line:empty { display: none; }
+        .door-wgw-regular .door-wgw-name { font-weight: 700; color: var(--ink); }
+        .door-wgw-count { font-weight: 600; color: var(--ink); }
+        .door-wgw-say { min-width: 0; overflow-wrap: anywhere; }
+        .door-wgw-note:empty { display: none; }
+        .door-wgw-note { font-size: 13px; color: var(--ok-ink, #166534); margin: 2px 0 6px; }
+        .door-add-plates { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
         .door-plate-badge { font-size: 12px; font-weight: 600; margin-left: auto; }
         .door-plate-badge:empty { display: none; }
         .door-plate-badge-danger { color: var(--danger-ink, #b91c1c); }
@@ -6382,7 +6391,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorWalkAnswer: true, doorWalkSkip: true, doorWalkLeave: true, doorWalkMode: true, doorWalkPick: true, doorWalkRestart: true, doorWalkGoSort: true, doorWalkAlso: true,   // two lists m2: answer the dishes
   doorDishConfirm: true, doorDishConfirmYes: true, doorDishConfirmNotSure: true, doorDishGoSort: true,   // two lists n: an old unanswered dish
   doorShowAllAllergens: true,   // two lists o: + Add an allergen
-  doorAddDishOpen: true, doorAddDishPlace: true, doorAddDishCancel: true, doorNotOnDishPick: true, doorNotOnDishMove: true, doorNotOnDishKeep: true   // two lists p
+  doorAddDishOpen: true, doorAddDishPlace: true, doorAddDishCancel: true, doorNotOnDishPick: true, doorNotOnDishMove: true, doorNotOnDishKeep: true,   // two lists p
+  doorStopPlate: true, doorWgwNameSoft: true, doorAddPlateRow: true   // two lists q
 };
 
 function _escJsAttrCall(functionName, args) {
@@ -17409,16 +17419,18 @@ function doorFillKitchenAltInputs(dayData, period) {
   if (!box) return;
   const title = document.getElementById('mc-kitchen-alts-title'),help = document.getElementById('mc-kitchen-alts-help');
   if (title) title.textContent = 'Who gets what';
-  if (help) help.textContent = 'Name the dish only for a plate the kitchen makes for this meal. When a plate is not made, its residents eat another plate, as each line says.';
+  if (help) help.textContent = 'The other plates the kitchen makes for this meal. A plate not made: its residents eat another plate, as its line says.';
   const stored = k => String((dayData && dayData[period + '_' + k]) || '');
   box.innerHTML = Object.keys(DOOR_KITCHEN_ALT_LABELS).map(k =>
     '<div class="mc-kalt-row" data-kalt="' + k + '" style="display:' + (stored(k).trim() ? 'contents' : 'none') + ';">' +
     '<label for="mc-kalt-' + k + '" class="mc-kalt-label" style="text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--ink);margin:0;padding-top:6px;">' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + '</label>' +
     '<div style="min-width:0;"><input id="mc-kalt-' + k + '" class="form-input" style="width:100%;box-sizing:border-box;min-width:0;font-size:12px;padding:5px 8px;" oninput="doorAltPlateTyped(\'' + k + '\');updateSlotSummary()" value="' + _escAttr(stored(k)) + '">' +
+    '<div class="door-wgw-line" id="door-wgw-line-' + k + '"></div>' +
     (period !== 'breakfast' ? doorPlainPlatePickerHTML(k)+'<div id="door-alt-feedback-'+k+'"></div><div id="door-alt-plate-'+k+'"></div>' : '')+'</div></div>').join('')+
     '<div id="mc-kalt-add" style="grid-column:1/-1;margin-top:4px;"></div>' +
     (period !== 'breakfast' ? '<div id="door-alt-save-issue" role="alert" tabindex="-1" style="display:none;grid-column:1/-1;color:var(--danger-ink, #b91c1c);font-weight:600;font-size:12px;"></div>' : '');
   if (typeof doorRenderAddPlate === "function") doorRenderAddPlate();
+  if (typeof doorRenderWhoGetsWhat === 'function') doorRenderWhoGetsWhat();   // two lists q: each row's line
   // F8: each plate is a card of items (the stored text read in on a meal saved before).
   if (typeof doorAltPlatesOpen === 'function') { try { doorAltPlatesOpen(dayData, period); DOOR_ALT_PLATE_KEYS.forEach(doorRenderAltPlate); } catch (e) { console.warn('[F8] alternative plates:', e); } }
 }
@@ -17426,9 +17438,21 @@ function doorRenderAddPlate() {
   const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-add') : null;
   if (!el) return;
   const hidden = Object.keys(DOOR_KITCHEN_ALT_LABELS).filter(k => { const r = document.querySelector('.mc-kalt-row[data-kalt="' + k + '"]'); return r && r.style.display === 'none'; });
-  el.innerHTML = hidden.length ? '<span style="font-size:12px;">+ Add a plate for <select id="mc-kalt-add-select" aria-label="Add a plate for" onchange="doorAddPlateRow(this.value)" style="font-size:12px;"><option value="">choose…</option>'
-    + hidden.map(k => '<option value="' + k + '">' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + '</option>').join('') + '</select></span>'
-    + '<div style="font-size:11px;color:var(--muted);margin-top:2px;">Not made now: ' + escapeHtml(hidden.map(k => DOOR_KITCHEN_ALT_LABELS[k]).join(', ')) + '.</div>' : '';
+  // Two lists, slice q (2026-12-08; rule 7): one button per plate not made, each with the residents the plating engine
+  // would seat on it once added (a dry run, doorWhoGetsWhatModel).
+  const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null;
+  const html = hidden.length ? '<div class="door-add-plates" role="group" aria-labelledby="door-add-plates-label"><span id="door-add-plates-label" style="font-size:12px;font-weight:600;color:var(--ink);">Add a plate for:</span> '
+    + hidden.map(k => {
+      const r = m && m.rows && m.rows[k];
+      const n = r && !m.noList && typeof r.would === 'number' ? r.would : null;
+      const tip = n === null ? (m && m.noList ? 'Resident counts are not available: there is no resident list on this computer.' : '') : n + (n === 1 ? ' resident would get this plate' : ' residents would get this plate');
+      return '<button type="button" class="btn btn-ghost btn-sm door-add-plate" data-kalt="' + k + '"' + (tip ? ' title="' + _escAttr(tip) + '"' : '') + ' onclick="' + _escJsAttrCall('doorAddPlateRow', [k]) + '">+ ' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + (n === null ? '' : ' <span class="door-add-plate-n">(' + n + ')</span>') + '</button>';
+    }).join(' ') + (m && m.noList ? '<div style="font-size:11px;color:var(--muted);margin-top:2px;">Resident counts are not available: there is no resident list on this computer.</div>' : '') + '</div>' : '';
+  if (el.innerHTML !== html) {
+    const had = document.activeElement && el.contains(document.activeElement) ? document.activeElement.getAttribute('data-kalt') : null;
+    el.innerHTML = html;
+    if (had) { const b = el.querySelector('.door-add-plate[data-kalt="' + had + '"]'); if (b) b.focus(); }
+  }
 }
 function doorAddPlateRow(k) {
   const row = document.querySelector('.mc-kalt-row[data-kalt="' + k + '"]');
@@ -17454,6 +17478,168 @@ function doorKitchenAltInputValues() {
   const out = {};
   Object.keys(DOOR_KITCHEN_ALT_LABELS).forEach(k => { const el = document.getElementById('mc-kalt-' + k); if (el) out[k] = el.value.trim(); });
   return out;
+}
+
+// Two lists, slice q (2026-12-08; plan T4, T5, rules 7 and 8): Who gets what. Every count on a row or an add button is
+// the plating engine on the meal as Save would write it (doorSeatsForFacts on doorPlateFacts of the draft). Stopping a
+// plate says where its residents go before it is pressed, from a dry run of the same engine with the plate stopped.
+// T4: stop makes three different things happen. Soft or plain, diabetic, bland and no dairy: Stop making this plate
+// (the section goes). Gluten free, no egg / mustard and no processed food: Use the house default (the section stays,
+// the kitchen own dish goes). Regular, vegan, halal and the anaphylactic meal: no button, the row says why.
+const DOOR_WGW_ROWS = {
+  soft: { label: 'Soft Meals', act: 'stop' },
+  gfAlt: { label: 'Gluten Free', act: 'default' },
+  diabeticAlt: { label: 'Diabetic', act: 'stop' },
+  noDairyAlt: { label: 'No Dairy', act: 'stop' },
+  noEggAlt: { label: 'No Egg / Mustard', act: 'default' },
+  blandAlt: { label: 'Bland', act: 'stop' },
+  anaphAlt: { label: 'Anaphylactic Alternative', act: null },
+  noProcessedAlt: { label: 'No Processed Food', act: 'default' },
+};
+let DOOR_LAST_DRAFT_DAY = null;   // the open meal as Save would write it (set by updateSlotSummary)
+let DOOR_LAST_WGW = null;         // the last Who gets what model
+function doorWgwPlateWords(label) {
+  const w = { 'Regular': 'the regular plate', 'Vegan / Vegetarian': 'the vegan plate', 'Halal': 'the halal plate', 'No Pork': 'the no-pork plate',
+    'Anaphylactic Alternative': 'the separate anaphylactic meal', 'Soft Meals': 'the soft or plain plate' };
+  if (!label) return 'no plate';
+  return w[label] || ('the ' + String(label).toLowerCase() + ' plate');
+}
+// The draft with one plate made (with a stand-in dish when it has none) or stopped. A copy; the draft is not changed.
+function doorWgwVariant(dayData, period, k, made) {
+  const d = Object.assign({}, dayData);
+  if (k === 'soft') {
+    if (made) {
+      d[period + '_altMealsNone'] = false;
+      const am = Array.isArray(d[period + '_altMeals']) ? d[period + '_altMeals'].filter(a => a && String(a.text || '').trim()) : [];
+      d[period + '_altMeals'] = am.length ? am : [{ type: 'plain', text: 'x', flags: {} }];
+    } else { d[period + '_altMealsNone'] = true; d[period + '_altMeals'] = []; d[period + '_softAlt'] = ''; }
+  } else d[period + '_' + k] = made ? (String(d[period + '_' + k] || '').trim() || 'x') : '';
+  return d;
+}
+function doorWgwTally(rooms, seats) {
+  const t = {};
+  rooms.forEach(r => { const l = seats[r] || ''; t[l] = (t[l] || 0) + 1; });
+  return Object.keys(t).map(label => ({ label, count: t[label] })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+// Pure on the draft day, the resident list and the anaphylactic rooms.
+function doorWhoGetsWhatModel(draft, registry, rooms) {
+  if (!draft || !draft.dayData) return null;
+  const reg = Array.isArray(registry) ? registry : [];
+  const noList = !reg.length;
+  const period = draft.period;
+  const seatsOf = day => noList ? {} : doorSeatsForFacts(doorPlateFacts(day, period, { dated: null, menuEdit: draft.menuEdit || null }), reg, rooms || []);
+  const now = seatsOf(draft.dayData);
+  const on = (seats, label) => Object.keys(seats).filter(r => seats[r] === label);
+  const facts = doorPlateFacts(draft.dayData, period, { dated: null, menuEdit: draft.menuEdit || null });
+  const mf = (facts && facts.mealFlags) || {};
+  const m = { noList, now, counts: {}, rows: {}, period,
+    halalMade: !!(mf.hasPork || ((mf.hasBeef || mf.hasChicken || mf.hasTurkey) && !mf.halalCertifiedMeat)),
+    halalCertified: !!((mf.hasBeef || mf.hasChicken || mf.hasTurkey) && mf.halalCertifiedMeat && !mf.hasPork) };
+  ['Regular', 'Vegan / Vegetarian', 'Halal', 'No Pork', 'Anaphylactic Alternative'].forEach(l => { m.counts[l] = on(now, l).length; });
+  Object.keys(DOOR_WGW_ROWS).forEach(k => {
+    const def = DOOR_WGW_ROWS[k];
+    const dd = draft.dayData;
+    const made = k === 'soft'
+      ? dd[period + '_altMealsNone'] !== true && Array.isArray(dd[period + '_altMeals']) && dd[period + '_altMeals'].some(a => a && String(a.text || '').trim())
+      : !!String(dd[period + '_' + k] || '').trim();
+    const r = { made, none: k === 'soft' && dd[period + '_altMealsNone'] === true };
+    if (k === 'anaphAlt') { r.count = on(now, def.label).length; r.would = r.count; m.rows[k] = r; return; }   // contained rooms, made or not
+    // The residents this plate serves: those seated on it now when it is made, else those it would seat once added.
+    const cohort = made ? on(now, def.label) : on(seatsOf(doorWgwVariant(dd, period, k, true)), def.label);
+    r.count = made ? cohort.length : 0;
+    if (!made) { r.would = cohort.length; r.until = doorWgwTally(cohort, now); }
+    if (def.act && (made || (k === 'soft' && !r.none))) r.to = doorWgwTally(cohort, seatsOf(doorWgwVariant(dd, period, k, false)));
+    if (k === 'soft' && r.none) r.where = doorWgwTally(on(seatsOf(doorWgwVariant(dd, period, k, true)), def.label), now);
+    m.rows[k] = r;
+  });
+  return m;
+}
+function doorWgwWhere(list) {
+  return (list || []).map(x => doorWgwPlateWords(x.label) + ' (' + x.count + ')').join(', ');
+}
+function doorWgwN(n) { return n + (n === 1 ? ' resident' : ' residents'); }
+function doorWgwV(n, one, many) { return n === 1 ? one : many; }
+// One line per row: its action (T4) and, before it is pressed, where its residents would go (rule 8).
+function doorWgwLineHTML(k, m) {
+  const def = DOOR_WGW_ROWS[k], r = m && m.rows && m.rows[k];
+  if (!def || !r) return '';
+  const p = s => '<span class="door-wgw-say">' + escapeHtml(s) + '</span>';
+  const btn = (label, act) => '<button type="button" class="btn btn-ghost btn-sm door-wgw-stop" data-wgw-act="' + act + '" data-kalt="' + k + '" onclick="' + _escJsAttrCall('doorStopPlate', [k]) + '">' + escapeHtml(label) + '</button>';
+  const unknown = 'Where its residents go is not known: there is no resident list on this computer.';
+  if (k === 'anaphAlt') return p('Never stopped: a resident whose allergen is on this meal always gets the separate meal.');
+  if (k === 'soft') {
+    if (r.none) return p(m.noList ? 'Soft residents eat the plate their line gets. ' + unknown : 'Soft residents now get: ' + (doorWgwWhere(r.where) || 'no resident needs one') + '.');
+    if (r.made) return btn('Stop making this plate', 'stop') + ' ' + p(m.noList ? unknown : (r.count ? 'Its ' + doorWgwN(r.count) + ' would then get: ' + doorWgwWhere(r.to) + '.' : 'No resident gets it on this meal now.'));
+    // Needs a plate: name it, or say they can eat the regular plate.
+    return '<button type="button" class="btn btn-ghost btn-sm door-wgw-name" onclick="' + _escJsAttrCall('doorWgwNameSoft', []) + '">Name their plate</button> '
+      + p(m.noList ? unknown : (r.would ? doorWgwN(r.would) + ' ' + doorWgwV(r.would, 'needs', 'need') + ' a soft or plain plate. Until it is named they get: ' + doorWgwWhere(r.until) + '. With They can eat the regular plate they get: ' + doorWgwWhere(r.to) + '.' : 'No resident needs a soft or plain plate on this meal now.'));
+  }
+  if (!r.made) return '';
+  const label = def.act === 'default' ? 'Use the house default' : 'Stop making this plate';
+  let say;
+  if (m.noList) say = unknown;
+  else if (!r.count) say = 'No resident gets it on this meal now.';
+  else if (def.act === 'default' && r.to.length === 1 && r.to[0].label === def.label) say = 'Its ' + doorWgwN(r.count) + ' ' + doorWgwV(r.count, 'keeps', 'keep') + ' this plate, made the house way.';
+  else say = 'Its ' + doorWgwN(r.count) + ' would then get: ' + doorWgwWhere(r.to) + '.';
+  return btn(label, def.act) + ' ' + p(say);
+}
+// Draws the Regular row, the Vegan and Halal card heads, each row line and the add buttons from the last model.
+function doorRenderWhoGetsWhat() {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc) return;
+  const m = DOOR_LAST_WGW;
+  const set = (el, html) => { if (el && el.innerHTML !== html) el.innerHTML = html; };
+  const reg = doc.getElementById('door-wgw-regular');
+  if (reg) set(reg, '<span class="door-wgw-name">Regular plate</span> <span class="door-wgw-count">' + escapeHtml(m ? (m.noList ? 'counts not available' : doorWgwN(m.counts.Regular)) : '') + '</span> <span class="door-wgw-say">Every meal makes it.</span>');
+  Object.keys(DOOR_WGW_ROWS).forEach(k => set(doc.getElementById('door-wgw-line-' + k), m ? doorWgwLineHTML(k, m) : ''));
+  if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();
+  if (typeof doorRenderAddPlate === 'function') doorRenderAddPlate();
+}
+// The count and how the plate differs from the regular plate, for the Vegan and Halal rows (shown open or closed).
+function doorWgwCardWords(key) {
+  const m = DOOR_LAST_WGW;
+  const st = typeof MEAL_SLOT_STATE !== 'undefined' ? MEAL_SLOT_STATE : {};
+  const main = String(_slotText(st.main) || '').trim();
+  const own = String(_slotText(st[key === 'vegan' ? 'veganalt' : 'mainalt']) || '').trim();
+  const diff = own ? (main ? own + ' instead of ' + main : own) : (key === 'vegan' ? 'Vegan main not named' : 'Halal main not named');
+  if (key === 'halal' && m && !m.halalMade) return m.halalCertified ? 'Not made: the meat is halal-certified' : 'Not made: the meal has no meat';
+  const n = !m ? '' : (m.noList ? 'counts not available' : doorWgwN(m.counts[key === 'vegan' ? 'Vegan / Vegetarian' : 'Halal']));
+  const np = key === 'halal' && m && !m.noList && m.counts['No Pork'] ? ' (and ' + m.counts['No Pork'] + ' on the no-pork plate)' : '';
+  return [n + np, diff].filter(Boolean).join(' · ');
+}
+function doorWgwNameSoft() {
+  const doc = typeof document !== 'undefined' ? document : null;
+  const inp = doc && doc.querySelector('#mc-alt-meals input');
+  if (inp && inp.focus) { inp.focus(); if (inp.scrollIntoView) inp.scrollIntoView({ block: 'nearest' }); }
+}
+// T4: the action of a made plate. A copy of the plate dish is not kept: the box empties, as emptying it by hand does.
+function doorStopPlate(k) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc || !DOOR_WGW_ROWS[k] || !DOOR_WGW_ROWS[k].act) return;
+  const label = k === 'soft' ? 'Soft or plain' : DOOR_KITCHEN_ALT_LABELS[k];
+  const before = DOOR_LAST_WGW && DOOR_LAST_WGW.rows[k];
+  const said = before && !DOOR_LAST_WGW.noList && before.count ? ' Its residents get: ' + doorWgwWhere(before.to) + '.' : '';
+  if (k === 'soft') {
+    setAltMealsNone(true);
+    const back = Array.from(doc.querySelectorAll('#mc-alt-meals button')).find(b => /Add a plate instead/.test(b.textContent));
+    if (back) back.focus();
+  } else {
+    const input = doc.getElementById('mc-kalt-' + k);
+    if (!input) return;
+    input.value = '';
+    if (typeof doorAltPlateTyped === 'function') doorAltPlateTyped(k);
+    if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.delete(k);
+    const row = doc.querySelector('.mc-kalt-row[data-kalt="' + k + '"]');
+    if (row) { row.style.display = 'none'; row.removeAttribute('data-every-box'); }
+    updateSlotSummary();
+    doorRenderAddPlate();
+    const add = doc.querySelector('.door-add-plate[data-kalt="' + k + '"]');
+    const shown = row && row.style.display !== 'none' ? input : null;   // the gluten-free row stays when residents need the house plate
+    const target = add || shown;
+    if (target && target.focus) target.focus();
+  }
+  const note = doc.getElementById('door-wgw-note');
+  if (note) note.textContent = label + ': ' + (DOOR_WGW_ROWS[k].act === 'default' ? 'the house default.' : 'not made.') + said;
 }
 
 // F8 (HOUSE plate final state plan, ruled C8, Jason 2026-11-30: "alt plates get the same look and feel just as optional
@@ -24584,6 +24770,7 @@ function initSlotState() {
   SLOT_OFFERED = {}; SLOT_HELD = {};
   if (typeof DOOR_SERVED_WITH_ASKS !== 'undefined') { DOOR_SERVED_WITH_ASKS = {}; DOOR_SERVED_WITH_NOTES = {}; }   // F6: a suggestion lasts while this meal is open
   DOOR_ALT_FEEDBACK_WARN = {}; DOOR_ALT_CARD_WARN = {}; DOOR_SUMMARY_WARN = []; DOOR_ALT_REQUIRED = false; DOOR_LAST_ALT_FLAGS = null;   // slice b: drawn again for this meal
+  if (typeof DOOR_LAST_WGW !== 'undefined') { DOOR_LAST_WGW = null; DOOR_LAST_DRAFT_DAY = null; }   // two lists q: worked out again for this meal
   // slice c: each meal opens with the regular plate open and the others closed; after Save the same meal opens again
   // with the cards as the cook left them (review fold P3-1).
   if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) {
@@ -24684,19 +24871,22 @@ function renderAltMealsSection() {
   let h = '<div class="door-soft-row">';
   h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">';
   h += '<div class="door-soft-row-title" style="font-size:13px;font-weight:600;color:var(--ink);">';
-  h += (doorAltOptionsEnabled() ? 'Soft and plain plates</div>' : 'Soft and plain alternatives</div>');
+  h += 'Soft or plain</div>';   // two lists q: a row of Who gets what
   DOOR_ALT_REQUIRED = !hasAny && !ALT_MEALS_NONE;   // slice b review fold: for the warning collector
   if (!hasAny && !ALT_MEALS_NONE) h += '<span data-door-warn="alt-required" style="font-size:10px;font-weight:600;color:var(--danger-ink, #b91c1c);background:var(--danger-faint, #fee2e2);padding:1px 6px;border-radius:4px;">Needs a plate</span>';
   if (ALT_MEALS_NONE) h += '<span style="font-size:10px;font-weight:600;color:var(--ok-ink, #166534);background:var(--ok-faint, #dcfce7);padding:1px 6px;border-radius:4px;">They eat the regular plate</span>';
   h += '</div>';
   if (ALT_MEALS_NONE) {
     h += '<div style="font-size:12px;color:var(--ok-ink, #166534);background:var(--ok-faint, #f0fdf4);border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;margin-bottom:8px;">Soft residents eat the regular plate, noted \u201Csoft\u201D; a soft resident on the vegan or halal line eats that plate.</div>';
+    h += '<div class="door-wgw-line" id="door-wgw-line-soft"></div>';   // two lists q
     h += '<button onclick="setAltMealsNone(false)" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">Add a plate instead</button>';
     h += '</div>';
     el.innerHTML = h;
+    if (typeof DOOR_LAST_WGW !== 'undefined' && DOOR_LAST_WGW) { const _l = document.getElementById('door-wgw-line-soft'); if (_l) _l.innerHTML = doorWgwLineHTML('soft', DOOR_LAST_WGW); }
     return;
   }
-  h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Specify plain and/or soft alternatives for residents who cannot eat the standard meal.</div>';
+  h += '<div class="door-wgw-line" id="door-wgw-line-soft"></div>';   // two lists q: its count, Name their plate or Stop making this plate
+  h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">The plate for residents who cannot eat the regular plate as it is.</div>';
   if (doorAltOptionsEnabled()) h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Plates from the recipe book: choose chicken, basa or tofu with rice, yams or no starch. Carrot and zucchini come with it. Nothing changes until Save. Keep every resident preparation instruction.</div>';
   ALT_MEALS.forEach((alt, i) => {
     const af = alt.flags || {};
@@ -24736,7 +24926,7 @@ function renderAltMealsSection() {
   });
   h += '</div>';
   h += '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap;">';
-  h += ('<button onclick="addAltMeal(\'plain\')" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">+ Add another plate</button>');
+  h += ('<button onclick="addAltMeal(\'plain\')" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">+ A second plain plate</button>');
   h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">They can eat the regular plate</button>';
   h += '</div>';
   h += '<div id="door-alt-plate-soft"></div>';   // F8: the soft plate as a card of items
@@ -24746,6 +24936,7 @@ function renderAltMealsSection() {
   // Slice b review fold (P2-3): the rows above were drawn empty; fill their resident counts and warnings again, as they
   // were before this redraw (adding a plate, a flag panel or a quick pick redraws without a full summary).
   if (typeof DOOR_LAST_ALT_FLAGS !== 'undefined' && DOOR_LAST_ALT_FLAGS && typeof doorRenderAltEditorFeedback === 'function') doorRenderAltEditorFeedback(DOOR_LAST_ALT_FLAGS);
+  if (typeof doorRenderWhoGetsWhat === 'function') { const _l = document.getElementById('door-wgw-line-soft'); if (_l && DOOR_LAST_WGW) _l.innerHTML = doorWgwLineHTML('soft', DOOR_LAST_WGW); }
   if (typeof doorRenderAltPlate === 'function' && typeof ALT_PLATE_ITEMS !== 'undefined' && ALT_PLATE_ITEMS.soft && doorAltSoftIndex(ALT_MEALS) >= 0 && String(ALT_MEALS[doorAltSoftIndex(ALT_MEALS)].text || '').trim()) doorRenderAltPlate('soft');
 }
 
@@ -24991,7 +25182,10 @@ function renderSlots() {
     };
     // Slice c (2026-12-06): the card opens and closes on its head; its boxes stay drawn (and counted) while it is closed.
     const open = typeof doorPlateCardIsOpen === 'function' ? doorPlateCardIsOpen(pc.key, _pw) : true;
-    return '<section class="door-plate-card" data-plate="' + pc.key + '" data-plate-card="' + pc.key + '" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-alt, var(--cream));">'
+    // Two lists, slice q (2026-12-08): the Who gets what list starts under the regular plate dishes.
+    const wgw = pc.key === 'vegan' ? '<div class="door-wgw-head" id="door-wgw-head"><h3 id="door-wgw-title" class="door-wgw-title">Who gets what</h3>'
+      + '<div class="door-wgw-line door-wgw-regular" id="door-wgw-regular"></div><div id="door-wgw-note" class="door-wgw-note" role="status" aria-live="polite"></div></div>' : '';
+    return wgw + '<section class="door-plate-card" data-plate="' + pc.key + '" data-plate-card="' + pc.key + '" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-alt, var(--cream));">'
       + '<button type="button" class="door-plate-head" aria-expanded="' + open + '" aria-controls="door-plate-body-' + pc.key + '" onclick="' + _escJsAttrCall('doorTogglePlateCard', [pc.key]) + '"><span class="door-plate-chev" aria-hidden="true"></span><span class="door-plate-title">' + escapeHtml(pc.title) + '</span><span class="door-plate-sum" id="door-plate-sum-' + pc.key + '"></span><span class="door-plate-badge" id="door-plate-badge-' + pc.key + '"></span></button>'
       + '<div class="door-plate-body" id="door-plate-body-' + pc.key + '"' + (open ? '' : ' hidden') + '>'
       + '<div style="font-size:11px;color:var(--muted);margin:2px 0 8px;">' + escapeHtml(pc.note) + '</div>'
@@ -25003,7 +25197,7 @@ function renderSlots() {
     + DOOR_RECIPE_DATA.filter(r => typeof doorLineRefusal !== 'function' || !doorLineRefusal(line, r)).map(r => '<option value="' + _escAttr(r.recipeName) + '">').join('') + '</datalist>').join('') : '');
   } finally { _slotRenderDepth--; }
   renderAltMealsSection();
-  if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();
+  if (typeof doorRenderWhoGetsWhat === 'function') doorRenderWhoGetsWhat(); else if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();
 }
 let _noPorkAltVisible = false;
 // Rise to meet, slice j (2026-12-06): a dish that is settled reads as one line: what it is, where its allergens come
@@ -26274,8 +26468,13 @@ function updateSlotSummary() {
   const _askedOff = (typeof doorAllergenRemovals === 'function' && mcMenuEditKey) ? doorAllergenRemovals(mcMenuEditKey, doorEditorDraftFlags(flags)) : [];
   _askedOff.forEach(k => { flags[k] = true; });
   if (typeof window !== 'undefined') window.__DOOR_ASKED_OFF__ = _askedOff;
-  const draftFacts = (typeof doorDraftPlateFacts === 'function') ? doorDraftPlateFacts(doorEditorDraftFlags(flags)) : null;
+  const draftFacts = (typeof doorDraftPlateFacts === 'function') ? doorDraftPlateFacts(doorEditorDraftFlags(flags), { stash: true }) : null;
   if (typeof window !== 'undefined') window.__DOOR_PLATE_SUMMARY__ = draftFacts;
+  // Two lists, slice q: Who gets what, from the plating engine on this draft (counts, add buttons, where a stop sends them).
+  if (typeof doorWhoGetsWhatModel === 'function') {
+    try { DOOR_LAST_WGW = draftFacts ? doorWhoGetsWhatModel(DOOR_LAST_DRAFT_DAY, REGISTRY_LIST, typeof anaphRooms !== 'undefined' ? anaphRooms : []) : null; }
+    catch (e) { DOOR_LAST_WGW = null; console.warn('[two lists q] who gets what:', e); }
+  }
   if (typeof doorRenderWhatChanges === 'function') doorRenderWhatChanges(draftFacts, flags);   // S5b
   if (draftFacts) flags._vegAltSafe = !!draftFacts.mealFlags._vegAltSafe;
   else { const vegFlags = buildVegAltFlags(); flags._vegAltSafe = !vegFlags.hasEgg && !vegFlags.hasMustard; }
@@ -26287,6 +26486,7 @@ function updateSlotSummary() {
   const _who = document.getElementById('mc-check-who');   // slice g review fold (P3): no heading over an empty preview
   if (_who && prev) _who.style.display = prev.textContent.trim() ? '' : 'none';
   if (typeof doorRenderAltEditorFeedback === 'function') doorRenderAltEditorFeedback(flags);
+  if (typeof doorRenderWhoGetsWhat === 'function') doorRenderWhoGetsWhat();   // two lists q
   // Slice b review fold (P2-1): the red "not on the recipe list" line follows the boxes, not only the meal as it opened.
   const _legacyEl = document.getElementById('mc-menu-edit-legacy');
   if (_legacyEl && typeof doorLegacySlotNoticeHTML === 'function') _legacyEl.innerHTML = doorLegacySlotNoticeHTML(_mcSlotsBlockPresent) + (typeof doorItemsOffListHTML === 'function' ? doorItemsOffListHTML(MEAL_SLOT_STATE) : '');
@@ -26877,7 +27077,7 @@ function doorToggleEveryBox() {
   const b = typeof document !== 'undefined' ? document.getElementById('mc-show-every-box') : null;
   if (b && b.focus) b.focus();
 }
-const DOOR_PLATE_CARD_KEYS = ['regular', 'vegan', 'halal', 'other'];
+const DOOR_PLATE_CARD_KEYS = ['regular', 'vegan', 'halal'];   // two lists q: the other plates are rows of Who gets what, never folded
 const DOOR_PLATE_CARD_MAIN = { regular: 'main', vegan: 'veganalt', halal: 'mainalt' };
 function doorPlateCardCounts(key, pw) {
   const list = (pw && pw[key]) || [];
@@ -26926,7 +27126,8 @@ function doorRefreshPlateCards() {
     head.setAttribute('aria-expanded', open ? 'true' : 'false');
     const sum = doc.getElementById('door-plate-sum-' + key), badge = doc.getElementById('door-plate-badge-' + key);
     const b = open ? { text: '', cls: '' } : doorPlateCardBadge(doorPlateCardCounts(key, pw));
-    if (sum) sum.textContent = open ? '' : doorPlateCardSummary(key);
+    // Two lists q: the Vegan and Halal rows always say their count and how they differ from the regular plate.
+    if (sum) sum.textContent = key !== 'regular' && typeof doorWgwCardWords === 'function' ? doorWgwCardWords(key) : (open ? '' : doorPlateCardSummary(key));
     if (badge) {
       badge.textContent = b.text;
       badge.className = 'door-plate-badge' + (b.cls ? ' door-plate-badge-' + b.cls : '');
@@ -28662,6 +28863,7 @@ function doorDraftPlateFacts(flags, opts) {
     dayData = wk ? wk[day] : null;
   } finally { setDoorPublishMenuOverlayOverride(was); }
   const menuEdit = (opts && opts.noMenuEdit) ? null : (typeof getMenuEdit !== 'undefined' ? getMenuEdit(week, day, period) : null);
+  if (opts && opts.stash && typeof DOOR_LAST_DRAFT_DAY !== 'undefined') DOOR_LAST_DRAFT_DAY = dayData ? { dayData, period, menuEdit } : null;   // two lists q
   return doorPlateFacts(dayData, period, { dated: null, menuEdit });
 }
 // S2b: the flags Save would start from (the grid, the dishes, and the meat the dish names say), before its questions.
