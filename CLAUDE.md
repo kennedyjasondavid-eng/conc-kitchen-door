@@ -65,8 +65,9 @@ count is the plating engine on the draft (`doorWhoGetsWhatModel`: `doorSeatsForF
 rule 8's sentence from a dry run with the plate stopped (`doorWgwVariant`). The soft row while it needs a plate says
 where its residents are until it is named and after They can eat the regular plate, with **Name their plate**; "+ A
 second plain plate". "+ Add a plate for" is one button per plate not made with the engine's count. Gate browser
-`tests/browser/two_lists_q.mjs` (15 at 2000, 820, 390 and 320 px, in CI), red on `main` `ee774e0`. Re-pinned with a
-dated note: `other_plates_s8_gate` S8-1 (the add buttons).
+`tests/browser/two_lists_q.mjs` (16 at 2000, 820, 390 and 320 px, in CI), red on `main` `ee774e0`. Re-pinned with
+dated notes: `other_plates_s8_gate` S8-1 and browser `other_plates_s8` (the add buttons), `plate_cards_c` (three cards), `words_type_f` (+ A second plain plate).
+**Independent food-safety review (SHIP WITH FIXES, no P1 or P2), folded:** P3, a meat meal with no halal-certified mark reads certified as the engine reads it; a dated meal on the next date is said; the stop note names the cleared dish words and goes on add; the soft row with no one needing a plate says it is still asked for. Gate 16.
 
 ## Recent (2026-12-08) — one + Add a dish; loose plate ticks say Not on any dish (two lists, slice p, `v31-standard.199`)
 Slice p of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T6; owner of the line, §9). On the regular plate the

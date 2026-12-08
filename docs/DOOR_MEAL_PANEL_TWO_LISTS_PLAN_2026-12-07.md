@@ -364,3 +364,13 @@ to show people or they'll just get frustrated and their feedback will not be con
   is one button per plate not made, each with the residents the engine would seat on it (`doorRenderAddPlate`). After a
   stop the cursor goes to that plate's add button; a live note says what happened. With no resident list the rows say
   counts are not available and the buttons carry no number.
+- **q's review (SHIP WITH FIXES, no P1 or P2), folded.** P3:
+  - a meat meal with no halal-certified mark reads as `computeSections` reads it (certified, so no halal plate), and the
+    row says so;
+  - when a swap or special meal is on the next date, the Regular row says the counts are for the every-week meal;
+  - the stop note says the dish words are cleared (Close without saving brings them back) and goes when the plate is
+    added back;
+  - the soft row with nobody on the list needing a plate says the plate is still asked for;
+  - No processed food's house default button says that on a pork meal it is the halal plate.
+
+  Noted, not changed: Stop keeps no copy of the dish words (the plan's T4 empties the box).

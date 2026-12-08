@@ -13,7 +13,9 @@
 //     named" says, and after They can eat the regular plate they are where its sentence says;
 //   5 the cursor: after Stop it is on that plate's add button; after an add it is in the new plate's box;
 //   6 with no resident list, the rows say counts are not available and the add buttons carry no number;
-//   7 no uncaught browser errors.
+//   7 no uncaught browser errors;
+//   8 review fold: a meat meal with no halal-certified mark reads as the plating engine reads it (certified, no halal
+//     plate); the stop note names the dish words cleared, and goes when the plate is added back.
 // Nothing sent; no network.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 import { published } from '../helpers/published.mjs';
@@ -244,6 +246,26 @@ try {
   });
   check('6 with no resident list: counts not available, no numbers on the add buttons', /counts not available/.test(t6.reg) && /counts not available/.test(t6.veg) && t6.nums === 0 && !t6.dirty, t6);
   await p.close();
+  const p8 = await boot(2000, true);
+  const t8 = await p8.evaluate(() => {
+    const m = doorWhoGetsWhatModel({ dayData: { lunch: 'Roast Chicken', lunch_flags: { hasChicken: true } }, period: 'lunch', menuEdit: null }, REGISTRY_LIST, anaphRooms);
+    let meal = null;
+    outer: for (const w of ['1', '2', '3', '4']) for (const d of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const per of ['lunch', 'dinner']) {
+      openMenuEdit(w, d, per);
+      if (document.querySelector('#door-wgw-line-diabeticAlt .door-wgw-stop')) { meal = w + d + per; break outer; }
+      closeMenuEdit(true);
+    }
+    if (!meal) return { m, err: 'no diabetic plate' };
+    const words = document.getElementById('mc-kalt-diabeticAlt').value;
+    document.querySelector('#door-wgw-line-diabeticAlt .door-wgw-stop').click();
+    const note = document.getElementById('door-wgw-note').textContent;
+    document.querySelector('.door-add-plate[data-kalt="diabeticAlt"]').click();
+    const after = document.getElementById('door-wgw-note').textContent;
+    closeMenuEdit(true);
+    return { made: m.halalMade, cert: m.halalCertified, meal, words, note, after };
+  });
+  await p8.close();
+  check('8 review fold: a meat meal with no mark reads certified; the stop note names the words cleared and goes on add', t8.made === false && t8.cert === true && t8.note.indexOf(t8.words) >= 0 && /cleared/.test(t8.note) && t8.after === '', t8);
   check('7 no uncaught browser errors', errors.length === 0, errors.slice(0, 5));
 } catch (e) {
   check('gate ran', false, String(e && e.stack || e));
