@@ -252,8 +252,8 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 | p | One list of dishes, one Add | built (`v31-standard.199`): gate `tests/browser/two_lists_p.mjs`, review folded in its PR |
 | q | Who gets what; add with counts; Stop making this plate | built (`v31-standard.200`): gate `tests/browser/two_lists_q.mjs`, review folded in its PR |
 | r | Soft and plain in the plate editor | built (`v31-standard.201`): gate `tests/browser/two_lists_r.mjs`, review folded in its PR |
-| s1 | House plates in CODEX: the plate record, its contract, the nine entries (conc-recipe-hub) | not started |
-| s2 | House plates in a DOOR meal: Start from, one stored-plate reader, fit and save gate | not started |
+| s1 | House plates in CODEX: the plate record, its contract, the nine entries (conc-recipe-hub) | done: whole-plate recipes marked `plateFor` (conc-recipe-hub #459, #461); the nine in the Library (2026-12-08) |
+| s2 | House plates in a DOOR meal: Start from, one stored-plate reader, fit and save gate | built (`v31-standard.202`): gate `tests/browser/house_plates_s2.mjs`, food-safety review in its PR |
 | s3 | House plates: the update offer (T8) | not started |
 | t | Vegan and halal in the plate editor | not started |
 
@@ -401,3 +401,42 @@ to show people or they'll just get frustrated and their feedback will not be con
     - Nothing to declare keeps a meat tick;
     - "Replaces …" names the words replaced.
   - The gate's check 9 is red on the pre-fold build.
+- **§6 amended, house plates are whole-plate recipes** (Jason, 2026-12-08: "Whole-plate recipes"; conc-recipe-hub plan
+  `docs/plans/CODEX_HOUSE_PLATES_S1_PLAN_2026-12-08.md`, whose first cut, a plate kind built from items, was reviewed
+  RETHINK before any code). A house plate is an ordinary CODEX recipe of the whole plate (its own ingredients, method and
+  allergens from CODEX's one reader), marked with the DOOR plates it suits: `production.plateFor`, carried to DOOR as
+  `door.plateFor` (keys `soft`, `plain`, `gf`, `diabetic`, `noDairy`, `noEgg`, `bland`, `anaph`, `noProcessed`). There
+  is no `door.plate.items` block and nothing is worked out from parts. The nine (chicken leg, basa or tofu × rice, roasted
+  yams or no starch, with carrot and zucchini; each `soft` and `plain`) are named with their parts in brackets, "Plain
+  Basa Plate (Rice, Carrot and Zucchini)", so DOOR's comma split keeps each one dish (Jason: "Bracketed names"). The
+  Library's three stir-fry whole plates stay unmarked (Jason: "Leave the stir-fry three unmarked … Stir fry veg is common
+  on plain alts").
+- **s2 as built.** DOOR reads `door.plateFor` (`doorPlateForList` in `doorSharedDoorRecord`); `doorHousePlates()` lists
+  the recipes that carry it (a name or ID two records hold is never one). The one ready-plate reader stays
+  `doorTurnkeyPlateParts`: it reads the built-in nine texts as before and now a house plate's exact name as one dish, so
+  the plating sheet's Contains line, the soft and plain allocations, the routing components, the editor label and the save
+  gate read a house plate as they read the nine. The picker on every plate row and the soft row's A ready plate list the
+  house plates when the recipe list holds any (those suiting the row first, under "Suits this plate"), each with what it
+  contains and a fit line from the residents the row seats (`doorPlateFitConflicts`, the same check the row feedback
+  uses); a plate one of them cannot eat is disabled, named ("not for room … (No Fish)") and refused by `doorUsePlainPlate`
+  and Start from. A plate whose recipe cannot be read (label not checked, no allergen record) is "not available". With
+  no house plate on the list (no Library read and no kept copy) the built-in nine are offered exactly as before, and a meal
+  saved with one of their texts reads as it always has. The list ends with "Add or change house plates in CODEX".
+- **What a meal stores, as built.** Using a house plate writes its recipe name as the plate words (and, on the soft row,
+  its ticks), as the built-in nine do; no `housePlate` block and no plate items are stored, so EXPO, which plans an
+  alternative plate only from its items (F8), plans nothing new for it, as for the nine today (the paired EXPO check;
+  gate 4e). The identity and signature block for the T8 update offer (s3) are s3's.
+- **s2's food-safety review (FIX FIRST), folded.** P1: on the anaphylactic row the fit check read residents with the
+  general conflict map, so a shellfish-anaphylactic resident read "fits all" on a basa plate (containment reads No
+  Shellfish as fish too); the anaphylactic row now reads each resident as containment does (`getAnaphDisplayAllergens`,
+  `anaphTagMealFlags`), refuses a room with no allergen recorded, and never says "fits all" ("check the anaphylactic
+  list"). P2: a recipe whose label is marked not checked read as known (`doorNamedPlateFacts` now reads it as missing,
+  for the built-in nine too); a saved house plate the recipe list no longer holds (the Library not read yet, a rename,
+  a removal) stays a ready plate and reads UNVERIFIED, never nothing (the nine names, and every house plate name this
+  computer has seen, `concHousePlateNames`, `doorHousePlateKnownName`); a ready plate typed by hand (its exact name) is
+  held at Save like one picked (`doorPlateTextAtOpen`: any row whose ready plate differs from what the meal held). P3:
+  one outcome run per draw for the kitchen rows' fit lines, and the house plate list worked out once per recipe list; a
+  fit check that cannot run says so on the console. Noted, not changed: the soft row's Start from list is drawn with the
+  soft row and can be one summary behind (Use reads the residents again, so the refusal holds). Gate 26 (checks 9a to 9e
+  red on the pre-fold build `48ad04b`).
+

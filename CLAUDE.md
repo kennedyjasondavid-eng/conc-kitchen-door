@@ -53,6 +53,25 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-08) — house plates in a meal: the CODEX Library's whole-plate recipes (two lists, slice s2, `v31-standard.202`)
+Slice s2 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (§6 amended, §12; owner of the line, §9). Jason,
+2026-12-08: "Whole-plate recipes", "Bracketed names". A house plate is a CODEX recipe of the whole plate whose `door`
+block names the plates it suits (`door.plateFor`, conc-recipe-hub #459); the nine are in the Library ("Plain Basa Plate
+(Rice, Carrot and Zucchini)" …, each soft and plain). DOOR reads the list (`doorPlateForList`, `doorHousePlates`,
+`doorHousePlateNamed`); `doorTurnkeyPlateParts` reads a house plate's exact name as one ready dish, so the sheet's Contains,
+the soft and plain allocations, routing components, the label and the save gate read it as they read the built-in nine.
+Every plate row's picker and the soft row's A ready plate list the house plates (suiting this row first), each with what it
+contains and a fit line from the residents the row seats (`doorPlateFitConflicts`, `doorPlateRowResidents`); one a seated
+resident cannot eat is disabled and refused (`doorUsePlainPlate`, `doorSoftStart('ready')`); an unreadable one is "not
+available"; the list links to CODEX. With no house plate on the list, the built-in nine as before
+(`doorBuiltInPlateRoster`). Stored as the plate words and ticks only (no plate items), so EXPO plans nothing new.
+Gate browser `tests/browser/house_plates_s2.mjs` (26, in CI, frozen Library `tests/fixtures/house_plates_library_2026-12-08.json`),
+stops at its first check on `main` `423ca31`. **Independent food-safety review (FIX FIRST), folded:** P1, the anaphylactic
+row read residents with the general conflict map (a shellfish-anaphylactic resident "fit" a basa plate); it reads them as
+containment does, refuses a room with no allergen recorded and never says "fits all". P2: a label marked not checked is
+never known; a saved house plate the list no longer holds reads UNVERIFIED (`concHousePlateNames`); a ready plate typed
+by hand is held at Save like one picked. P3: one outcome run per draw; the house plate list once per recipe list.
+
 ## Recent (2026-12-08) — soft and plain in the plate editor: Start from, Type the plate (two lists, slice r, `v31-standard.201`)
 Slice r of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T13, rule 9; owner of the line, §9). The soft or plain row
 (lunch and dinner) offers **Start from: The regular plate / A ready plate / Type the plate** (`doorSoftStartHTML`,
