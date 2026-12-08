@@ -53,6 +53,15 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-08) — an open allergen row shows what is ticked (two lists, slice o, `v31-standard.198`)
+Slice o of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (owner of the line, §9). On screen only. An open row
+(`slotManualFlagRow`) shows the ticked allergen buttons ("Contains:", or "No allergens ticked.") and **+ Add an allergen**
+(`doorShowAllAllergens`, allowlisted), which shows all of them with the cursor on the first that was hidden. The others
+stay in the page with `hidden` (rule R1). A button pressed while the meal is open stays in sight (`DOOR_PILL_SHOWN`);
+Done puts the full list away (`DOOR_PILLS_ALL`); both reset when a meal opens. Show all details shows every button.
+Nothing to declare stays first in the typed question. Gate browser `tests/browser/two_lists_o.mjs` (25 at 2000, 820, 390
+and 320 px, in CI), red 9/25 on `main` `e32a8bc`.
+
 ## Recent (2026-12-08) — an old unanswered dish is one line (two lists, slice n, `v31-standard.197`)
 Slice n of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T1, T2, rule 11; owner of the line, §9).
 - **One line** (`doorDishOldUnanswered`, `doorDishUnansweredLineHTML`): a typed dish whose only warning is the quiet

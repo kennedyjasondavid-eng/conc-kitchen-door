@@ -1587,7 +1587,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.197';
+const DOOR_APP_VERSION = 'v31-standard.198';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -6379,7 +6379,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
   cxToggleGroup: true,  // compliance C2: Show N more / Show fewer
   doorWalkAnswer: true, doorWalkSkip: true, doorWalkLeave: true, doorWalkMode: true, doorWalkPick: true, doorWalkRestart: true, doorWalkGoSort: true, doorWalkAlso: true,   // two lists m2: answer the dishes
-  doorDishConfirm: true, doorDishConfirmYes: true, doorDishConfirmNotSure: true, doorDishGoSort: true   // two lists n: an old unanswered dish
+  doorDishConfirm: true, doorDishConfirmYes: true, doorDishConfirmNotSure: true, doorDishGoSort: true,   // two lists n: an old unanswered dish
+  doorShowAllAllergens: true   // two lists o: + Add an allergen
 };
 
 function _escJsAttrCall(functionName, args) {
@@ -25203,7 +25204,7 @@ function doorDishToggle(id) {
   if (_a && _a.id === 'slot-search-' + id && typeof slotAutoSave === 'function') slotAutoSave(id, _a.value);
   const opening = doorDishFolded(id);   // Change on a folded line opens it; Done on an open box folds it, however it opened
   if (opening) { DOOR_DISH_OPEN.add(id); DOOR_DISH_DONE.delete(id); }
-  else { DOOR_DISH_OPEN.delete(id); DOOR_DISH_DONE.add(id); if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.delete('slot:' + id); }
+  else { DOOR_DISH_OPEN.delete(id); DOOR_DISH_DONE.add(id); if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.delete('slot:' + id); if (typeof DOOR_PILLS_ALL !== 'undefined') DOOR_PILLS_ALL.delete(id); }
   renderSlots(); updateSlotSummary();
   const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
   const el = box ? (opening ? box.querySelector('.slot-dish-done, input[type="text"]') : (box.querySelector('.slot-dish-change') || box.querySelector('input[type="text"]'))) : null;
@@ -27032,23 +27033,46 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
       + 'background:'+bg+';color:'+text+';border:1px solid '+border+';transition:all .12s;">'
       + fd.label+'</button>';
   }
-  const primaryPills = primary.map(pill).join('');
-  const secondaryPills = secondary.map(pill).join('');
+  // Two lists, slice o (Jason, 2026-12-07: "Follow leans"): an open box shows the allergens it holds and "+ Add an
+  // allergen", which shows all of them. The others stay in the page, hidden (rule R1); one pressed while the meal is open
+  // stays in sight; Show all details shows them all.
+  const _showAll = ns !== 'slot' || DOOR_PILLS_ALL.has(slotId) || (typeof doorEveryBoxOn === 'function' && doorEveryBoxOn());
+  const _pillHidden = fd => !_showAll && !f[fd.key] && !DOOR_PILL_SHOWN.has(slotId + ':' + fd.key);
+  const _anyHidden = allergenFlags.some(_pillHidden);
+  const _anyOn = allergenFlags.some(fd => f[fd.key]);
+  const pillAt = fd => { const h = pill(fd); return _pillHidden(fd) ? h.replace('<button type="button" class="slot-pill"', '<button type="button" hidden class="slot-pill"') : h; };
+  const primaryPills = primary.map(pillAt).join('');
+  const secondaryPills = secondary.map(pillAt).join('');
+  const addBtn = _anyHidden ? '<button type="button" class="btn btn-ghost btn-sm slot-add-allergen" aria-expanded="false"' + aria('Add') + ' onclick="' + _escJsAttrCall('doorShowAllAllergens', [slotId]) + '" style="font-size:11px;">+ Add an allergen</button>' : '';
+  const head = _anyHidden ? (_anyOn ? 'Contains:' : 'No allergens ticked.') : 'Allergens: tap each one this dish contains';
   const doneBtn = answered && !(typeof doorEveryBoxOn === 'function' && doorEveryBoxOn())   // slice h: nothing folds while every box shows
     ? '<button type="button" class="slot-flags-done" aria-expanded="true"' + aria('Done with') + ' onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="margin-left:6px;' + btnStyle + '">Done</button>' : '';
   return '<div class="slot-flags" style="margin-top:5px;">'
-    + '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Allergens: tap each one this dish contains</div>'
-    + '<div style="display:flex;flex-wrap:wrap;gap:3px;align-items:center;">'+primaryPills+secondaryPills+doneBtn+'</div>'
+    + '<div class="slot-flags-head" style="font-size:12px;color:var(--muted);margin-bottom:4px;">' + head + '</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:3px;align-items:center;">'+primaryPills+secondaryPills+addBtn+doneBtn+'</div>'
     + '</div>';
 }
 
 const SLOT_FLAGS_EXPANDED = new Set();
+const DOOR_PILLS_ALL = new Set();    // two lists o: boxes showing every allergen (+ Add an allergen)
+const DOOR_PILL_SHOWN = new Set();   // two lists o: slot:key pressed while the meal is open, kept in sight
+function doorShowAllAllergens(slotId) {
+  const st = MEAL_SLOT_STATE[slotId] || {};
+  const f = st.flags || {};
+  const first = FLAG_DEFS.filter(fd => !fd.mealLevel).find(fd => !f[fd.key] && !DOOR_PILL_SHOWN.has(slotId + ':' + fd.key));
+  DOOR_PILLS_ALL.add(slotId);
+  renderSlots(); updateSlotSummary();
+  // The cursor goes to the first allergen that was out of sight (rise plan R6).
+  const card = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + String(slotId).replace(/"/g, '') + '"]') : null;
+  const b = card && first ? card.querySelector('.slot-pill[data-flag="' + first.key + '"]') : null;
+  if (b && b.focus) b.focus();
+}
 
 function slotExpandFlags(slotId) {
   const k = 'slot:' + slotId;
   const opening = !SLOT_FLAGS_EXPANDED.has(k);
   if (opening) SLOT_FLAGS_EXPANDED.add(k);
-  else SLOT_FLAGS_EXPANDED.delete(k);
+  else { SLOT_FLAGS_EXPANDED.delete(k); DOOR_PILLS_ALL.delete(slotId); }
   renderSlots(); updateSlotSummary();
   // Slice d: the cursor stays with the dish (Done after Change, Change after Done).
   if (typeof document !== 'undefined') {
@@ -27062,6 +27086,7 @@ function slotToggleFlag(slotId, key) {
   if (!MEAL_SLOT_STATE[slotId]) MEAL_SLOT_STATE[slotId] = { manual: '' };
   if (!MEAL_SLOT_STATE[slotId].flags) MEAL_SLOT_STATE[slotId].flags = {};
   MEAL_SLOT_STATE[slotId].flags[key] = !MEAL_SLOT_STATE[slotId].flags[key];
+  if (typeof DOOR_PILL_SHOWN !== 'undefined') DOOR_PILL_SHOWN.add(slotId + ':' + key);   // two lists o: untick it and it stays in sight
   // Slice d: buttons someone is working stay open until Done, even once the ticks answer the dish.
   if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.add('slot:' + slotId);
   if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.add(slotId); DOOR_DISH_DONE.delete(slotId); }   // slice j: and so does its box
@@ -29063,6 +29088,7 @@ function openMenuEdit(week, day, period) {
   DOOR_MEAL_FLAGS_AT_OPEN = Object.assign({}, (dayData && dayData[period + '_flags']) || {});   // two lists n
   DOOR_SORT_AT_OPEN = (typeof doorSortMeal === 'function' && dayData) ? doorSortMeal(dayData, period) : null;
   DOOR_CONFIRM_ASK = null;
+  if (typeof DOOR_PILLS_ALL !== 'undefined') { DOOR_PILLS_ALL.clear(); DOOR_PILL_SHOWN.clear(); }   // two lists o
   if (typeof DOOR_LINES_FOLD_OPEN !== "undefined") DOOR_LINES_FOLD_OPEN.clear();
   if (typeof DOOR_LINE_AUTO !== 'undefined') { DOOR_LINE_AUTO.clear(); Object.keys(DOOR_LINE_NOTE).forEach(k => { delete DOOR_LINE_NOTE[k]; }); }
   if (typeof DOOR_PLATE_ITEM_ASK !== 'undefined') { DOOR_PLATE_ITEM_ASK = null; DOOR_PLATE_ITEM_ASKS = {}; DOOR_PLATE_ITEM_TO_NAME.clear(); }
