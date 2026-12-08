@@ -61,6 +61,9 @@ stay in the page with `hidden` (rule R1). A button pressed while the meal is ope
 Done puts the full list away (`DOOR_PILLS_ALL`); both reset when a meal opens. Show all details shows every button.
 Nothing to declare stays first in the typed question. Gate browser `tests/browser/two_lists_o.mjs` (25 at 2000, 820, 390
 and 320 px, in CI), red 9/25 on `main` `e32a8bc`.
+**Independent review (SHIP WITH FIXES), folded:** P2, the touch-size rule showed every hidden button on phones and
+tablets (`.slot-pill[hidden]` stays hidden); the gate judges what is drawn (red 12/25 on the pre-fold build); the typed
+questions point to + Add an allergen. P3: the shown state follows a renumbered item and clears with its box.
 
 ## Recent (2026-12-08) — an old unanswered dish is one line (two lists, slice n, `v31-standard.197`)
 Slice n of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T1, T2, rule 11; owner of the line, §9).

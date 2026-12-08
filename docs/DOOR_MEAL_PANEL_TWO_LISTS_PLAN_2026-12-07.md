@@ -327,3 +327,9 @@ to show people or they'll just get frustrated and their feedback will not be con
   others stay in the page with `hidden` (R1). A button pressed while the meal is open stays in sight after it is unticked
   (`DOOR_PILL_SHOWN`), so a slip can be put right in place; Done puts the full list away; opening a meal starts fresh. With
   Show all details on every button is in sight (rule 6). Nothing to declare stays above the row in the typed question.
+- **o's review (SHIP WITH FIXES), folded.** P2: on phones and touch screens a size rule showed every hidden allergen
+  button (`.slot-pill[hidden]` now stays hidden there); the gate judges what is drawn, not the attribute (red 12/25 on the
+  pre-fold build); the typed questions say "Use + Add an allergen to tick what it contains" (they said "Tick each allergen
+  below" over a row that shows none). P3: the shown state moves with a renumbered list item and goes when a box is cleared;
+  + Add an allergen no longer claims `aria-expanded`; an unused variable removed.
+

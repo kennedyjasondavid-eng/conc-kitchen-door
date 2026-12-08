@@ -646,6 +646,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
   @media (max-width: 768px), (pointer: coarse) {
     #mc-menu-edit-panel .slot-pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px !important; font-size: 12px !important; }
     #mc-menu-edit-panel button, #mc-menu-edit-panel .slot-clear { min-height: 44px; min-width: 44px; }
+    #mc-menu-edit-panel .slot-pill[hidden] { display: none !important; }   /* two lists o review P2-1: a hidden allergen button stays hidden on touch */
   }
   @media (min-width: 1500px) {
     #mc-menu-edit-panel.mc-open { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, calc(100vw - 820px)); z-index: 150; margin: 0 !important; border-radius: 0 !important; overflow-y: auto; box-shadow: -8px 0 24px rgba(0,0,0,.18); }
@@ -19678,10 +19679,10 @@ function doorTypedDishNoteHTML(def, state) {
   const btn = '<button type="button" onclick="' + _escAttr('slotDeclareNothing(' + _jsArgLiteral(def.id) + ')') + '" class="btn btn-ghost btn-sm" style="font-size:11px;margin-left:6px;">Nothing to declare</button>';
   if (state._splitFrom && !(typeof doorAnaphHoldsUnanswered === 'function' && doorAnaphHoldsUnanswered())) {   // slice l review P2-4 (two lists n review P3-1: rule 11 first): a split-off part names the box it came from and that box ticks
     const t = (state._splitTicks || []).length ? ', which keeps ' + doorEditorAllergenWords(state._splitTicks) + ' ticked' : '';
-    return '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? It was part of “' + escapeHtml(state._splitWhole || '') + '”' + escapeHtml(t) + '. Tick what “' + dish + '” itself contains below, or ' + btn + '</div>';
+    return '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? It was part of “' + escapeHtml(state._splitWhole || '') + '”' + escapeHtml(t) + '. Use + Add an allergen to tick what “' + dish + '” itself contains, or ' + btn + '</div>';
   }
   if (typeof doorAnaphHoldsUnanswered === 'function' && doorAnaphHoldsUnanswered()) {   // two lists n, rule 11
-    return '<div class="slot-typed-note slot-typed-anaph" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--red-pale, #fee2e2);color:var(--danger-ink, #991b1b);font-size:12px;font-weight:600;">What does “' + dish + '” contain? An anaphylactic resident eats from this meal, so answer it before service. Tick each allergen below, or ' + btn + '</div>';
+    return '<div class="slot-typed-note slot-typed-anaph" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--red-pale, #fee2e2);color:var(--danger-ink, #991b1b);font-size:12px;font-weight:600;">What does “' + dish + '” contain? An anaphylactic resident eats from this meal, so answer it before service. Use + Add an allergen to tick what it contains, or ' + btn + '</div>';
   }
   // Two lists, slice n: an open old dish offers what its one line offers (Show all details keeps every way in, rule 6).
   let next = '';
@@ -19693,8 +19694,8 @@ function doorTypedDishNoteHTML(def, state) {
       : ' <button type="button" class="btn btn-ghost btn-sm slot-dish-answer" style="font-size:11px;margin-left:6px;" onclick="' + _escJsAttrCall('doorDishConfirm', [def.id]) + '">Confirm</button>';
   }
   return legacy
-    ? '<div class="slot-typed-note slot-typed-old" data-door-warn="typed" data-quiet="1" style="margin-top:6px;font-size:11px;color:var(--muted);">Allergens not answered yet for “' + dish + '”. Tick what it contains below, or ' + btn + next + '</div>'
-    : '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? Tick each allergen below, or ' + btn + '</div>';
+    ? '<div class="slot-typed-note slot-typed-old" data-door-warn="typed" data-quiet="1" style="margin-top:6px;font-size:11px;color:var(--muted);">Allergens not answered yet for “' + dish + '”. Use + Add an allergen to tick what it contains, or ' + btn + next + '</div>'
+    : '<div class="slot-typed-note slot-typed-new" data-door-warn="typed" role="status" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--amber-pale);color:var(--warn-ink, #92400e);font-size:12px;font-weight:600;">What does “' + dish + '” contain? Use + Add an allergen to tick what it contains, or ' + btn + '</div>';
 }
 function slotDeclareNothing(slotId) {
   const s = MEAL_SLOT_STATE[slotId];
@@ -27022,7 +27023,6 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
   const allergenFlags = FLAG_DEFS.filter(fd => !fd.mealLevel);
   const primary = allergenFlags.filter(fd => fd.primary);
   const secondary = allergenFlags.filter(fd => !fd.primary);
-  const anySecondaryActive = secondary.some(fd => f[fd.key]);
   function pill(fd) {
     const active = !!f[fd.key];
     const bg = active ? doorFill(fd.color) : 'transparent';
@@ -27043,7 +27043,7 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
   const pillAt = fd => { const h = pill(fd); return _pillHidden(fd) ? h.replace('<button type="button" class="slot-pill"', '<button type="button" hidden class="slot-pill"') : h; };
   const primaryPills = primary.map(pillAt).join('');
   const secondaryPills = secondary.map(pillAt).join('');
-  const addBtn = _anyHidden ? '<button type="button" class="btn btn-ghost btn-sm slot-add-allergen" aria-expanded="false"' + aria('Add') + ' onclick="' + _escJsAttrCall('doorShowAllAllergens', [slotId]) + '" style="font-size:11px;">+ Add an allergen</button>' : '';
+  const addBtn = _anyHidden ? '<button type="button" class="btn btn-ghost btn-sm slot-add-allergen"' + aria('Add') + ' onclick="' + _escJsAttrCall('doorShowAllAllergens', [slotId]) + '" style="font-size:11px;">+ Add an allergen</button>' : '';
   const head = _anyHidden ? (_anyOn ? 'Contains:' : 'Add what it contains:') : 'Allergens: tap each one this dish contains';
   const doneBtn = answered && !(typeof doorEveryBoxOn === 'function' && doorEveryBoxOn())   // slice h: nothing folds while every box shows
     ? '<button type="button" class="slot-flags-done" aria-expanded="true"' + aria('Done with') + ' onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="margin-left:6px;' + btnStyle + '">Done</button>' : '';
@@ -30125,6 +30125,7 @@ function doorRekeyItemState(map) {
   if (typeof DOOR_LINES_FOLD_OPEN !== 'undefined') moveSet(DOOR_LINES_FOLD_OPEN, k => [[k, map[k]]]);
   if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') moveSet(SLOT_FLAGS_EXPANDED, k => [['slot:' + k, 'slot:' + map[k]]]);
   if (typeof DOOR_DISH_OPEN !== 'undefined') { moveSet(DOOR_DISH_OPEN, k => [[k, map[k]]]); moveSet(DOOR_DISH_DONE, k => [[k, map[k]]]); }   // slice j review fold P3-5
+  if (typeof DOOR_PILLS_ALL !== 'undefined') { moveSet(DOOR_PILLS_ALL, k => [[k, map[k]]]); moveSet(DOOR_PILL_SHOWN, k => FLAG_DEFS.map(fd => [k + ':' + fd.key, map[k] + ':' + fd.key])); }   // two lists o review P3
 }
 function slotClear(slotId) {
   MEAL_SLOT_STATE[slotId] = null;
@@ -30133,6 +30134,7 @@ function slotClear(slotId) {
   if (typeof SLOT_HELD !== 'undefined') delete SLOT_HELD[slotId];
   if (typeof DOOR_PLATE_ITEM_ASKS !== 'undefined') delete DOOR_PLATE_ITEM_ASKS[slotId];
   SLOT_FLAGS_EXPANDED.delete('slot:' + slotId);
+  if (typeof DOOR_PILLS_ALL !== 'undefined') { DOOR_PILLS_ALL.delete(slotId); [...DOOR_PILL_SHOWN].forEach(x => { if (x.indexOf(slotId + ':') === 0) DOOR_PILL_SHOWN.delete(x); }); }   // two lists o review P3
   const _base = typeof doorListItemBase === 'function' ? doorListItemBase(slotId) : null;
   if (_base) {   // F1: taking an item out moves the ones after it up, each with its own state
     if (typeof SLOT_TYPED_AT_OPEN !== 'undefined') delete SLOT_TYPED_AT_OPEN[slotId];
