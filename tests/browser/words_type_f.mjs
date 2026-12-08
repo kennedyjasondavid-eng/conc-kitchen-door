@@ -120,7 +120,7 @@ try {
         doorSetPlateCardOpen('other', true);
         const el = document.getElementById('mc-alt-meals');
         const none = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'They can eat the regular plate');   // re-pinned 2026-12-07 (two lists slice m)
-        const add = [...el.querySelectorAll('button')].some((b) => b.textContent.trim() === '+ Add another plate');
+        const add = [...el.querySelectorAll('button')].some((b) => b.textContent.trim() === '+ A second plain plate');   // re-pinned 2026-12-08 (two lists slice q)
         if (!none) return { key: w + d + per, none: false, add, text: el.textContent.slice(0, 200) };
         none.click();
         const after = document.getElementById('mc-alt-meals').textContent;
