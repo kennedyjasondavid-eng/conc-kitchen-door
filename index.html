@@ -1588,7 +1588,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.203';
+const DOOR_APP_VERSION = 'v31-standard.204';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -6330,6 +6330,10 @@ function highlightHtml(value, query) {
 }
 
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
+  doorLineEdToggle: true,   // 2026-12-08 two lists t: the vegan and halal plates dish by dish
+  doorLineEdMain: true,
+  doorLineEdAddItem: true,
+  doorLineEdNoPork: true,
   doorHousePlateAck: true,     // 2026-12-08 two lists s3: a house plate changed in the recipe book, Got it
   doorHousePlateUseNew: true,  // 2026-12-08 two lists s3: use the new name of a renamed house plate
   doorLearnedTakeBack: true,  // 2026-12-07 import answers R1: take back an earlier Needs Review answer
@@ -17907,6 +17911,7 @@ function doorRenderWhoGetsWhat() {
   Object.keys(DOOR_WGW_ROWS).forEach(k => set(doc.getElementById('door-wgw-line-' + k), m ? doorWgwLineHTML(k, m) : ''));
   if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();
   if (typeof doorRenderAddPlate === 'function') doorRenderAddPlate();
+  if (typeof doorLineEdRefreshContains === 'function') doorLineEdRefreshContains();   // two lists t review fold (P2-2)
 }
 // The count and how the plate differs from the regular plate, for the Vegan and Halal rows (shown open or closed).
 function doorWgwCardWords(key) {
@@ -25203,6 +25208,7 @@ function initSlotState() {
     DOOR_PLATE_OPEN = {};
     if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.clear();   // slice d: each meal opens with answered dishes folded
     if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.clear();     // slice e: and each alternative plate folded
+    if (typeof DOOR_LINE_ED_OPEN !== 'undefined') DOOR_LINE_ED_OPEN.clear();       // two lists t: and the vegan and halal editors folded
     if (typeof DOOR_BOX_ADDED !== 'undefined') DOOR_BOX_ADDED.clear();             // slice i: and with only the boxes that hold something
     if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.clear(); DOOR_DISH_DONE.clear(); }   // slice j: and every settled dish as one line
     if (typeof DOOR_SPLIT_KEPT !== 'undefined') { DOOR_SPLIT_KEPT.clear(); _doorSplitOfferMemo = {}; }   // slice l: Keep as one is for this open only
@@ -25745,6 +25751,7 @@ function renderSlots() {
       + '<button type="button" class="door-plate-head" aria-expanded="' + open + '" aria-controls="door-plate-body-' + pc.key + '" onclick="' + _escJsAttrCall('doorTogglePlateCard', [pc.key]) + '"><span class="door-plate-chev" aria-hidden="true"></span><span class="door-plate-title">' + escapeHtml(pc.title) + '</span><span class="door-plate-sum" id="door-plate-sum-' + pc.key + '"></span><span class="door-plate-badge" id="door-plate-badge-' + pc.key + '"></span></button>'
       + '<div class="door-plate-body" id="door-plate-body-' + pc.key + '"' + (open ? '' : ' hidden') + '>'
       + '<div style="font-size:11px;color:var(--muted);margin:2px 0 8px;">' + escapeHtml(pc.note) + '</div>'
+      + (pc.key !== 'regular' && typeof doorLineEditorHTML === 'function' ? doorLineEditorHTML(pc.key) : '')
       + '<div style="display:flex;flex-direction:column;gap:8px;">' + defs.map(d => {
         const shown = typeof doorBoxShown === 'function' ? doorBoxShown(d.id) : true;
         return (shown ? '' : '<div class="door-box-absent" data-box-absent="' + _escAttr(d.id) + '" hidden>') + card(d) + addAfter(d) + (shown ? '' : '</div>');
@@ -26174,6 +26181,147 @@ function doorAddBox(id) {
   const box = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + id + '"]') : null;
   const inp = box ? box.querySelector('input[type="text"], input:not([type]), textarea') : null;
   if (inp && inp.focus) inp.focus();
+}
+// Two lists, slice t (T3; Jason, 2026-12-07: "Follow leans"): the vegan and halal plates in the same editor as the
+// kitchen plates, dish by dish: the main and what the plate gets instead, each shared side Same as the regular plate /
+// Swap for / Left off, the items only on this plate, and on the halal plate the no-pork main. On screen only: every
+// control writes the boxes and line versions the old controls write (slotLineMode, slotLineText, the vegan and halal
+// main boxes, vegextras / halalextras, noporkalt), so Save stores exactly the same fields, and a recipe a line refuses
+// is refused as before (doorLineRefusal through slotLineText).
+const DOOR_LINE_ED_OPEN = new Set();
+const DOOR_LINE_ED = {
+  vegan: { title: 'The vegan plate, dish by dish', main: 'veganalt', extras: 'vegextras', plate: 'vegan plate' },
+  halal: { title: 'The halal plate, dish by dish', main: 'mainalt', extras: 'halalextras', plate: 'halal plate' },
+};
+function doorLineEdSides() {
+  const ids = typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, DOOR_LINE_SIDE_IDS) : DOOR_LINE_SIDE_IDS;
+  return ids.filter(id => MEAL_SLOT_STATE[id] && _slotText(MEAL_SLOT_STATE[id]));
+}
+function doorLineEdItems(line) {
+  const ids = typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, [DOOR_LINE_ED[line].extras]) : [DOOR_LINE_ED[line].extras];
+  return ids.filter(id => MEAL_SLOT_STATE[id] && _slotText(MEAL_SLOT_STATE[id]));
+}
+// How many dishes of this plate differ from the regular plate: its own main, each side it swaps or leaves off, its items.
+function doorLineEdChanges(line) {
+  const own = _slotText(MEAL_SLOT_STATE[DOOR_LINE_ED[line].main]) ? 1 : 0;
+  const sides = doorLineEdSides().filter(id => { const v = (MEAL_SLOT_STATE[id].lines || {})[line]; return v && (v.mode === 'none' || v.mode === 'swap'); }).length;
+  return own + sides + doorLineEdItems(line).length;
+}
+function doorLineEdChangesWords(line) {
+  const n = doorLineEdChanges(line);
+  return (n === 0 ? 'the same as the regular plate' : n === 1 ? '1 change from the regular plate' : n + ' changes from the regular plate')
+    + (line === 'halal' && typeof DOOR_LAST_WGW !== 'undefined' && DOOR_LAST_WGW && !DOOR_LAST_WGW.halalMade ? ' · not made on this meal' : '');
+}
+function doorLineEditorHTML(line) {
+  const def = DOOR_LINE_ED[line];
+  if (!def || typeof MEAL_SLOT_STATE === 'undefined') return '';
+  const open = DOOR_LINE_ED_OPEN.has(line);
+  const toggle = '<button type="button" class="btn btn-ghost btn-sm door-line-ed-toggle" aria-expanded="' + open + '" aria-label="' + _escAttr((open ? 'Done with the ' : 'Change the ') + def.plate + ' dish by dish') + '" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorLineEdToggle', [line]) + '">' + (open ? 'Done' : 'Change dish by dish') + '</button>';
+  const head = '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:13px;font-weight:700;">' + escapeHtml(def.title) + '</span>'
+    + (open ? '' : '<span class="door-line-ed-changes" style="font-size:12px;color:var(--muted);">' + escapeHtml(doorLineEdChangesWords(line)) + '</span>')
+    + '<span style="margin-left:auto;">' + toggle + '</span></div>';
+  if (!open) return '<section class="door-line-ed door-line-ed-folded" data-line-ed="' + line + '" style="border:1px dashed var(--border);border-radius:8px;padding:6px 8px;margin:0 0 8px;">' + head + '</section>';
+  const L = _escAttr(_jsArgLiteral(line));
+  const row = (inner, extra) => '<div class="door-line-ed-row"' + (extra || '') + ' style="padding:4px 0;border-top:1px dashed var(--border);font-size:12px;">' + inner + '</div>';
+  const main = _slotText(MEAL_SLOT_STATE.main), own = _slotText(MEAL_SLOT_STATE[def.main]);
+  let h = row('<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><span>' + escapeHtml(main || 'Main dish not named') + '</span><span style="color:var(--muted);">→</span>'
+    + '<span class="door-line-ed-main">' + (own ? 'gets instead: <strong>' + escapeHtml(own) + '</strong>' : '<span style="color:var(--warn-ink, #92400e);">' + escapeHtml(line === 'vegan' ? 'vegan main not named' : 'halal main not named') + '</span>') + '</span>'
+    + '<button type="button" class="btn btn-ghost btn-sm door-line-ed-main-btn" onclick="' + _escJsAttrCall('doorLineEdMain', [line]) + '">' + (own ? 'Change it' : 'Name it') + '</button></div>', ' data-line-ed-main="' + line + '"');
+  doorLineEdSides().forEach(id => {
+    const v = (MEAL_SLOT_STATE[id].lines || {})[line];
+    const mode = v ? (v.mode === 'none' ? 'none' : v.mode === 'swap' ? 'swap' : 'same') : 'same';
+    const I = _escAttr(_jsArgLiteral(id));
+    const text = _slotText(MEAL_SLOT_STATE[id]);
+    const sel = '<select name="door-line-ed" data-line-ed-side="' + _escAttr(id + '-' + line) + '" aria-label="' + _escAttr(text + ' on the ' + def.plate) + '" style="font-size:11px;" onchange="doorLineEdMode(' + I + ',' + L + ',this.value)">'
+      + [['same', 'Same as the regular plate'], ['swap', 'Swap for…'], ['none', 'Left off']].map(o => '<option value="' + o[0] + '"' + (mode === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+    const box = mode === 'swap' ? '<input type="text" name="door-line-ed" list="door-recipe-names-' + line + '" data-line-ed-text="' + _escAttr(id + '-' + line) + '" aria-label="' + _escAttr('Instead of ' + text) + '" placeholder="' + _escAttr('Instead of ' + text) + '" value="' + _escAttr(_slotText(v)) + '" style="font-size:12px;padding:4px 6px;width:100%;box-sizing:border-box;" onchange="doorLineEdText(' + I + ',' + L + ',this.value)">' : '';
+    h += row('<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><span style="' + (mode === 'none' ? 'text-decoration:line-through;color:var(--muted);' : '') + '">' + escapeHtml(text) + '</span>' + sel + '</div>' + box, ' data-line-ed-side-row="' + _escAttr(id) + '"');
+  });
+  doorLineEdItems(line).forEach(id => { h += row('<span class="door-line-ed-item">' + escapeHtml(_slotText(MEAL_SLOT_STATE[id])) + '</span> <span style="color:var(--muted);">only on the ' + escapeHtml(def.plate) + '</span>'); });
+  h += '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-ghost btn-sm door-line-ed-add" onclick="' + _escJsAttrCall('doorLineEdAddItem', [line]) + '">+ Add an item</button>';
+  if (line === 'halal') h += _slotText(MEAL_SLOT_STATE.noporkalt)
+    ? '</div>' + row('No Pork residents who are not halal get: <strong>' + escapeHtml(_slotText(MEAL_SLOT_STATE.noporkalt)) + '</strong>', ' data-line-ed-nopork="1"') + '<div>'
+    : '<button type="button" class="btn btn-ghost btn-sm door-line-ed-nopork" onclick="' + _escJsAttrCall('doorLineEdNoPork', []) + '">+ A plate for No Pork residents who are not halal</button>';
+  h += '</div>';
+  const contains = '<div class="door-line-ed-contains" data-line-ed-contains="' + line + '">' + doorLineEdContainsHTML(line) + '</div>';
+  return '<section class="door-line-ed" data-line-ed="' + line + '" style="border:1px dashed var(--border);border-radius:8px;padding:6px 8px;margin:0 0 8px;">' + head
+    + '<div style="font-size:12px;color:var(--muted);margin:2px 0;">The regular plate with changes. Each choice writes the same boxes as the dishes below.</div>' + h + contains + '</section>';
+}
+// What the plate contains, from the meal as Save would write it (doorPlateFacts, the reader the sheet uses). Drawn again
+// after each summary (doorLineEdRefreshContains), so it never trails a change made in another box (review fold P2-2).
+function doorLineEdContainsHTML(line) {
+  try {
+    const d = typeof DOOR_LAST_DRAFT_DAY !== 'undefined' ? DOOR_LAST_DRAFT_DAY : null;
+    if (!d || !d.dayData || typeof doorPlateFacts !== 'function') return '';
+    const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null;
+    if (line === 'halal' && m && !m.halalMade) return '<span style="font-size:11px;color:var(--muted);">' + escapeHtml(m.halalCertified ? 'Not made on this meal: the meat is halal-certified.' : 'Not made on this meal: it has no meat.') + '</span>';
+    const f = doorPlateFacts(d.dayData, d.period, { dated: null, menuEdit: d.menuEdit || null });
+    const str = f && (line === 'vegan' ? f.vegAllergenStr : f.halalAllergenStr);
+    if (typeof str === 'string') return '<span style="font-size:11px;">The plate contains: ' + escapeHtml((typeof doorEditorAllergenWords === 'function' ? doorEditorAllergenWords(str) : str) || 'nothing on the allergen list') + '.</span>';
+    // Review fold (P3-1): the sheet prints this plate in red with nothing recorded (lunch and dinner).
+    if (d.period !== 'breakfast') return '<span class="door-line-ed-unrecorded" style="font-size:11px;color:var(--danger-ink, #991b1b);font-weight:600;">Allergens not recorded: the sheet says check before serving.</span>';
+  } catch (e) { console.warn('[two lists t] plate contains:', e); }
+  return '';
+}
+function doorLineEdRefreshContains() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.door-line-ed-folded .door-line-ed-changes').forEach(el => {
+    const sec = el.closest('[data-line-ed]');
+    const t = sec ? doorLineEdChangesWords(sec.getAttribute('data-line-ed')) : el.textContent;
+    if (el.textContent !== t) el.textContent = t;
+  });
+  document.querySelectorAll('[data-line-ed-contains]').forEach(el => {
+    const html = doorLineEdContainsHTML(el.getAttribute('data-line-ed-contains'));
+    if (el.innerHTML !== html) el.innerHTML = html;
+  });
+}
+function doorLineEdRedraw(sel) {
+  if (typeof renderSlots === 'function') renderSlots();
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+  const el = sel && typeof document !== 'undefined' ? document.querySelector(sel) : null;
+  if (el && el.focus) el.focus();
+}
+function doorLineEdToggle(line) {
+  if (!DOOR_LINE_ED[line]) return;
+  // Review fold (P3-5): words typed in a swap box and not yet committed are committed first.
+  const a = typeof document !== 'undefined' ? document.activeElement : null;
+  const k = a && a.getAttribute ? a.getAttribute('data-line-ed-text') : null;
+  if (k && a.value !== a.defaultValue) { const at = k.lastIndexOf('-'); slotLineText(k.slice(0, at), k.slice(at + 1), a.value); }
+  if (DOOR_LINE_ED_OPEN.has(line)) DOOR_LINE_ED_OPEN.delete(line); else DOOR_LINE_ED_OPEN.add(line);
+  if (typeof doorOpenPlateCardFor === 'function') { const b = document.getElementById('door-plate-body-' + line); if (b) doorOpenPlateCardFor(b); }
+  doorLineEdRedraw('[data-line-ed="' + line + '"] .door-line-ed-toggle');
+}
+function doorLineEdMode(id, line, mode) {
+  if (!DOOR_LINE_ED[line] || DOOR_LINE_SIDE_IDS.indexOf(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) < 0) return false;
+  slotLineMode(id, line, mode === 'none' || mode === 'swap' ? mode : 'same');
+  const k = id + '-' + line;
+  doorLineEdRedraw(mode === 'swap' ? '[data-line-ed-text="' + k + '"]' : '[data-line-ed-side="' + k + '"]');
+  return true;
+}
+function doorLineEdText(id, line, text) {
+  if (!DOOR_LINE_ED[line] || DOOR_LINE_SIDE_IDS.indexOf(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) < 0) return false;
+  slotLineText(id, line, text);
+  doorLineEdRedraw('[data-line-ed-side="' + id + '-' + line + '"]');
+  return true;
+}
+// The main the plate gets instead is the vegan or halal main box itself (its recipe search, links and refusals).
+function doorLineEdMain(line) {
+  const def = DOOR_LINE_ED[line];
+  if (!def) return;
+  if (typeof DOOR_DISH_OPEN !== 'undefined') DOOR_DISH_OPEN.add(def.main);
+  doorAddBox(def.main);
+}
+function doorLineEdAddItem(line) {
+  const def = DOOR_LINE_ED[line];
+  if (!def) return;
+  const ids = typeof doorIdsFor === 'function' ? doorIdsFor(MEAL_SLOT_STATE, [def.extras]) : [def.extras];
+  if (_slotText(MEAL_SLOT_STATE[ids[ids.length - 1]])) doorAddListItem(def.extras);
+  else doorAddBox(ids[ids.length - 1]);
+}
+function doorLineEdNoPork() {
+  _noPorkAltVisible = true;
+  if (typeof DOOR_DISH_OPEN !== 'undefined') DOOR_DISH_OPEN.add('noporkalt');
+  doorAddBox('noporkalt');
 }
 // S4b: the plates the boxes make, and each box in kitchen words. The saved meal and every box id are unchanged.
 const DOOR_PLATE_CARDS = [
@@ -29675,16 +29823,24 @@ function doorMenuDraftSignature() {
   // Slice e: the controls of an alternative plate card are left out while they hold what they were drawn with (they show
   // only while it is open); its items are in altPlates below. A control edited and not yet committed (words typed, the
   // box not left) still counts, so Save is ready and leaving the page asks (review fold P2).
+  // Two lists t review fold (P2-1): the vegan and halal editor controls mirror the boxes, so they are left out while they
+  // hold what they were drawn with; words typed and not yet committed count, so Save is ready and leaving asks.
+  const lineEdUntouched = e => {
+    if (e.name !== 'door-line-ed') return false;
+    if (e.tagName === 'SELECT') return Array.from(e.options).every(o => o.selected === o.defaultSelected);
+    return e.value === e.defaultValue;
+  };
   const altUntouched = e => {
     if (!(e.closest && e.closest('.door-alt-plate'))) return false;
     if (e.type === 'checkbox' || e.type === 'radio') return e.checked === e.defaultChecked;
     if (e.tagName === 'SELECT') return Array.from(e.options).every(o => o.selected === o.defaultSelected);
     return e.value === e.defaultValue;
   };
-  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && e.id !== 'door-add-dish-input' && e.name !== 'door-add-dish-where' && e.id !== 'door-soft-ready' && e.id !== 'door-soft-type-input' && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
+  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && e.id !== 'door-add-dish-input' && e.name !== 'door-add-dish-where' && e.id !== 'door-soft-ready' && e.id !== 'door-soft-type-input' && !lineEdUntouched(e) && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
     e.id || e.getAttribute('data-slot-line') || e.getAttribute('data-slot-line-text') || e.name || '',
     e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value
-  ]).filter(f => !(f[1] === '' && /_\d+$/.test(String(f[0])) && /extras_\d+$/.test(String(f[0]))));   // F1: an empty added item box is no change
+  ]).filter(f => !(f[1] === '' && /_\d+$/.test(String(f[0])) && /extras_\d+$/.test(String(f[0]))))   // F1: an empty added item box is no change
+    .filter(f => !(f[1] === '' && f[0] === 'slot-search-noporkalt'));   // two lists t: an empty no-pork main box shown is no change (it was, older)
   const _slots = {};
   Object.keys(MEAL_SLOT_STATE || {}).forEach(k => { if (!(MEAL_SLOT_STATE[k] == null && (typeof doorListItemBase === 'function' ? doorListItemBase(k) : null) && k !== (typeof doorListItemBase === 'function' ? doorListItemBase(k) : null))) _slots[k] = MEAL_SLOT_STATE[k]; });
   const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
