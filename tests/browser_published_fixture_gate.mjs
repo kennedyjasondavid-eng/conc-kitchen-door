@@ -60,6 +60,7 @@ const ALLOWED_READS = {
   "readFileSync('tests/fixtures/codex_door_recipe_data_2026-11-29_184c0a6.json', 'utf8')": 'a fixture',
   "readFileSync('tests/fixtures/manual_alt_lookup_2026-11-17.json','utf8')": 'a fixture',
   "readFileSync('tests/fixtures/plain_plate_roster_2026-11-17.json','utf8')": 'a fixture',
+  "readFileSync('tests/fixtures/house_plates_library_2026-12-08.json','utf8')": 'a fixture',   // 2026-12-08 (two lists s2): the frozen Library house plates
   "readFileSync(new URL(f, ROOT), 'utf8')": 'J(f): fixtures only here; a root name through J() fails the name check below',
   "readFileSync(path.join(root,n),'utf8')": 'read(n): fixtures only here; a root name through read() fails the name check below',
   "readFileSync(path.join(captured,'current-DOOR_RECIPE_DATA.json'),'utf8')": 'a captured CODEX catalogue (authoring env)',

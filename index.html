@@ -1588,7 +1588,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.201';
+const DOOR_APP_VERSION = 'v31-standard.202';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -1725,7 +1725,18 @@ function doorSharedDoorRecord(rec) {
   // F6 (HOUSE plate final-state plan): the companions the recipe usually comes with. Additive: a record without it offers none.
   const sw = doorServedWithList(d.servedWith);
   if (sw.length) out.servedWith = sw;
+  // Two lists s2 (house plates): the DOOR plates a whole-plate recipe suits (CODEX door.plateFor). Additive: a record
+  // without it is an ordinary recipe and is never offered as a house plate.
+  const pf = doorPlateForList(d.plateFor);
+  if (pf.length) out.plateFor = pf;
   return out;
+}
+// Two lists s2: the nine plate keys CODEX writes (CX_HOUSE_PLATE_KEYS), one each, in that order; anything else is
+// dropped, never guessed, so a key this build does not know offers nothing.
+const DOOR_HOUSE_PLATE_KEYS = ['soft', 'plain', 'gf', 'diabetic', 'noDairy', 'noEgg', 'bland', 'anaph', 'noProcessed'];
+function doorPlateForList(list) {
+  if (!Array.isArray(list)) return [];
+  return DOOR_HOUSE_PLATE_KEYS.filter(k => list.indexOf(k) >= 0);
 }
 // F6: a recipe usually served with (CODEX door.servedWith, [{name, role, recipeId?}]) read as a clean list, each name once.
 // Anything else reads as none, so an older feed or a shape this build does not know offers nothing.
@@ -1856,7 +1867,7 @@ function doorOverlaySharedRecipes(base, shared) {
       receipt.notVeganFriendly.push(d.recipeName);
     }
     if (i >= 0) {
-      const same = JSON.stringify([list[i].recipeName, list[i].allergens, list[i].category, list[i].stream, list[i].veganFriendly === undefined ? null : list[i].veganFriendly, list[i].labelUnchecked === true, list[i].servedWith || null]) === JSON.stringify([d.recipeName, d.allergens, d.category, d.stream, d.veganFriendly === undefined ? null : d.veganFriendly, d.labelUnchecked === true, d.servedWith || null]);
+      const same = JSON.stringify([list[i].recipeName, list[i].allergens, list[i].category, list[i].stream, list[i].veganFriendly === undefined ? null : list[i].veganFriendly, list[i].labelUnchecked === true, list[i].servedWith || null, list[i].plateFor || null]) === JSON.stringify([d.recipeName, d.allergens, d.category, d.stream, d.veganFriendly === undefined ? null : d.veganFriendly, d.labelUnchecked === true, d.servedWith || null, d.plateFor || null]);
       list[i] = d;
       (same ? receipt.unchanged : receipt.replaced).push(d.recipeName);
     }
@@ -17186,7 +17197,48 @@ function doorTurnkeyPlateParts(text) {
       const parts = [protein,starch,'Plain Carrot and Zucchini'].filter(Boolean);
       if (text === parts.join(', ')) return parts;
     }
-  return null;
+  // Two lists s2: a house plate (a CODEX whole-plate recipe marked with the plates it suits) named exactly, as the
+  // picker writes it. The one dish is its recipe; its facts are read from it like any ready plate.
+  const hp = typeof doorHousePlateNamed === 'function' ? doorHousePlateNamed(text) : null;
+  return hp ? [hp.recipeName] : null;
+}
+// Two lists s2 (DOOR two-lists plan 6; Jason, 2026-12-08: "Whole-plate recipes"): the house plates are the recipes on
+// the recipe list (the CODEX Library laid over the feed) whose record names the DOOR plates they suit. A name two
+// records hold, or a record with no recipe ID, is never one. Words are matched exactly (case and spaces aside).
+function doorHousePlates() {
+  const records = typeof DOOR_RECIPE_DATA !== 'undefined' && Array.isArray(DOOR_RECIPE_DATA) ? DOOR_RECIPE_DATA : [];
+  const norm = x => String(x == null ? '' : x).trim().replace(/\s+/g, ' ').toLowerCase();
+  return records.filter(r => r && Array.isArray(r.plateFor) && r.plateFor.length && r.recipeId && typeof r.recipeName === 'string'
+    && records.filter(o => o && norm(o.recipeName) === norm(r.recipeName)).length === 1
+    && records.filter(o => o && o.recipeId === r.recipeId).length === 1);
+}
+function doorHousePlateNamed(text) {
+  const t = String(text == null ? '' : text).trim().replace(/\s+/g, ' ').toLowerCase();
+  if (!t) return null;
+  return doorHousePlates().find(r => r.recipeName.trim().replace(/\s+/g, ' ').toLowerCase() === t) || null;
+}
+// Which house-plate key a plate row is: an alternatives entry by its type (soft or plain), a kitchen row by its box.
+const DOOR_HOUSE_PLATE_TARGET_KEY = { gfAlt: 'gf', diabeticAlt: 'diabetic', noDairyAlt: 'noDairy', noEggAlt: 'noEgg', blandAlt: 'bland', anaphAlt: 'anaph', noProcessedAlt: 'noProcessed' };
+function doorHousePlateKeyFor(target) {
+  if (typeof target === 'number') {
+    const a = typeof ALT_MEALS !== 'undefined' ? ALT_MEALS[target] : null;
+    return a && a.type === 'plain' ? 'plain' : 'soft';
+  }
+  return DOOR_HOUSE_PLATE_TARGET_KEY[target] || '';
+}
+// The residents a plate would seat and what each cannot eat on it: one rule for the editor's row feedback and the
+// house plate list's fit line (doorAltEditorOutcomes and doorPlainPlateRoster).
+function doorPlateFitConflicts(facts, text, residents) {
+  const conflicts = [];
+  if (!facts || !facts.known) return conflicts;
+  for (const r of residents) {
+    const reasons = checkResidentMealConflicts(facts.flags,r).map(c => c.tag);
+    if ((r.tags || []).some(t => t === 'Vegan' || t === 'Vegetarian') &&
+        Object.keys(facts.flags).some(k => /^has(Pork|Beef|Chicken|Turkey|Fish|Shellfish)$/.test(k) && facts.flags[k])) reasons.push('Vegetarian / Vegan');
+    if (/no\s+rice\s*\/?\s*pasta/i.test(r.serviceNote || '') && /\b(rice|pasta)\b/i.test(text)) reasons.push('No Rice / Pasta instruction');
+    if (reasons.length) conflicts.push({room:r.room,reasons:[...new Set(reasons)]});
+  }
+  return conflicts;
 }
 function doorTurnkeySectionPlate(s, pd) {
   if (pd.periodLabel === 'Breakfast') return null;
@@ -17208,7 +17260,24 @@ function doorTurnkeySectionAllocations(s, pd) {
   const text = doorTurnkeySectionPlate(s,pd);
   return text ? [{text,count:s.residents.length}] : null;
 }
-function doorPlainPlateRoster() {
+// Two lists s2: the ready plates a plate row offers. With house plates on the recipe list (the CODEX Library), they are
+// the list: those whose record suits this row first, each with its Contains line and a fit line from the residents
+// the row would seat; a plate one of them cannot eat is refused (fit.refused), never offered as a choice. With no
+// house plate on the list (no Library read and no kept copy), the built-in nine below, exactly as before.
+function doorPlainPlateRoster(target, opts) {
+  const house = typeof doorHousePlates === 'function' ? doorHousePlates() : [];
+  if (!house.length) return doorBuiltInPlateRoster();
+  const key = target === undefined ? '' : doorHousePlateKeyFor(target);
+  const residents = (opts && Array.isArray(opts.residents)) ? opts.residents : null;
+  return house.map(r => {
+    const facts = doorNamedPlateFacts(r.recipeName);
+    const conflicts = residents ? doorPlateFitConflicts(facts, r.recipeName, residents) : [];
+    return { id: 'house:' + r.recipeId, house: true, label: r.recipeName, text: r.recipeName, recipeIds: [r.recipeId], suits: r.plateFor.slice(),
+      suitsHere: !!key && r.plateFor.indexOf(key) >= 0, available: !!facts.known, flags: facts.flags || {}, facts,
+      fit: residents ? { n: residents.length, conflicts, refused: conflicts.length > 0 } : null };
+  }).sort((a, b) => (b.suitsHere - a.suitsHere) || a.label.localeCompare(b.label));
+}
+function doorBuiltInPlateRoster() {
   const proteins = [['chicken','plain-chicken-leg'],['basa','plain-basa'],['tofu','plain-tofu']];
   const starches = [['rice','plain-rice-no-added-salt'],['yams','plain-roasted-yams'],['no-starch',null]];
   const records = typeof DOOR_RECIPE_DATA !== 'undefined' ? DOOR_RECIPE_DATA : [];
@@ -17241,14 +17310,62 @@ function doorNamedPlateFacts(text) {
   }
   return {known:missing.length === 0,flags,recipes,missing};
 }
+// The words a house plate option says: what it contains, and whether the residents this row seats can eat it.
+function doorHousePlateOptionWords(p) {
+  if (!p.available) return p.label + ' (not available: ' + (p.facts && p.facts.missing && p.facts.missing.length ? 'no allergen record' : 'recipe unavailable') + ')';
+  const contains = doorEditorAllergenWords(flagsToAllergenStr(p.flags)) || 'nothing on the allergen list';
+  let fit = '';
+  if (p.fit && p.fit.refused) fit = ' · not for ' + p.fit.conflicts.map(c => 'room ' + c.room + ' (' + c.reasons.join(', ') + ')').join(', ');
+  else if (p.fit && p.fit.n) fit = ' · fits all ' + p.fit.n;
+  return p.label + ' · contains ' + contains + fit;
+}
+// The residents a plate row would seat, for the fit line: the editor own outcome for that row.
+function doorPlateRowResidents(target) {
+  if (typeof DOOR_LAST_ALT_FLAGS === 'undefined' || !DOOR_LAST_ALT_FLAGS || !Array.isArray(REGISTRY_LIST) || !REGISTRY_LIST.length) return null;
+  try {
+    const values = { ...doorKitchenAltInputValues(), noPorkAlt: buildNoPorkAlt() };
+    if (typeof target === 'string' && !values[target]) values[target] = 'x';
+    // An alternatives entry not written yet (Start from on an empty soft row) seats who the soft row would seat.
+    const alts = ALT_MEALS.map(a => ({ ...a }));
+    if (typeof target === 'number') {
+      if (!alts[target]) alts[target] = { text: '', type: 'soft', flags: {} };
+      if (!String(alts[target].text || '').trim()) alts[target].text = 'x';
+    }
+    const o = doorAltEditorOutcomes(DOOR_LAST_ALT_FLAGS, values, alts).find(x => x.target === target);
+    return o ? REGISTRY_LIST.filter(r => o.residents.some(x => x.room === r.room)) : null;
+  } catch (e) { return null; }
+}
+const DOOR_CODEX_HOUSE_PLATES_URL = 'https://kennedyjasondavid-eng.github.io/conc-recipe-hub/#library';
 function doorPlainPlatePickerHTML(target) {
-  const options = doorPlainPlateRoster();
-  return '<select aria-label="Choose a plain plate for '+_escAttr(typeof target === 'number' ? 'alternative '+(target+1) : DOOR_KITCHEN_ALT_LABELS[target] || target)+'" class="form-input" style="font-size:11px;max-width:100%;margin:2px 0 6px;" onchange="doorUsePlainPlate('+_escAttr(_jsArgLiteral(target))+',this.value);this.value=\'\';">' +
-    '<option value="">Choose a plain plate…</option>' + options.map(p => '<option value="'+_escAttr(p.id)+'"'+(p.available?'':' disabled')+'>'+escapeHtml(p.label+(p.available?'':' — recipe unavailable'))+'</option>').join('')+'</select>';
+  const hasHouse = typeof doorHousePlates === 'function' && doorHousePlates().length > 0;
+  const options = doorPlainPlateRoster(target, { residents: hasHouse ? doorPlateRowResidents(target) : null });
+  const label = 'Choose a ' + (options.some(p => p.house) ? 'house' : 'plain') + ' plate for ' + (typeof target === 'number' ? 'alternative ' + (target + 1) : DOOR_KITCHEN_ALT_LABELS[target] || target);
+  const opt = p => '<option value="' + _escAttr(p.id) + '"' + (p.available && !(p.fit && p.fit.refused) ? '' : ' disabled') + '>'
+    + escapeHtml(p.house ? doorHousePlateOptionWords(p) : p.label + (p.available ? '' : ' — recipe unavailable')) + '</option>';
+  let list;
+  if (options.some(p => p.house)) {
+    const here = options.filter(p => p.suitsHere), rest = options.filter(p => !p.suitsHere);
+    list = (here.length ? '<optgroup label="Suits this plate">' + here.map(opt).join('') + '</optgroup>' : '')
+      + (rest.length ? '<optgroup label="' + (here.length ? 'Other house plates' : 'House plates') + '">' + rest.map(opt).join('') + '</optgroup>' : '');
+  } else list = options.map(opt).join('');
+  return '<span class="door-plate-pick" data-pick-target="' + _escAttr(String(target)) + '"><select aria-label="' + _escAttr(label) + '" class="form-input door-plate-picker" style="font-size:11px;max-width:100%;margin:2px 0 6px;" onchange="doorUsePlainPlate(' + _escAttr(_jsArgLiteral(target)) + ',this.value);this.value=\'\';">'
+    + '<option value="">' + (options.some(p => p.house) ? 'Choose a house plate…' : 'Choose a plain plate…') + '</option>' + list + '</select>'
+    + (options.some(p => p.house) ? ' <a class="door-house-plates-link" href="' + DOOR_CODEX_HOUSE_PLATES_URL + '" target="_blank" rel="noopener" style="font-size:11px;">Add or change house plates in CODEX</a>' : '') + '</span>';
+}
+// The fit lines need the residents each row seats, known once the editor summary has run: the kitchen rows pickers
+// are drawn again then (never one being used).
+function doorRefreshPlatePickers() {
+  if (typeof document === 'undefined' || !doorAltOptionsEnabled() || !doorHousePlates().length) return;
+  document.querySelectorAll('#mc-kitchen-alt-fields .door-plate-pick').forEach(el => {
+    if (el.contains(document.activeElement)) return;
+    const t = el.getAttribute('data-pick-target');
+    el.outerHTML = doorPlainPlatePickerHTML(t);
+  });
 }
 function doorUsePlainPlate(target, id) {
   if (!mcMenuEditKey || /-breakfast$/.test(mcMenuEditKey)) return false;
-  const plate = doorPlainPlateRoster().find(p => p.id === id && p.available);
+  // Two lists s2: a house plate one of this row residents cannot eat is never used (the fit line refuses it).
+  const plate = doorPlainPlateRoster(target, { residents: doorPlateRowResidents(target) }).find(p => p.id === id && p.available && !(p.fit && p.fit.refused));
   if (!plate) return false;
   const issue = document.getElementById('door-alt-save-issue');
   if (issue) { issue.textContent = ''; issue.style.display = 'none'; }
@@ -17285,14 +17402,7 @@ function doorAltEditorOutcomes(flags, values, altMeals, registry = REGISTRY_LIST
   const outcomes = [];
   const add = (target,text,residents,explanation) => {
     const facts = text ? doorNamedPlateFacts(text) : {known:false,flags:{},missing:[]};
-    const conflicts = [];
-    if (facts.known) for (const r of residents) {
-      const reasons = checkResidentMealConflicts(facts.flags,r).map(c => c.tag);
-      if ((r.tags || []).some(t => t === 'Vegan' || t === 'Vegetarian') &&
-          Object.keys(facts.flags).some(k => /^has(Pork|Beef|Chicken|Turkey|Fish|Shellfish)$/.test(k) && facts.flags[k])) reasons.push('Vegetarian / Vegan');
-      if (/no\s+rice\s*\/?\s*pasta/i.test(r.serviceNote || '') && /\b(rice|pasta)\b/i.test(text)) reasons.push('No Rice / Pasta instruction');
-      if (reasons.length) conflicts.push({room:r.room,reasons:[...new Set(reasons)]});
-    }
+    const conflicts = doorPlateFitConflicts(facts, text, residents);
     outcomes.push({target,text,residents:residents.map(r => ({room:r.room,note:r.serviceNote || ''})),explanation,facts,conflicts});
   };
   for (const [target,key] of Object.entries(keys)) {
@@ -17383,6 +17493,7 @@ function doorRenderAltEditorFeedback(flags) {
     el.innerHTML = h+'</div>';
   }
   if (_revealed && typeof doorRenderAddPlate === 'function') doorRenderAddPlate();
+  doorRefreshPlatePickers();
 }
 function doorKitchenAlternatives(dayData, period) {
   const out = {};
@@ -24928,12 +25039,14 @@ function doorSoftToAnswer() {
 function doorSoftStartHTML() {
   if (typeof doorAltPlatesActive !== 'function' || !doorAltPlatesActive()) return '';
   if (ALT_MEALS.length > 1) return '';   // review fold P2: with two plates the old controls name each; Start from would add a third
-  const roster = typeof doorPlainPlateRoster === 'function' ? doorPlainPlateRoster() : [];
+  const _softI = typeof doorSoftEntryIndex === 'function' ? doorSoftEntryIndex(false) : 0;
+  const _softT = _softI >= 0 ? _softI : 0;
+  const roster = typeof doorPlainPlateRoster === 'function' ? doorPlainPlateRoster(_softT, { residents: doorPlateRowResidents(_softT) }) : [];
   let h = '<div class="door-soft-start" role="group" aria-labelledby="door-soft-start-label" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px;">'
     + '<span id="door-soft-start-label" style="font-size:12px;font-weight:600;color:var(--ink);">Start from:</span>'
     + '<button type="button" class="btn btn-ghost btn-sm door-soft-from-regular" onclick="' + _escJsAttrCall('doorSoftStart', ['regular']) + '">The regular plate</button>'
     + '<select id="door-soft-ready" class="form-input" aria-label="Start from a ready plate" style="font-size:12px;max-width:100%;" onchange="doorSoftStart(\'ready\', this.value); this.value=\'\';"><option value="">A ready plate…</option>'
-    + roster.map(p => '<option value="' + _escAttr(p.id) + '"' + (p.available ? '' : ' disabled') + '>' + escapeHtml(p.label + (p.available ? '' : ' (recipe unavailable)')) + '</option>').join('') + '</select>'
+    + roster.map(p => '<option value="' + _escAttr(p.id) + '"' + (p.available && !(p.fit && p.fit.refused) ? '' : ' disabled') + '>' + escapeHtml(p.house ? doorHousePlateOptionWords(p) : p.label + (p.available ? '' : ' (recipe unavailable)')) + '</option>').join('') + '</select>'
     + '<button type="button" class="btn btn-ghost btn-sm door-soft-from-type" onclick="' + _escJsAttrCall('doorSoftStart', ['type']) + '">Type the plate</button></div>';
   if (DOOR_SOFT_TYPING) h += '<div class="door-soft-type" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;">'
     + '<label for="door-soft-type-input" style="font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;margin:0;">The plate:</label>'
@@ -24977,7 +25090,9 @@ function doorSoftStart(kind, v) {
     doorSoftSetItems(doorAltRegularItems(MEAL_SLOT_STATE).map(r => ({ from: r.id, mode: 'keep' })));
     DOOR_ALT_CARD_OPEN.add('soft');   // its items open, to swap or leave off
   } else if (kind === 'ready') {
-    if (!doorPlainPlateRoster().some(x => x.id === v && x.available)) return false;   // nothing changes for a plate that cannot be used
+    const i0 = doorSoftEntryIndex(false);
+    const t0 = i0 >= 0 ? i0 : 0;
+    if (!doorPlainPlateRoster(t0, { residents: doorPlateRowResidents(t0) }).some(x => x.id === v && x.available && !(x.fit && x.fit.refused))) return false;   // nothing changes for a plate that cannot be used
     const i = doorSoftEntryIndex(true);
     return doorUsePlainPlate(i, v);
   } else if (kind === 'none') {
