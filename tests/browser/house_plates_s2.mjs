@@ -115,8 +115,10 @@ try {
   check('4a Use writes the house plate recipe name as the soft plate', t4.used === true && t4.text === 'Plain Tofu Plate (Rice, Carrot and Zucchini)', t4);
   check('4b the editor reads its Contains from the recipe (SOY)', t4.label === 'SOY', t4);
   check('4c after Save the sheet seats the soft resident on it and prints the recipe allergens', t4.softRooms.includes('R9001') && t4.contains === 'SOY', t4);
+  // Re-pinned 2026-12-08 (two lists s3): the soft row also keeps its house plate record (no plate items), so alts holds
+  // only { soft: { housePlate } }.
   check('4e Save stores the plate as the soft entry words and ticks, with no plate items, so EXPO plans no new job (as for the built-in nine)',
-    t4.alts === null && Array.isArray(t4.altMeals) && t4.altMeals.some((a) => a.type === 'soft' && a.text === 'Plain Tofu Plate (Rice, Carrot and Zucchini)' && a.flags && a.flags.hasSoy === true), t4);
+    t4.alts && JSON.stringify(Object.keys(t4.alts)) === '["soft"]' && !('items' in t4.alts.soft) && !!t4.alts.soft.housePlate && Array.isArray(t4.altMeals) && t4.altMeals.some((a) => a.type === 'soft' && a.text === 'Plain Tofu Plate (Rice, Carrot and Zucchini)' && a.flags && a.flags.hasSoy === true), t4);
   check('4d the routing file counts the plate as one dish under its whole name', t4.comp.length === 1 && t4.comp[0] === 'Plain Tofu Plate (Rice, Carrot and Zucchini)', t4);
   // ── 5: a kitchen row lists the house plates, with the CODEX link ──
   const t5 = await p.evaluate(([w, d, per]) => {

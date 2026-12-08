@@ -254,7 +254,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 | r | Soft and plain in the plate editor | built (`v31-standard.201`): gate `tests/browser/two_lists_r.mjs`, review folded in its PR |
 | s1 | House plates in CODEX: the plate record, its contract, the nine entries (conc-recipe-hub) | done: whole-plate recipes marked `plateFor` (conc-recipe-hub #459, #461); the nine in the Library (2026-12-08) |
 | s2 | House plates in a DOOR meal: Start from, one stored-plate reader, fit and save gate | built (`v31-standard.202`): gate `tests/browser/house_plates_s2.mjs`, food-safety review in its PR |
-| s3 | House plates: the update offer (T8) | not started |
+| s3 | House plates: the update offer (T8) | built (`v31-standard.203`): gate `tests/browser/house_plates_s3.mjs`, independent review SHIP WITH FIXES, folded |
 | t | Vegan and halal in the plate editor | not started |
 
 ## 10. Independent review (FIX FIRST), folded 2026-12-07
@@ -439,4 +439,22 @@ to show people or they'll just get frustrated and their feedback will not be con
   fit check that cannot run says so on the console. Noted, not changed: the soft row's Start from list is drawn with the
   soft row and can be one summary behind (Use reads the residents again, so the refusal holds). Gate 26 (checks 9a to 9e
   red on the pre-fold build `48ad04b`).
-
+- **s3 as built (T8 amended; Jason, 2026-12-08: "Say so, follow CODEX").** A house plate is one whole-plate recipe, so a
+  meal already prints that recipe's allergens as CODEX has them today; "Keep this one" would have meant freezing old
+  allergens in the meal, which could miss one CODEX added. So the meal keeps, for each plate row naming a house plate,
+  `_slots.alts.<plate>.housePlate = { id, name, contains }` (the recipe ID, its name, and its allergen words when the
+  meal last took it; `null` when its label is not checked), with no plate items, so EXPO plans nothing new. On open,
+  when the recipe changed (`doorHousePlateChange`): "The house plate changed in the recipe book: it now contains … (it
+  contained …)" with **Got it**; a rename (same recipe ID) offers **Use the new name**, and until then the sheet reads
+  the plate as not verified (s2's known names); a plate gone from the recipe book is named, with no button. Nothing is
+  said when no recipe list is read. An unanswered change keeps the old record across any other Save; an answer is a
+  change to save. On the soft row an answer also brings the plate ticks up to date. Gate 26, red on the s2 build.
+- **s3's independent review (SHIP WITH FIXES, no P1), folded.** P2-1: the line said the sheet reads a renamed or
+  removed plate as not verified, true only where the old name was known; the names the saved menu keeps as house plates
+  now count as known on every computer (`doorHousePlateNamesInMenu`). P2-2: a plain entry of the soft or plain row got
+  no record; each plain entry is now `plain_0`, `plain_1` … (`doorHousePlateRowKey`). P3: the alternative plates merge
+  plate by plate and field by field in A10 (`doorMergeMeal3`), so a record on one plate never clashes with items on
+  another; a recipe still on the list but no longer marked is "no longer marked as a house plate", not gone; allergens
+  compare as DOOR reads them (Milk and Dairy are one); a renamed or removed plate is red, with its own warning text.
+  Noted, not changed: a meal saved before s3 has no record, so it says nothing until its next Save. Gate 32 (the six
+  fold checks red on the pre-fold build `92a7b2f`); s2's check 4e re-pinned (dated: the soft row keeps its record).

@@ -53,6 +53,20 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-08) — a house plate that changed in the recipe book says so (two lists, slice s3, `v31-standard.203`)
+Slice s3 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T8 amended, §12; owner of the line, §9). Jason,
+2026-12-08: "Say so, follow CODEX". The plating sheet always prints a house plate's recipe as CODEX has it now. A meal
+keeps, per plate row naming one, `_slots.alts.<plate>.housePlate = { id, name, contains }` (no items, so EXPO plans
+nothing new; `doorHousePlateRecord`, `doorHousePlatesSnapshot`). On open a changed plate reads "The house plate changed
+in the recipe book: it now contains … (it contained …)" with **Got it** (`doorHousePlateAck`); a renamed one (same ID)
+offers **Use the new name** (`doorHousePlateUseNew`), the sheet reading it as not verified until then; a plate gone from
+the recipe book is named. Nothing is said with no recipe list read; an unanswered change keeps the old record across
+other Saves; on the soft row an answer brings the plate ticks up to date. The line is a tagged warning
+(`house-plate-changed`; red for a renamed or removed plate). A plain entry is keyed `plain_0`, `plain_1` …; the
+names the saved menu keeps count as known house plates (UNVERIFIED, never nothing, on any computer); A10 merges the
+alternative plates plate by plate. Gate browser `tests/browser/house_plates_s3.mjs` (32, in CI), red on the s2 build;
+re-pinned with a dated note: browser `house_plates_s2` 4e. Independent review SHIP WITH FIXES, folded.
+
 ## Recent (2026-12-08) — house plates in a meal: the CODEX Library's whole-plate recipes (two lists, slice s2, `v31-standard.202`)
 Slice s2 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (§6 amended, §12; owner of the line, §9). Jason,
 2026-12-08: "Whole-plate recipes", "Bracketed names". A house plate is a CODEX recipe of the whole plate whose `door`
