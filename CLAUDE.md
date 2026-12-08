@@ -55,7 +55,7 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 
 ## Recent (2026-12-08) — an open allergen row shows what is ticked (two lists, slice o, `v31-standard.198`)
 Slice o of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (owner of the line, §9). On screen only. An open row
-(`slotManualFlagRow`) shows the ticked allergen buttons ("Contains:", or "No allergens ticked.") and **+ Add an allergen**
+(`slotManualFlagRow`) shows the ticked allergen buttons ("Contains:", or "Add what it contains:") and **+ Add an allergen**
 (`doorShowAllAllergens`, allowlisted), which shows all of them with the cursor on the first that was hidden. The others
 stay in the page with `hidden` (rule R1). A button pressed while the meal is open stays in sight (`DOOR_PILL_SHOWN`);
 Done puts the full list away (`DOOR_PILLS_ALL`); both reset when a meal opens. Show all details shows every button.

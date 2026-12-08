@@ -27044,7 +27044,7 @@ function slotManualFlagRow(slotId, currentFlags, ns) {
   const primaryPills = primary.map(pillAt).join('');
   const secondaryPills = secondary.map(pillAt).join('');
   const addBtn = _anyHidden ? '<button type="button" class="btn btn-ghost btn-sm slot-add-allergen" aria-expanded="false"' + aria('Add') + ' onclick="' + _escJsAttrCall('doorShowAllAllergens', [slotId]) + '" style="font-size:11px;">+ Add an allergen</button>' : '';
-  const head = _anyHidden ? (_anyOn ? 'Contains:' : 'No allergens ticked.') : 'Allergens: tap each one this dish contains';
+  const head = _anyHidden ? (_anyOn ? 'Contains:' : 'Add what it contains:') : 'Allergens: tap each one this dish contains';
   const doneBtn = answered && !(typeof doorEveryBoxOn === 'function' && doorEveryBoxOn())   // slice h: nothing folds while every box shows
     ? '<button type="button" class="slot-flags-done" aria-expanded="true"' + aria('Done with') + ' onclick="' + _escJsAttrCall('slotExpandFlags', [slotId]) + '" style="margin-left:6px;' + btnStyle + '">Done</button>' : '';
   return '<div class="slot-flags" style="margin-top:5px;">'

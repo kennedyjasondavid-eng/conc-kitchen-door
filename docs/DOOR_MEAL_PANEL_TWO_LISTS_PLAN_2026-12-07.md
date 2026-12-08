@@ -323,8 +323,7 @@ to show people or they'll just get frustrated and their feedback will not be con
   allergens, so an unanswered typed side with no ticks on a meal whose main is linked folds even with a peanut-anaphylactic
   resident (it was a quiet grey note before this slice); a later lean may keep every unanswered dish open while any
   anaphylactic resident is listed.
-- **o as built.** An open allergen row shows the ticked buttons (head "Contains:") or, with none ticked, "No allergens
-  ticked.", then **+ Add an allergen**, which shows all of them with the cursor on the first that was out of sight. The
+- **o as built.** An open allergen row shows the ticked buttons (head "Contains:") or, with none ticked, "Add what it contains:", then **+ Add an allergen**, which shows all of them with the cursor on the first that was out of sight. The
   others stay in the page with `hidden` (R1). A button pressed while the meal is open stays in sight after it is unticked
   (`DOOR_PILL_SHOWN`), so a slip can be put right in place; Done puts the full list away; opening a meal starts fresh. With
   Show all details on every button is in sight (rule 6). Nothing to declare stays above the row in the typed question.

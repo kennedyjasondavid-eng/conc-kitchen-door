@@ -6,7 +6,7 @@
 //     is hidden; nothing past the screen edge;
 //   2 + Add an allergen shows every button and puts the cursor on the first one that was hidden; a button pressed then
 //     stays in sight after it is unticked, and after Done; opening the meal again starts fresh;
-//   3 a typed dish with no ticks reads "No allergens ticked." and Nothing to declare comes before its allergen row;
+//   3 a typed dish with no ticks reads "Add what it contains:" and Nothing to declare comes before its allergen row;
 //   4 with Show all details on, every button is in sight and there is no + Add an allergen;
 //   5 no uncaught browser errors.
 // Nothing sent; no network.
@@ -133,7 +133,7 @@ try {
       closeMenuEdit(true);
       return out;
     });
-    check(width + ': 3 a typed dish with no ticks: "No allergens ticked.", Nothing to declare first, + Add an allergen', t3.head === 'No allergens ticked.' && t3.before && t3.visible === 0 && t3.add, t3);
+    check(width + ': 3 a typed dish with no ticks: "Add what it contains:", Nothing to declare first, + Add an allergen', t3.head === 'Add what it contains:' && t3.before && t3.visible === 0 && t3.add, t3);
 
     // 4 Show all details on.
     const t4 = await p.evaluate(() => {
