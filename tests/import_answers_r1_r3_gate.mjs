@@ -27,7 +27,10 @@ import vm from 'node:vm';
 
 const ROOT = new URL('../', import.meta.url);
 const html = fs.readFileSync(new URL('index.html', ROOT), 'utf8');
-const LEARNED = JSON.parse(fs.readFileSync(new URL('learned_nr.json', ROOT), 'utf8'));
+// Re-pinned 2026-12-08: the store as it was when this gate was written (learned_nr.json at ad2f1d0, #353). The live
+// file changes whenever the kitchen answers or takes back an answer (the Dec 8 16:32-16:40 publishes did), and a gate
+// on live resident data must not name rooms (CLAUDE.md, live-data rule). Tests 1, 2 and 7 read rooms in this copy.
+const LEARNED = JSON.parse(fs.readFileSync(new URL('tests/fixtures/learned_nr_2026-12-07_ad2f1d0.json', ROOT), 'utf8'));
 function between(a, b) { const s = html.indexOf(a); assert.ok(s >= 0, 'missing ' + a); const e = html.indexOf(b, s); assert.ok(e > s, 'missing ' + b); return html.slice(s, e); }
 function fn(name) { return between('function ' + name + '(', '\n}\n') + '\n}\n'; }
 function afn(name) { return between('async function ' + name + '(', '\n}\n') + '\n}\n'; }
