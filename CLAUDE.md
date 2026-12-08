@@ -53,6 +53,23 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-08) — soft and plain in the plate editor: Start from, Type the plate (two lists, slice r, `v31-standard.201`)
+Slice r of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T13, rule 9; owner of the line, §9). The soft or plain row
+(lunch and dinner) offers **Start from: The regular plate / A ready plate / Type the plate** (`doorSoftStartHTML`,
+`doorSoftStart`, allowlisted). Type the plate is one box (`#door-soft-type-input`, left out of the draft signature with
+`#door-soft-ready`); its words become F8 items (`doorAltPlateReadIn`), the soft entry text is written from them
+(`doorSoftSetItems`, a lone empty entry becomes the soft one, `doorSoftEntryIndex`), and the row asks once ("N to
+answer", `doorSoftToAnswer`): **Nothing to declare** or **Tick per item**. Until answered the sheet reads the plate as
+today. The old type, words and What it contains controls (`.door-soft-classic`) stay in the page, out of sight while the
+item editor covers the plate (`doorSoftClassicShown`); each plate count and warning stays in sight. Name their plate
+opens Type the plate when the old box is out of sight. Save writes the same fields. Gate browser
+`tests/browser/two_lists_r.mjs` (20 at 2000, 820, 390 and 320 px, in CI), red on `main` `141af5d`.
+**Independent review (FIX FIRST), folded:** P1, a stored soft plate recording Fish (Wk3 WED lunch, Wk4 MON dinner) could be
+declared Nothing to declare with its old controls hidden, so the sheet lost FISH; the soft entry's own ticks now join the
+plate floor (`doorAltPlateAnswers`, the editor card), such a plate keeps its controls and is never offered Nothing to
+declare. P2: Start from replaces a lone plain plate (it added a second, moving soft residents); not offered with two
+plates. P3: no question for a ready plate; the question shows the plate words; a meat tick stays; "Replaces …".
+
 ## Recent (2026-12-08) — Who gets what: counts from the plating engine; Stop making this plate (two lists, slice q, `v31-standard.200`)
 Slice q of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T4, T5, rules 7 and 8; owner of the line, §9). Under the
 regular plate dishes, **Who gets what** (`#door-wgw-head`): a Regular row, the Vegan and Halal cards (heads always say the
