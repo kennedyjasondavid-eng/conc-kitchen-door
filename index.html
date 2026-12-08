@@ -640,6 +640,9 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
     #mc-menu-edit-panel.mc-open > div[style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }
     body.mc-meal-open { overflow: hidden; }
   }
+  /* Two lists slice m2: the walk-through buttons and boxes are a full touch target on a phone or touch screen. */
+  @media (max-width: 768px), (pointer: coarse) { #mc-answer-walk .btn, #mc-answer-walk-btn, #mc-answer-walk label { min-height: 44px; } }
+  #mc-answer-walk label { text-transform: none; letter-spacing: normal; font-weight: 400; color: inherit; margin: 0; }
   @media (max-width: 768px), (pointer: coarse) {
     #mc-menu-edit-panel .slot-pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px !important; font-size: 12px !important; }
     #mc-menu-edit-panel button, #mc-menu-edit-panel .slot-clear { min-height: 44px; min-width: 44px; }
@@ -1584,7 +1587,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.195';
+const DOOR_APP_VERSION = 'v31-standard.196';
 const DOOR_BUILD_DATE = '2026-12-07';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -2913,6 +2916,8 @@ function updateCODEXBadge() {
     <div id="mc-overlay-diff-banner" role="status" style="display:none;background:var(--card,#fff);border:1px solid var(--border,#d1d5db);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px;"></div>
     <!-- D5 (HOUSE walkthrough fix plan 11): the two allergen to-do lists fold into one quiet line with a count; each list
          stays inside it, as before. -->
+    <!-- Two lists slice m2: Answer the dishes, one at a time, opens the walk-through under the line. -->
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 10px;">
     <details id="mc-allergen-todo" style="display:none;font-size:12px;margin-bottom:12px;">
       <summary id="mc-allergen-todo-summary" style="cursor:pointer;color:var(--muted);"></summary>
       <div style="margin:6px 0 0 12px;">
@@ -2920,6 +2925,9 @@ function updateCODEXBadge() {
         <div id="mc-sort-allergens" style="display:none;font-size:12px;margin-bottom:8px;"></div>
       </div>
     </details>
+    <button type="button" id="mc-answer-walk-btn" class="btn btn-ghost btn-sm" hidden onclick="doorWalkOpen()" style="font-size:12px;margin-bottom:12px;">Answer the dishes, one at a time</button>
+    </div>
+    <div id="mc-answer-walk" role="region" aria-label="Answer the dishes, one at a time" hidden style="background:var(--card,#fff);border:1px solid var(--border,#d1d5db);border-radius:8px;padding:12px 16px;margin-bottom:16px;max-width:720px;"></div>
     <div id="mc-label-resave-banner" role="status" style="display:none;background:var(--amber-pale);border:1.5px solid #f59e0b;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;"></div>
     <div id="mc-unmapped-allergen-banner" style="display:none;background:var(--danger-faint, #fee2e2);border:1.5px solid #dc2626;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;"></div>
 
@@ -6369,7 +6377,8 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorSplitBox: true,          // rise to meet slice l: Split a box holding several dishes
   doorSplitKeep: true,         // rise to meet slice l: Keep as one
   doorShowCheck: true,         // calmer meal panel slice g: Check plates brings the check view into view
-  cxToggleGroup: true   // compliance C2: Show N more / Show fewer
+  cxToggleGroup: true,  // compliance C2: Show N more / Show fewer
+  doorWalkAnswer: true, doorWalkSkip: true, doorWalkLeave: true, doorWalkMode: true, doorWalkPick: true, doorWalkRestart: true, doorWalkGoSort: true, doorWalkAlso: true   // two lists m2: answer the dishes
 };
 
 function _escJsAttrCall(functionName, args) {
@@ -19091,6 +19100,8 @@ function doorSyncAllergenTodo() {
     return { n, what, meals: n && el.dataset.meals ? el.dataset.meals.split(' ') : [] };
   });
   const total = parts.reduce((t, x) => t + x.n, 0);
+  const walkBtn = document.getElementById('mc-answer-walk-btn');   // two lists m2
+  if (walkBtn) walkBtn.hidden = !(typeof doorWalkAskable === 'function' && doorWalkAskable().length);
   if (!total) { box.style.display = 'none'; sum.textContent = ''; return; }
   const meals = new Set(parts.flatMap(x => x.meals)).size;
   sum.textContent = 'Allergen to-dos: ' + total + (meals ? ' on ' + meals + ' meal' + (meals === 1 ? '' : 's') : '') + ' (' + parts.filter(x => x.n).map(x => x.n + ' ' + x.what).join(', ') + ')';
@@ -19331,6 +19342,328 @@ function renderSortAllergens() {
   el.dataset.meals = list.map(x => x.week + '|' + x.day + '|' + x.period).join(' ');
   el.style.display = 'block';
   doorSyncAllergenTodo();
+}
+// Two lists, slice m2 (2026-12-07; plan docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md, T10 and slice m2): answer the
+// menu typed dishes one at a time. Menu Config opens a walk-through over every lunch and dinner box whose typed dish has
+// no allergen answer (doorTypedDishUnanswered). One dish name per screen, asked once: Use the recipe (when the recipe
+// book has the dish by name, doorRecipeSuggestionFor), Nothing to declare (or, for a box that already holds ticks, Yes,
+// that is all), or Tick what it contains. The other meals with the same name are listed with a tick each, on by default
+// only where the box holds the same words and no allergen ticks of its own. An answer writes the box answer and any
+// added ticks into the stored dish box, adds those ticks to the meal (never takes one off), keeps the menu words and
+// every other field as stored, and sends. Skip and leaving write nothing. A box that Sort the allergens still lists, or
+// a typed bought dish whose label is not read, is not asked here (T2): it says why and links there.
+const DOOR_WALK_PERIODS = ['lunch', 'dinner'];
+const DOOR_WALK_DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+var DOOR_WALK = null;   // { total, done, skipped: Set of keys, key, mode, picked, status }
+function doorWalkOwnTicks(slot) {
+  const f = (slot && slot.flags) || {};
+  const moved = Array.isArray(slot && slot.moved) ? slot.moved : [];
+  return (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).filter(d => !d.mealLevel && f[d.key] === true && moved.indexOf(d.key) < 0).map(d => d.key);
+}
+function doorWalkBoxTicks(slot) {
+  const f = (slot && slot.flags) || {};
+  return (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).filter(d => !d.mealLevel && f[d.key] === true).map(d => d.key);
+}
+// Every unanswered typed dish of the lunches and dinners, grouped by dish name, in menu order.
+function doorWalkGroups(menu) {
+  const m = menu || (typeof getMenuData === 'function' ? getMenuData() : {});
+  const groups = [], byKey = {};
+  ['1', '2', '3', '4'].forEach(week => DOOR_WALK_DAYS.forEach(day => DOOR_WALK_PERIODS.forEach(period => {
+    const d = (m[week] || {})[day];
+    const raw = d && d[period + '_slots'];
+    if (!raw || typeof raw !== 'object') return;
+    if (typeof doorDayMealHasList === 'function' && doorDayMealHasList(d, period)) return;   // F1a: a newer DOOR answers it
+    const fs = typeof doorSlotsFlat === 'function' ? doorSlotsFlat(raw) : raw;
+    const ids = (typeof doorIdsFor === 'function' ? doorIdsFor(fs, DOOR_TYPED_DISH_IDS) : DOOR_TYPED_DISH_IDS).filter(id => doorTypedDishUnanswered(fs[id], id));
+    if (!ids.length) return;
+    const sort = typeof doorSortMeal === 'function' ? doorSortMeal(d, period) : null;
+    ids.forEach(id => {
+      const words = String(fs[id].manual).trim();
+      const key = (typeof doorNormDishName === 'function' ? doorNormDishName(words) : words.toLowerCase()) || words.toLowerCase();
+      const why = (sort && sort.held.some(h => h.id === id)) ? 'sort' : (fs[id].labelUnchecked === true ? 'label' : '');
+      const place = { week, day, period, id, words, meal: d[period] || '', ticks: doorWalkBoxTicks(fs[id]), own: doorWalkOwnTicks(fs[id]), why };
+      if (!byKey[key]) { byKey[key] = { key, name: words, places: [] }; groups.push(byKey[key]); }
+      byKey[key].places.push(place);
+    });
+  })));
+  groups.forEach(g => { const first = g.places.find(p => !p.why); if (first) g.name = first.words; });
+  return groups;
+}
+function doorWalkPlaceKey(p) { return [p.week, p.day, p.period, p.id].join('|'); }
+function doorWalkPlaceName(p) {
+  const def = typeof doorSlotDef === 'function' ? doorSlotDef(p.id) : null;
+  const box = (typeof DOOR_SLOT_KITCHEN_LABEL !== 'undefined' && DOOR_SLOT_KITCHEN_LABEL[(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(p.id) : p.id)]) || (def && def.label) || p.id;
+  return 'Wk' + p.week + ' ' + p.day.charAt(0) + p.day.slice(1, 3).toLowerCase() + ' ' + p.period + ', ' + String(box).toLowerCase();
+}
+// The recipe the book has for this dish in this box, or null.
+function doorWalkRecipeFor(p) {
+  const def = typeof doorSlotDef === 'function' ? doorSlotDef(p.id) : null;
+  const r = (def && typeof doorRecipeSuggestionFor === 'function') ? doorRecipeSuggestionFor(def, p.words) : null;
+  // Review fold (P2-1): a name or recipe ID two records hold is not offered (Edit Menu refuses it as ambiguous too).
+  if (!r || !isHubLoaded()) return null;
+  if (DOOR_RECIPE_DATA.filter(x => x && x.recipeName === r.recipeName).length !== 1) return null;
+  if (r.recipeId && DOOR_RECIPE_DATA.filter(x => x && String(x.recipeId || '') === String(r.recipeId)).length !== 1) return null;
+  return r;
+}
+// Review fold (P1-1): the boxes whose ticks make the meal ticks (the regular plate, as Edit Menu builds them; A3a). A
+// vegan or halal box answer never reaches the meal ticks.
+const DOOR_WALK_REGULAR_IDS = ['main', 'starch', 'vegside', 'xtra', 'platextras', 'extras'];
+function doorWalkRegularBox(id) { return DOOR_WALK_REGULAR_IDS.indexOf(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) >= 0; }
+// Review fold (P1-1): the walk never adds a meat to a meal. A meat changes routing and the halal-certified mark, and Edit
+// Menu asks about both, so it is not offered as a tick here, and an answer that would bring one to the meal ticks (a
+// linked recipe, or the ticks a box already held) is not written: that meal is named, to answer in the meal itself.
+const DOOR_WALK_MEATS = ['hasPork', 'hasBeef', 'hasChicken', 'hasTurkey'];
+// The group now on screen: the first one not answered and not skipped in this walk.
+function doorWalkCurrent() {
+  if (!DOOR_WALK) return null;
+  if (DOOR_WALK._cache) return DOOR_WALK._cache;   // review fold P3: one read of the menu per screen, not per checkbox
+  const gs = doorWalkGroups();
+  const ask = gs.filter(g => g.places.some(p => !p.why));
+  DOOR_WALK._cache = { groups: ask, held: gs.filter(g => !g.places.some(p => !p.why)), g: ask.find(g => !DOOR_WALK.skipped.has(g.key)) || null };
+  return DOOR_WALK._cache;
+}
+// The dishes asked here: those with at least one box that is not waiting on Sort the allergens or a label.
+function doorWalkAskable(menu) { return doorWalkGroups(menu).filter(g => g.places.some(p => !p.why)); }
+function doorWalkOpen() {
+  if (typeof mcMenuEditKey !== 'undefined' && mcMenuEditKey) { if (typeof showToast === 'function') showToast('Close the meal you have open first, then answer the dishes.'); return; }
+  const gs = doorWalkAskable();
+  if (!DOOR_WALK || !gs.length) DOOR_WALK = { total: 0, done: 0, skipped: new Set(), key: '', mode: '', picked: {}, status: '' };
+  // Review fold (P2-4): a dish answered in a meal, or a new one, since the walk last opened keeps the count true.
+  const keys = new Set(gs.map(g => g.key));
+  DOOR_WALK.skipped = new Set([...DOOR_WALK.skipped].filter(k => keys.has(k)));
+  DOOR_WALK.total = DOOR_WALK.done + gs.length;
+  DOOR_WALK._cache = null;
+  DOOR_WALK.status = '';
+  doorWalkRender(true);
+}
+function doorWalkLeave() {
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-answer-walk') : null;
+  if (el) { el.hidden = true; el.innerHTML = ''; }
+  const b = typeof document !== 'undefined' ? document.getElementById('mc-answer-walk-btn') : null;
+  const to = b && !b.hidden ? b : (typeof document !== 'undefined' ? document.getElementById('mc-allergen-todo-summary') : null);
+  if (to && to.focus) to.focus();
+}
+function doorWalkSkip() {
+  const cur = doorWalkCurrent();
+  if (!cur || !cur.g) return;
+  DOOR_WALK.skipped.add(cur.g.key);
+  DOOR_WALK.status = 'Skipped “' + cur.g.name + '”. It stays on the list.';
+  doorWalkRender(true);
+}
+function doorWalkMode(mode) {
+  if (!DOOR_WALK) return;
+  DOOR_WALK.mode = DOOR_WALK.mode === mode ? '' : mode;
+  doorWalkRender(false);
+  const t = typeof document !== 'undefined' ? document.querySelector('#mc-answer-walk .door-walk-ticks input:not([disabled])') : null;
+  if (DOOR_WALK.mode === 'ticks' && t && t.focus) t.focus();
+}
+// Which places an answer goes to: the first askable place always, the others as their boxes are ticked on screen.
+function doorWalkChosenPlaces(g) {
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-answer-walk') : null;
+  const ask = g.places.filter(p => !p.why);
+  if (!ask.length) return [];
+  const out = [ask[0]];
+  ask.slice(1).forEach(p => {
+    const cb = el && el.querySelector('input.door-walk-also[data-place="' + doorWalkPlaceKey(p).replace(/"/g, '') + '"]');
+    if (cb && cb.checked) out.push(p);
+  });
+  return out;
+}
+function doorWalkDefaultOn(first, p) { return p.words === first.words && !p.own.length; }
+// A meal ticked or unticked on screen keeps that choice while its dish is on screen (the panel redraws on Tick what it contains).
+function doorWalkAlsoOn(g, first, p) {
+  const k = doorWalkPlaceKey(p), set = (DOOR_WALK && DOOR_WALK.also && DOOR_WALK.also[g.key]) || {};
+  return Object.prototype.hasOwnProperty.call(set, k) ? set[k] : doorWalkDefaultOn(first, p);
+}
+function doorWalkAlso(placeKey) {
+  const cur = doorWalkCurrent();
+  if (!cur || !cur.g || typeof document === 'undefined') return;
+  const cb = document.querySelector('#mc-answer-walk input.door-walk-also[data-place="' + String(placeKey).replace(/"/g, '') + '"]');
+  DOOR_WALK.also = DOOR_WALK.also || {};
+  (DOOR_WALK.also[cur.g.key] = DOOR_WALK.also[cur.g.key] || {})[placeKey] = !!(cb && cb.checked);
+}
+function doorWalkRender(focusHead) {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById('mc-answer-walk');
+  if (!el || !DOOR_WALK) return;
+  DOOR_WALK._cache = null;
+  const cur = doorWalkCurrent();
+  const g = cur && cur.g;
+  const btn = (fn, args, label, cls, extra) => '<button type="button" class="btn ' + (cls || 'btn-ghost') + ' btn-sm door-walk-btn"' + (extra || '') + ' onclick="' + _escJsAttrCall(fn, args || []) + '">' + escapeHtml(label) + '</button>';
+  const heldN = cur ? cur.held.length : 0;
+  const heldNote = heldN ? '<div class="door-walk-held" style="font-size:12px;color:var(--muted);margin:8px 0 0;">' + escapeHtml(heldN + (heldN === 1 ? ' dish is' : ' dishes are') + ' not asked here: Sort the allergens lists ' + (heldN === 1 ? 'it' : 'them') + ' first, or a label is not read yet.') + ' ' + btn('doorWalkGoSort', [], 'Go to Sort the allergens') + '</div>' : '';
+  const status = DOOR_WALK.status ? '<div class="door-walk-status" role="status" style="font-size:13px;color:var(--ok-ink, #166534);margin:0 0 8px;">' + escapeHtml(DOOR_WALK.status) + '</div>' : '';
+  let body;
+  if (!g) {
+    const left = cur ? cur.groups.length : 0;
+    body = '<h3 class="door-walk-head" tabindex="-1" style="margin:0 0 6px;font-size:15px;">' + (left ? 'That is every dish for now' : 'Every typed dish has an answer') + '</h3>'
+      + status + '<p style="margin:0 0 10px;font-size:13px;">' + (left ? escapeHtml(left === 1 ? '1 skipped dish still needs an answer.' : left + ' skipped dishes still need an answer.') : 'Nothing left to answer.') + '</p>'
+      + (left ? btn('doorWalkRestart', [], 'Go through the skipped ones', 'btn-primary') + ' ' : '') + btn('doorWalkLeave', [], 'Close') + heldNote;
+  } else {
+    const ask = g.places.filter(p => !p.why);
+    const first = ask[0];
+    const n = Math.min(DOOR_WALK.total, DOOR_WALK.done + DOOR_WALK.skipped.size + 1);
+    const head = '<div style="font-size:12px;color:var(--muted);margin-bottom:2px;">Dish ' + n + ' of ' + Math.max(DOOR_WALK.total, n) + '</div>'
+      + '<h3 class="door-walk-head" tabindex="-1" style="margin:0 0 4px;font-size:16px;">' + escapeHtml(g.name) + '</h3>';
+    {
+      const recipe = doorWalkRecipeFor(first);
+      const lab = recipe && typeof doorRecipeLabelUnchecked === 'function' && doorRecipeLabelUnchecked(recipe);
+      const rAll = recipe ? (recipe.allergens || []).filter(a => String(a).trim() && String(a).trim().toLowerCase() !== 'none') : [];
+      const where = '<div style="font-size:13px;margin:0 0 10px;">On <b>' + escapeHtml(doorWalkPlaceName(first)) + '</b>: ' + escapeHtml(first.meal) + '</div>';
+      // Review fold (P2-3, T2): say where held ticks came from; a main box may carry an older dish or the whole meal.
+      const has = first.ticks.length ? '<div style="font-size:12px;margin:0 0 8px;">Already ticked on this dish, as the menu was saved: ' + escapeHtml(first.ticks.map(doorSortFlagLabel).join(', ')) + '.'
+        + (doorBaseSlotId(first.id) === 'main' ? ' This is the main box, so some of these may have come from the dish it replaced or from the whole meal. Say “that is all” only if you know the dish holds each one; any other answer keeps them.' : ' Every answer keeps them.') + '</div>' : '';
+      const answers = [];
+      if (recipe) answers.push(btn('doorWalkAnswer', ['recipe'], 'Use the recipe “' + recipe.recipeName + '”', 'btn-primary')
+        + '<div style="font-size:12px;color:var(--muted);margin:2px 0 8px;">' + escapeHtml(lab ? 'Its label is not checked yet, so it brings no allergens and the plate says to check the label.' : (rAll.length ? 'Its allergens come with it: ' + rAll.join(', ') + '.' : 'The recipe lists no allergens.')) + '</div>');
+      answers.push(btn('doorWalkAnswer', ['none'], first.ticks.length ? 'Yes, that is all it contains' : 'Nothing to declare', recipe ? 'btn-ghost' : 'btn-primary'));
+      answers.push(btn('doorWalkMode', ['ticks'], 'Tick what it contains', 'btn-ghost', ' aria-expanded="' + (DOOR_WALK.mode === 'ticks') + '"'));
+      let ticks = '';
+      if (DOOR_WALK.mode === 'ticks') {
+        const picked = DOOR_WALK.picked[g.key] || {};
+        ticks = '<fieldset class="door-walk-ticks" style="border:1px solid var(--border);border-radius:6px;padding:8px;margin:8px 0;"><legend style="font-size:12px;padding:0 4px;">What does ' + escapeHtml(g.name) + ' contain?</legend>'
+          + '<div style="display:flex;flex-wrap:wrap;gap:4px 12px;">' + FLAG_DEFS.filter(d => !d.mealLevel && DOOR_WALK_MEATS.indexOf(d.key) < 0).map(d => {
+            const on = first.ticks.indexOf(d.key) >= 0;
+            return '<label style="font-size:13px;display:inline-flex;gap:4px;align-items:center;min-height:32px;"><input type="checkbox" value="' + escapeHtml(d.key) + '"' + (on || picked[d.key] ? ' checked' : '') + (on ? ' disabled title="Already on this dish"' : '')
+              + ' onchange="' + _escJsAttrCall('doorWalkPick', [d.key]) + '">' + escapeHtml(d.label) + '</label>';
+          }).join('') + '</div>'
+          + '<div style="font-size:12px;color:var(--muted);margin-top:6px;">A meat is added in the meal itself, where DOOR asks about halal.</div>'
+          + '<div style="margin-top:8px;">' + btn('doorWalkAnswer', ['ticks'], 'That is everything it contains', 'btn-primary', Object.keys(picked).some(k => picked[k]) ? '' : ' disabled') + '</div></fieldset>';
+      }
+      const others = g.places.filter(p => p !== first);
+      const also = others.length ? '<div class="door-walk-others" style="margin:10px 0 0;font-size:12px;"><div style="margin-bottom:4px;">The same dish on other meals: the answer goes to each one ticked' + escapeHtml(first.ticks.length ? ', with what this dish already holds (' + first.ticks.map(doorSortFlagLabel).join(', ') + ').' : '.') + '</div>'
+        + others.map(p => {
+          if (p.why) return '<div style="margin:2px 0;color:var(--muted);">' + escapeHtml(doorWalkPlaceName(p)) + ': ' + escapeHtml(p.why === 'sort' ? 'sort this meal’s allergens first' : 'its label is not read yet') + '</div>';
+          const r = doorWalkRecipeFor(p);
+          const noRecipe = recipe && (!r || r.recipeName !== recipe.recipeName);
+          return '<label style="display:flex;gap:6px;align-items:center;margin:2px 0;min-height:32px;"><input type="checkbox" class="door-walk-also" data-place="' + escapeHtml(doorWalkPlaceKey(p)) + '"' + (doorWalkAlsoOn(g, first, p) ? ' checked' : '') + ' onchange="' + _escJsAttrCall('doorWalkAlso', [doorWalkPlaceKey(p)]) + '">'
+            + '<span>' + escapeHtml(doorWalkPlaceName(p) + ': “' + p.words + '”' + (p.ticks.length ? ' (holds ' + p.ticks.map(doorSortFlagLabel).join(', ') + ')' : '') + (noRecipe ? '; the recipe does not fit this box, so Use the recipe skips it' : '')) + '</span></label>';
+        }).join('') + '</div>' : '';
+      body = head + status + where + has + '<div class="door-walk-answers">' + answers.join(' ') + '</div>' + ticks + also
+        + '<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--border);padding-top:8px;">' + btn('doorWalkSkip', [], 'Skip') + btn('doorWalkLeave', [], 'Leave (pick up later)') + '</div>' + heldNote;
+    }
+  }
+  el.innerHTML = body;
+  el.hidden = false;
+  if (focusHead) { const h = el.querySelector('.door-walk-head'); if (h && h.focus) h.focus(); }
+}
+function doorWalkPick(key) {
+  const cur = doorWalkCurrent();
+  if (!cur || !cur.g) return;
+  const p = DOOR_WALK.picked[cur.g.key] = DOOR_WALK.picked[cur.g.key] || {};
+  const box = typeof document !== 'undefined' ? document.querySelector('#mc-answer-walk .door-walk-ticks input[value="' + String(key).replace(/"/g, '') + '"]') : null;
+  p[key] = !!(box && box.checked);
+  const go = typeof document !== 'undefined' ? document.querySelector('#mc-answer-walk .door-walk-ticks .btn-primary') : null;
+  if (go) go.disabled = !Object.keys(p).some(k => p[k]);
+}
+function doorWalkRestart() { if (!DOOR_WALK) return; DOOR_WALK.skipped = new Set(); DOOR_WALK.status = ''; doorWalkRender(true); }
+function doorWalkGoSort() {
+  const box = typeof document !== 'undefined' ? document.getElementById('mc-allergen-todo') : null;
+  if (box) box.open = true;
+  const sd = typeof document !== 'undefined' ? document.querySelector('#mc-sort-allergens details') : null;
+  if (sd) { sd.open = true; if (sd.scrollIntoView) sd.scrollIntoView({ block: 'start' }); const s = sd.querySelector('summary'); if (s && s.focus) s.focus(); }
+}
+// One answer for one stored box: a copy of the box with the answer in it, or null when the box no longer waits for one.
+function doorWalkAnswerSlot(slot, id, kind, recipe, ticks) {
+  if (!slot || slot.recipeName || !String(slot.manual || '').trim() || !doorTypedDishUnanswered(slot, id) || slot.labelUnchecked === true) return null;
+  const s = JSON.parse(JSON.stringify(slot));
+  delete s._carried;
+  if (kind === 'recipe') {
+    if (!recipe) return null;
+    const words = String(s.manual).trim();
+    // Review fold (P2-2): unlike Edit Menu (which takes the recipe ticks), every tick the box held stays: the walk
+    // shows no box and asks no question, so it only ever adds. Line versions stay as stored (over-warns, the safe side).
+    const keep = {};
+    doorWalkBoxTicks(slot).forEach(k => { keep[k] = true; });
+    const flags = Object.assign(doorLinkFlags(recipe, s), keep);
+    delete s.manual; delete s.declared; delete s.labelUnchecked; delete s.moved; delete s.notIn; delete s.confirmed;
+    s.recipeName = recipe.recipeName;
+    s.flags = flags;
+    const pick = typeof doorPickShownWords === 'function' ? doorPickShownWords(words, recipe.recipeName) : { displayText: words !== recipe.recipeName ? words : null };
+    if (pick.displayText) s.displayText = pick.displayText; else delete s.displayText;
+    if (recipe.recipeId) s.recipeId = String(recipe.recipeId); else delete s.recipeId;
+    if (typeof doorMarkLabelUnchecked === 'function') doorMarkLabelUnchecked(s, recipe);
+    return s;
+  }
+  s.flags = Object.assign({}, s.flags || {});
+  (ticks || []).forEach(k => { if (DOOR_WALK_MEATS.indexOf(k) < 0) s.flags[k] = true; });   // review fold P1-2: what the first dish holds goes with the answer
+  s.declared = true;
+  return s;
+}
+// Writes one answer to the chosen places, meal by meal (as an answers-only Save does), then one send.
+function doorWalkWrite(places, kind, recipe, ticks) {
+  if (typeof doorSiteGuard === 'function' && !doorSiteGuard()) return 0;
+  if (!guardStandardMenuWrite('Answer the dishes')) return 0;
+  if (typeof mcMenuEditKey !== 'undefined' && mcMenuEditKey) { if (typeof showToast === 'function') showToast('Close the meal you have open first.'); return 0; }
+  const byMeal = {};
+  places.forEach(p => { const k = p.week + '|' + p.day + '|' + p.period; (byMeal[k] = byMeal[k] || []).push(p); });
+  let written = 0;
+  const meat = [];
+  Object.keys(byMeal).forEach(k => {
+    const [week, day, period] = k.split('|');
+    const dayData = (getMenuData()[String(week)] || {})[day] || {};
+    const stored = dayData[period + '_slots'];
+    if (!stored || typeof stored !== 'object') return;
+    if (typeof doorDayMealHasList === 'function' && doorDayMealHasList(dayData, period)) return;   // F1a
+    const flat = typeof doorSlotsFlat === 'function' ? doorSlotsFlat(JSON.parse(JSON.stringify(stored))) : JSON.parse(JSON.stringify(stored));
+    const added = {};
+    let n = 0;
+    byMeal[k].forEach(p => {
+      if (!flat[p.id] || String(flat[p.id].manual || '').trim() !== p.words) return;   // changed since the walk read it
+      const r = kind === 'recipe' ? doorWalkRecipeFor(p) : null;
+      if (kind === 'recipe' && (!r || !recipe || r.recipeName !== recipe.recipeName)) return;
+      const next = doorWalkAnswerSlot(flat[p.id], p.id, kind, r, ticks);
+      if (!next) return;
+      if (doorWalkRegularBox(p.id)) Object.keys(next.flags || {}).forEach(f => { if (next.flags[f] === true) added[f] = true; });
+      flat[p.id] = next; n++;
+    });
+    if (!n) return;
+    const mf0 = dayData[period + '_flags'] || {};
+    if (DOOR_WALK_MEATS.some(f => added[f] && mf0[f] !== true)) { byMeal[k].forEach(p => meat.push(p)); return; }   // review fold P1-1
+    const overlay = loadMenuBaseOverlay();
+    const before = doorMealCopy(doorStoredMenuDay(overlay, week, day), period);
+    if (!overlay[week]) overlay[week] = {};
+    if (!overlay[week][day]) overlay[week][day] = {};
+    overlay[week][day][period + '_slots'] = typeof doorSlotsCollapse === 'function' ? doorSlotsCollapse(flat) : flat;
+    // A tick the answer adds reaches the meal (and its allergen line); a meal tick never comes off here.
+    const mf = Object.assign({}, dayData[period + '_flags'] || {});
+    const gain = Object.keys(added).filter(f => mf[f] !== true && !(FLAG_DEFS.find(d => d.key === f) || {}).mealLevel);
+    if (gain.length) { gain.forEach(f => { mf[f] = true; }); doorSetMealFlags(overlay[week][day], period, mf); }
+    const noted = doorNoteMealChange(overlay, week, day, period, before, 'Answer the dishes');
+    saveMenuBaseOverlay(overlay);
+    const name = dayData[period] || '—';
+    appendChangeLog({ type: 'permanent_edit', week, day, period, oldName: name, newName: name,
+      before: noted.before, afterSig: noted.afterSig, first: noted.first, via: 'answer_dishes' });
+    written += n;
+  });
+  if (written && typeof publishAndSync === 'function') publishAndSync('dish answers');
+  if (DOOR_WALK) DOOR_WALK._cache = null;
+  return { written, meat };
+}
+function doorWalkAnswer(kind) {
+  const cur = doorWalkCurrent();
+  if (!cur || !cur.g) return;
+  const g = cur.g;
+  const places = doorWalkChosenPlaces(g);
+  if (!places.length) return;
+  const recipe = kind === 'recipe' ? doorWalkRecipeFor(places[0]) : null;
+  const picked = DOOR_WALK.picked[g.key] || {};
+  const chosen = kind === 'ticks' ? Object.keys(picked).filter(k => picked[k]) : [];
+  if (kind === 'ticks' && !chosen.length) return;
+  // Review fold (P1-2): an answer copied to other meals carries what the first dish already holds.
+  const ticks = kind === 'recipe' ? [] : [...new Set(places[0].ticks.concat(chosen))];
+  const res = doorWalkWrite(places, kind, recipe, ticks);
+  const n = res && res.written || 0;
+  const meatNote = res && res.meat && res.meat.length ? ' Not saved on ' + [...new Set(res.meat.map(p => 'Wk' + p.week + ' ' + p.day.charAt(0) + p.day.slice(1, 3).toLowerCase() + ' ' + p.period))].join(', ') + ': the answer would add a meat to that meal, so answer it in the meal, where DOOR asks about halal.' : '';
+  if (!n) { DOOR_WALK.status = 'Nothing was saved for “' + g.name + '”.' + meatNote; doorWalkRender(false); return; }
+  DOOR_WALK.done++;
+  DOOR_WALK.mode = '';
+  delete DOOR_WALK.picked[g.key];
+  if (DOOR_WALK.also) delete DOOR_WALK.also[g.key];
+  const what = kind === 'recipe' ? 'linked to “' + recipe.recipeName + '”' : kind === 'ticks' ? 'contains ' + ticks.filter(k => DOOR_WALK_MEATS.indexOf(k) < 0).map(doorSortFlagLabel).join(', ') : (places[0].ticks.length ? 'that is all it contains' : 'nothing to declare');
+  DOOR_WALK.status = 'Saved: “' + g.name + '” ' + what + (n > 1 ? ', on ' + n + ' meals' : '') + '. The menu words are unchanged.' + meatNote;
+  if (typeof renderMenuConfig === 'function') renderMenuConfig();
+  doorWalkRender(true);
 }
 // The typed dishes a meal had when it was opened: one of those not answered reads quietly (it was saved before S3); a dish
 // typed now reads amber until someone answers.
