@@ -255,7 +255,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 | s1 | House plates in CODEX: the plate record, its contract, the nine entries (conc-recipe-hub) | done: whole-plate recipes marked `plateFor` (conc-recipe-hub #459, #461); the nine in the Library (2026-12-08) |
 | s2 | House plates in a DOOR meal: Start from, one stored-plate reader, fit and save gate | built (`v31-standard.202`): gate `tests/browser/house_plates_s2.mjs`, food-safety review in its PR |
 | s3 | House plates: the update offer (T8) | built (`v31-standard.203`): gate `tests/browser/house_plates_s3.mjs`, independent review SHIP WITH FIXES, folded |
-| t | Vegan and halal in the plate editor | not started |
+| t | Vegan and halal in the plate editor | built (`v31-standard.204`): gate `tests/browser/two_lists_t.mjs`, food-safety review in its PR |
 
 ## 10. Independent review (FIX FIRST), folded 2026-12-07
 Reviewed against the code before any slice was built. Its three main code claims were re-checked here
@@ -458,3 +458,14 @@ to show people or they'll just get frustrated and their feedback will not be con
   compare as DOOR reads them (Milk and Dairy are one); a renamed or removed plate is red, with its own warning text.
   Noted, not changed: a meal saved before s3 has no record, so it says nothing until its next Save. Gate 32 (the six
   fold checks red on the pre-fold build `92a7b2f`); s2's check 4e re-pinned (dated: the soft row keeps its record).
+- **t as built (T3).** The Vegan and Halal plate cards each hold "The vegan (halal) plate, dish by dish", folded to how
+  many dishes differ from the regular plate, with **Change dish by dish** (`doorLineEditorHTML`, `DOOR_LINE_ED_OPEN`,
+  reset when a meal opens). Open: the main and what the plate gets instead (**Name it** / **Change it** opens the vegan
+  or halal main box itself, with its recipe search, links and refusals); each shared side **Same as the regular plate /
+  Swap for… / Left off** (`doorLineEdMode`, `doorLineEdText` call `slotLineMode` and `slotLineText`, so a recipe the
+  line refuses is refused as before); the items only on this plate and **+ Add an item** (the vegan or halal extras
+  box); on the halal plate **+ A plate for No Pork residents who are not halal** (the no-pork main box); and what the
+  sheet prints for the plate. On screen only: the editor controls are left out of the draft signature (they mirror the
+  boxes). Found and fixed: showing the empty no-pork box (with the old button too) counted as a change. Gate 24 at
+  2000, 820, 390 and 320 px; every published lunch and dinner with a shared side stores the same fields through the old
+  controls and the new editor.

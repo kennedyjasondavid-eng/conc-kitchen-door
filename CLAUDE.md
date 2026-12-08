@@ -53,6 +53,18 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-08) — the vegan and halal plates, dish by dish (two lists, slice t, `v31-standard.204`)
+Slice t of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T3; owner of the line, §9), the last slice of the line.
+The Vegan and Halal plate cards each hold "The vegan (halal) plate, dish by dish" (`doorLineEditorHTML`), folded to how
+many dishes differ, with **Change dish by dish**: the main and what the plate gets instead (Name it / Change it opens
+the vegan or halal main box), each shared side Same as the regular plate / Swap for… / Left off (`doorLineEdMode`,
+`doorLineEdText` through `slotLineMode` / `slotLineText`, so `doorLineRefusal` refuses as before), the items only on
+this plate (+ Add an item), on the halal plate + A plate for No Pork residents who are not halal, and what the sheet
+prints for the plate. On screen only: the same boxes and line versions are written, so Save stores the same fields; the
+editor controls are left out of the draft signature. An empty no-pork box shown no longer counts as a change (older,
+also by the old button). Gate browser `tests/browser/two_lists_t.mjs` (24 at 2000, 820, 390 and 320 px, in CI), red on
+the s3 build: every published lunch and dinner with a shared side stores the same fields through both.
+
 ## Recent (2026-12-08) — a house plate that changed in the recipe book says so (two lists, slice s3, `v31-standard.203`)
 Slice s3 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T8 amended, §12; owner of the line, §9). Jason,
 2026-12-08: "Say so, follow CODEX". The plating sheet always prints a house plate's recipe as CODEX has it now. A meal
