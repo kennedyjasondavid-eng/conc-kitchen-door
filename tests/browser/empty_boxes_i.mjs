@@ -59,7 +59,10 @@ try {
             hiddenBoxes++;
             if (!box.querySelector('input')) bad.push([key, id, 'hidden without its input']);
             const card = box.closest('.door-plate-card');
-            if (!card || !card.querySelector('.door-add-box-btn[data-box="' + id + '"]')) bad.push([key, id, 'not offered in Add to this plate']);
+            // Re-pinned 2026-12-08 (two lists slice p, T6): on the regular plate the dish boxes are offered through one
+            // + Add a dish; the vegan and halal plates keep their own buttons.
+            const viaAddDish = card && card.getAttribute('data-plate-card') === 'regular' && card.querySelector('.door-add-dish-btn');
+            if (!card || !(viaAddDish || card.querySelector('.door-add-box-btn[data-box="' + id + '"]'))) bad.push([key, id, 'not offered in Add to this plate']);
           }
         }
         document.querySelectorAll('.door-add-box-btn').forEach((b) => { const id = b.getAttribute('data-box'); const box = document.querySelector('[data-slot="' + id + '"]'); if (!box || !box.closest('[data-box-absent]')) bad.push([key, id, 'offered but already in sight']); });
@@ -80,11 +83,11 @@ try {
       const reopen = (w, d, per) => { if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); } openMenuEdit(w, d, per); };
       for (const w of [1, 2, 3, 4]) for (const d of ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']) for (const per of ['lunch', 'dinner']) {
         reopen(w, d, per);
-        const btn = document.querySelector('.door-add-box-btn[data-box="xtra"]');
-        if (!btn) continue;
-        btn.click();
+        // Re-pinned 2026-12-08 (two lists slice p): the regular plate offers + Add a dish; the box is shown by doorAddBox.
+        if (!document.querySelector('[data-slot="xtra"]').closest('[data-box-absent]') || !document.querySelector('.door-add-dish-btn')) continue;
+        doorAddBox('xtra');
         const box = document.querySelector('[data-slot="xtra"]');
-        const out = { key: w + d + per, shown: !box.closest('[hidden]'), focus: !!(document.activeElement && box.contains(document.activeElement)), dirty: doorMenuDraftIsDirty(), stillOffered: !!document.querySelector('.door-add-box-btn[data-box="xtra"]') };
+        const out = { key: w + d + per, shown: !box.closest('[hidden]'), focus: !!(document.activeElement && box.contains(document.activeElement)), dirty: doorMenuDraftIsDirty(), stillOffered: !!document.querySelector('.door-add-box-btn[data-box="xtra"]') || !!document.querySelector('[data-slot="xtra"]').closest('[data-box-absent]') };
         reopen(w, d, per);
         out.hiddenAgain = !!document.querySelector('[data-slot="xtra"]').closest('[hidden]');
         return out;
@@ -100,11 +103,11 @@ try {
       const out = {};
       // + Side, then leaving the box with nothing typed (typing a starch ticks the meal Carb mark, which never comes off
       // by itself, A3a / W3a, so a typed then cleared side is rightly a change).
-      document.querySelector('.door-add-box-btn[data-box="starch"]').click();
+      doorAddBox('starch');   // re-pinned 2026-12-08 (two lists slice p): no per-box button on the regular plate
       const inp = document.activeElement; if (inp && inp.blur) inp.blur();
       out.sideThenX = { dirty: doorMenuDraftIsDirty(), shown: !document.querySelector('[data-slot="starch"]').closest('[hidden]') };
       out.platextrasHiddenBefore = !!document.querySelector('[data-slot="platextras"]').closest('[hidden]');
-      document.querySelector('.door-add-box-btn[data-box="xtra"]').click();
+      doorAddBox('xtra');
       slotSaveManual('xtra', 'Made-up Pickles');
       const keep = document.querySelector('.plate-item-keep');
       out.asked = !!keep && !keep.closest('[hidden]');
@@ -135,7 +138,7 @@ try {
     check(width + ' 3 a box emptied with x stays in sight; words held back keep an empty box in sight', stay && stay.emptiedShown && stay.heldId && stay.heldShown, stay);
 
     // 4 quick picks and pills are buttons; Enter fills the box
-    await p.evaluate(() => { if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); } openMenuEdit(3, 'SUNDAY', 'lunch'); const b = document.querySelector('.door-add-box-btn[data-box="starch"]'); if (b) b.click(); });
+    await p.evaluate(() => { if (mcMenuEditKey) { _doorMenuDraftBaseline = null; closeMenuEdit(true); } openMenuEdit(3, 'SUNDAY', 'lunch'); doorAddBox('starch'); });   // re-pinned 2026-12-08 (two lists slice p)
     const qp = await p.$('[data-slot="starch"] .slot-qp');
     let filled = null;
     if (qp) { await qp.focus(); const word = await qp.textContent(); await p.keyboard.press('Enter'); filled = await p.evaluate((wd) => _slotText(MEAL_SLOT_STATE.starch) === wd, word.trim()); }

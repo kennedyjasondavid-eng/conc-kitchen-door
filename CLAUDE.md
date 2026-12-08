@@ -63,7 +63,7 @@ answers the part-of-the-dish question. With every menu box full it says so and w
 the row is left out of the draft signature. The plate box ticks are **Not on any dish** rows (`doorNotOnDishInner`,
 refreshed with the meal marks line): **It belongs to a dish…** moves the tick to a dish (typed: as `moved`), **Keep it
 on the meal** writes nothing. Gate browser `tests/browser/two_lists_p.mjs` (37 at 2000, 820, 390 and 320 px, in CI),
-red on `main` `0d8ba93`. Re-pinned with a dated note: `every_box_h` (+ Add a dish goes while every box shows).
+red on `main` `0d8ba93`. Re-pinned with dated notes: `every_box_h` (+ Add a dish goes while every box shows), `empty_boxes_i` (a regular-plate box is offered through + Add a dish; its checks show the box with `doorAddBox`).
 
 ## Recent (2026-12-08) — an open allergen row shows what is ticked (two lists, slice o, `v31-standard.198`)
 Slice o of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (owner of the line, §9). On screen only. An open row
