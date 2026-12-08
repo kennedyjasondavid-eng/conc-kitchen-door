@@ -48,7 +48,8 @@ try {
         const sec = (pd.sections.find((s) => s.rule.key === KEYS[k]) || { residents: [] }).residents.length;
         return { k, shown: m ? Number(m[1]) : null, plating: sec };
       });
-      const select = [...document.querySelectorAll('#mc-kalt-add-select option')].map((o) => o.value).filter(Boolean);
+      // Re-pinned 2026-12-08 (two lists slice q): one add button per plate not made (it was one option each in a list).
+      const select = [...document.querySelectorAll('.door-add-plate')].map((o) => o.getAttribute('data-kalt')).filter(Boolean);
       out.meals.push({ meal: wk + ' ' + day, stored, shown, counts, select, dirty: doorMenuDraftIsDirty(),
         title: document.getElementById('mc-kitchen-alts-title').textContent, text: document.getElementById('mc-menu-edit-panel').textContent });
       closeMenuEdit(true);
@@ -57,7 +58,7 @@ try {
     const hidden = [...document.querySelectorAll('.mc-kalt-row')].find((row) => row.style.display === 'none');
     doorAddPlateRow(hidden.dataset.kalt);
     out.added = { key: hidden.dataset.kalt, nowShown: hidden.style.display !== 'none', focused: document.activeElement && document.activeElement.id === 'mc-kalt-' + hidden.dataset.kalt,
-      stillOffered: [...document.querySelectorAll('#mc-kalt-add-select option')].some((o) => o.value === hidden.dataset.kalt) };
+      stillOffered: [...document.querySelectorAll('.door-add-plate')].some((o) => o.getAttribute('data-kalt') === hidden.dataset.kalt) };   // re-pinned 2026-12-08 (slice q)
     closeMenuEdit(true);
     // Review fold (P1): an egg-anaphylactic resident on an egg lunch with no anaphylactic plate named.
     openMenuEdit(1, 'MONDAY', 'lunch'); updateSlotSummary();
