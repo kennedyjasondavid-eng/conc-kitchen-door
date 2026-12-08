@@ -85,11 +85,12 @@ try {
     // Re-pinned 2026-11-20 (`v31-standard.126`): seven kitchen plates (No processed food added).
     check(m.meal + ': one row per plate the meal has, and the others offered under + Add a plate for…', JSON.stringify(m.shown.sort()) === JSON.stringify(m.stored.sort()) && m.select.length === 7 - m.stored.length, m);
     check(m.meal + ': each plate’s resident count equals the plating sheet', m.counts.length > 0 && m.counts.every((c) => c.shown === c.plating), m.counts);
-    check(m.meal + ': plain words, no routing jargon', m.title === 'Other plates the kitchen makes' && !/Draft routing|requirement group|existing fallback|Restriction-specific|CODEX declarations/.test(m.text), m.title);
+    // Re-pinned 2026-12-07 (two lists slice m): the title reads Who gets what.
+    check(m.meal + ': plain words, no routing jargon', m.title === 'Who gets what' && !/Draft routing|requirement group|existing fallback|Restriction-specific|CODEX declarations/.test(m.text), m.title);
     check(m.meal + ': opening the meal changes nothing', !m.dirty, m);
   }
   check('+ Add a plate for… shows that plate’s box, focused, and no longer offers it', r.added.nowShown && r.added.focused && !r.added.stillOffered, r.added);
-  check('breakfast uses the same name', r.bk === 'Other plates the kitchen makes', r.bk);
+  check('breakfast uses the same name', r.bk === 'Who gets what', r.bk);
   check('a missing anaphylactic plate is shown, in the plating sheet’s words, and never listed as not made', r.anaph.shown && /901z/.test(r.anaph.afb) && /NOT READY/.test(r.anaph.afb) && !r.anaph.notMadeLists, r.anaph);
   check('the house gluten-free plate is shown when gluten-free residents get it, with its dishes', r.anaph.gfShown && /house plate \(Plain Roasted Chicken, Plain Rice & Stir-fried Veg\)/.test(r.anaph.gfb), r.anaph);
   check('a plate not made counts the residents who would get it', /\d+ residents? would get this plate/.test(r.anaph.dfb), r.anaph.dfb);

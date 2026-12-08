@@ -218,7 +218,8 @@ test('8. P2: a cleared soft plate says what the plating sheet prints', () => {
   const t = shell.doorRexPlateFallback('softAlt');
   assert.match(t, /\[Supervisor: specify alternative meal\]/, 'the soft section prompt (doorAltMealText soft)');
   assert.match(t, /halal plate/);
-  assert.match(t, /no soft plate needed/, 'the only path to "regular plate, noted soft"');
+  // Re-pinned 2026-12-07 (two lists slice m): the Menu page button reads They can eat the regular plate.
+  assert.match(t, /They can eat the regular plate/, 'the only path to "regular plate, noted soft"');
   assert.match(SRC, /return '\[Supervisor: specify alternative meal\]';/, 'the sheet still prints that prompt');
 });
 test('9. P3: Keep leaves a plate as stored; Clear on the soft plate keeps its plain entries', () => {

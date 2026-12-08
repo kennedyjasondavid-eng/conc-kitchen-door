@@ -51,7 +51,7 @@ try {
     const items = await p.evaluate(() => doorIdsFor(MEAL_SLOT_STATE, ['platextras']).map(k => k + '=' + (MEAL_SLOT_STATE[k] ? _slotText(MEAL_SLOT_STATE[k]) : '')));
     check(width + ' each Part of the dish (a real click) moves its dish; the other question stays until answered', k1 && k2 && JSON.stringify(left) === '["vegside"]'
       && JSON.stringify(items) === JSON.stringify(['platextras=Fajita Chicken Strips', 'platextras_2=Audit Bun', 'platextras_3=Audit Pickle']), { k1, k2, left, items });
-    const labels = await p.evaluate(() => !!document.getElementById('slot-search-platextras_3') && document.body.innerText.includes('Also on the plate (item 3)'));
+    const labels = await p.evaluate(() => !!document.getElementById('slot-search-platextras_3') && document.body.innerText.includes('Part of the dish (not on the menu), item 3'));   // re-pinned 2026-12-07 (two lists slice m)
     check(width + ' each item is its own numbered box', labels);
     // take out the middle item
     const c = await clickIn(p, '.slot-clear', '"platextras_2"');

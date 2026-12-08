@@ -119,19 +119,19 @@ try {
         if (ALT_MEALS_NONE) continue;
         doorSetPlateCardOpen('other', true);
         const el = document.getElementById('mc-alt-meals');
-        const none = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'No soft or plain plate needed');
+        const none = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'They can eat the regular plate');   // re-pinned 2026-12-07 (two lists slice m)
         const add = [...el.querySelectorAll('button')].some((b) => b.textContent.trim() === '+ Add another plate');
         if (!none) return { key: w + d + per, none: false, add, text: el.textContent.slice(0, 200) };
         none.click();
         const after = document.getElementById('mc-alt-meals').textContent;
         const box = document.querySelector('#mc-menu-edit-panel .door-whole-meal');
-        return { key: w + d + per, none: true, add, after: /None needed/.test(after) && /Add a plate instead/.test(after) && !/NONE REQUIRED/.test(after),
+        return { key: w + d + per, none: true, add, after: /They eat the regular plate/.test(after) && /Add a plate instead/.test(after) && !/NONE REQUIRED/.test(after),
           amber: !!document.querySelector('#mc-menu-edit-panel .amber-panel'), box: box && box.textContent.slice(0, 160) };
       }
       return null;
     }, DAYS);
     check(width + ' 3 the soft and plain words; the meal box is no amber panel and says what it is for',
-      soft && soft.none && soft.add && soft.after && !soft.amber && /The whole meal/.test(soft.box || '') && /no dish names/.test(soft.box || ''), soft);
+      soft && soft.none && soft.add && soft.after && !soft.amber && /Meal marks/.test(soft.box || '') && /no dish names/.test(soft.box || ''), soft);
     await p.evaluate(() => { _doorMenuDraftBaseline = null; if (mcMenuEditKey) closeMenuEdit(true); });
     await p.close();
   }

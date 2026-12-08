@@ -81,18 +81,18 @@ for (const width of [1280, 390]) {
   // 2. a new name typed in the top box of the linked slot: the list says where it goes first; a blur keeps the link
   await typeInto(page, 'Beef Bolognese');
   const hint = page.locator('#slot-dd-main .slot-rename-hint');
-  check(w + '2 the list leads with "Renaming the dish?"', (await hint.count()) === 1 && /Shown on menu as/.test(await hint.innerText()));
+  check(w + '2 the list leads with "Renaming the dish?"', (await hint.count()) === 1 && /Name on the menu/.test(await hint.innerText()));
   await away(page);
   s = await main(page);
   check(w + '2 a blur does not unlink the recipe', s.recipeName === 'Bolognese Sauce' && !s.manual, JSON.stringify(s));
   const note = page.locator('.slot-held-note');
-  check(w + '2 the card says the words were not saved and points to "Shown on menu as"',
-    (await note.count()) === 1 && /“Beef Bolognese” is not saved[\s\S]*Shown on menu as/.test(await note.innerText()), await note.innerText().catch(() => ''));
+  check(w + '2 the card says the words were not saved and points to "Name on the menu"',
+    (await note.count()) === 1 && /“Beef Bolognese” is not saved[\s\S]*Name on the menu/.test(await note.innerText()), await note.innerText().catch(() => ''));
   check(w + '2 the box keeps the words', (await page.locator('#slot-search-main').inputValue()) === 'Beef Bolognese');
   await note.locator('button').click();
   s = await main(page);
   check(w + '2 "Show on the menu" sets the shown name, the recipe stays', s.displayText === 'Beef Bolognese' && s.recipeId === 'bolognese-sauce', JSON.stringify(s));
-  check(w + '2 "Shown on menu as" reads it', (await page.locator('#slot-showas-main').inputValue()) === 'Beef Bolognese');
+  check(w + '2 "Name on the menu" reads it', (await page.locator('#slot-showas-main').inputValue()) === 'Beef Bolognese');
   check(w + '2 the note is gone', (await page.locator('.slot-held-note').count()) === 0);
 
   // 3. Save: the warnings question names each tick Save would take off and keeps them by default; Go back saves nothing
