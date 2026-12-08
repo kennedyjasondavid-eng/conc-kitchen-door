@@ -17419,7 +17419,7 @@ function doorFillKitchenAltInputs(dayData, period) {
   if (!box) return;
   const title = document.getElementById('mc-kitchen-alts-title'),help = document.getElementById('mc-kitchen-alts-help');
   if (title) title.textContent = 'Who gets what';
-  if (help) help.textContent = 'The other plates the kitchen makes for this meal. A plate not made: its residents eat another plate, as its line says.';
+  if (help) help.textContent = 'Each plate the kitchen makes beside the regular, vegan and halal plates. A plate not made: its residents eat another plate, as its line says.';
   const stored = k => String((dayData && dayData[period + '_' + k]) || '');
   box.innerHTML = Object.keys(DOOR_KITCHEN_ALT_LABELS).map(k =>
     '<div class="mc-kalt-row" data-kalt="' + k + '" style="display:' + (stored(k).trim() ? 'contents' : 'none') + ';">' +
