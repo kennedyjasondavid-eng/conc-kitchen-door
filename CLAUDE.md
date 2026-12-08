@@ -62,8 +62,11 @@ the vegan or halal main box), each shared side Same as the regular plate / Swap 
 this plate (+ Add an item), on the halal plate + A plate for No Pork residents who are not halal, and what the sheet
 prints for the plate. On screen only: the same boxes and line versions are written, so Save stores the same fields; the
 editor controls are left out of the draft signature. An empty no-pork box shown no longer counts as a change (older,
-also by the old button). Gate browser `tests/browser/two_lists_t.mjs` (24 at 2000, 820, 390 and 320 px, in CI), red on
-the s3 build: every published lunch and dinner with a shared side stores the same fields through both.
+also by the old button). Gate browser `tests/browser/two_lists_t.mjs` (28 at 2000, 820, 390 and 320 px, in CI), red on
+the s3 build: every published lunch and dinner with a shared side stores the same fields through both, and the
+stored day holds them. Food-safety review SHIP WITH FIXES, folded: typed words count as a change before they are
+committed; the Contains line follows every box (`doorLineEdRefreshContains`); a plate not recorded says so in red; a
+halal plate not made says so.
 
 ## Recent (2026-12-08) — a house plate that changed in the recipe book says so (two lists, slice s3, `v31-standard.203`)
 Slice s3 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T8 amended, §12; owner of the line, §9). Jason,

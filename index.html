@@ -17911,6 +17911,7 @@ function doorRenderWhoGetsWhat() {
   Object.keys(DOOR_WGW_ROWS).forEach(k => set(doc.getElementById('door-wgw-line-' + k), m ? doorWgwLineHTML(k, m) : ''));
   if (typeof doorRefreshPlateCards === 'function') doorRefreshPlateCards();
   if (typeof doorRenderAddPlate === 'function') doorRenderAddPlate();
+  if (typeof doorLineEdRefreshContains === 'function') doorLineEdRefreshContains();   // two lists t review fold (P2-2)
 }
 // The count and how the plate differs from the regular plate, for the Vegan and Halal rows (shown open or closed).
 function doorWgwCardWords(key) {
@@ -26206,14 +26207,18 @@ function doorLineEdChanges(line) {
   const sides = doorLineEdSides().filter(id => { const v = (MEAL_SLOT_STATE[id].lines || {})[line]; return v && (v.mode === 'none' || v.mode === 'swap'); }).length;
   return own + sides + doorLineEdItems(line).length;
 }
+function doorLineEdChangesWords(line) {
+  const n = doorLineEdChanges(line);
+  return (n === 0 ? 'the same as the regular plate' : n === 1 ? '1 change from the regular plate' : n + ' changes from the regular plate')
+    + (line === 'halal' && typeof DOOR_LAST_WGW !== 'undefined' && DOOR_LAST_WGW && !DOOR_LAST_WGW.halalMade ? ' · not made on this meal' : '');
+}
 function doorLineEditorHTML(line) {
   const def = DOOR_LINE_ED[line];
   if (!def || typeof MEAL_SLOT_STATE === 'undefined') return '';
   const open = DOOR_LINE_ED_OPEN.has(line);
-  const n = doorLineEdChanges(line);
-  const toggle = '<button type="button" class="btn btn-ghost btn-sm door-line-ed-toggle" aria-expanded="' + open + '" aria-label="' + _escAttr((open ? 'Done with the ' : 'Change the ') + def.plate + ' dish by dish') + '" onclick="' + _escJsAttrCall('doorLineEdToggle', [line]) + '">' + (open ? 'Done' : 'Change dish by dish') + '</button>';
+  const toggle = '<button type="button" class="btn btn-ghost btn-sm door-line-ed-toggle" aria-expanded="' + open + '" aria-label="' + _escAttr((open ? 'Done with the ' : 'Change the ') + def.plate + ' dish by dish') + '" onmousedown="event.preventDefault()" onclick="' + _escJsAttrCall('doorLineEdToggle', [line]) + '">' + (open ? 'Done' : 'Change dish by dish') + '</button>';
   const head = '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span style="font-size:13px;font-weight:700;">' + escapeHtml(def.title) + '</span>'
-    + (open ? '' : '<span class="door-line-ed-changes" style="font-size:12px;color:var(--muted);">' + escapeHtml(n === 0 ? 'the same as the regular plate' : n === 1 ? '1 change from the regular plate' : n + ' changes from the regular plate') + '</span>')
+    + (open ? '' : '<span class="door-line-ed-changes" style="font-size:12px;color:var(--muted);">' + escapeHtml(doorLineEdChangesWords(line)) + '</span>')
     + '<span style="margin-left:auto;">' + toggle + '</span></div>';
   if (!open) return '<section class="door-line-ed door-line-ed-folded" data-line-ed="' + line + '" style="border:1px dashed var(--border);border-radius:8px;padding:6px 8px;margin:0 0 8px;">' + head + '</section>';
   const L = _escAttr(_jsArgLiteral(line));
@@ -26238,18 +26243,37 @@ function doorLineEditorHTML(line) {
     ? '</div>' + row('No Pork residents who are not halal get: <strong>' + escapeHtml(_slotText(MEAL_SLOT_STATE.noporkalt)) + '</strong>', ' data-line-ed-nopork="1"') + '<div>'
     : '<button type="button" class="btn btn-ghost btn-sm door-line-ed-nopork" onclick="' + _escJsAttrCall('doorLineEdNoPork', []) + '">+ A plate for No Pork residents who are not halal</button>';
   h += '</div>';
-  // What the sheet prints for this plate, from the meal as Save would write it.
-  let contains = '';
-  try {
-    const d = typeof DOOR_LAST_DRAFT_DAY !== 'undefined' ? DOOR_LAST_DRAFT_DAY : null;
-    if (d && d.dayData && typeof doorPlateFacts === 'function') {
-      const f = doorPlateFacts(d.dayData, d.period, { dated: null, menuEdit: d.menuEdit || null });
-      const str = f && (line === 'vegan' ? f.vegAllergenStr : f.halalAllergenStr);
-      if (typeof str === 'string') contains = '<div class="door-line-ed-contains" style="font-size:11px;margin-top:4px;">The sheet prints: Contains ' + escapeHtml((typeof doorEditorAllergenWords === 'function' ? doorEditorAllergenWords(str) : str) || 'nothing on the allergen list') + '.</div>';
-    }
-  } catch (e) { console.warn('[two lists t] plate contains:', e); }
+  const contains = '<div class="door-line-ed-contains" data-line-ed-contains="' + line + '">' + doorLineEdContainsHTML(line) + '</div>';
   return '<section class="door-line-ed" data-line-ed="' + line + '" style="border:1px dashed var(--border);border-radius:8px;padding:6px 8px;margin:0 0 8px;">' + head
     + '<div style="font-size:12px;color:var(--muted);margin:2px 0;">The regular plate with changes. Each choice writes the same boxes as the dishes below.</div>' + h + contains + '</section>';
+}
+// What the plate contains, from the meal as Save would write it (doorPlateFacts, the reader the sheet uses). Drawn again
+// after each summary (doorLineEdRefreshContains), so it never trails a change made in another box (review fold P2-2).
+function doorLineEdContainsHTML(line) {
+  try {
+    const d = typeof DOOR_LAST_DRAFT_DAY !== 'undefined' ? DOOR_LAST_DRAFT_DAY : null;
+    if (!d || !d.dayData || typeof doorPlateFacts !== 'function') return '';
+    const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null;
+    if (line === 'halal' && m && !m.halalMade) return '<span style="font-size:11px;color:var(--muted);">' + escapeHtml(m.halalCertified ? 'Not made on this meal: the meat is halal-certified.' : 'Not made on this meal: it has no meat.') + '</span>';
+    const f = doorPlateFacts(d.dayData, d.period, { dated: null, menuEdit: d.menuEdit || null });
+    const str = f && (line === 'vegan' ? f.vegAllergenStr : f.halalAllergenStr);
+    if (typeof str === 'string') return '<span style="font-size:11px;">The plate contains: ' + escapeHtml((typeof doorEditorAllergenWords === 'function' ? doorEditorAllergenWords(str) : str) || 'nothing on the allergen list') + '.</span>';
+    // Review fold (P3-1): the sheet prints this plate in red with nothing recorded (lunch and dinner).
+    if (d.period !== 'breakfast') return '<span class="door-line-ed-unrecorded" style="font-size:11px;color:var(--danger-ink, #991b1b);font-weight:600;">Allergens not recorded: the sheet says check before serving.</span>';
+  } catch (e) { console.warn('[two lists t] plate contains:', e); }
+  return '';
+}
+function doorLineEdRefreshContains() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.door-line-ed-folded .door-line-ed-changes').forEach(el => {
+    const sec = el.closest('[data-line-ed]');
+    const t = sec ? doorLineEdChangesWords(sec.getAttribute('data-line-ed')) : el.textContent;
+    if (el.textContent !== t) el.textContent = t;
+  });
+  document.querySelectorAll('[data-line-ed-contains]').forEach(el => {
+    const html = doorLineEdContainsHTML(el.getAttribute('data-line-ed-contains'));
+    if (el.innerHTML !== html) el.innerHTML = html;
+  });
 }
 function doorLineEdRedraw(sel) {
   if (typeof renderSlots === 'function') renderSlots();
@@ -26259,6 +26283,10 @@ function doorLineEdRedraw(sel) {
 }
 function doorLineEdToggle(line) {
   if (!DOOR_LINE_ED[line]) return;
+  // Review fold (P3-5): words typed in a swap box and not yet committed are committed first.
+  const a = typeof document !== 'undefined' ? document.activeElement : null;
+  const k = a && a.getAttribute ? a.getAttribute('data-line-ed-text') : null;
+  if (k && a.value !== a.defaultValue) { const at = k.lastIndexOf('-'); slotLineText(k.slice(0, at), k.slice(at + 1), a.value); }
   if (DOOR_LINE_ED_OPEN.has(line)) DOOR_LINE_ED_OPEN.delete(line); else DOOR_LINE_ED_OPEN.add(line);
   if (typeof doorOpenPlateCardFor === 'function') { const b = document.getElementById('door-plate-body-' + line); if (b) doorOpenPlateCardFor(b); }
   doorLineEdRedraw('[data-line-ed="' + line + '"] .door-line-ed-toggle');
@@ -29795,13 +29823,20 @@ function doorMenuDraftSignature() {
   // Slice e: the controls of an alternative plate card are left out while they hold what they were drawn with (they show
   // only while it is open); its items are in altPlates below. A control edited and not yet committed (words typed, the
   // box not left) still counts, so Save is ready and leaving the page asks (review fold P2).
+  // Two lists t review fold (P2-1): the vegan and halal editor controls mirror the boxes, so they are left out while they
+  // hold what they were drawn with; words typed and not yet committed count, so Save is ready and leaving asks.
+  const lineEdUntouched = e => {
+    if (e.name !== 'door-line-ed') return false;
+    if (e.tagName === 'SELECT') return Array.from(e.options).every(o => o.selected === o.defaultSelected);
+    return e.value === e.defaultValue;
+  };
   const altUntouched = e => {
     if (!(e.closest && e.closest('.door-alt-plate'))) return false;
     if (e.type === 'checkbox' || e.type === 'radio') return e.checked === e.defaultChecked;
     if (e.tagName === 'SELECT') return Array.from(e.options).every(o => o.selected === o.defaultSelected);
     return e.value === e.defaultValue;
   };
-  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && e.id !== 'door-add-dish-input' && e.name !== 'door-add-dish-where' && e.id !== 'door-soft-ready' && e.id !== 'door-soft-type-input' && e.name !== 'door-line-ed' && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
+  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && e.id !== 'door-add-dish-input' && e.name !== 'door-add-dish-where' && e.id !== 'door-soft-ready' && e.id !== 'door-soft-type-input' && !lineEdUntouched(e) && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
     e.id || e.getAttribute('data-slot-line') || e.getAttribute('data-slot-line-text') || e.name || '',
     e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value
   ]).filter(f => !(f[1] === '' && /_\d+$/.test(String(f[0])) && /extras_\d+$/.test(String(f[0]))))   // F1: an empty added item box is no change

@@ -255,7 +255,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 | s1 | House plates in CODEX: the plate record, its contract, the nine entries (conc-recipe-hub) | done: whole-plate recipes marked `plateFor` (conc-recipe-hub #459, #461); the nine in the Library (2026-12-08) |
 | s2 | House plates in a DOOR meal: Start from, one stored-plate reader, fit and save gate | built (`v31-standard.202`): gate `tests/browser/house_plates_s2.mjs`, food-safety review in its PR |
 | s3 | House plates: the update offer (T8) | built (`v31-standard.203`): gate `tests/browser/house_plates_s3.mjs`, independent review SHIP WITH FIXES, folded |
-| t | Vegan and halal in the plate editor | built (`v31-standard.204`): gate `tests/browser/two_lists_t.mjs`, food-safety review in its PR |
+| t | Vegan and halal in the plate editor | built (`v31-standard.204`): gate `tests/browser/two_lists_t.mjs`, food-safety review SHIP WITH FIXES, folded |
 
 ## 10. Independent review (FIX FIRST), folded 2026-12-07
 Reviewed against the code before any slice was built. Its three main code claims were re-checked here
@@ -469,3 +469,11 @@ to show people or they'll just get frustrated and their feedback will not be con
   boxes). Found and fixed: showing the empty no-pork box (with the old button too) counted as a change. Gate 24 at
   2000, 820, 390 and 320 px; every published lunch and dinner with a shared side stores the same fields through the old
   controls and the new editor.
+- **t's food-safety review (SHIP WITH FIXES, no P1), folded.** P2-1: words typed in the editor swap box were left out
+  of the draft signature, so Save stayed grey (its first click lost) and leaving asked nothing; an editor control is
+  now left out only while it holds what it was drawn with. P2-2: the Contains line read the draft before the summary
+  ran, so it trailed a change made in another box; it is drawn again after each summary (`doorLineEdRefreshContains`,
+  `doorLineEdContainsHTML`). P3: a plate the sheet prints as not recorded says so in red; a halal plate not made says
+  so on the editor; the line reads "The plate contains", not "The sheet prints"; Done keeps its press and commits
+  typed words first. The gate checks the stored day holds both line versions, real typing before Save, and the Contains
+  line after a change in another box. Gate 28.
