@@ -1,6 +1,6 @@
 # DOOR meal editor: two lists, one plate editor, house plates (plan), 2026-12-07
 
-Owner of this line's status: §9 below. Slice m is built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
+Owner of this line's status: §9 below. Slices m and m2 are built; the rest is not. Independent review (FIX FIRST) folded 2026-12-07: §10. Amended the same day on Jason's two further rulings (T10 to T12, §11): house plates are CODEX records, the menu's unanswered dishes get a walk-through, and Jason judges each slice before anyone else sees it.
 
 ## 1. Why
 Jason, 2026-12-07: "I want to do another pass on dish editing, it's still feeling a bit complicated … simplify it as much
@@ -39,7 +39,7 @@ Measured on the deployed site (`v31-standard.194`, live menu, live CODEX, 163 re
 | T8 | Editing a house plate | Never rewrites a saved meal. A meal keeps the plate as saved and offers "Update to the new plate" when opened. |
 | T10 | The menu's unanswered dishes (Jason, 2026-12-07: "Follow leans on 1") | A slice right after the words: one guided pass that answers them, so the calm panel is the real one. Measured on the published menu: about 89 unanswered typed dish boxes under 77 different names; only 7 names repeat (Rice on 5 meals, Broccoli on 4). So "answer once, apply everywhere" saves about a dozen answers and is not the lever; a one-dish-at-a-time walk-through is (slice m2). |
 | T11 | House plates live in CODEX (Jason, 2026-12-07: "Follow leans on … 2 … we'll need to create codex entries for the House plates") | A house plate is a CODEX record DOOR reads. DOOR keeps no list, file, merge or editing screen of its own (CODEX owns recipe and allergen facts). §6. |
-| T12 | Who judges it (Jason, 2026-12-07: "I want the panel to make sense to me before I give it to others. We're iterating.") | Jason walks each slice on the deployed build and says go before the next starts. No staff trial is planned until he says the process is simple enough to show. |
+| T12 | Who judges it (Jason, 2026-12-07: "I want the panel to make sense to me before I give it to others. We're iterating.") | No staff trial is planned until he says the process is simple enough to show. Amended 2026-12-08 (Jason: "Proceed. We don't need walk throughs at each slice."): slices follow one another without a walk-through on the deployed build between them; each still gets its own PR, gate and review. |
 | T13 | A simple plate needs no CODEX entry (Jason, 2026-12-07: "I do want simple alt plates to still be able to entered without a codex entry") | Yes. Typing a plate is a first choice in every plate row, beside the house plates, never behind them: one box ("Plain chicken, rice, steamed carrots"), then what it contains. It is the meal's own plate, stored as F8 stores typed items today; nothing is written to CODEX and no CODEX entry is ever required to name, change or stop a plate. |
 | T9 | House plate items may link the recipe book | Yes. This amends C8 (2026-11-30, "no CODEX recipes" on alternative plate items) for house plates only; an item added inside one meal stays typed. The stored form of a recipe item is §6's. |
 
@@ -148,7 +148,7 @@ suite locally, an independent review; a food-safety review where marked.
   to every swap and added item exactly as today. Last, with a food-safety review; the gate saves a change on every
   published meal through the old controls (Show all details) and the new editor and compares every stored field.
 
-Order: m, m2, n, o, p, q, r, s1, s2, s3, t. Jason walks each on the deployed build before the next starts (T12). n alone removes most of the grids, so it ships first after the words.
+Order: m, m2, n, o, p, q, r, s1, s2, s3, t. Since 2026-12-08 the slices follow one another without a walk-through between them (T12 amended). n alone removes most of the grids, so it ships first after the words.
 
 ## 6. House plates (slice s), as CODEX records (T11)
 **Why CODEX.** A house plate is a named set of recipes with their allergens. CODEX owns those facts, Save to the CONC
@@ -246,7 +246,7 @@ writes nothing until edited). Portion sizes. Any change to routing rules, plate 
 | Slice | What | State |
 |---|---|---|
 | m | Words and duplicates | built (`v31-standard.195`): gate `tests/browser/two_lists_m.mjs`, review folded in its PR |
-| m2 | Answer the menu's dishes, one at a time | not started |
+| m2 | Answer the menu's dishes, one at a time | built (`v31-standard.196`): gate `tests/browser/two_lists_m2.mjs`, review folded in its PR |
 | n | An old unanswered dish is one line; Confirm | not started |
 | o | Contains shows what is ticked | not started |
 | p | One list of dishes, one Add | not started |
@@ -296,3 +296,10 @@ to show people or they'll just get frustrated and their feedback will not be con
 - **T13** added the same day: a typed plate is a first choice everywhere a house plate is offered (slice r builds it,
   before any CODEX work), and the gate for s2 checks a plate can be typed, answered, saved and plated with the Library
   unreachable.
+
+## 12. Amended 2026-12-08
+- **T12** amended: Jason, 2026-12-08: "Proceed. We don't need walk throughs at each slice." The slices follow one another;
+  each keeps its own PR, gate authored red on `main`, full suite and independent review.
+- **m2 as built.** On the frozen publication the walk asks 35 dish names (48 boxes); 30 more names are main dishes
+  that Sort the allergens lists first, or a bought dish whose label is not read, and are not asked: the walk says how many
+  and links to the sort, instead of a screen each. The plan's "77" counted every unanswered box name, these included.

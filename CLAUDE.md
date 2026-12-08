@@ -53,6 +53,26 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-08) — answer the menu's dishes, one at a time (two lists, slice m2, `v31-standard.196`)
+Slice m2 of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T10; owner of the line, §9). Jason, 2026-12-08: "Proceed.
+We don't need walk throughs at each slice" (T12 amended, plan §12).
+- **Menu Config → Answer the dishes, one at a time** (`#mc-answer-walk-btn`, beside the allergen to-do line; panel
+  `#mc-answer-walk`; `doorWalkOpen`). Every lunch and dinner typed dish box with no allergen answer
+  (`doorTypedDishUnanswered`), grouped by name (`doorWalkGroups`, `doorNormDishName`), one name per screen, "Dish N of T":
+  **Use the recipe “X”** (only when `doorRecipeSuggestionFor` finds it; its allergens come with it), **Nothing to declare**
+  (or **Yes, that is all it contains** for a box that already holds ticks), **Tick what it contains** then **That is
+  everything it contains**; **Skip** and **Leave (pick up later)** write nothing. The same name on other meals is listed
+  with a tick each, on by default only for the same words and no ticks of its own; a choice survives the tick panel.
+- **Not asked:** a box Sort the allergens lists (T2) or a typed bought dish whose label is not read; the walk says how many
+  and links to the sort (on the frozen menu 35 names asked, 48 boxes; 30 names wait on the sort).
+- **The writer** (`doorWalkWrite`, `doorWalkAnswerSlot`): per meal, as an answers-only Save: the stored box gets
+  `declared: true` (and any ticks), or the recipe link as `slotSelect` writes it (words kept as `displayText`, its
+  ticks plus every tick the box held); a tick it adds reaches the meal ticks and allergen line, none comes off; the menu
+  words and every other field stay; the kept original, the change log (`via: 'answer_dishes'`) and one send. Refused
+  while a meal is open in Edit Menu, on another site (G1) and on a newer DOOR's list (F1a).
+- **Gate:** browser `tests/browser/two_lists_m2.mjs` (10 at 2000, 820, 390 and 320 px, in CI), red on `main`
+  `7c9d2da`.
+
 ## Recent (2026-12-07) — the meal editor in the kitchen's words; each fact said once (two lists, slice m, `v31-standard.195`)
 Slice m of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (owner of the line, §9). Words only; nothing saved,
 published or printed changes. Show every box → **Show all details** ("All details" at 420 px and under); the starch and
