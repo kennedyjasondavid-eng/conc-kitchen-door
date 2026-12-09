@@ -174,7 +174,11 @@ try {
             if (!ok) bad.push([key, k, line, want]);
             if (['gfAlt', 'noEggAlt', 'noProcessedAlt'].includes(k) && coh.length && !keeps && !/would then get/.test(line)) bad.push([key, k, 'house default moved them']);
             if (k !== 'soft') {
-              const add = document.querySelector('.door-add-plate[data-kalt="' + k + '"]');
+              // Re-pinned 2026-12-09 (plate rows u4): a plate residents still need is a not-made row, its add button kept in the
+              // page out of sight, so the cursor goes to that row head; a plate nobody needs is on the Not needed line, so the
+              // cursor goes to its Make one anyway.
+              const _ab = document.querySelector('.door-add-plate[data-kalt="' + k + '"]');
+              const add = document.getElementById('door-nm-toggle-' + k) || (_ab && _ab.getClientRects().length ? _ab : document.querySelector('#mc-kalt-add .door-make-anyway'));
               const row = document.querySelector('.mc-kalt-row[data-kalt="' + k + '"]');
               // Re-pinned 2026-12-09 (plate rows u1): a row that stays (the gluten-free house plate) is folded, so the cursor
               // goes to its row head, not its box.
