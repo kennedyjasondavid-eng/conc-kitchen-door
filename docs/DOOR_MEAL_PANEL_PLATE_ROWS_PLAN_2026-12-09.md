@@ -184,7 +184,9 @@ re-pinned only if it fails).
 | u1 | one row shape and chip (§4) | #366 | merged, `v31-standard.205` |
 | u2 | the one question (§5); review FIX FIRST folded (a typed soft plate read changed) | #367 | merged, `v31-standard.206` |
 | u3 | soft or plain switch, Split in ⋯ (§6, amended); review SHIP WITH FIXES folded (Split promised moves the engine never makes) | #368 | merged, `v31-standard.207` |
-| u4 | plates not made (§7); review SHIP WITH FIXES folded (GF and anaphylactic named as not needed) | (this PR) | built, `v31-standard.208` |
+| u4 | plates not made (§7); review SHIP WITH FIXES folded (GF and anaphylactic named as not needed) | #369 | merged, `v31-standard.208` |
+
+The line is complete (#366 to #369).
 
 ## 10. Review (independent, 2026-12-09: FIX FIRST), folded
 - **P1-1** the soft row's answers could add a third plate with two plates (`doorSoftStart` → `doorSoftEntryIndex(true)`):
