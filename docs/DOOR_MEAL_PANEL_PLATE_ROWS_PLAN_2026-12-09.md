@@ -176,7 +176,7 @@ re-pinned only if it fails).
 |---|---|---|---|
 | plan | this plan, reviewed (FIX FIRST, folded §10) | with u1 | done |
 | u1 | one row shape and chip (§4) | #366 | merged, `v31-standard.205` |
-| u2 | the one question (§5); review FIX FIRST folded (a typed soft plate read changed) | #367 | built, `v31-standard.206` |
+| u2 | the one question (§5); review FIX FIRST folded (a typed soft plate read changed) | #367 | merged, `v31-standard.206` |
 | u3 | soft or plain switch, Split in ⋯ (§6, amended); review SHIP WITH FIXES folded (Split promised moves the engine never makes) | | built, `v31-standard.207` |
 | u4 | plates not made (§7) | | |
 
