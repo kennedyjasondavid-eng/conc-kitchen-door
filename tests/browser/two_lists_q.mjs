@@ -103,7 +103,10 @@ try {
           const inp = document.getElementById('mc-kalt-' + k);
           const btns = [...document.querySelectorAll('#door-wgw-line-' + k + ' .door-wgw-stop')];
           const isMade = row && row.style.display !== 'none' && inp && inp.value.trim();
-          if (isMade) { made++; if (btns.length !== 1 || btns[0].textContent.trim() !== DEF[k]) bad.push([key, k, 'action', btns.map((b) => b.textContent)]); }
+          // Re-pinned 2026-12-09 (breakfast rows b1a, plan B2): breakfast has no house plate, so its gluten-free row offers no action.
+          const bfGf = k === 'gfAlt' && /breakfast/.test(key);
+          if (isMade && bfGf) { if (btns.length) bad.push([key, k, 'breakfast gluten-free offers an action']); }
+          else if (isMade) { made++; if (btns.length !== 1 || btns[0].textContent.trim() !== DEF[k]) bad.push([key, k, 'action', btns.map((b) => b.textContent)]); }
           else if (btns.length) bad.push([key, k, 'a stop on a plate not made']);
           const hidden = row && row.style.display === 'none';
           const add = document.querySelector('.door-add-plate[data-kalt="' + k + '"]');
@@ -158,7 +161,7 @@ try {
         for (const [w, d, per] of MEALS) {
           openMenuEdit(w, d, per);
           const key = w + d + per;
-          const madeKeys = Object.keys(LBL).filter((k) => DOOR_LAST_WGW.rows[k] && DOOR_LAST_WGW.rows[k].made);
+          const madeKeys = Object.keys(LBL).filter((k) => DOOR_LAST_WGW.rows[k] && DOOR_LAST_WGW.rows[k].made && !(k === 'gfAlt' && per === 'breakfast'));   // re-pinned 2026-12-09 (b1a, B2): no breakfast house default
           const pork = !!(window.__DOOR_PLATE_SUMMARY__ && window.__DOOR_PLATE_SUMMARY__.mealFlags.hasPork);
           closeMenuEdit(true);
           for (const k of madeKeys) {

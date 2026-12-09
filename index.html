@@ -17809,12 +17809,20 @@ function doorNotMadeWords(k) {
 }
 // B3: the sheet asks the supervisor for a soft plate only where it prints a Soft Meals section; on a pork meal with no
 // soft plate the soft residents join the halal plate (computeSections), so nothing is asked.
+// Until the panel has read the draft (the first draw of a meal), the stored meal marks decide (b1a: a pork meal soft row
+// was pinned open by a red chip drawn before its pork mark was known).
+function doorOpenMealFlags() {
+  const m = String((typeof mcMenuEditKey !== 'undefined' && mcMenuEditKey) || '').match(/^(\d+)-([A-Z]+)-(breakfast|lunch|dinner)$/);
+  if (!m || typeof getMenuData !== 'function') return null;
+  try { const day = ((getMenuData() || {})[m[1]] || {})[m[2]] || {}; return day[m[3] + '_flags'] || null; } catch (e) { return null; }
+}
 function doorAltRequiredNow(flags) {
+  const f = flags || doorOpenMealFlags();
   const hasAny = (typeof ALT_MEALS !== 'undefined' ? ALT_MEALS : []).some(a => a && String(a.text || '').trim());
-  return !hasAny && !(typeof ALT_MEALS_NONE !== 'undefined' && ALT_MEALS_NONE) && !(flags && flags.hasPork);
+  return !hasAny && !(typeof ALT_MEALS_NONE !== 'undefined' && ALT_MEALS_NONE) && !(f && f.hasPork);
 }
 function doorSoftOnHalalNow() {
-  const f = typeof DOOR_LAST_ALT_FLAGS !== 'undefined' ? DOOR_LAST_ALT_FLAGS : null;
+  const f = (typeof DOOR_LAST_ALT_FLAGS !== 'undefined' && DOOR_LAST_ALT_FLAGS) || doorOpenMealFlags();
   const hasAny = (typeof ALT_MEALS !== 'undefined' ? ALT_MEALS : []).some(a => a && String(a.text || '').trim());
   return !!(f && f.hasPork) && !hasAny && !(typeof ALT_MEALS_NONE !== 'undefined' && ALT_MEALS_NONE);
 }

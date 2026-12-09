@@ -53,6 +53,24 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-09) — breakfast safety in the meal panel (breakfast rows, slice b1a, `v31-standard.209`)
+Slice b1a of `docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md` (owner of the line, §8; Jason, 2026-12-09: "Follow
+leans on all nine, build the slices"). On screen only: the plating sheets, routing and Save are unchanged.
+- The anaphylactic outcome runs at breakfast too (`doorRenderAltEditorFeedback` no longer stops there; only the plate
+  pickers and item cards stay lunch and dinner). A contained resident with no separate meal named shows the row, red (B8).
+- No gluten-free "Use the house default" at breakfast (`doorWgwLineHTML`, `doorStopPlate`): there is no breakfast house
+  plate. An empty box with gluten-free residents reads red (`gf-missing`), with no list an amber look line (B2).
+- A named breakfast plate reads grey "Named: no allergen list", never green, until the sheet can print what it contains (B6).
+- The soft row asks for a plate only where the sheet does (`doorAltRequiredNow`): on a pork meal with no soft plate soft
+  residents eat the halal plate, at every meal, so the chip is grey "Halal plate, noted soft" and Save asks nothing (B3).
+- The halal card at breakfast says what the sheet prints; words that name pork (Friday "Halal Ham, Cheese and Eggs") are
+  a red warning (B7). Breakfast not-made words: `doorNotMadeWords`.
+- Gate browser `tests/browser/plate_rows_b1a.mjs` (12, in CI), red 6/12 on `main`. Re-pinned with dated notes:
+  `plate_rows_u1` 3a (a non-pork meal), `save_questions_s5c` 6 (a meal Save asks about), `two_lists_q` 1 and 3
+  (breakfast gluten free has no action). Independent review SHIP WITH FIXES, folded: Save no longer asks for a soft plate
+  on a pork meal; the soft question names the halal plate there; a pork meal soft row is no longer pinned open on its
+  first draw. Raised for Jason: the Wednesday breakfast halal words keep a plain "sausage".
+
 ## Recent (2026-12-09) — a plate not made says where its residents eat (plate rows, slice u4, `v31-standard.208`)
 Slice u4 of `docs/DOOR_MEAL_PANEL_PLATE_ROWS_PLAN_2026-12-09.md` (§7; owner of the line, §9), the last slice of the line
 (#366 to this). On screen only. At lunch and dinner with a resident list, a kitchen plate not made (diabetic, bland, no
