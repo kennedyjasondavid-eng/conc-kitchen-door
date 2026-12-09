@@ -46,6 +46,9 @@ const compare = () => {
   // This check compares the drawn warnings with the list, so it opens every card first; the closed cards' counts are
   // checked by tests/browser/plate_cards_c.mjs.
   if (typeof doorSetPlateCardOpen === 'function') ['regular', 'vegan', 'halal', 'other'].forEach((k) => doorSetPlateCardOpen(k, true));
+  // Re-pinned 2026-12-09 (plate rows u1): each other plate is a row whose body folds; open every row before comparing.
+  // A folded row chip is checked against the collector by tests/browser/plate_rows_u1.mjs.
+  if (typeof DOOR_PROW_OPEN !== 'undefined') { doorProwKeys().forEach((k) => DOOR_PROW_OPEN.add(k)); doorProwRefresh(); }
   // Review fold (P3): a warning inside a closed <details> is hidden unless it sits in that details' own <summary>.
   const shown = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { if (getComputedStyle(e).display === 'none') return false; if (e.tagName === 'DETAILS' && e !== el && !e.open) { const sm = el.closest('summary'); if (!sm || sm.parentElement !== e) return false; } } return true; };
   const kinds = (root) => [...root.querySelectorAll('[data-door-warn]')].filter(shown).map((e) => e.getAttribute('data-door-warn') + (e.getAttribute('data-quiet') ? ':quiet' : '')).sort();
@@ -86,6 +89,7 @@ const compare = () => {
     // Re-pinned 2026-12-06 (calmer meal panel, slice f): the meal box is no amber panel any more and a typed box carries
     // no "Unlinked (manual)" badge, so neither is allowed here now; the soft plate allergen button reads "Contains (n)".
     if (/^Contains \(\d+\)$/.test(e.textContent.trim())) return true;   // a button label
+    if (e.hasAttribute('data-door-chip')) return true;   // re-pinned 2026-12-09 (plate rows u1): a row chip, checked by plate_rows_u1
     const card = e.closest('.door-alt-plate');
     if (card && card.querySelector('[data-door-warn="alt-unanswered"]') && /Not answered yet$/.test(e.textContent.trim())) return true;   // counted by its card
     if (e.closest('#mc-slot-name-preview') && /: label not checked$/.test(e.textContent.trim())) return true;   // repeats a box tag; line versions are label-summary

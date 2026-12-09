@@ -53,6 +53,23 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-09) — every other plate is one row with a chip (plate rows, slice u1, `v31-standard.205`)
+Slice u1 of `docs/DOOR_MEAL_PANEL_PLATE_ROWS_PLAN_2026-12-09.md` (owner of the line, §9; Jason, 2026-12-09: "Follow leans
+on all six"; the plan's independent review, FIX FIRST, folded §10). On screen only. At lunch and dinner the soft or plain
+row and each kitchen plate row (`.mc-kalt-row`) is a head and a body: the head (`doorProwHeadHTML`, `doorProwRefresh`)
+names the plate, says how many residents get it (the plating engine, `DOOR_LAST_WGW`; "counts not available" with no
+list), what they get (`doorProwGetsWords`) and one chip (`doorProwStatus`, `data-door-chip`): red "Needs a plate: the
+sheet asks the supervisor" (the one element carrying `alt-required`), red "Not named: sheet not ready" or "N to look
+at", amber "N to look at" / "N to answer" (counts from `doorPlateWarnings`), amber "House default" (gluten free, P5),
+amber "Check allergens" (a named plate whose facts are unknown), green Ready, grey Noted / Not made yet. The body keeps
+every control, folded (`hidden`, rule R1); a red row opens by itself and stays open (`DOOR_PROW_OPEN`, reset when a
+meal opens, kept after Save); `doorProwToggle` (allowlisted) opens and folds, moving the cursor to the head; Show all
+details opens every row; `doorOpenPlateCardFor` and `doorSetPlateCardOpen('other')` open rows. Breakfast unchanged.
+Gate browser `tests/browser/plate_rows_u1.mjs` (37 at 2000, 820, 390 and 320 px, in CI), stops at its first check on
+`main` `eec11e9`. Re-pinned with dated notes: browser `plate_warnings_b` (opens every row; a chip is not a stray),
+`two_lists_q` 5 (after Stop on a row that stays, the cursor is on its head), `two_lists_r` 1 (opens the row first),
+`two_lists_m` 2b (the badge is the chip).
+
 ## Recent (2026-12-08) — the vegan and halal plates, dish by dish (two lists, slice t, `v31-standard.204`)
 Slice t of `docs/DOOR_MEAL_PANEL_TWO_LISTS_PLAN_2026-12-07.md` (T3; owner of the line, §9), the last slice of the line (#364; the line is complete: #355 to #364).
 The Vegan and Halal plate cards each hold "The vegan (halal) plate, dish by dish" (`doorLineEditorHTML`), folded to how
