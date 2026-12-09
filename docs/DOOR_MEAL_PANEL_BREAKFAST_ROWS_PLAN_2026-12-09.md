@@ -34,25 +34,32 @@ change, and no `_meta.version` moves.
     Gravy) beside the breakfast ones;
   - the gluten free line, read from `DOOR_KITCHEN_ALT_NOT_MADE`, names the lunch house plate (Plain Roasted Chicken…),
     which breakfast does not have.
+- **Found by the review (§9), wrong at breakfast today:**
+  - the gluten-free line offers "Use the house default"; pressed, it empties the box, and once saved the sheet refuses to
+    print;
+  - a contained anaphylactic resident with no separate meal named leaves that row hidden and grey (the sheet is NOT
+    READY);
+  - the row chips read green Ready, though no breakfast section prints a CONTAINS line;
+  - the soft "needs a plate" flag counts the 10 pork breakfasts, where soft residents eat the halal plate.
 - **Not available at breakfast, by design:**
   - the plain plate picker and the item cards (F8: `doorAltPlatesActive` excludes breakfast);
   - house plates (the nine `door.plateFor` recipes are lunch and dinner plates).
 
-## 3. Calls for Jason (each with a lean)
+## 3. Calls for Jason (each with a lean; folded after the plan review, §9)
 | # | Call | Lean |
 |---|---|---|
 | B1 | Breakfast gets the same rows: one row per plate with its count and chip, plates not made as rows or on the Not needed line, Make one anyway, Show all details opening everything. | Yes. |
-| B2 | Gluten free with nothing named at breakfast | Red **Not named: sheet not ready**, the row opens by itself. No "Keep the house default" answer at breakfast (there is no breakfast house plate). Today no breakfast is affected. |
-| B3 | Soft with no plate at breakfast | Red **Needs a plate**, as at lunch: the sheet prints the supervisor prompt. On today's data this opens the soft row on 15 breakfasts until each has a plate or "They can eat the regular plate" (one Save each). Alternative: amber at breakfast only. |
-| B4 | "What do they get?" at breakfast | **Something else** (the typed words) and the not-made answer; on the soft row also **A ready plate** (B5). Not offered at breakfast: "The regular plate, changed" (no item cards; 23 of 28 breakfasts have no dish boxes) and CODEX house plates (none is a breakfast plate). |
-| B5 | The soft row's ready plates at breakfast | Breakfast plates only: Plain English Muffin, Scrambled Eggs, DF Yoghurt & Fruit; Soft Scrambled Eggs, DF Yoghurt & Fruit; Soft Egg & Toast; Rice Porridge; Congee; Yogurt & Fruit. Lunch and dinner keep today's list. |
-| B6 | Chip on a named breakfast plate whose allergens the sheet cannot print (every typed breakfast plate today) | Amber **Check allergens**, folded (amber rows do not open). It is the lunch rule (review P2-7): green Ready only when the sheet can say what the plate contains. Every named breakfast plate reads amber until breakfast plates carry allergen ticks. Alternative: grey **Named**, no claim. |
-| B7 | The halal card at breakfast | Says what the sheet prints ("Halal Breakfast sandwich, fruit & yoghurt"), not "Halal main not named". |
+| B2 | Gluten free at breakfast | There is no breakfast house plate, so nothing offers or performs "Use the house default" at breakfast (today the line does, and it empties the box: review P1-3). Empty reads red **Not named: sheet not ready** and opens. Today no breakfast is empty. |
+| B3 | Soft at breakfast | The chip reads the sheet: red **Needs a plate** only where the sheet prints the supervisor prompt (15 breakfasts on today's list). On the 10 pork breakfasts soft residents eat the halal plate and the chip is grey **Halal plate, noted soft** (review P1-4: the flag the panel uses today would turn 25 breakfasts red). Settling the 15 is menu data: name a plate or "They can eat the regular plate". |
+| B4 | "What do they get?" at breakfast | **Something else** (the typed words) and the not-made answer; the soft row also **A ready plate** (B5). Not offered at breakfast: "The regular plate, changed" (no item cards; 23 of 28 breakfasts have no dish boxes) and CODEX house plates (none is a breakfast plate). Breakfast answers write through the boxes the breakfast panel already uses (`setAltMealQP`, the typed box), never `doorSoftStart` (dead at breakfast: review P2-1). |
+| B5 | The soft row's ready plates at breakfast | Breakfast plates only, each with the allergen families it holds and a fit line for the residents on the row, as the lunch roster has (review P2-5): Plain English Muffin, Scrambled Eggs, DF Yoghurt & Fruit; Soft Scrambled Eggs, DF Yoghurt & Fruit; Soft Egg & Toast; Rice Porridge; Congee; Yogurt & Fruit. A plate a seated resident cannot eat is refused. Lunch and dinner keep today's list. |
+| B6 | Chip on a named breakfast plate | No breakfast plate can carry allergen ticks today, so the sheet prints no CONTAINS for any of them. Grey **Named: no allergen list**, folded; never green (review P1-2: today it reads green Ready on every breakfast) and not a permanent amber (P2-4). Green only once a plate can say what it contains. |
+| B7 | The halal card at breakfast | Says what the sheet prints ("Halal Breakfast sandwich, fruit & yoghurt"), keeping "Not made: the meat is halal-certified" where that is true. When those words name pork (Friday's "Halal Ham, Cheese and Eggs", 58 residents) the card is red and names the dish (review P2-3), until the menu says what halal residents get. |
+| B8 | The anaphylactic plate at breakfast | As at lunch: when the engine contains a resident and no separate meal is named, the row shows red **Not named: sheet not ready** and opens (review P1-1: today it is hidden and grey at breakfast; egg, dairy and gluten are on nearly every breakfast). |
+| B9 | The two named soft breakfast plates are stored as `plain` (Wk1 FRI, Wk4 SUN), so the sheet prints "PLAIN: Soft Scrambled Eggs…" only with two plates and the soft row reads them as plain. | Leave the data; the row reads them as they are. The Soft / Plain switch and Split stay lunch and dinner only (review P2-2). Correcting the type is menu data, if Jason wants it. |
 
-**Found, not part of this line (a separate call):** the halal plate on Friday breakfasts reads "Halal Ham, Cheese and
-Eggs …" (58 residents on the frozen list), because the sheet puts "Halal" in front of the regular words. Ham is pork. What halal residents
-actually get on those mornings should be written in the menu (a halal line for breakfast, as A5 did for lunch and
-dinner).
+**Found, outside this line:** the Friday halal words (B7) are menu data: a halal line for breakfast, as A5 did for lunch and
+dinner, is Jason's and the kitchen's to write. No Pork residents on pork breakfasts sit on the halal plate, as at lunch.
 
 ## 4. Rules (the plate rows line's, unchanged)
 - R1 every input stays in the page while a row is folded; Save, the draft signature and the warnings are unchanged.
@@ -61,41 +68,40 @@ dinner).
   in a second function.
 - New inline handlers go through `_escJsAttrCall` and `DOOR_INLINE_HANDLER_ALLOWLIST`; all words escaped.
 
-## 5. Slices
-### b1: rows and chips at breakfast (B1, B2, B3, B6, B7)
-- `doorFillKitchenAltInputs` and the soft panel draw the row head and body at breakfast (the `_prow` test drops the
-  breakfast exclusion). The breakfast body keeps today's controls; F8 cards and the plate picker stay lunch and dinner
-  only.
-- `doorProwStatus`:
-  - gluten free empty at breakfast reads red **Not named: sheet not ready** (B2), the reason the readiness check gives;
-  - a named breakfast plate reads amber **Check allergens** unless the sheet's CONTAINS line for that section is known
-    (B6; read from `doorSectionAllergenStr` on the draft, never guessed);
-  - soft follows lunch (B3).
-- `doorProwGetsWords` and the gluten free not-made words at breakfast read the breakfast sheet (no house plate).
-- The halal card head at breakfast reads the sheet's halal words (`getAltMeal('halal_alt', ctx)`; B7).
-- u4's not-made rows and the Not needed line appear at breakfast once the rows exist (`doorNotMadeModel.on`); Make one
-  anyway as at lunch.
-- **Gate** `tests/browser/plate_rows_b1.mjs`, on all 28 breakfasts at 2000, 820, 390 and 320 px with made-up
-  residents. It fails on `main`. It checks:
-  - each row's chip and count equal the collector and the engine;
-  - gluten free empty is red, and no breakfast row names the lunch house plate;
-  - each soft chip agrees with what the sheet prints;
-  - every halal card equals the sheet's halal words;
-  - opening changes nothing, and the Save snapshot, signature and warnings equal those with Show all details on;
-  - nothing runs past the screen edge.
-- **Re-pinned, with dated notes:**
-  - `plate_rows_u1` 1g (breakfast now has rows);
-  - `plate_rows_u4` 2 (breakfast add buttons become rows and the line);
-  - `other_plates_s8` and `two_lists_q` where they read breakfast.
+## 5. Slices (re-cut after the review: safety first)
+### b1a: breakfast safety (B2, B3, B6, B7, B8) — fixes what breakfast shows wrongly today
+- Split `doorRenderAltEditorFeedback`'s breakfast early return so it skips only the plate picker and item cards: the
+  anaphylactic outcome and warning (`anaph-missing`, red) run at breakfast too, and the anaphylactic row shows whenever
+  the engine contains anyone (B8).
+- `doorWgwLineHTML` and `doorStopPlate` neither offer nor perform the gluten-free default action at breakfast (B2).
+- `doorProwStatus` breakfast cases, in that one function: gluten free empty red (B2); soft from the sheet (B3: red only
+  where the section prints the supervisor prompt; grey on pork days); a named breakfast plate grey "Named: no allergen
+  list" (B6), on both `ready()` paths; never green unless the section's CONTAINS line is known.
+- The halal card reads the sheet's halal words, red when they name pork (`doorRecipeNamesPork` over the built words; B7).
+- **Gate** `tests/browser/plate_rows_b1a.mjs`, every breakfast, made-up residents including one anaphylactic to eggs,
+  each check red on `main`: the anaphylactic row red and shown where contained; no gluten-free default button or action
+  at breakfast; no chip green unless its section has a CONTAINS line (today none); the soft chip equal to the sheet on all
+  28 including the 10 pork days; the halal card equal to the sheet's words and red on the Friday ham breakfasts; nothing
+  saved changes.
+
+### b1b: rows at breakfast (B1)
+- `doorFillKitchenAltInputs` and the soft panel draw the row head and body at breakfast; the body keeps today's breakfast
+  controls. u4's not-made rows, the Not needed line and Make one anyway follow; `doorNotMadeRowHTML` gets a breakfast
+  answer list (B4). A diabetic not-made row says "the regular plate, a green row" (.191).
+- **Gate** `tests/browser/plate_rows_b1b.mjs` at 2000, 820, 390 and 320 px: each row's chip and count equal the
+  collector and the engine; opening changes nothing; the Save snapshot, signature and warnings equal those with Show all
+  details on; nothing past the screen edge.
+- **Re-pins** (decided after a full browser run on the b1b build, each with a dated note): at least `plate_rows_u1` 1g,
+  `plate_rows_u4` 2, `other_plates_s8`, `two_lists_q`, `plate_warnings_b`, `every_box_h`, `empty_boxes_i`,
+  `words_type_f`, `readable_themes_gate`, `menu_edit_no_silent_change`.
 
 ### b2: the question at breakfast (B4, B5)
-- `doorProwQuestionHTML` at breakfast offers **Something else** and the not-made answer. The soft row also offers
-  **A ready plate**, through Start from `doorSoftStart('ready')` as at lunch, from the breakfast list (B5,
-  `doorReadyPlatesFor(period)`). The lunch and dinner list is unchanged.
-- The not-made answer's label reads the breakfast sheet (`DOOR_PROW_NOTMADE` with a breakfast case for gluten free: none
-  offered, B2).
-- **Gate** `tests/browser/plate_rows_b2.mjs`: each answer leaves the meal as its old control does on every breakfast;
-  the ready list at breakfast holds only breakfast plates and at lunch is unchanged; nothing is written on open.
+- `doorProwQuestionHTML` and `doorProwAnswer` at breakfast offer **Something else** and the not-made answer, writing
+  through the breakfast boxes; the soft row also **A ready plate** from the breakfast list (B5), through `setAltMealQP`,
+  each plate with its families and a fit line, a plate a seated resident cannot eat refused.
+- **Gate** `tests/browser/plate_rows_b2.mjs`: each answer leaves the meal as its old control does on every breakfast; the
+  ready list at breakfast holds only breakfast plates and refuses a misfit; lunch and dinner unchanged; nothing written on
+  open.
 
 ### Independent reviews
 Each slice gets an independent food-safety review before merge, folded into the PR.
@@ -112,6 +118,25 @@ printed changes.
 ## 8. Status
 | Slice | What | PR | State |
 |---|---|---|---|
-| plan | this plan | with b1 | drafted; calls B1–B7 for Jason |
-| b1 | rows and chips at breakfast (§5) | | not started |
+| plan | this plan, reviewed (FIX FIRST, folded §9) | with b1a | calls B1–B9 for Jason |
+| b1a | breakfast safety (§5) | | not started |
+| b1b | rows at breakfast (§5) | | not started |
 | b2 | the question at breakfast (§5) | | not started |
+
+## 9. Review (independent, 2026-12-09: FIX FIRST), folded
+- **P1-1** the anaphylactic plate at breakfast was missing from the plan and today reads hidden and grey while the sheet is
+  NOT READY (measured with an egg-anaphylactic made-up resident on four breakfasts): B8, slice b1a.
+- **P1-2** every breakfast chip read green Ready (`DOOR_PROW_FACTS` is never set at breakfast) while no breakfast section
+  prints a CONTAINS line: B6, both `ready()` paths, gate "no false green".
+- **P1-3** the gluten-free line offers "Use the house default" at breakfast today; pressed, it empties the box and the
+  sheet refuses to print: B2, slice b1a.
+- **P1-4** the soft flag the panel uses ignores pork days, so red would show on 25 breakfasts, not 15; the chip reads the
+  sheet: B3.
+- **P2-1** `doorSoftStart` does nothing at breakfast; breakfast answers write through the breakfast boxes: B4, b2.
+- **P2-2** Split and the kind switch stay lunch and dinner; the two stored soft breakfast plates are `plain`: B9.
+- **P2-3** the halal card would confirm "Halal Ham…" quietly; red when the built words name pork: B7.
+- **P2-4** a permanent amber cries wolf; grey "Named: no allergen list": B6.
+- **P2-5** the ready list carries families and a fit line, and refuses a misfit: B5.
+- **P2-6** the re-pin list grows; decided after a full browser run: b1b.
+- **P3** No Pork on pork breakfasts named (§3); a breakfast answer list for not-made rows and diabetic words (b1b);
+  b1 split into b1a (safety) and b1b (rows).
