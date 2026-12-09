@@ -46,6 +46,10 @@ change, and no `_meta.version` moves.
   - house plates (the nine `door.plateFor` recipes are lunch and dinner plates).
 
 ## 3. Calls for Jason (each with a lean; folded after the plan review, §9)
+**Ruled 2026-12-09 (Jason): "Follow leans on all nine, build the slices".** B3 is one fact at every meal: a pork meal
+with no soft plate seats its soft residents on the halal plate (`computeSections`), so the soft row asks for nothing
+there at lunch and dinner too (six such meals on today's menu read red before b1a).
+
 | # | Call | Lean |
 |---|---|---|
 | B1 | Breakfast gets the same rows: one row per plate with its count and chip, plates not made as rows or on the Not needed line, Make one anyway, Show all details opening everything. | Yes. |
@@ -118,8 +122,8 @@ printed changes.
 ## 8. Status
 | Slice | What | PR | State |
 |---|---|---|---|
-| plan | this plan, reviewed (FIX FIRST, folded §9) | with b1a | calls B1–B9 for Jason |
-| b1a | breakfast safety (§5) | | not started |
+| plan | this plan, reviewed (FIX FIRST, folded §9); B1–B9 ruled on the leans | #371, with b1a | ruled |
+| b1a | breakfast safety (§5) | #371 | built, `v31-standard.209` |
 | b1b | rows at breakfast (§5) | | not started |
 | b2 | the question at breakfast (§5) | | not started |
 
