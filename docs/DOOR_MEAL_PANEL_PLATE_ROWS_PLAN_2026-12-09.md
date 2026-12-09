@@ -118,15 +118,21 @@ item changes"; on the soft row it replaces the plate words, so "Replaces …" sh
 so the u3 switch stays truthful. Focus after `doorStopPlate` goes to the row head (review P3).
 
 ## 6. Soft or plain, and Split (u3)
-- **The switch** (`.door-prow-kind`, two buttons with `aria-pressed`): "This plate is: Soft (texture) / Plain (no
-  seasoning)", calling `updateAltMealType(i, 'soft'|'plain')` on the plate's entry, then redrawing the row so the hidden
-  type list (which the draft signature reads) follows (review P3). It replaces the type list beside the
-  words box (kept in More ways, R1). With two plates each plate has its own switch.
-- **⋯** on the soft row's head (`details.door-prow-more`): **Split: some residents get another plate** (`addAltMeal`
-  through `doorProwSplit`), with one line before it is pressed: "Adds a second plate. Each plate then says which of the
-  N residents get it", and after it, each plate's own count and rooms (`doorRenderAltEditorFeedback`). "+ A second plain
-  plate" moves into More ways. With two plates, ⋯ also offers **Remove this plate** (`removeAltMeal`).
-- Resident preparation instructions sit under the count (the existing `<details>`, moved up), so Contains is said once.
+Amended at build (the u3 review, SHIP WITH FIXES, folded): the soft section seats only Soft Meals residents, so a
+plate's kind alone never moves anyone; it decides who gets which plate only when there are two.
+- **The switch** (`.door-prow-kind`, `doorProwKindsHTML`, `doorProwSetKind`, two buttons with `aria-pressed` per plate)
+  shows only with two plates. One press sets that plate and the other to the opposite kind, so the two never read the
+  same. The note says "Soft Meals residents get the soft plate. Each plate below says which residents get it." The type
+  lists (`.door-soft-kind-sel`) and "+ A second plain plate" stay in the page, out of sight unless Show all details is
+  on (`door-prow-quiet`, R1). A switch while a house plate change waits for an answer, or after items were edited, asks
+  first (`doorAsk`); Go back changes nothing.
+- **⋯** on the soft row's head (`details.door-prow-more`, Escape and a click outside close it), only when the row has a
+  plate: **Split: some residents get another plate** (`doorProwSplit`). Before it is pressed it says what the plating
+  engine would do (`doorProwSplitPlan` runs `doorAltEditorOutcomes` with stand-in plates): "Adds a plain plate: N
+  residents would move to it; M keep this plate." It is greyed with the reason when the plate is not named or nobody
+  would move, and Split then writes nothing. Drawn again on every refresh (`doorProwMoreRefresh`). With two plates, ⋯
+  offers **Remove the last plate** (`removeAltMeal`).
+- Resident preparation instructions sit under the count (the existing `<details>`), so Contains is said once.
 
 ## 7. Plates not made (u4)
 `doorRenderAddPlate` draws, in place of "Add a plate for:", new elements outside `.mc-kalt-row` (review P2-5), which
@@ -169,9 +175,9 @@ re-pinned only if it fails).
 | Slice | What | PR | State |
 |---|---|---|---|
 | plan | this plan, reviewed (FIX FIRST, folded §10) | with u1 | done |
-| u1 | one row shape and chip (§4) | (this PR) | built, `v31-standard.205` |
-| u2 | the one question (§5); review FIX FIRST folded (a typed soft plate read changed) | | built, `v31-standard.206` |
-| u3 | soft or plain switch, Split in ⋯ (§6) | | |
+| u1 | one row shape and chip (§4) | #366 | merged, `v31-standard.205` |
+| u2 | the one question (§5); review FIX FIRST folded (a typed soft plate read changed) | #367 | merged, `v31-standard.206` |
+| u3 | soft or plain switch, Split in ⋯ (§6, amended); review SHIP WITH FIXES folded (Split promised moves the engine never makes) | | built, `v31-standard.207` |
 | u4 | plates not made (§7) | | |
 
 ## 10. Review (independent, 2026-12-09: FIX FIRST), folded

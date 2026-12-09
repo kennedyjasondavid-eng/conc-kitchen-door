@@ -53,6 +53,22 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-09) — soft or plain is a switch; Split lives in ⋯ (plate rows, slice u3, `v31-standard.207`)
+Slice u3 of `docs/DOOR_MEAL_PANEL_PLATE_ROWS_PLAN_2026-12-09.md` (§6, amended; owner of the line, §9). On screen only.
+With two soft or plain plates, each says **Soft / Plain** on two buttons (`doorProwKindsHTML`, `doorProwSetKind`,
+allowlisted); one press sets the other plate to the opposite kind, and a switch with a house plate change waiting or
+edited items asks first. The type lists (`.door-soft-kind-sel`) and "+ A second plain plate" stay in the page, out of
+sight unless Show all details is on (`door-prow-quiet`). The soft row's head has **⋯** (only with a plate): **Split:
+some residents get another plate** (`doorProwSplit`), which says beforehand how many the plating engine would move
+(`doorProwSplitPlan`, `doorAltEditorOutcomes`) and is greyed when the plate is not named or nobody would move; with two
+plates, **Remove the last plate**. Gate browser `tests/browser/plate_rows_u3.mjs` (21 at 2000, 820, 390 and 320 px, in
+CI), red on the u2 build: the switch leaves the meal as the two type lists do, Split's count equals the engine's, and
+Remove puts the meal back. Independent food-safety review (SHIP WITH FIXES), folded: P2, Split promised moves the soft
+section never makes (it seats only Soft Meals residents), a switch could hide a house plate change or drop item edits,
+and two plates could read the same kind; P3, the menu follows typed words and closes on Escape or a click outside.
+Found by `two_lists_r`: the first class name for the type lists was already Type the plate's wrapper, which the quiet
+rule hid.
+
 ## Recent (2026-12-09) — an open plate row asks "What do they get?" (plate rows, slice u2, `v31-standard.206`)
 Slice u2 of `docs/DOOR_MEAL_PANEL_PLATE_ROWS_PLAN_2026-12-09.md` (§5; owner of the line, §9). On screen only. An open
 plate row (lunch and dinner; not the anaphylactic row, not a soft row holding two plates) asks **What do they get?**
