@@ -129,7 +129,10 @@ try {
  // Re-pinned 2026-11-19 (Edit Menu redesign S8): a plate the meal does not have is added with "+ Add a plate for".
  await page.evaluate(()=>{showScreen('menu-config');openMenuEdit(1,'MONDAY','lunch');if(typeof doorAddPlateRow==='function')doorAddPlateRow('gfAlt');});
  const closedBefore=await page.evaluate(()=>JSON.stringify({overlay:loadMenuBaseOverlay(),registry:buildStateJSON().residents}));
- const options=page.locator('select[aria-label="Choose a plain plate for Gluten free"]');
+ // Re-pinned 2026-12-09 (plate rows u2): an open plate row asks What do they get?; A house plate shows the row list
+ // (the row own list is kept in the page, out of sight).
+ await page.evaluate(()=>{if(typeof doorProwAnswer==='function')doorProwAnswer('gfAlt','house');});
+ const options=page.locator('#door-prow-q-gfAlt select[aria-label="Choose a plain plate for Gluten free"]');
  check('restriction-specific editor offers nine available plates with no default choice',await options.locator('option:not([disabled])').count()===10&&await options.inputValue()==='');
  await options.selectOption('basa-yams');
  check('explicit selection fills only the draft requirement field',await page.locator('#mc-kalt-gfAlt').inputValue()==='Plain Basa, Plain Roasted Yams, Plain Carrot and Zucchini');

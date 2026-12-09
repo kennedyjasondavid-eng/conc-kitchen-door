@@ -1588,7 +1588,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.205';
+const DOOR_APP_VERSION = 'v31-standard.206';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -3123,6 +3123,17 @@ function updateCODEXBadge() {
         .door-prow-chip-red { color: var(--danger-ink, #991b1b); background: var(--danger-faint, #fee2e2); }
         .door-prow-chip-grey { color: var(--text-2, var(--muted)); background: var(--surface-alt, #f1f5f9); }
         .door-prow-body { grid-column: 1 / -1; }
+        /* Plate rows, slice u2 (2026-12-09): an open row asks one question; the old entry points stay in the page, out of
+           sight unless Show all details is on (door-prow-asks is set by doorProwRefresh). */
+        .door-prow-q { grid-column: 1 / -1; margin: 2px 0 8px; }
+        .door-prow-q:empty { display: none; }
+        .door-prow-q-label { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+        .door-prow-answers { display: flex; flex-wrap: wrap; gap: 6px; }
+        .door-prow-answer[aria-pressed="true"] { background: var(--forest, #1f5135); color: #fff; border-color: var(--forest, #1f5135); }
+        .door-prow-outcome { font-size: 13px; color: var(--text-2, var(--muted)); margin-top: 4px; overflow-wrap: anywhere; }
+        .door-prow-asks .door-plate-pick { display: none !important; }
+        .door-prow-asks .door-prow-house .door-plate-pick { display: inline !important; }
+        .door-prow-asks .door-wgw-stop, .door-prow-asks .door-soft-start, .door-prow-asks .door-soft-none-btn, .door-prow-asks .door-soft-add-btn { display: none !important; }
         .door-prow-body[hidden] { display: none !important; }
         @media (hover: none), (pointer: coarse) { .door-prow-toggle { min-height: 44px; } }
         @media (hover: none), (pointer: coarse) { .door-plate-head { min-height: 44px; } }
@@ -6348,6 +6359,7 @@ function highlightHtml(value, query) {
 
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorProwToggle: true,     // 2026-12-09 plate rows u1: a plate row opens and closes on its head
+  doorProwAnswer: true,     // 2026-12-09 plate rows u2: What do they get?
   doorLineEdToggle: true,   // 2026-12-08 two lists t: the vegan and halal plates dish by dish
   doorLineEdMain: true,
   doorLineEdAddItem: true,
@@ -17757,7 +17769,7 @@ function doorFillKitchenAltInputs(dayData, period) {
   const _prow = period !== 'breakfast';
   box.innerHTML = Object.keys(DOOR_KITCHEN_ALT_LABELS).map(k =>
     '<div class="mc-kalt-row" data-kalt="' + k + '" style="display:' + (stored(k).trim() ? 'contents' : 'none') + ';">' +
-    (_prow && typeof doorProwHeadHTML === 'function' ? doorProwHeadHTML(k) + '<div class="door-prow-body" id="door-prow-body-' + k + '" data-prow="' + k + '" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:start;">' : '') +
+    (_prow && typeof doorProwHeadHTML === 'function' ? doorProwHeadHTML(k) + '<div class="door-prow-body" id="door-prow-body-' + k + '" data-prow="' + k + '" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:start;">' + (k !== 'anaphAlt' ? '<div class="door-prow-q" id="door-prow-q-' + k + '"></div>' : '') : '') +
     '<label for="mc-kalt-' + k + '" class="mc-kalt-label" style="text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--ink);margin:0;padding-top:6px;">' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + '</label>' +
     '<div style="min-width:0;"><input id="mc-kalt-' + k + '" class="form-input" style="width:100%;box-sizing:border-box;min-width:0;font-size:12px;padding:5px 8px;" oninput="doorAltPlateTyped(\'' + k + '\');updateSlotSummary()" value="' + _escAttr(stored(k)) + '">' +
     '<div class="door-wgw-line" id="door-wgw-line-' + k + '"></div>' +
@@ -17875,6 +17887,7 @@ function doorProwRefresh() {
       + '<span class="door-prow-chip door-prow-chip-' + st.level + '" data-door-chip="' + st.level + '"' + (st.kind === 'alt-required' ? ' data-door-warn="alt-required"' : '') + '>' + escapeHtml(st.text) + '</span>';
     if (btn.innerHTML !== html) btn.innerHTML = html;
   });
+  if (typeof doorProwRefreshQuestions === 'function') doorProwRefreshQuestions();   // u2
 }
 function doorProwToggle(k) {
   const doc = typeof document !== 'undefined' ? document : null;
@@ -17899,6 +17912,160 @@ function doorProwOpenFor(el) {
   body.hidden = false;
   if (typeof doorProwRefresh === 'function') doorProwRefresh();
   return k;
+}
+// Plate rows, slice u2 (2026-12-09; plan section 5): an open row asks "What do they get?" with four answers. Each calls an
+// existing writer (doorUsePlainPlate through the house plate list, doorSoftStart, the item card, the words box,
+// doorStopPlate); nothing here writes a field. The fourth answer is labelled with where the residents then eat.
+const DOOR_PROW_ANS = {};   // an answer chosen whose control is showing (a house plate list, the words box); reset at open
+const DOOR_PROW_NOTMADE = { soft: 'The plate their line gets, noted', diabeticAlt: 'The regular plate, noted', blandAlt: 'The regular plate, noted',
+  noDairyAlt: 'The vegan plate', gfAlt: 'Keep the house default', noEggAlt: 'The house default', noProcessedAlt: 'The house default' };
+function doorProwPlateText(k) {
+  if (k === 'soft') { const i = doorAltSoftIndex(ALT_MEALS); const a = ALT_MEALS[i >= 0 ? i : 0]; return String((a && a.text) || '').trim(); }
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-' + k) : null;
+  return String((el && el.value) || '').trim();
+}
+// The answer the row holds now: house, changed, typed, notmade, or null (an empty soft plate is unanswered, review P2-2).
+function doorProwSettle(k) {
+  const p = DOOR_PROW_ANS[k];
+  if (!p) return;
+  // Review fold P3: a pending answer goes once the plate holds it, or once the plate words change any other way.
+  if (doorProwCurrent(k) === p.kind || doorProwPlateText(k) !== p.text || (k === 'soft' && !!ALT_MEALS_NONE !== p.none)) delete DOOR_PROW_ANS[k];
+}
+function doorProwPend(k, kind) { DOOR_PROW_ANS[k] = { kind, text: doorProwPlateText(k), none: k === 'soft' ? !!ALT_MEALS_NONE : false }; }
+function doorProwCurrent(k) {
+  if (k === 'soft' && ALT_MEALS_NONE) return 'notmade';
+  const t = doorProwPlateText(k);
+  if (!t) return k === 'soft' ? null : 'notmade';
+  const P = typeof ALT_PLATE_ITEMS !== 'undefined' ? ALT_PLATE_ITEMS[k] : null;
+  if (doorTurnkeyPlateParts(t)) return 'house';
+  // Review fold P1: the regular plate changed only when the plate came from it (soft: Start from the regular plate) or
+  // its item card was edited (a kitchen row; typing its box reads the items again, unedited). Typed words are typed.
+  if (P && P.edited && (k === 'soft' ? P.via === 'regular' : P.via !== 'typed')) return 'changed';
+  return 'typed';
+}
+// The soft row house plate list goes through Start from (doorSoftStart ready), as the old visible control did (review
+// fold): one plate only, its type made soft, the fit lines read for that plate.
+function doorProwSoftPickerHTML() {
+  const t = doorProwSoftTarget();
+  const roster = typeof doorPlainPlateRoster === 'function' ? doorPlainPlateRoster(t, { residents: doorPlateRowResidents(t) }) : [];
+  return '<select class="form-input door-prow-soft-house" aria-label="Choose a house plate for the soft or plain plate" style="font-size:12px;max-width:100%;" onchange="doorProwSoftPick(this.value); this.value=\'\';"><option value="">Choose a house plate…</option>'
+    + roster.map(p => '<option value="' + _escAttr(p.id) + '"' + (p.available && !(p.fit && p.fit.refused) ? '' : ' disabled') + '>' + escapeHtml(p.house ? doorHousePlateOptionWords(p) : p.label + (p.available ? '' : ' (recipe unavailable)')) + '</option>').join('') + '</select>';
+}
+function doorProwSoftPick(id) {
+  if (!id) return false;
+  delete DOOR_PROW_ANS.soft;
+  const ok = doorSoftStart('ready', id);
+  const head = typeof document !== 'undefined' ? document.getElementById('door-prow-toggle-soft') : null;
+  if (head && head.focus) head.focus();
+  return ok;
+}
+function doorProwSoftTarget() { const i = doorAltSoftIndex(ALT_MEALS); return i >= 0 ? i : 0; }
+function doorProwOutcome(k, cur) {
+  const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null, r = m && m.rows && m.rows[k];
+  const unknown = 'Resident counts are not available: there is no resident list on this computer.';
+  if (cur === 'notmade') {
+    if (k === 'soft') return m && m.noList ? unknown : (r && r.where && r.where.length ? 'Soft residents eat: ' + doorWgwWhere(r.where) + ', noted \u201Csoft\u201D.' : 'Soft residents eat the plate their line gets, noted \u201Csoft\u201D.');
+    return String((typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' && DOOR_KITCHEN_ALT_NOT_MADE[k]) || '');
+  }
+  if (cur === null) return 'Not answered: the sheet asks the supervisor for this plate.';
+  if (cur === 'changed' && !doorProwPlateText(k)) return 'Nothing is written until an item changes: the plate starts as the regular plate.';
+  if (!m || m.noList || !r) return '';   // the row head already says counts are not available
+  return doorWgwN(r.count) + ' ' + doorWgwV(r.count, 'gets', 'get') + ' this plate.';
+}
+// What the fourth answer would do, said before it is pressed (from the same dry run as Stop).
+function doorProwNotMadeTip(k) {
+  const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null, r = m && m.rows && m.rows[k];
+  if (!m || m.noList || !r) return '';
+  if (r.made && r.count && r.to) return 'Its ' + doorWgwN(r.count) + ' would then get: ' + doorWgwWhere(r.to) + '.';
+  return '';
+}
+function doorProwQuestionHTML(k) {
+  if (k === 'anaphAlt' || !DOOR_PROW_NOTMADE[k]) return '';
+  if (k === 'soft' && ALT_MEALS.length > 1) return '';
+  const cur = doorProwCurrent(k), pend = DOOR_PROW_ANS[k] ? DOOR_PROW_ANS[k].kind : null;
+  const shown = pend || cur;
+  const K = _escJsAttrCall;
+  const b = (kind, label, tip) => '<button type="button" class="btn btn-ghost btn-sm door-prow-answer" data-ans="' + kind + '" aria-pressed="' + (shown === kind ? 'true' : 'false') + '"' + (tip ? ' title="' + _escAttr(tip) + '"' : '') + ' onclick="' + K('doorProwAnswer', [k, kind]) + '">' + escapeHtml(label) + '</button>';
+  const nm = b('notmade', DOOR_PROW_NOTMADE[k], doorProwNotMadeTip(k));
+  const list = [b('house', 'A house plate'), b('changed', 'The regular plate, changed'), b('typed', 'Something else')];
+  const answers = k === 'gfAlt' ? [nm].concat(list) : list.concat([nm]);   // P5: Keep the house default first
+  let h = '<div class="door-prow-q-label" id="door-prow-q-label-' + k + '">What do they get?</div>'
+    + '<div class="door-prow-answers" role="group" aria-labelledby="door-prow-q-label-' + k + '">' + answers.join('') + '</div>';
+  if (shown === 'house') h += '<div class="door-prow-house">' + (k === 'soft' ? doorProwSoftPickerHTML() : doorPlainPlatePickerHTML(k)) + '</div>';
+  const out = doorProwOutcome(k, shown === pend && pend !== cur ? (pend === 'changed' ? 'changed' : cur) : cur);
+  if (out) h += '<div class="door-prow-outcome">' + escapeHtml(out) + '</div>';
+  return h;
+}
+function doorProwRefreshQuestions() {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc) return;
+  doorProwKeys().forEach(k => {
+    const el = doc.getElementById('door-prow-q-' + k);
+    const body = doc.getElementById('door-prow-body-' + k);
+    if (body) body.classList.toggle('door-prow-asks', !!el && !(typeof DOOR_EVERY_BOX !== 'undefined' && DOOR_EVERY_BOX));
+    if (!el) return;
+    if (el.contains(doc.activeElement) && doc.activeElement.tagName === 'SELECT') return;   // never redraw a list being used
+    doorProwSettle(k);
+    const html = doorProwQuestionHTML(k);
+    if (el.innerHTML === html) return;
+    const had = el.contains(doc.activeElement) ? doc.activeElement.getAttribute('data-ans') : null;
+    el.innerHTML = html;
+    if (had) { const b = el.querySelector('.door-prow-answer[data-ans="' + had + '"]'); if (b) b.focus(); }
+  });
+}
+function doorProwAnswer(k, kind) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc || !DOOR_PROW_NOTMADE[k]) return false;
+  DOOR_PROW_OPEN.add(k);
+  const focus = sel => { const el = doc.querySelector(sel); if (el && el.focus) { el.focus(); return true; } return false; };
+  const cur0 = doorProwCurrent(k);
+  if (kind === 'house') {
+    doorProwPend(k, 'house'); doorProwRefresh();
+    focus('#door-prow-q-' + k + ' .door-prow-house select');
+    return true;
+  }
+  if (kind === 'typed') {
+    if (k === 'soft') {
+      delete DOOR_PROW_ANS.soft;
+      if (ALT_MEALS_NONE) setAltMealsNone(false);
+      doorSoftStart('type');
+      return true;
+    }
+    doorProwPend(k, 'typed'); doorProwRefresh();
+    const inp = doc.getElementById('mc-kalt-' + k);
+    if (inp) { inp.focus(); if (inp.select) inp.select(); }
+    return true;
+  }
+  if (kind === 'changed') {
+    if (k === 'soft') {
+      delete DOOR_PROW_ANS.soft;
+      // Review fold P1: pressing the answer the plate already holds writes nothing; it opens the items.
+      if (cur0 === 'changed') { DOOR_ALT_CARD_OPEN.add('soft'); renderAltMealsSection(); focus('#door-alt-plate-soft .door-alt-mode') || focus('#door-alt-plate-soft .door-alt-toggle'); return true; }
+      const was = doorProwPlateText('soft');
+      if (was && !ALT_MEALS_NONE && typeof doorAsk === 'function') {
+        return Promise.resolve(doorAsk({ title: 'Start from the regular plate?', lines: ['The soft or plain plate is \u201C' + was + '\u201D. Starting from the regular plate replaces it.'], goLabel: 'Replace it', cancelLabel: 'Go back' }))
+          .then(ok => { if (!ok) return false; doorSoftStart('regular'); return true; });
+      }
+      if (ALT_MEALS_NONE) setAltMealsNone(false);
+      doorSoftStart('regular');
+      return true;
+    }
+    doorProwPend(k, 'changed');
+    if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.add(k);
+    if (typeof doorRenderAltPlate === 'function') doorRenderAltPlate(k);
+    doorProwRefresh();
+    focus('#door-alt-plate-' + k + ' .door-alt-mode') || focus('#door-alt-plate-' + k + ' .door-alt-toggle');
+    return true;
+  }
+  if (kind === 'notmade') {
+    delete DOOR_PROW_ANS[k];
+    if (doorProwCurrent(k) !== 'notmade') doorStopPlate(k);
+    doorProwRefresh();
+    const t = doc.getElementById('door-prow-toggle-' + k);
+    if (t && t.getClientRects().length && !doc.querySelector('.door-add-plate[data-kalt="' + k + '"]:focus')) t.focus();
+    return true;
+  }
+  return false;
 }
 function doorRenderAddPlate() {
   const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-add') : null;
@@ -18100,8 +18267,9 @@ function doorStopPlate(k) {
   const said = before && !DOOR_LAST_WGW.noList && before.count ? ' Its residents get: ' + doorWgwWhere(before.to) + '.' : '';
   if (k === 'soft') {
     setAltMealsNone(true);
-    const back = Array.from(doc.querySelectorAll('#mc-alt-meals button')).find(b => /Add a plate instead/.test(b.textContent));
-    if (back) back.focus();
+    const back = Array.from(doc.querySelectorAll('#mc-alt-meals button')).find(b => /Add a plate instead/.test(b.textContent) && b.getClientRects().length);
+    const head = doc.getElementById('door-prow-toggle-soft');   // plate rows u2: the button is in More ways, so the row head
+    if (back) back.focus(); else if (head) head.focus();
   } else {
     const input = doc.getElementById('mc-kalt-' + k);
     if (!input) return;
@@ -25368,7 +25536,7 @@ function initSlotState() {
     DOOR_PLATE_OPEN = {};
     if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.clear();   // slice d: each meal opens with answered dishes folded
     if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.clear();     // slice e: and each alternative plate folded
-    if (typeof DOOR_PROW_OPEN !== 'undefined') { DOOR_PROW_OPEN.clear(); for (const _k in DOOR_PROW_FACTS) delete DOOR_PROW_FACTS[_k]; }   // plate rows u1: and each other plate one row
+    if (typeof DOOR_PROW_OPEN !== 'undefined') { DOOR_PROW_OPEN.clear(); for (const _k in DOOR_PROW_FACTS) delete DOOR_PROW_FACTS[_k]; for (const _k in DOOR_PROW_ANS) delete DOOR_PROW_ANS[_k]; }   // plate rows u1: and each other plate one row
     if (typeof DOOR_LINE_ED_OPEN !== 'undefined') DOOR_LINE_ED_OPEN.clear();       // two lists t: and the vegan and halal editors folded
     if (typeof DOOR_BOX_ADDED !== 'undefined') DOOR_BOX_ADDED.clear();             // slice i: and with only the boxes that hold something
     if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.clear(); DOOR_DISH_DONE.clear(); }   // slice j: and every settled dish as one line
@@ -25545,14 +25713,16 @@ function doorSoftStart(kind, v) {
   const doc = typeof document !== 'undefined' ? document : null;
   const focus = sel => { const el = doc && doc.querySelector(sel); if (el && el.focus) el.focus(); };
   if (kind === 'type') { DOOR_SOFT_TYPING = true; renderAltMealsSection(); focus('#door-soft-type-input'); return true; }
-  if (kind === 'cancel') { DOOR_SOFT_TYPING = false; renderAltMealsSection(); focus('.door-soft-from-type'); return true; }
+  if (kind === 'cancel') { DOOR_SOFT_TYPING = false; renderAltMealsSection(); const _ft = doc && doc.querySelector('.door-soft-from-type'); if (_ft && _ft.getClientRects().length) _ft.focus(); else focus('#door-prow-q-soft .door-prow-answer[data-ans="typed"]'); return true; }   // u2 review fold P3
   if (kind === 'typed') {
     const words = String((doc && doc.getElementById('door-soft-type-input') || {}).value || '').trim();
     if (!words) { focus('#door-soft-type-input'); return false; }
     DOOR_SOFT_TYPING = false;
     doorSoftSetItems(doorAltPlateReadIn(words, MEAL_SLOT_STATE));
+    ALT_PLATE_ITEMS.soft.via = 'typed';   // plate rows u2 review fold P1: typed words are Something else, never the regular plate changed
   } else if (kind === 'regular') {
     doorSoftSetItems(doorAltRegularItems(MEAL_SLOT_STATE).map(r => ({ from: r.id, mode: 'keep' })));
+    ALT_PLATE_ITEMS.soft.via = 'regular';   // plate rows u2 review fold P1
     DOOR_ALT_CARD_OPEN.add('soft');   // its items open, to swap or leave off
   } else if (kind === 'ready') {
     const i0 = doorSoftEntryIndex(false);
@@ -25591,7 +25761,7 @@ function renderAltMealsSection() {
   // Plate rows, slice u1 (2026-12-09): at lunch and dinner the row is a head (its chip says Needs a plate) and a body.
   let _prow = doorAltOptionsEnabled();
   if (_prow && typeof doorProwHeadHTML !== 'function') _prow = false;
-  if (_prow) h += doorProwHeadHTML('soft') + '<div class="door-prow-body" id="door-prow-body-soft" data-prow="soft">';
+  if (_prow) h += doorProwHeadHTML('soft') + '<div class="door-prow-body" id="door-prow-body-soft" data-prow="soft">' + (ALT_MEALS.length <= 1 ? '<div class="door-prow-q" id="door-prow-q-soft"></div>' : '');   // u2: with two plates each keeps its own controls (review P1-1)
   else {
   h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">';
   h += '<div class="door-soft-row-title" style="font-size:13px;font-weight:600;color:var(--ink);">';
@@ -25603,7 +25773,7 @@ function renderAltMealsSection() {
   if (ALT_MEALS_NONE) {
     h += '<div style="font-size:12px;color:var(--ok-ink, #166534);background:var(--ok-faint, #f0fdf4);border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;margin-bottom:8px;">Soft residents eat the regular plate, noted \u201Csoft\u201D; a soft resident on the vegan or halal line eats that plate.</div>';
     h += '<div class="door-wgw-line" id="door-wgw-line-soft"></div>';   // two lists q
-    h += '<button onclick="setAltMealsNone(false)" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">Add a plate instead</button>';
+    h += '<button class="door-soft-add-btn" onclick="setAltMealsNone(false)" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">Add a plate instead</button>';
     h += (_prow ? '</div>' : '') + '</div>';
     el.innerHTML = h;
     if (typeof DOOR_LAST_WGW !== 'undefined' && DOOR_LAST_WGW) { const _l = document.getElementById('door-wgw-line-soft'); if (_l) _l.innerHTML = doorWgwLineHTML('soft', DOOR_LAST_WGW); }
@@ -25658,7 +25828,7 @@ function renderAltMealsSection() {
   h += '</div>';
   h += '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap;">';
   h += ('<button onclick="addAltMeal(\'plain\')" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">+ A second plain plate</button>');
-  h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">They can eat the regular plate</button>';
+  h += '<button class="door-soft-none-btn" onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">They can eat the regular plate</button>';
   h += '</div>';
   h += '<div id="door-alt-plate-soft"></div>';   // F8: the soft plate as a card of items
   h += (_prow ? '</div>' : '') + '</div>';
@@ -30010,7 +30180,7 @@ function doorMenuDraftSignature() {
     if (e.tagName === 'SELECT') return Array.from(e.options).every(o => o.selected === o.defaultSelected);
     return e.value === e.defaultValue;
   };
-  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && e.id !== 'door-add-dish-input' && e.name !== 'door-add-dish-where' && e.id !== 'door-soft-ready' && e.id !== 'door-soft-type-input' && !lineEdUntouched(e) && !altUntouched(e)).map(e => [   // S8: the add-plate picker is not part of the meal
+  const fields = Array.from(panel.querySelectorAll('input,select,textarea')).filter(e => e.id !== 'mc-kalt-add-select' && e.id !== 'mc-when-date' && e.id !== 'mc-event-name' && e.id !== 'door-add-dish-input' && e.name !== 'door-add-dish-where' && e.id !== 'door-soft-ready' && e.id !== 'door-soft-type-input' && !(e.closest && e.closest('.door-prow-q')) && !lineEdUntouched(e) && !altUntouched(e)).map(e => [   // plate rows u2: the question list always reads empty   // S8: the add-plate picker is not part of the meal
     e.id || e.getAttribute('data-slot-line') || e.getAttribute('data-slot-line-text') || e.name || '',
     e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value
   ]).filter(f => !(f[1] === '' && /_\d+$/.test(String(f[0])) && /extras_\d+$/.test(String(f[0]))))   // F1: an empty added item box is no change
