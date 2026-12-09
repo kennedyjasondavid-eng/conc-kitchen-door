@@ -53,6 +53,25 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-09) — an open plate row asks "What do they get?" (plate rows, slice u2, `v31-standard.206`)
+Slice u2 of `docs/DOOR_MEAL_PANEL_PLATE_ROWS_PLAN_2026-12-09.md` (§5; owner of the line, §9). On screen only. An open
+plate row (lunch and dinner; not the anaphylactic row, not a soft row holding two plates) asks **What do they get?**
+(`doorProwQuestionHTML`, `doorProwAnswer`, allowlisted): **A house plate** (the house plate list; on the soft row through
+Start from, `doorProwSoftPick` → `doorSoftStart('ready')`), **The regular plate, changed** (soft: `doorSoftStart('regular')`,
+asking first when the plate holds words; a kitchen row: its item card, writing nothing until an item changes),
+**Something else** (the words box) and the not-made answer, `doorStopPlate`, labelled with where the residents then eat
+(`DOOR_PROW_NOTMADE`: "The plate their line gets, noted", "The regular plate, noted", No dairy "The vegan plate", gluten
+free "Keep the house default", offered first, no egg / mustard and no processed food "The house default"). The current
+answer is pressed (`doorProwCurrent`: an empty soft plate is unanswered; typed soft words are Something else, `via`), and
+pressing it again writes nothing; one outcome line says what it does. The old Stop / Use the house default, Start from,
+"They can eat the regular plate", "Add a plate instead" and the row's second house plate list stay in the page, out of
+sight (`.door-prow-asks`) unless Show all details is on; the question list is left out of the draft signature. Gate
+browser `tests/browser/plate_rows_u2.mjs` (27 at 2000, 820, 390 and 320 px, in CI), red on the u1 build: each answer
+leaves the meal as its old control does on every published meal. Independent food-safety review (FIX FIRST), folded: P1,
+a typed soft plate read "The regular plate, changed" and pressing it replaced the plate; now it reads Something else, a
+pressed current answer writes nothing, and replacing words asks. P3: the soft house plate goes through Start from; a
+pending answer goes when the words change; focus after Cancel and a house pick; one house plate list per row.
+
 ## Recent (2026-12-09) — every other plate is one row with a chip (plate rows, slice u1, `v31-standard.205`)
 Slice u1 of `docs/DOOR_MEAL_PANEL_PLATE_ROWS_PLAN_2026-12-09.md` (owner of the line, §9; Jason, 2026-12-09: "Follow leans
 on all six"; the plan's independent review, FIX FIRST, folded §10). On screen only. At lunch and dinner the soft or plain

@@ -104,6 +104,10 @@ the Start from row, the Stop / Use the house default button and "They can eat th
 (R1) and keep working. The typing box, the "N to answer" question (Nothing to declare / Tick per item) and the
 "Replaces …" line stay outside the fold (review P2-4). CSS gives `[hidden]` `display:none !important` on every new class.
 
+Built (u2): the soft row's house plate answer goes through Start from (`doorSoftStart('ready')`), as the old visible
+control did; with two plates the soft row offers no question and keeps each plate's own controls (simpler than per-plate
+answers, and nothing can add a third plate). The soft not-made answer reads "The plate their line gets, noted".
+
 **Two soft or plain plates** (review P1-1): `doorSoftStart` would add a third (`doorSoftEntryIndex(true)`), so with two
 plates each plate gets its own answers, each through `doorUsePlainPlate(i)` or `updateAltMealText(i)` on that index,
 never `doorSoftStart`. The gate presses each answer with two plates and checks `_altMeals` stays two long.
@@ -166,7 +170,7 @@ re-pinned only if it fails).
 |---|---|---|---|
 | plan | this plan, reviewed (FIX FIRST, folded §10) | with u1 | done |
 | u1 | one row shape and chip (§4) | (this PR) | built, `v31-standard.205` |
-| u2 | the one question (§5) | | |
+| u2 | the one question (§5); review FIX FIRST folded (a typed soft plate read changed) | | built, `v31-standard.206` |
 | u3 | soft or plain switch, Split in ⋯ (§6) | | |
 | u4 | plates not made (§7) | | |
 
