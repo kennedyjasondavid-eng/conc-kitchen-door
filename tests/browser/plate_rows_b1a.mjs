@@ -9,6 +9,8 @@
 //     pork breakfast with no soft plate (B3);
 //   5 the halal card says what the sheet prints, and a halal plate whose words name pork is a red warning (B7);
 //   6 opening a breakfast changes nothing;
+// review fold (2026-12-09): on a pork meal Save does not ask for a soft plate, and the soft question's outcome line says
+// the halal plate; at breakfast with no resident list an empty gluten-free box asks for a look;
 // then: a breakfast with gluten-free residents and its box emptied is red, "Not named: sheet not ready" (B2); at lunch a
 // pork meal with no soft plate does not ask for one (B3), and the gluten-free house default is still offered; no
 // uncaught browser errors. Nothing sent; no network.
@@ -139,6 +141,28 @@ try {
   }, DAYS);
   check('lunch and dinner: a pork meal with no soft plate does not ask for one', !L.bad.length, L);
   check('lunch and dinner: the gluten-free house default is still offered', L.gfDefault > 0, L);
+  // Review fold P2-1, P2-2: on a pork meal with no soft plate Save asks no soft question (its quick answer would seat soft
+  // residents on the pork plate) and the soft outcome line names the halal plate; a non-pork meal still asks.
+  const F = await q.evaluate(async () => {
+    const asked = [];
+    window.doorAsk = async (o) => { asked.push(String((o && o.title) || '')); return false; };
+    const saved = REGISTRY_LIST.slice(); REGISTRY_LIST.length = 0;   // with no list the soft question is always asked
+    const ask = async (w, d, per) => { asked.length = 0; openMenuEdit(w, d, per); updateSlotSummary(); const outcome = doorProwOutcome('soft', null);
+      const g = document.getElementById('mc-kalt-gfAlt'); g.value = (g.value || 'Plain rice') + ' (test)'; doorAltPlateTyped('gfAlt'); updateSlotSummary();   // a real change, so Save asks its questions
+      await saveMenuEdit(); const soft = asked.filter((t) => /soft/i.test(t)); closeMenuEdit(); return { soft, outcome }; };
+    const pork = await ask('1', 'TUESDAY', 'dinner'), plain = await ask('1', 'MONDAY', 'breakfast');
+    // P3-1: a breakfast with no list and its gluten-free box emptied: shown, with an amber look line.
+    openMenuEdit('1', 'MONDAY', 'breakfast'); updateSlotSummary();
+    const box = document.getElementById('mc-kalt-gfAlt'); box.value = ''; doorAltPlateTyped('gfAlt'); updateSlotSummary();
+    const nl = { row: document.querySelector('.mc-kalt-row[data-kalt="gfAlt"]').style.display, line: !!document.querySelector('#door-alt-feedback-gfAlt [data-door-warn="nolist-gf"]'),
+      collected: doorPlateWarnings().other.some((x) => x.kind === 'nolist-gf') };
+    closeMenuEdit();
+    saved.forEach((r) => REGISTRY_LIST.push(r)); window.doorAsk = async () => true;
+    return { pork, plain, nl };
+  });
+  check('review fold P2-1: Save asks no soft question on a pork meal with no soft plate, and still asks on a non-pork one', F.pork.soft.length === 0 && F.plain.soft.length > 0, F);
+  check('review fold P2-2: the soft outcome line on a pork meal names the halal plate', /halal plate/.test(F.pork.outcome) && !/halal plate/.test(F.plain.outcome), F);
+  check('review fold P3-1: at breakfast with no list an empty gluten-free box is shown with an amber look line', F.nl.row !== 'none' && F.nl.line && F.nl.collected, F.nl);
   check('no uncaught browser errors', errors.length === 0, errors);
 } finally { await browser.close(); }
 const failed = results.filter((x) => !x.pass).length;
