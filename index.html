@@ -1588,7 +1588,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.204';
+const DOOR_APP_VERSION = 'v31-standard.205';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -3108,6 +3108,23 @@ function updateCODEXBadge() {
         .door-plate-badge-todo { color: var(--warn-ink, #92400e); }
         .door-plate-badge-offer { color: var(--muted); font-weight: 400; }
         .door-plate-body[hidden] { display: none !important; }
+        /* Plate rows, slice u1 (2026-12-09): every plate under Regular, Vegan and Halal is one row: a head (name, count,
+           what they get, one chip) and a body that folds. The body stays in the page while folded (rule R1). */
+        .door-prow-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; }
+        .door-prow-toggle { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; background: none; border: none; padding: 4px 0; margin: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+        .door-prow-toggle::before { content: "\25B8"; display: inline-block; width: 12px; color: var(--muted); }
+        .door-prow-toggle[aria-expanded="true"]::before { content: "\25BE"; }
+        .door-prow-name { font-size: 14px; font-weight: 700; color: var(--ink); }
+        .door-prow-count { font-size: 13px; font-weight: 600; color: var(--ink); }
+        .door-prow-gets { font-size: 13px; color: var(--text-2, var(--muted)); min-width: 0; overflow-wrap: anywhere; flex: 1 1 12em; }
+        .door-prow-chip { font-size: 13px; font-weight: 600; padding: 1px 8px; border-radius: 10px; white-space: nowrap; margin-left: auto; }
+        .door-prow-chip-green { color: var(--ok-ink, #166534); background: var(--ok-faint, #dcfce7); }
+        .door-prow-chip-amber { color: var(--warn-ink, #92400e); background: var(--warn-faint, #fef3c7); }
+        .door-prow-chip-red { color: var(--danger-ink, #991b1b); background: var(--danger-faint, #fee2e2); }
+        .door-prow-chip-grey { color: var(--text-2, var(--muted)); background: var(--surface-alt, #f1f5f9); }
+        .door-prow-body { grid-column: 1 / -1; }
+        .door-prow-body[hidden] { display: none !important; }
+        @media (hover: none), (pointer: coarse) { .door-prow-toggle { min-height: 44px; } }
         @media (hover: none), (pointer: coarse) { .door-plate-head { min-height: 44px; } }
         /* Calmer meal panel, slice f (2026-12-06): sentence case and readable sizes inside the open meal. No label is in
            capitals; nothing a cook reads is under 13 px; the dish boxes and plate notes a cook types are 14 px. The rules
@@ -6330,6 +6347,7 @@ function highlightHtml(value, query) {
 }
 
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
+  doorProwToggle: true,     // 2026-12-09 plate rows u1: a plate row opens and closes on its head
   doorLineEdToggle: true,   // 2026-12-08 two lists t: the vegan and halal plates dish by dish
   doorLineEdMain: true,
   doorLineEdAddItem: true,
@@ -17650,9 +17668,12 @@ function doorRenderAltEditorFeedback(flags) {
     // S8 review fold (P1, P2-1): a plate with residents is always shown (the anaphylactic plate, the house GF plate).
     const row = document.querySelector('.mc-kalt-row[data-kalt="' + o.target + '"]');
     if (row && row.style.display === 'none' && o.residents.length && (o.target === 'anaphAlt' || o.target === 'gfAlt')) { row.style.display = 'contents'; _revealed = true; }
+    // Plate rows u1 review fold P2-1: a row residents need is a real row, never one only Show all details shows.
+    if (row && o.residents.length && (o.target === 'anaphAlt' || o.target === 'gfAlt') && row.getAttribute('data-every-box') === '1') { row.removeAttribute('data-every-box'); _revealed = true; }
     const el = document.getElementById('door-alt-feedback-'+o.target);
     if (!el) continue;
     const rooms = o.residents.map(r => r.room).join(', ');
+    if (o.text) DOOR_PROW_FACTS[o.target] = !!(o.facts && o.facts.known); else delete DOOR_PROW_FACTS[o.target];   // plate rows u1 review fold P2-7
     let h = '<div style="font-size:11px;line-height:1.5;color:var(--muted);">';
     // S8: plain words. How many residents get this plate (or would, when it is not made), and what happens if it is not.
     const n = o.residents.length, who = n + ' resident' + (n === 1 ? '' : 's');
@@ -17692,6 +17713,7 @@ function doorRenderAltEditorFeedback(flags) {
   }
   if (_revealed && typeof doorRenderAddPlate === 'function') doorRenderAddPlate();
   doorRefreshPlatePickers();
+  if (typeof doorProwRefresh === 'function') doorProwRefresh();   // plate rows u1: the chips read these warnings
 }
 function doorKitchenAlternatives(dayData, period) {
   const out = {};
@@ -17731,18 +17753,152 @@ function doorFillKitchenAltInputs(dayData, period) {
   if (title) title.textContent = 'Who gets what';
   if (help) help.textContent = 'Each plate the kitchen makes beside the regular, vegan and halal plates. A plate not made: its residents eat another plate, as its line says.';
   const stored = k => String((dayData && dayData[period + '_' + k]) || '');
+  // Plate rows, slice u1 (2026-12-09): at lunch and dinner each row is a head and a body (doorProwHeadHTML); breakfast keeps its boxes.
+  const _prow = period !== 'breakfast';
   box.innerHTML = Object.keys(DOOR_KITCHEN_ALT_LABELS).map(k =>
     '<div class="mc-kalt-row" data-kalt="' + k + '" style="display:' + (stored(k).trim() ? 'contents' : 'none') + ';">' +
+    (_prow && typeof doorProwHeadHTML === 'function' ? doorProwHeadHTML(k) + '<div class="door-prow-body" id="door-prow-body-' + k + '" data-prow="' + k + '" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:start;">' : '') +
     '<label for="mc-kalt-' + k + '" class="mc-kalt-label" style="text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--ink);margin:0;padding-top:6px;">' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + '</label>' +
     '<div style="min-width:0;"><input id="mc-kalt-' + k + '" class="form-input" style="width:100%;box-sizing:border-box;min-width:0;font-size:12px;padding:5px 8px;" oninput="doorAltPlateTyped(\'' + k + '\');updateSlotSummary()" value="' + _escAttr(stored(k)) + '">' +
     '<div class="door-wgw-line" id="door-wgw-line-' + k + '"></div>' +
-    (period !== 'breakfast' ? doorPlainPlatePickerHTML(k)+'<div id="door-alt-feedback-'+k+'"></div><div id="door-alt-plate-'+k+'"></div>' : '')+'</div></div>').join('')+
+    (period !== 'breakfast' ? doorPlainPlatePickerHTML(k)+'<div id="door-alt-feedback-'+k+'"></div><div id="door-alt-plate-'+k+'"></div>' : '')+'</div>' + (_prow && typeof doorProwHeadHTML === 'function' ? '</div>' : '') + '</div>').join('')+
     '<div id="mc-kalt-add" style="grid-column:1/-1;margin-top:4px;"></div>' +
     (period !== 'breakfast' ? '<div id="door-alt-save-issue" role="alert" tabindex="-1" style="display:none;grid-column:1/-1;color:var(--danger-ink, #b91c1c);font-weight:600;font-size:12px;"></div>' : '');
   if (typeof doorRenderAddPlate === "function") doorRenderAddPlate();
   if (typeof doorRenderWhoGetsWhat === 'function') doorRenderWhoGetsWhat();   // two lists q: each row's line
   // F8: each plate is a card of items (the stored text read in on a meal saved before).
   if (typeof doorAltPlatesOpen === 'function') { try { doorAltPlatesOpen(dayData, period); DOOR_ALT_PLATE_KEYS.forEach(doorRenderAltPlate); } catch (e) { console.warn('[F8] alternative plates:', e); } }
+  if (typeof doorProwRefresh === 'function') doorProwRefresh();
+}
+// Plate rows, slice u1 (2026-12-09; docs/DOOR_MEAL_PANEL_PLATE_ROWS_PLAN_2026-12-09.md section 4; Jason: "Follow leans
+// on all six"): every plate under Regular, Vegan and Halal is one row, a head and a body. The head names the plate, says
+// how many residents get it (the plating engine, DOOR_LAST_WGW), what they get in words and one chip. The body holds
+// every control the row held before and stays in the page while folded (rule R1). A row with a red chip opens by
+// itself and stays open; Show all details opens every row. On screen only: nothing here writes a field.
+const DOOR_PROW_OPEN = new Set();
+const DOOR_PROW_FACTS = {};   // review fold P2-7: whether each named plate allergens are known (set by doorRenderAltEditorFeedback)
+const DOOR_PROW_NAMES = { soft: 'Soft or plain' };
+function doorProwKeys() { return ['soft'].concat(Object.keys(DOOR_KITCHEN_ALT_LABELS)); }
+function doorProwName(k) { return DOOR_PROW_NAMES[k] || DOOR_KITCHEN_ALT_LABELS[k] || String(k); }
+function doorProwHeadHTML(k) {
+  const id = String(k).replace(/[^A-Za-z0-9_-]/g, '');
+  return '<div class="door-prow-head" data-prow="' + id + '"><button type="button" class="door-prow-toggle" id="door-prow-toggle-' + id + '" aria-expanded="false" aria-controls="door-prow-body-' + id + '" onclick="' + _escJsAttrCall('doorProwToggle', [k]) + '">'
+    + '<span class="door-prow-name">' + escapeHtml(doorProwName(k)) + '</span></button></div>';
+}
+// The words of the plate this row gives its residents.
+function doorProwGetsWords(k) {
+  if (k === 'soft') {
+    if (typeof ALT_MEALS_NONE !== 'undefined' && ALT_MEALS_NONE) {
+      // Review fold P2-2: where soft residents really eat (a pork meal or the vegan and halal lines seat some elsewhere).
+      const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null, r = m && m.rows && m.rows.soft;
+      const where = r && !m.noList && r.where && r.where.length ? doorWgwWhere(r.where) : '';
+      return (where ? 'They eat ' + where : 'They eat the plate their line gets') + ', noted “soft”';
+    }
+    const w = (typeof ALT_MEALS !== 'undefined' ? ALT_MEALS : []).map(a => String((a && a.text) || '').trim()).filter(Boolean);
+    return w.length ? w.join(' / ') : 'Not named';
+  }
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-' + k) : null;
+  const v = String((el && el.value) || '').trim();
+  if (v) return v;
+  if (k === 'gfAlt') return 'House default: Plain Roasted Chicken, Plain Rice & Stir-fried Veg';
+  if (k === 'anaphAlt') return 'Not named: the separate anaphylactic meal';
+  // Review fold P3: where its residents eat while the plate is not made, in the sheet words.
+  const nm = typeof DOOR_KITCHEN_ALT_NOT_MADE !== 'undefined' ? String(DOOR_KITCHEN_ALT_NOT_MADE[k] || '') : '';
+  return nm ? nm.replace(/^Not (made|named): /, '').replace(/^./, c => c.toUpperCase()) : 'Not made yet';
+}
+// The warnings the collector holds for one row (the soft row: its plates by number and its item card).
+function doorProwWarnings(k, pw) {
+  const other = ((pw || (typeof doorPlateWarnings === 'function' ? doorPlateWarnings() : null)) || {}).other || [];
+  const ws = other.filter(w => w.kind !== 'alt-required' && (k === 'soft' ? (w.plate === 'soft' || typeof w.plate === 'number') : w.plate === k));
+  // Review fold P2-1: a red warning the collector leaves out (a row only Show all details shows) still turns the chip red.
+  const own = k !== 'soft' && typeof DOOR_ALT_FEEDBACK_WARN !== 'undefined' && DOOR_ALT_FEEDBACK_WARN[k] ? DOOR_ALT_FEEDBACK_WARN[k] : [];
+  own.forEach(w => { if (w.level === 'danger' && !ws.some(x => x.kind === w.kind && x.text === w.text)) ws.push(Object.assign({ plate: k }, w)); });
+  return ws;
+}
+// One chip per row: { text, level: red | amber | green | grey, kind }.
+function doorProwStatus(k, pw) {
+  const ws = doorProwWarnings(k, pw);
+  const look = ws.filter(w => (w.level === 'danger' || w.level === 'todo') && !w.quiet);
+  const danger = look.some(w => w.level === 'danger');
+  const n = look.length;
+  // The collector files this as todo; the chip is red because the sheet prints a supervisor prompt in place of a plate.
+  if (k === 'soft' && typeof DOOR_ALT_REQUIRED !== 'undefined' && DOOR_ALT_REQUIRED) return { text: 'Needs a plate: the sheet asks the supervisor', level: 'red', kind: 'alt-required' };
+  if (ws.some(w => w.kind === 'anaph-missing')) return { text: 'Not named: sheet not ready', level: 'red', kind: 'anaph-missing' };
+  if (danger) return { text: n + ' to look at', level: 'red' };
+  if (n) return { text: n + (look.every(w => w.kind === 'alt-unanswered') ? ' to answer' : ' to look at'), level: 'amber' };
+  const ready = known => known ? { text: 'Ready', level: 'green' } : { text: 'Check allergens', level: 'amber' };   // review fold P2-7
+  if (k === 'soft') {
+    if (typeof ALT_MEALS_NONE !== 'undefined' && ALT_MEALS_NONE) return { text: 'Noted', level: 'grey' };
+    const idx = (typeof ALT_MEALS !== 'undefined' ? ALT_MEALS : []).map((a, i) => a && String(a.text || '').trim() ? i : -1).filter(i => i >= 0);
+    return ready(idx.every(i => DOOR_PROW_FACTS[i] !== false));
+  }
+  const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-' + k) : null;
+  if (String((el && el.value) || '').trim()) return ready(DOOR_PROW_FACTS[k] !== false);
+  if (k === 'gfAlt') return { text: 'House default', level: 'amber' };   // P5
+  return { text: k === 'anaphAlt' ? 'Not named' : 'Not made', level: 'grey' };
+}
+// The count on the head, from the plating engine: made, the residents on it; not made, those it would seat.
+function doorProwCountWords(k) {
+  const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null;
+  const r = m && m.rows && m.rows[k];
+  if (!m || !r) return '';
+  if (m.noList) return 'counts not available';
+  const n = r.made ? r.count : (typeof r.would === 'number' ? r.would : r.count);
+  if (k === 'soft' && r.none) return '';
+  return typeof n === 'number' ? doorWgwN(n) : '';
+}
+function doorProwIsOpen(k, st) {
+  if (typeof DOOR_EVERY_BOX !== 'undefined' && DOOR_EVERY_BOX) return true;
+  return DOOR_PROW_OPEN.has(k) || !!(st && st.level === 'red');
+}
+// Draws every row head and folds or opens each body. Never redraws a body.
+function doorProwRefresh() {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc) return;
+  const pw = typeof doorPlateWarnings === 'function' ? doorPlateWarnings() : null;
+  doorProwKeys().forEach(k => {
+    const head = doc.querySelector('.door-prow-head[data-prow="' + k + '"]');
+    const body = doc.getElementById('door-prow-body-' + k);
+    if (!head || !body) return;
+    const st = doorProwStatus(k, pw);
+    if (st.level === 'red') DOOR_PROW_OPEN.add(k);   // as slice c: a row that opened for a red chip stays open once it clears
+    let open = doorProwIsOpen(k, st);
+    if (!open && body.contains(doc.activeElement)) { open = true; DOOR_PROW_OPEN.add(k); }
+    body.hidden = !open;
+    const btn = head.querySelector('.door-prow-toggle');
+    if (!btn) return;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const cnt = doorProwCountWords(k);
+    const html = '<span class="door-prow-name">' + escapeHtml(doorProwName(k)) + '</span>'
+      + (cnt ? '<span class="door-prow-count">' + escapeHtml(cnt) + '</span>' : '')
+      + '<span class="door-prow-gets">' + escapeHtml(doorProwGetsWords(k)) + '</span>'
+      + '<span class="door-prow-chip door-prow-chip-' + st.level + '" data-door-chip="' + st.level + '"' + (st.kind === 'alt-required' ? ' data-door-warn="alt-required"' : '') + '>' + escapeHtml(st.text) + '</span>';
+    if (btn.innerHTML !== html) btn.innerHTML = html;
+  });
+}
+function doorProwToggle(k) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  const body = doc && doc.getElementById('door-prow-body-' + k);
+  if (!body) return;
+  const st = doorProwStatus(k);
+  if (!body.hidden) {
+    if (st.level === 'red' || (typeof DOOR_EVERY_BOX !== 'undefined' && DOOR_EVERY_BOX)) { doorProwRefresh(); return; }   // a red row and Show all details keep it open
+    DOOR_PROW_OPEN.delete(k);
+    if (body.contains(doc.activeElement)) { const b0 = doc.getElementById('door-prow-toggle-' + k); if (b0 && b0.focus) b0.focus(); }   // review fold P2-6
+  } else DOOR_PROW_OPEN.add(k);
+  if (typeof doorProwRefresh === 'function') doorProwRefresh();
+  const b = doc.getElementById('door-prow-toggle-' + k);
+  if (b && b.focus) b.focus();
+}
+// Opens the row an element sits in before the panel points at it (a folded body cannot take the cursor).
+function doorProwOpenFor(el) {
+  const body = el && el.closest ? el.closest('.door-prow-body') : null;
+  const k = body && body.getAttribute('data-prow');
+  if (!k) return null;
+  DOOR_PROW_OPEN.add(k);
+  body.hidden = false;
+  if (typeof doorProwRefresh === 'function') doorProwRefresh();
+  return k;
 }
 function doorRenderAddPlate() {
   const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-add') : null;
@@ -17769,6 +17925,7 @@ function doorAddPlateRow(k) {
   if (!row) return;
   const _note = document.getElementById('door-wgw-note'); if (_note) _note.textContent = '';   // slice q review fold P3-3
   row.style.display = 'contents';
+  if (typeof DOOR_PROW_OPEN !== 'undefined') DOOR_PROW_OPEN.add(k);   // plate rows u1: a plate just added opens its row
   if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') { DOOR_ALT_CARD_OPEN.add(k); if (typeof doorRenderAltPlate === 'function') doorRenderAltPlate(k); }   // slice e: a plate just added opens its items
   if (typeof doorRenderAddPlate === "function") doorRenderAddPlate();
   const input = document.getElementById('mc-kalt-' + k);
@@ -17927,6 +18084,7 @@ function doorWgwCardWords(key) {
 }
 function doorWgwNameSoft() {
   const doc = typeof document !== 'undefined' ? document : null;
+  if (typeof DOOR_PROW_OPEN !== 'undefined') { DOOR_PROW_OPEN.add('soft'); doorProwRefresh(); }   // plate rows u1
   // Two lists r: Type the plate when the old words box is out of sight.
   const inp = doc && Array.from(doc.querySelectorAll('#mc-alt-meals .door-soft-classic input')).find(e => e.getClientRects().length);
   if (inp && inp.focus) { inp.focus(); if (inp.scrollIntoView) inp.scrollIntoView({ block: 'nearest' }); return; }
@@ -17955,7 +18113,9 @@ function doorStopPlate(k) {
     updateSlotSummary();
     doorRenderAddPlate();
     const add = doc.querySelector('.door-add-plate[data-kalt="' + k + '"]');
-    const shown = row && row.style.display !== 'none' ? input : null;   // the gluten-free row stays when residents need the house plate
+    // Plate rows u1 (review fold P3): the gluten-free row stays when residents need the house plate; its box is in a folded
+    // body, so the cursor goes to the row head.
+    const shown = row && row.style.display !== 'none' ? (doc.getElementById('door-prow-toggle-' + k) || input) : null;
     const target = add || shown;
     if (target && target.focus) target.focus();
   }
@@ -25208,6 +25368,7 @@ function initSlotState() {
     DOOR_PLATE_OPEN = {};
     if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.clear();   // slice d: each meal opens with answered dishes folded
     if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.clear();     // slice e: and each alternative plate folded
+    if (typeof DOOR_PROW_OPEN !== 'undefined') { DOOR_PROW_OPEN.clear(); for (const _k in DOOR_PROW_FACTS) delete DOOR_PROW_FACTS[_k]; }   // plate rows u1: and each other plate one row
     if (typeof DOOR_LINE_ED_OPEN !== 'undefined') DOOR_LINE_ED_OPEN.clear();       // two lists t: and the vegan and halal editors folded
     if (typeof DOOR_BOX_ADDED !== 'undefined') DOOR_BOX_ADDED.clear();             // slice i: and with only the boxes that hold something
     if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.clear(); DOOR_DISH_DONE.clear(); }   // slice j: and every settled dish as one line
@@ -25380,6 +25541,7 @@ function doorSoftSetItems(items) {
 }
 function doorSoftStart(kind, v) {
   if (typeof doorAltPlatesActive !== 'function' || !doorAltPlatesActive()) return false;
+  if (typeof DOOR_PROW_OPEN !== 'undefined') DOOR_PROW_OPEN.add('soft');   // plate rows u1: its controls are in the open row
   const doc = typeof document !== 'undefined' ? document : null;
   const focus = sel => { const el = doc && doc.querySelector(sel); if (el && el.focus) el.focus(); };
   if (kind === 'type') { DOOR_SOFT_TYPING = true; renderAltMealsSection(); focus('#door-soft-type-input'); return true; }
@@ -25425,20 +25587,27 @@ function renderAltMealsSection() {
   const hasAny = ALT_MEALS.some(a => a.text);
   // Calmer meal panel, slice e: one row of the list of other plates, in the same look as the rows under it.
   let h = '<div class="door-soft-row">';
+  DOOR_ALT_REQUIRED = !hasAny && !ALT_MEALS_NONE;   // slice b review fold: for the warning collector
+  // Plate rows, slice u1 (2026-12-09): at lunch and dinner the row is a head (its chip says Needs a plate) and a body.
+  let _prow = doorAltOptionsEnabled();
+  if (_prow && typeof doorProwHeadHTML !== 'function') _prow = false;
+  if (_prow) h += doorProwHeadHTML('soft') + '<div class="door-prow-body" id="door-prow-body-soft" data-prow="soft">';
+  else {
   h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">';
   h += '<div class="door-soft-row-title" style="font-size:13px;font-weight:600;color:var(--ink);">';
   h += 'Soft or plain</div>';   // two lists q: a row of Who gets what
-  DOOR_ALT_REQUIRED = !hasAny && !ALT_MEALS_NONE;   // slice b review fold: for the warning collector
   if (!hasAny && !ALT_MEALS_NONE) h += '<span data-door-warn="alt-required" style="font-size:10px;font-weight:600;color:var(--danger-ink, #b91c1c);background:var(--danger-faint, #fee2e2);padding:1px 6px;border-radius:4px;">Needs a plate</span>';
   if (ALT_MEALS_NONE) h += '<span style="font-size:10px;font-weight:600;color:var(--ok-ink, #166534);background:var(--ok-faint, #dcfce7);padding:1px 6px;border-radius:4px;">They eat the regular plate</span>';
   h += '</div>';
+  }
   if (ALT_MEALS_NONE) {
     h += '<div style="font-size:12px;color:var(--ok-ink, #166534);background:var(--ok-faint, #f0fdf4);border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;margin-bottom:8px;">Soft residents eat the regular plate, noted \u201Csoft\u201D; a soft resident on the vegan or halal line eats that plate.</div>';
     h += '<div class="door-wgw-line" id="door-wgw-line-soft"></div>';   // two lists q
     h += '<button onclick="setAltMealsNone(false)" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--violet-ink, #7c3aed);font-weight:600;">Add a plate instead</button>';
-    h += '</div>';
+    h += (_prow ? '</div>' : '') + '</div>';
     el.innerHTML = h;
     if (typeof DOOR_LAST_WGW !== 'undefined' && DOOR_LAST_WGW) { const _l = document.getElementById('door-wgw-line-soft'); if (_l) _l.innerHTML = doorWgwLineHTML('soft', DOOR_LAST_WGW); }
+    if (typeof doorProwRefresh === 'function') doorProwRefresh();
     return;
   }
   h += '<div class="door-wgw-line" id="door-wgw-line-soft"></div>';   // two lists q: its count, Name their plate or Stop making this plate
@@ -25492,7 +25661,7 @@ function renderAltMealsSection() {
   h += '<button onclick="setAltMealsNone(true)" title="Use only when the standard meal already covers every dietary need" style="font-size:11px;padding:3px 10px;border:1px solid #d6d3d1;border-radius:5px;background:var(--cream);cursor:pointer;color:var(--ok-ink, #166534);font-weight:600;">They can eat the regular plate</button>';
   h += '</div>';
   h += '<div id="door-alt-plate-soft"></div>';   // F8: the soft plate as a card of items
-  h += '</div>';
+  h += (_prow ? '</div>' : '') + '</div>';
   el.innerHTML = h;
   if (typeof DOOR_ALT_CARD_WARN !== 'undefined') delete DOOR_ALT_CARD_WARN.soft;   // slice b: drawn again below, or not at all
   // Slice b review fold (P2-3): the rows above were drawn empty; fill their resident counts and warnings again, as they
@@ -25500,6 +25669,7 @@ function renderAltMealsSection() {
   if (typeof DOOR_LAST_ALT_FLAGS !== 'undefined' && DOOR_LAST_ALT_FLAGS && typeof doorRenderAltEditorFeedback === 'function') doorRenderAltEditorFeedback(DOOR_LAST_ALT_FLAGS);
   if (typeof doorRenderWhoGetsWhat === 'function') { const _l = document.getElementById('door-wgw-line-soft'); if (_l && DOOR_LAST_WGW) _l.innerHTML = doorWgwLineHTML('soft', DOOR_LAST_WGW); }
   if (typeof doorRenderAltPlate === 'function' && typeof ALT_PLATE_ITEMS !== 'undefined' && ALT_PLATE_ITEMS.soft && doorAltSoftIndex(ALT_MEALS) >= 0 && String(ALT_MEALS[doorAltSoftIndex(ALT_MEALS)].text || '').trim()) doorRenderAltPlate('soft');
+  if (typeof doorProwRefresh === 'function') doorProwRefresh();
 }
 
 // ── Hub availability ──────────────────────────────────────────
@@ -27818,6 +27988,7 @@ function doorPlateCardSummary(key) {
 function doorRefreshPlateCards() {
   const doc = typeof document !== 'undefined' ? document : null;
   if (!doc) return;
+  if (typeof doorProwRefresh === 'function') doorProwRefresh();   // plate rows u1: each other plate head and chip
   const pw = typeof doorPlateWarnings === 'function' ? doorPlateWarnings() : null;
   DOOR_PLATE_CARD_KEYS.forEach(key => {
     const body = doc.getElementById('door-plate-body-' + key);
@@ -27843,6 +28014,8 @@ function doorRefreshPlateCards() {
   });
 }
 function doorSetPlateCardOpen(key, open) {
+  // Plate rows u1 (2026-12-09): the other plates are rows, never one card; opening "other" opens every row.
+  if (key === 'other' && typeof DOOR_PROW_OPEN !== 'undefined') { doorProwKeys().forEach(k => { if (open) DOOR_PROW_OPEN.add(k); else DOOR_PROW_OPEN.delete(k); }); doorProwRefresh(); return; }
   if (DOOR_PLATE_CARD_KEYS.indexOf(key) < 0) return;
   DOOR_PLATE_OPEN[key] = !!open;
   doorRefreshPlateCards();
@@ -27854,6 +28027,7 @@ function doorTogglePlateCard(key) {
 // Opens the card an element sits in (a box the panel is about to point at), so a cursor or a scroll never lands in a
 // closed card. Returns the card key, or null when the element is in no card.
 function doorOpenPlateCardFor(el) {
+  if (typeof doorProwOpenFor === 'function') doorProwOpenFor(el);   // plate rows u1: and the row it sits in
   const sec = el && el.closest ? el.closest('[data-plate-card]') : null;
   const key = sec && sec.getAttribute('data-plate-card');
   if (!key) return null;

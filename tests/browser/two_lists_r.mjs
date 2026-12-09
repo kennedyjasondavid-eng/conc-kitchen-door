@@ -79,6 +79,10 @@ try {
             if (x.hidden) hiddenRows++; else shownRows++;
             if (!x.querySelector('input') || !x.querySelector('select')) bad.push([key, 'old controls not in the page']);
           });
+          // Re-pinned 2026-12-09 (plate rows u1): the soft row body folds, so its count and warnings are in sight through
+          // the row head (count) and chip (what it holds), checked by tests/browser/plate_rows_u1.mjs; that replaces this
+          // in-sight guarantee for a folded row. Open the row before reading what is in sight in it.
+          if (typeof doorSetPlateCardOpen === 'function') doorSetPlateCardOpen('other', true);
           ALT_MEALS.forEach((a, i) => { const fb = document.getElementById('door-alt-feedback-' + i); if (fb && fb.closest('[hidden]')) bad.push([key, 'a plate count or warning out of sight', i]); });
           if (want && withText.length === 1 && gone(document.querySelector('#door-alt-plate-soft .door-alt-plate'))) bad.push([key, 'no item editor for the soft plate']);
           if (!doorEveryBoxOn()) doorToggleEveryBox();

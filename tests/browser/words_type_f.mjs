@@ -125,7 +125,9 @@ try {
         none.click();
         const after = document.getElementById('mc-alt-meals').textContent;
         const box = document.querySelector('#mc-menu-edit-panel .door-whole-meal');
-        return { key: w + d + per, none: true, add, after: /They eat the regular plate/.test(after) && /Add a plate instead/.test(after) && !/NONE REQUIRED/.test(after),
+        // Re-pinned 2026-12-09 (plate rows u1): the badge is the row head, which says where they eat ("They eat the regular
+        // plate (n)", or with no resident list "They eat the plate their line gets"), noted soft.
+        return { key: w + d + per, none: true, add, after: /They eat the (regular plate|plate their line gets)/.test(after) && /Add a plate instead/.test(after) && !/NONE REQUIRED/.test(after),
           amber: !!document.querySelector('#mc-menu-edit-panel .amber-panel'), box: box && box.textContent.slice(0, 160) };
       }
       return null;

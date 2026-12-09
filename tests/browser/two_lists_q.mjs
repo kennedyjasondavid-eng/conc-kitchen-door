@@ -176,7 +176,9 @@ try {
             if (k !== 'soft') {
               const add = document.querySelector('.door-add-plate[data-kalt="' + k + '"]');
               const row = document.querySelector('.mc-kalt-row[data-kalt="' + k + '"]');
-              const inRow = row && row.style.display !== 'none' && document.activeElement === document.getElementById('mc-kalt-' + k);
+              // Re-pinned 2026-12-09 (plate rows u1): a row that stays (the gluten-free house plate) is folded, so the cursor
+              // goes to its row head, not its box.
+              const inRow = row && row.style.display !== 'none' && [document.getElementById('mc-kalt-' + k), document.getElementById('door-prow-toggle-' + k)].includes(document.activeElement);
               if (!(add && document.activeElement === add) && !inRow) focusBad.push([key, k, document.activeElement && (document.activeElement.className || document.activeElement.id)]);
             }
             closeMenuEdit(true);

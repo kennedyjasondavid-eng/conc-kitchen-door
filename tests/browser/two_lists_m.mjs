@@ -89,7 +89,8 @@ try {
           const lab = document.querySelector('label[for="slot-showas-' + id + '"]');
           out.name = lab ? lab.textContent.trim() : null;
         }
-        // the soft and plain row: Needs a plate, then They can eat the regular plate
+        // the soft and plain row: Needs a plate, then They can eat the regular plate. Re-pinned 2026-12-09 (plate rows u1):
+        // the Needs a plate badge is the row chip ("Needs a plate: the sheet asks the supervisor").
         for (const w of [1, 2, 3, 4]) for (const d of DAYS) for (const per of ['lunch', 'dinner']) {
           if (out.soft) break;
           reopen(w, d, per);
@@ -118,7 +119,7 @@ try {
       }, DAYS);
       check(width + ' 2a a linked dish reads "Name on the menu" and names its recipe', /^Name on the menu \(recipe: “.+”\)$/.test(two.name || ''), two.name);
       check(width + ' 2b the soft and plain row reads Needs a plate; They can eat the regular plate turns it into They eat the regular plate',
-        two.soft && two.soft.req === 'Needs a plate' && !hasOld(two.soft.after).length && two.soft.button && /They eat the regular plate/.test(two.soft.after) && /Add a plate instead/.test(two.soft.after) && two.soft.dirty === true, two.soft);
+        two.soft && /^Needs a plate/.test(two.soft.req) && !hasOld(two.soft.after).length && two.soft.button && /They eat the regular plate/.test(two.soft.after) && /Add a plate instead/.test(two.soft.after) && two.soft.dirty === true, two.soft);
       check(width + ' 2c a vegan-only change: the footer names the vegan plate, the regular plate line shows once, What changes has no old words',
         two.vegan && /Vegan plate gains/.test(two.vegan.foot) && !/Regular plate contains/.test(two.vegan.foot) && two.vegan.regShown && two.vegan.regCount === 1 && !hasOld(two.vegan.changes).length && two.vegan.changes.length > 0, two.vegan);
     }
