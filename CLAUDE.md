@@ -53,6 +53,23 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-09) — a plate not made says where its residents eat (plate rows, slice u4, `v31-standard.208`)
+Slice u4 of `docs/DOOR_MEAL_PANEL_PLATE_ROWS_PLAN_2026-12-09.md` (§7; owner of the line, §9), the last slice of the line
+(#366 to this). On screen only. At lunch and dinner with a resident list, a kitchen plate not made (diabetic, bland, no
+dairy, no egg / mustard, no processed food) that the plating engine would seat residents on is a folded row
+(`doorNotMadeModel`, `doorNotMadeRowHTML`): its count, where they eat today, a grey chip ("Noted", "Not made", "House
+default") and, opened, What do they get? with where the engine seats them on this meal; a making answer
+(`doorNotMadeAnswer`, allowlisted with `doorNotMadeToggle` and `doorMakeOneAnyway`) adds the plate as + Add a plate did,
+then asks as the row does; the not-made answer writes nothing. The plates nobody needs are one grey line, "Not needed on
+this meal: … (no resident on the list needs one on this meal)", with **Make one anyway**. Gluten free and the
+anaphylactic plate are never on that line. The add buttons stay in the page and show as before at breakfast, with no
+resident list and with Show all details on. Gate browser `tests/browser/plate_rows_u4.mjs` (13 at 2000, 820, 390 and 320
+px, in CI), stops at its first check on the u3 build. Re-pinned with a dated note: browser `two_lists_q` 5 (after Stop the
+cursor is on the not-made row head, else Make one anyway). Independent food-safety review (SHIP WITH FIXES, no P1),
+folded: P2, the Not needed line named Gluten free and Anaphylactic even with those residents on the list; it now names
+only plates the engine seats nobody on, in new words; the gate adds an anaphylactic and a GF resident, a pork meal and an
+edit (Spicy brings the bland row). P3: Now reads this meal's seating; the not-made answer folds the row; own open state.
+
 ## Recent (2026-12-09) — soft or plain is a switch; Split lives in ⋯ (plate rows, slice u3, `v31-standard.207`)
 Slice u3 of `docs/DOOR_MEAL_PANEL_PLATE_ROWS_PLAN_2026-12-09.md` (§6, amended; owner of the line, §9). On screen only.
 With two soft or plain plates, each says **Soft / Plain** on two buttons (`doorProwKindsHTML`, `doorProwSetKind`,

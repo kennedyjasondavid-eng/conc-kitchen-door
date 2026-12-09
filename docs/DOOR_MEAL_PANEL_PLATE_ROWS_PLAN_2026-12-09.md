@@ -135,18 +135,24 @@ plate's kind alone never moves anyone; it decides who gets which plate only when
 - Resident preparation instructions sit under the count (the existing `<details>`), so Contains is said once.
 
 ## 7. Plates not made (u4)
-`doorRenderAddPlate` draws, in place of "Add a plate for:", new elements outside `.mc-kalt-row` (review P2-5), which
-stays `display:none` until `doorAddPlateRow`, so every reader of it is unchanged. Gluten free and the anaphylactic plate
-are not drawn here: the feedback already shows their rows when residents need them. With Show all details on, the hidden
-rows show as today and the not-made rows step aside, so no plate is drawn twice:
-- **One row per plate not made that residents need** (the WGW model's `would > 0`, lunch and dinner): a folded row with
-  the plate's name, the count, what they get today in the sheet's words (`DOOR_KITCHEN_ALT_NOT_MADE`), and a grey chip:
-  "Noted" (diabetic, bland: the regular plate, noted), "Not made" (no dairy: the vegan plate), "House default" (no egg /
-  mustard, no processed food). Opened, it asks the same question (§5); any making answer calls `doorAddPlateRow(k)`
-  first, so the hidden box becomes the row.
-- **One grey line for the rest** (`.door-not-needed`): "Not needed on this meal: No dairy, No egg / mustard … (no
-  residents on the list)", with **Make one anyway**, which shows today's add buttons (kept in the page, R1).
-- With no resident list every plate not made stays an add button, as today ("Resident counts are not available").
+`doorRenderAddPlate` draws new elements outside `.mc-kalt-row` (review P2-5), which stays `display:none` until
+`doorAddPlateRow`, so every reader of it is unchanged. Gluten free and the anaphylactic plate are never drawn here, nor
+named on the Not needed line (u4 review fold): the feedback shows their rows when residents need them, and otherwise
+their add buttons show as before. With Show all details on, the hidden rows show as today and the not-made rows step
+aside, so no plate is drawn twice:
+- **One row per plate not made that residents need** (`doorNotMadeModel`: the WGW model's `would > 0`; diabetic, bland,
+  no dairy, no egg / mustard, no processed food; lunch and dinner): a folded row (`.door-notmade-row`,
+  `doorNotMadeRowHTML`, `doorNotMadeToggle`, own open state `DOOR_PROW_NM_OPEN`) with the plate's name, the count, what
+  they get today in the sheet's words (`DOOR_KITCHEN_ALT_NOT_MADE`) and a grey chip (`DOOR_PROW_NM_CHIP`: "Noted" for
+  diabetic and bland, "Not made" for no dairy, "House default" for no egg / mustard and no processed food). Opened, it
+  asks What do they get?, says where the engine seats them on this meal ("Now on this meal they get: the halal plate
+  (1)", `doorWgwWhere` of the row's `until`), and the not-made answer is pressed; pressing it writes nothing and folds
+  the row. Any making answer (`doorNotMadeAnswer`) calls `doorAddPlateRow(k)`, then asks as the row does (§5).
+- **One grey line for the rest** (`.door-not-needed`): "Not needed on this meal: No dairy, Bland … (no resident on the list
+  needs one on this meal)", naming only plates the engine seats nobody on, with **Make one anyway** (`doorMakeOneAnyway`),
+  which shows their add buttons (kept in the page, R1).
+- With no resident list, and at breakfast, every plate not made stays an add button, as today. After Stop, the cursor
+  goes to the plate's not-made row head, else its add button, else Make one anyway.
 
 ## 8. Gates and review
 Each slice: `DOOR_APP_VERSION` up one (`.205` on); a browser gate in `tests/browser/` (on the frozen publication, at
@@ -177,8 +183,8 @@ re-pinned only if it fails).
 | plan | this plan, reviewed (FIX FIRST, folded §10) | with u1 | done |
 | u1 | one row shape and chip (§4) | #366 | merged, `v31-standard.205` |
 | u2 | the one question (§5); review FIX FIRST folded (a typed soft plate read changed) | #367 | merged, `v31-standard.206` |
-| u3 | soft or plain switch, Split in ⋯ (§6, amended); review SHIP WITH FIXES folded (Split promised moves the engine never makes) | | built, `v31-standard.207` |
-| u4 | plates not made (§7) | | |
+| u3 | soft or plain switch, Split in ⋯ (§6, amended); review SHIP WITH FIXES folded (Split promised moves the engine never makes) | #368 | merged, `v31-standard.207` |
+| u4 | plates not made (§7); review SHIP WITH FIXES folded (GF and anaphylactic named as not needed) | (this PR) | built, `v31-standard.208` |
 
 ## 10. Review (independent, 2026-12-09: FIX FIRST), folded
 - **P1-1** the soft row's answers could add a third plate with two plates (`doorSoftStart` → `doorSoftEntryIndex(true)`):

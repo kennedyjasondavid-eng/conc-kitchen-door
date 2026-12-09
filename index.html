@@ -1588,7 +1588,7 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.207';
+const DOOR_APP_VERSION = 'v31-standard.208';
 const DOOR_BUILD_DATE = '2026-12-08';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
@@ -3102,6 +3102,10 @@ function updateCODEXBadge() {
         .door-wgw-note:empty { display: none; }
         .door-wgw-note { font-size: 13px; color: var(--ok-ink, #166534); margin: 2px 0 6px; }
         .door-add-plates { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .door-add-plates[hidden], .door-add-plate[hidden], .door-nm-body[hidden] { display: none !important; }
+        .door-notmade-row { grid-column: 1 / -1; margin: 2px 0; }
+        .door-nm-body { padding: 4px 0 6px 12px; }
+        .door-not-needed { grid-column: 1 / -1; font-size: 13px; color: var(--text-2, var(--muted)); margin: 4px 0; }
         .door-plate-badge { font-size: 12px; font-weight: 600; margin-left: auto; }
         .door-plate-badge:empty { display: none; }
         .door-plate-badge-danger { color: var(--danger-ink, #b91c1c); }
@@ -6375,6 +6379,9 @@ const DOOR_INLINE_HANDLER_ALLOWLIST = {
   doorProwAnswer: true,     // 2026-12-09 plate rows u2: What do they get?
   doorProwSplit: true,      // 2026-12-09 plate rows u3: Split in the soft row menu
   doorProwSetKind: true,    // 2026-12-09 plate rows u3: Soft or Plain on each plate
+  doorNotMadeToggle: true,  // 2026-12-09 plate rows u4: a plate not made that residents need
+  doorNotMadeAnswer: true,
+  doorMakeOneAnyway: true,
   doorLineEdToggle: true,   // 2026-12-08 two lists t: the vegan and halal plates dish by dish
   doorLineEdMain: true,
   doorLineEdAddItem: true,
@@ -18180,25 +18187,107 @@ function doorProwAnswer(k, kind) {
   }
   return false;
 }
+// Plate rows, slice u4 (2026-12-09; plan section 7, rulings P1 and P2): at lunch and dinner, with a resident list, a
+// plate not made that the plating engine would seat residents on is a folded row saying where they eat today, with the
+// question; the other plates not made are one grey line with Make one anyway. The add buttons stay in the page (rule
+// R1) and show as before at breakfast, with no resident list, with Show all details on, or after Make one anyway.
+const DOOR_PROW_NM_CHIP = { diabeticAlt: 'Noted', blandAlt: 'Noted', noDairyAlt: 'Not made', noEggAlt: 'House default', noProcessedAlt: 'House default' };
+let DOOR_PROW_MAKE_ANYWAY = false;
+const DOOR_PROW_NM_OPEN = new Set();   // u4 review fold P3: the not-made rows keep their own open state
+function doorNotMadeModel() {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc) return null;
+  const hidden = Object.keys(DOOR_KITCHEN_ALT_LABELS).filter(k => { const r = doc.querySelector('.mc-kalt-row[data-kalt="' + k + '"]'); return r && r.style.display === 'none'; });
+  const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null;
+  const rows = !!doc.getElementById('door-prow-body-diabeticAlt');   // lunch and dinner draw rows (u1); breakfast keeps its boxes
+  const every = typeof DOOR_EVERY_BOX !== 'undefined' && DOOR_EVERY_BOX;
+  const on = rows && !every && !!m && !m.noList && !!m.rows;
+  const needed = on ? hidden.filter(k => DOOR_PROW_NM_CHIP[k] && m.rows[k] && typeof m.rows[k].would === 'number' && m.rows[k].would > 0) : [];
+  // Review fold P2: gluten free and the anaphylactic plate are never on the Not needed line (their rows show when
+  // residents need them); a plate is named there only when the engine seats nobody on it.
+  const rest = on ? hidden.filter(k => DOOR_PROW_NM_CHIP[k] && needed.indexOf(k) < 0 && m.rows[k] && m.rows[k].would === 0) : [];
+  return { hidden, m, on, needed, rest };
+}
+function doorNotMadeRowHTML(k, m) {
+  const id = String(k).replace(/[^A-Za-z0-9_-]/g, '');
+  const open = DOOR_PROW_NM_OPEN.has(k);
+  const n = m.rows[k].would;
+  const gets = String(DOOR_KITCHEN_ALT_NOT_MADE[k] || '').replace(/^Not made: /, '');
+  // Review fold P3: Now says where the engine seats them on this meal, not the general rule.
+  const where = typeof doorWgwWhere === 'function' && Array.isArray(m.rows[k].until) && m.rows[k].until.length ? doorWgwWhere(m.rows[k].until) : '';
+  const K = _escJsAttrCall;
+  const b = (kind, label, pressed) => '<button type="button" class="btn btn-ghost btn-sm door-prow-answer" data-ans="' + kind + '" aria-pressed="' + (pressed ? 'true' : 'false') + '" onclick="' + K('doorNotMadeAnswer', [k, kind]) + '">' + escapeHtml(label) + '</button>';
+  return '<div class="door-notmade-row" data-kalt="' + id + '">'
+    + '<div class="door-prow-head"><button type="button" class="door-prow-toggle" id="door-nm-toggle-' + id + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="door-nm-body-' + id + '" onclick="' + K('doorNotMadeToggle', [k]) + '">'
+    + '<span class="door-prow-name">' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + '</span>'
+    + '<span class="door-prow-count">' + escapeHtml(doorWgwN(n)) + '</span>'
+    + '<span class="door-prow-gets">' + escapeHtml(gets) + '</span>'
+    + '<span class="door-prow-chip door-prow-chip-grey" data-door-chip="grey">' + escapeHtml(DOOR_PROW_NM_CHIP[k]) + '</span></button></div>'
+    + '<div class="door-nm-body" id="door-nm-body-' + id + '"' + (open ? '' : ' hidden') + '>'
+    + '<div class="door-prow-q-label" id="door-nm-q-label-' + id + '">What do they get?</div>'
+    + '<div class="door-prow-answers" role="group" aria-labelledby="door-nm-q-label-' + id + '">'
+    + b('house', 'A house plate') + b('changed', 'The regular plate, changed') + b('typed', 'Something else') + b('notmade', DOOR_PROW_NOTMADE[k], true)
+    + '</div><div class="door-prow-outcome">' + escapeHtml((where ? 'Now on this meal they get: ' + where + '.' : 'Now: ' + gets) + ' Any other answer makes this plate for them.') + '</div></div></div>';
+}
 function doorRenderAddPlate() {
   const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-add') : null;
   if (!el) return;
-  const hidden = Object.keys(DOOR_KITCHEN_ALT_LABELS).filter(k => { const r = document.querySelector('.mc-kalt-row[data-kalt="' + k + '"]'); return r && r.style.display === 'none'; });
+  const nm = doorNotMadeModel();
+  const hidden = nm.hidden, m = nm.m;
   // Two lists, slice q (2026-12-08; rule 7): one button per plate not made, each with the residents the plating engine
   // would seat on it once added (a dry run, doorWhoGetsWhatModel).
-  const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null;
-  const html = hidden.length ? '<div class="door-add-plates" role="group" aria-labelledby="door-add-plates-label"><span id="door-add-plates-label" style="font-size:12px;font-weight:600;color:var(--ink);">Add a plate for:</span> '
-    + hidden.map(k => {
+  const showAdd = !nm.on || DOOR_PROW_MAKE_ANYWAY || hidden.some(k => nm.needed.indexOf(k) < 0 && nm.rest.indexOf(k) < 0);
+  const btns = hidden.map(k => {
       const r = m && m.rows && m.rows[k];
       const n = r && !m.noList && typeof r.would === 'number' ? r.would : null;
       const tip = n === null ? (m && m.noList ? 'Resident counts are not available: there is no resident list on this computer.' : '') : n + (n === 1 ? ' resident would get this plate' : ' residents would get this plate');
-      return '<button type="button" class="btn btn-ghost btn-sm door-add-plate" data-kalt="' + k + '"' + (tip ? ' title="' + _escAttr(tip) + '"' : '') + ' onclick="' + _escJsAttrCall('doorAddPlateRow', [k]) + '">+ ' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + (n === null ? '' : ' <span class="door-add-plate-n">(' + n + ')</span>') + '</button>';
-    }).join(' ') + (m && m.noList ? '<div style="font-size:11px;color:var(--muted);margin-top:2px;">Resident counts are not available: there is no resident list on this computer.</div>' : '') + '</div>' : '';
-  if (el.innerHTML !== html) {
-    const had = document.activeElement && el.contains(document.activeElement) ? document.activeElement.getAttribute('data-kalt') : null;
-    el.innerHTML = html;
-    if (had) { const b = el.querySelector('.door-add-plate[data-kalt="' + had + '"]'); if (b) b.focus(); }
+      // u4: a needed plate is its own row and a plate nobody needs is on the Not needed line; their buttons stay in the page.
+      const off = nm.on && (nm.needed.indexOf(k) >= 0 || (nm.rest.indexOf(k) >= 0 && !DOOR_PROW_MAKE_ANYWAY));
+      return '<button type="button" class="btn btn-ghost btn-sm door-add-plate" data-kalt="' + k + '"' + (off ? ' hidden' : '') + (tip ? ' title="' + _escAttr(tip) + '"' : '') + ' onclick="' + _escJsAttrCall('doorAddPlateRow', [k]) + '">+ ' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + (n === null ? '' : ' <span class="door-add-plate-n">(' + n + ')</span>') + '</button>';
+    }).join(' ');
+  let html = hidden.length ? '<div class="door-add-plates" role="group" aria-labelledby="door-add-plates-label"' + (showAdd ? '' : ' hidden') + '><span id="door-add-plates-label" style="font-size:12px;font-weight:600;color:var(--ink);">Add a plate for:</span> '
+    + btns + (m && m.noList ? '<div style="font-size:11px;color:var(--muted);margin-top:2px;">Resident counts are not available: there is no resident list on this computer.</div>' : '') + '</div>' : '';
+  if (nm.on) {
+    html = nm.needed.map(k => doorNotMadeRowHTML(k, m)).join('')
+      + (nm.rest.length && !DOOR_PROW_MAKE_ANYWAY ? '<div class="door-not-needed">' + escapeHtml('Not needed on this meal: ' + nm.rest.map(k => DOOR_KITCHEN_ALT_LABELS[k]).join(', ') + ' (no resident on the list needs one on this meal).')
+        + ' <button type="button" class="btn btn-ghost btn-sm door-make-anyway" onclick="' + _escJsAttrCall('doorMakeOneAnyway', []) + '">Make one anyway</button></div>' : '')
+      + html;
   }
+  if (el.innerHTML !== html) {
+    const a = document.activeElement;
+    const had = a && el.contains(a) ? (a.classList.contains('door-add-plate') ? '.door-add-plate[data-kalt="' + a.getAttribute('data-kalt') + '"]'
+      : a.classList.contains('door-prow-answer') ? '.door-notmade-row[data-kalt="' + a.closest('.door-notmade-row').getAttribute('data-kalt') + '"] .door-prow-answer[data-ans="' + a.getAttribute('data-ans') + '"]'
+      : a.id ? '#' + a.id : null) : null;
+    el.innerHTML = html;
+    if (had) { const b = el.querySelector(had); if (b) b.focus(); }
+  }
+}
+function doorNotMadeToggle(k) {
+  if (!DOOR_PROW_NM_CHIP[k]) return false;
+  if (DOOR_PROW_NM_OPEN.has(k)) DOOR_PROW_NM_OPEN.delete(k); else DOOR_PROW_NM_OPEN.add(k);
+  doorRenderAddPlate();
+  const t = document.getElementById('door-nm-toggle-' + k); if (t) t.focus();
+  return true;
+}
+// A making answer adds the plate row first (doorAddPlateRow), then asks as the row asks (u2); the not-made answer is
+// already the case and writes nothing.
+function doorNotMadeAnswer(k, kind) {
+  if (!DOOR_PROW_NM_CHIP[k] || ['house', 'changed', 'typed', 'notmade'].indexOf(kind) < 0) return false;
+  if (kind === 'notmade') {   // already the case: writes nothing; the row folds and the cursor goes to its head (review fold P3)
+    DOOR_PROW_NM_OPEN.delete(k); doorRenderAddPlate();
+    const t = document.getElementById('door-nm-toggle-' + k); if (t) t.focus();
+    return true;
+  }
+  DOOR_PROW_NM_OPEN.delete(k);
+  doorAddPlateRow(k);
+  if (typeof doorProwRefresh === 'function') doorProwRefresh();
+  return doorProwAnswer(k, kind);
+}
+function doorMakeOneAnyway() {
+  DOOR_PROW_MAKE_ANYWAY = true;
+  doorRenderAddPlate();
+  const b = document.querySelector('#mc-kalt-add .door-add-plate:not([hidden])'); if (b) b.focus();
+  return true;
 }
 function doorAddPlateRow(k) {
   const row = document.querySelector('.mc-kalt-row[data-kalt="' + k + '"]');
@@ -18393,7 +18482,9 @@ function doorStopPlate(k) {
     if (row) { row.style.display = 'none'; row.removeAttribute('data-every-box'); }
     updateSlotSummary();
     doorRenderAddPlate();
-    const add = doc.querySelector('.door-add-plate[data-kalt="' + k + '"]');
+    // Plate rows u4: a plate residents still need is a not-made row; the cursor goes to its head, else the add button.
+    const _ab = doc.querySelector('.door-add-plate[data-kalt="' + k + '"]');
+    const add = doc.getElementById('door-nm-toggle-' + k) || (_ab && _ab.getClientRects().length ? _ab : doc.querySelector('#mc-kalt-add .door-make-anyway'));
     // Plate rows u1 (review fold P3): the gluten-free row stays when residents need the house plate; its box is in a folded
     // body, so the cursor goes to the row head.
     const shown = row && row.style.display !== 'none' ? (doc.getElementById('door-prow-toggle-' + k) || input) : null;
@@ -25649,7 +25740,7 @@ function initSlotState() {
     DOOR_PLATE_OPEN = {};
     if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.clear();   // slice d: each meal opens with answered dishes folded
     if (typeof DOOR_ALT_CARD_OPEN !== 'undefined') DOOR_ALT_CARD_OPEN.clear();     // slice e: and each alternative plate folded
-    if (typeof DOOR_PROW_OPEN !== 'undefined') { DOOR_PROW_OPEN.clear(); for (const _k in DOOR_PROW_FACTS) delete DOOR_PROW_FACTS[_k]; for (const _k in DOOR_PROW_ANS) delete DOOR_PROW_ANS[_k]; }   // plate rows u1: and each other plate one row
+    if (typeof DOOR_PROW_OPEN !== 'undefined') { DOOR_PROW_OPEN.clear(); DOOR_PROW_MAKE_ANYWAY = false; if (typeof DOOR_PROW_NM_OPEN !== 'undefined') DOOR_PROW_NM_OPEN.clear(); for (const _k in DOOR_PROW_FACTS) delete DOOR_PROW_FACTS[_k]; for (const _k in DOOR_PROW_ANS) delete DOOR_PROW_ANS[_k]; }   // plate rows u1: and each other plate one row
     if (typeof DOOR_LINE_ED_OPEN !== 'undefined') DOOR_LINE_ED_OPEN.clear();       // two lists t: and the vegan and halal editors folded
     if (typeof DOOR_BOX_ADDED !== 'undefined') DOOR_BOX_ADDED.clear();             // slice i: and with only the boxes that hold something
     if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.clear(); DOOR_DISH_DONE.clear(); }   // slice j: and every settled dish as one line
