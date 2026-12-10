@@ -119,13 +119,13 @@ Each slice gets an independent food-safety review before merge, folded into the 
 All 28 breakfasts open with one row per plate, each chip true to what the breakfast sheet prints, and nothing saved or
 printed changes.
 
-## 8. Status
+## 8. Status (line done, 2026-12-10)
 | Slice | What | PR | State |
 |---|---|---|---|
 | plan | this plan, reviewed (FIX FIRST, folded §9); B1–B9 ruled on the leans | #371, with b1a | ruled |
 | b1a | breakfast safety (§5) | #371 | merged, `v31-standard.209` |
 | b1b | rows at breakfast (§5) | #372 | merged, `v31-standard.210`; review SHIP WITH FIXES, folded (B6 amended on the safe side: a named breakfast diabetic, no-dairy or no-egg plate reads amber Check allergens, its CONTAINS line coming from the main meal) |
-| b2 | the question at breakfast (§5) | b2 PR | built, `v31-standard.211`; review SHIP WITH FIXES, folded (one fit check for the ready list, the old quick picks and typed words, with a red warning and a Save hold; the fit line names who to check the labels for) |
+| b2 | the question at breakfast (§5) | #373 | merged, `v31-standard.211`; review SHIP WITH FIXES, folded (one fit check for the ready list, the old quick picks and typed words, with a red warning and a Save hold; the fit line names who to check the labels for) |
 
 ## 9. Review (independent, 2026-12-09: FIX FIRST), folded
 - **P1-1** the anaphylactic plate at breakfast was missing from the plan and today reads hidden and grey while the sheet is
