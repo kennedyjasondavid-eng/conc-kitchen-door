@@ -6,8 +6,8 @@
 //     anaphylactic) is a folded row exactly when the plating engine would seat residents on it, its count the engine's
 //     and its chip grey; the others are named on one Not needed line; no plate is drawn twice; every add button stays in
 //     the page; opening changes nothing; nothing past the screen edge;
-//   2 with Show all details on there are no not-made rows and no Not needed line; at breakfast and with no resident list
-//     the add buttons show as before;
+//   2 with Show all details on there are no not-made rows and no Not needed line; with no resident list
+//     the add buttons show as before (re-pinned 2026-12-10, b1b: breakfast draws not-made rows too);
 //   3 Make one anyway shows the add buttons of the plates not needed, and one adds its plate;
 //   4 a making answer on a not-made row adds the plate as its add button did and asks its question; the not-made answer
 //     writes nothing; the row opens and folds on its head with the cursor kept;
@@ -115,7 +115,7 @@ try {
     out.every = document.querySelectorAll('.door-notmade-row, .door-not-needed').length;
     doorToggleEveryBox(); closeMenuEdit(true);
     openMenuEdit('1', 'MONDAY', 'breakfast'); updateSlotSummary(); doorRenderAddPlate();
-    out.bfRows = document.querySelectorAll('.door-notmade-row, .door-not-needed').length;
+    out.bfRows = document.querySelectorAll('.door-notmade-row, .door-not-needed').length;   // re-pinned 2026-12-10 (b1b): breakfast draws not-made rows too
     const bf = document.querySelector('#mc-kalt-add .door-add-plates'); out.bfShown = !!(bf && bf.getClientRects().length);
     closeMenuEdit(true);
     const keep = REGISTRY_LIST.splice(0);
@@ -125,7 +125,7 @@ try {
     closeMenuEdit(true); keep.forEach((x) => REGISTRY_LIST.push(x));
     return out;
   });
-  check('2 Show all details draws no not-made row or line; breakfast and no resident list keep the add buttons', t2.rowsBefore > 0 && t2.every === 0 && t2.bfRows === 0 && t2.bfShown && t2.noListRows === 0 && t2.noListShown, t2);
+  check('2 Show all details draws no not-made row or line; breakfast draws them too (b1b); no resident list keeps the add buttons', t2.rowsBefore > 0 && t2.every === 0 && t2.bfRows > 0 && t2.noListRows === 0 && t2.noListShown, t2);
   const t3 = await p.evaluate(() => {
     const out = {};
     const FIX = ['diabeticAlt', 'blandAlt', 'noDairyAlt', 'noEggAlt', 'noProcessedAlt'];

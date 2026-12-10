@@ -64,7 +64,7 @@ Slice b1b of `docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md` (B1, B4; o
   only **Something else** and the not-made answer (`doorNotMadeRowHTML`, `doorNotMadeAnswer` refuses the others); the
   diabetic one says the regular plate, a green row.
 - Gate browser `tests/browser/plate_rows_b1b.mjs` (35 at 2000, 820, 390 and 320 px, in CI), red 22/35 on `main`.
-  Re-pinned with a dated note: `plate_rows_u1` 1g (breakfast draws rows). CI's job limit is 40 minutes (the browser
+  Re-pinned with dated notes: `plate_rows_u1` 1g and `plate_rows_u4` 2 (breakfast draws rows and not-made rows). CI's job limit is 40 minutes (the browser
   gates passed 25 on #371).
 
 ## Recent (2026-12-09) — breakfast safety in the meal panel (breakfast rows, slice b1a, `v31-standard.209`)
