@@ -1588,8 +1588,8 @@ function houseStorageReadingWithKeptCopies(storage) {
 <script>
 // ===== DOOR APP VERSION / CONTRACT STAMPS =====
 // Staff-visible app stamp. Published JSON files remain their own contract authority.
-const DOOR_APP_VERSION = 'v31-standard.209';
-const DOOR_BUILD_DATE = '2026-12-09';
+const DOOR_APP_VERSION = 'v31-standard.210';
+const DOOR_BUILD_DATE = '2026-12-10';
 const DOOR_SCHEMA_VERSIONS = Object.freeze({
   menu_current: 32,
   menu_reno: 2,
@@ -17608,6 +17608,9 @@ function doorUsePlainPlate(target, id) {
 function doorAltOptionsEnabled() {
   return !!(mcMenuEditKey && !/-breakfast$/.test(mcMenuEditKey));
 }
+// Breakfast rows, slice b1b (2026-12-10; docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md, B1): every meal draws
+// its plates as rows (a head and a body); at breakfast the body keeps the breakfast controls as they were.
+function doorProwEnabled() { return !!(typeof mcMenuEditKey !== 'undefined' && mcMenuEditKey); }
 function doorAltEditorOutcomes(flags, values, altMeals, registry = REGISTRY_LIST, rooms) {
   const entries = altMeals.map((meal,index) => ({meal,index})).filter(e => e.meal.text);
   const choices = entries.map(e => e.meal);
@@ -17852,11 +17855,13 @@ function doorFillKitchenAltInputs(dayData, period) {
   if (title) title.textContent = 'Who gets what';
   if (help) help.textContent = 'Each plate the kitchen makes beside the regular, vegan and halal plates. A plate not made: its residents eat another plate, as its line says.';
   const stored = k => String((dayData && dayData[period + '_' + k]) || '');
-  // Plate rows, slice u1 (2026-12-09): at lunch and dinner each row is a head and a body (doorProwHeadHTML); breakfast keeps its boxes.
-  const _prow = period !== 'breakfast';
+  // Plate rows, slice u1 (2026-12-09): each row is a head and a body (doorProwHeadHTML). Breakfast rows b1b: breakfast
+  // too; its body keeps its boxes and asks no question yet (slice b2).
+  const _prow = true;
+  const _ask = period !== 'breakfast';
   box.innerHTML = Object.keys(DOOR_KITCHEN_ALT_LABELS).map(k =>
     '<div class="mc-kalt-row" data-kalt="' + k + '" style="display:' + (stored(k).trim() ? 'contents' : 'none') + ';">' +
-    (_prow && typeof doorProwHeadHTML === 'function' ? doorProwHeadHTML(k) + '<div class="door-prow-body" id="door-prow-body-' + k + '" data-prow="' + k + '" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:start;">' + (k !== 'anaphAlt' ? '<div class="door-prow-q" id="door-prow-q-' + k + '"></div>' : '') : '') +
+    (_prow && typeof doorProwHeadHTML === 'function' ? doorProwHeadHTML(k) + '<div class="door-prow-body" id="door-prow-body-' + k + '" data-prow="' + k + '" style="display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 8px;align-items:start;">' + (k !== 'anaphAlt' && _ask ? '<div class="door-prow-q" id="door-prow-q-' + k + '"></div>' : '') : '') +
     '<label for="mc-kalt-' + k + '" class="mc-kalt-label" style="text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--ink);margin:0;padding-top:6px;">' + escapeHtml(DOOR_KITCHEN_ALT_LABELS[k]) + '</label>' +
     '<div style="min-width:0;"><input id="mc-kalt-' + k + '" class="form-input" style="width:100%;box-sizing:border-box;min-width:0;font-size:12px;padding:5px 8px;" oninput="doorAltPlateTyped(\'' + k + '\');updateSlotSummary()" value="' + _escAttr(stored(k)) + '">' +
     '<div class="door-wgw-line" id="door-wgw-line-' + k + '"></div>' +
@@ -18036,7 +18041,9 @@ function doorProwStatus(k, pw) {
     return ready(idx.every(i => DOOR_PROW_FACTS[i] !== false));
   }
   const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-' + k) : null;
-  if (String((el && el.value) || '').trim()) return ready(!bf && DOOR_PROW_FACTS[k] !== false);
+  // b1b review fold P2-2: at breakfast a named diabetic, no-dairy or no-egg plate prints a CONTAINS line worked out from
+  // the main meal (doorSectionAllergenStr), not from the plate named, so it asks for a check as at lunch, never grey.
+  if (String((el && el.value) || '').trim()) return bf && ['diabeticAlt', 'noDairyAlt', 'noEggAlt'].indexOf(k) >= 0 ? { text: 'Check allergens', level: 'amber' } : ready(!bf && DOOR_PROW_FACTS[k] !== false);
   if (k === 'gfAlt') return bf ? { text: 'Not named', level: 'grey' } : { text: 'House default', level: 'amber' };   // P5; b1a: no breakfast house plate (red above when residents need it)
   return { text: k === 'anaphAlt' ? 'Not named' : 'Not made', level: 'grey' };
 }
@@ -18196,7 +18203,7 @@ function doorProwRefreshQuestions() {
     const el = doc.getElementById('door-prow-q-' + k);
     const body = doc.getElementById('door-prow-body-' + k);
     if (body) body.classList.toggle('door-prow-asks', !!el && !(typeof DOOR_EVERY_BOX !== 'undefined' && DOOR_EVERY_BOX));
-    if (body) body.classList.toggle('door-prow-quiet', !(typeof DOOR_EVERY_BOX !== 'undefined' && DOOR_EVERY_BOX));   // u3
+    if (body) body.classList.toggle('door-prow-quiet', !(typeof DOOR_EVERY_BOX !== 'undefined' && DOOR_EVERY_BOX) && doorAltOptionsEnabled());   // u3; b1b: breakfast keeps its type lists (no switch there)
     if (!el) return;
     if (el.contains(doc.activeElement) && doc.activeElement.tagName === 'SELECT') return;   // never redraw a list being used
     doorProwSettle(k);
@@ -18210,6 +18217,7 @@ function doorProwRefreshQuestions() {
 function doorProwAnswer(k, kind) {
   const doc = typeof document !== 'undefined' ? document : null;
   if (!doc || !DOOR_PROW_NOTMADE[k]) return false;
+  if (doorEditingBreakfast() && (kind === 'house' || kind === 'changed')) return false;   // b1b review fold P3-2: no house plates or item cards at breakfast
   DOOR_PROW_OPEN.add(k);
   const focus = sel => { const el = doc.querySelector(sel); if (el && el.focus) { el.focus(); return true; } return false; };
   const cur0 = doorProwCurrent(k);
@@ -18273,7 +18281,7 @@ function doorNotMadeModel() {
   if (!doc) return null;
   const hidden = Object.keys(DOOR_KITCHEN_ALT_LABELS).filter(k => { const r = doc.querySelector('.mc-kalt-row[data-kalt="' + k + '"]'); return r && r.style.display === 'none'; });
   const m = typeof DOOR_LAST_WGW !== 'undefined' ? DOOR_LAST_WGW : null;
-  const rows = !!doc.getElementById('door-prow-body-diabeticAlt');   // lunch and dinner draw rows (u1); breakfast keeps its boxes
+  const rows = !!doc.getElementById('door-prow-body-diabeticAlt');   // every meal draws rows (u1; breakfast since b1b)
   const every = typeof DOOR_EVERY_BOX !== 'undefined' && DOOR_EVERY_BOX;
   const on = rows && !every && !!m && !m.noList && !!m.rows;
   const needed = on ? hidden.filter(k => DOOR_PROW_NM_CHIP[k] && m.rows[k] && typeof m.rows[k].would === 'number' && m.rows[k].would > 0) : [];
@@ -18300,7 +18308,8 @@ function doorNotMadeRowHTML(k, m) {
     + '<div class="door-nm-body" id="door-nm-body-' + id + '"' + (open ? '' : ' hidden') + '>'
     + '<div class="door-prow-q-label" id="door-nm-q-label-' + id + '">What do they get?</div>'
     + '<div class="door-prow-answers" role="group" aria-labelledby="door-nm-q-label-' + id + '">'
-    + b('house', 'A house plate') + b('changed', 'The regular plate, changed') + b('typed', 'Something else') + b('notmade', DOOR_PROW_NOTMADE[k], true)
+    // Breakfast rows b1b (B4): breakfast has no house plates and no item cards, so its answers are Something else and the not-made one.
+    + (doorEditingBreakfast() ? '' : b('house', 'A house plate') + b('changed', 'The regular plate, changed')) + b('typed', 'Something else') + b('notmade', DOOR_PROW_NOTMADE[k], true)
     + '</div><div class="door-prow-outcome">' + escapeHtml((where ? 'Now on this meal they get: ' + where + '.' : 'Now: ' + gets) + ' Any other answer makes this plate for them.') + '</div></div></div>';
 }
 function doorRenderAddPlate() {
@@ -18347,6 +18356,7 @@ function doorNotMadeToggle(k) {
 // already the case and writes nothing.
 function doorNotMadeAnswer(k, kind) {
   if (!DOOR_PROW_NM_CHIP[k] || ['house', 'changed', 'typed', 'notmade'].indexOf(kind) < 0) return false;
+  if (doorEditingBreakfast() && (kind === 'house' || kind === 'changed')) return false;   // b1b (B4): not offered at breakfast
   if (kind === 'notmade') {   // already the case: writes nothing; the row folds and the cursor goes to its head (review fold P3)
     DOOR_PROW_NM_OPEN.delete(k); doorRenderAddPlate();
     const t = document.getElementById('door-nm-toggle-' + k); if (t) t.focus();
@@ -26042,9 +26052,11 @@ function renderAltMealsSection() {
   let h = '<div class="door-soft-row">';
   DOOR_ALT_REQUIRED = doorAltRequiredNow(typeof DOOR_LAST_ALT_FLAGS !== 'undefined' ? DOOR_LAST_ALT_FLAGS : null);   // slice b review fold: for the warning collector; b1a (B3): not on a pork meal
   // Plate rows, slice u1 (2026-12-09): at lunch and dinner the row is a head (its chip says Needs a plate) and a body.
-  let _prow = doorAltOptionsEnabled();
+  // Breakfast rows b1b: breakfast draws the row too; its body keeps the type list and asks no question yet (slice b2).
+  let _prow = typeof doorProwEnabled === 'function' ? doorProwEnabled() : doorAltOptionsEnabled();
   if (_prow && typeof doorProwHeadHTML !== 'function') _prow = false;
-  if (_prow) h += doorProwHeadHTML('soft') + '<div class="door-prow-body" id="door-prow-body-soft" data-prow="soft">' + (ALT_MEALS.length <= 1 ? '<div class="door-prow-q" id="door-prow-q-soft"></div>' : '') + doorProwKindsHTML();   // u2: with two plates each keeps its own controls (review P1-1)
+  const _ask = doorAltOptionsEnabled();
+  if (_prow) h += doorProwHeadHTML('soft') + '<div class="door-prow-body" id="door-prow-body-soft" data-prow="soft">' + (_ask && ALT_MEALS.length <= 1 ? '<div class="door-prow-q" id="door-prow-q-soft"></div>' : '') + (_ask ? doorProwKindsHTML() : '');   // u2: with two plates each keeps its own controls (review P1-1)
   else {
   h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">';
   h += '<div class="door-soft-row-title" style="font-size:13px;font-weight:600;color:var(--ink);">';
