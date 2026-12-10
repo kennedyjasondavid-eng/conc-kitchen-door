@@ -53,6 +53,20 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-10) — breakfast draws its plates as rows (breakfast rows, slice b1b, `v31-standard.210`)
+Slice b1b of `docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md` (B1, B4; owner of the line, §8). On screen only.
+- Breakfast's soft or plain row and each kitchen plate are rows as at lunch and dinner (`doorProwEnabled`): a head (name,
+  the plating engine count, what they get, one chip; b1a's breakfast chips) and a body that folds, a red row open. The
+  body keeps the breakfast controls (words boxes; the soft row its type list, words and quick picks) and asks no question
+  yet (slice b2); no house plate picker, item card, Soft / Plain switch or ⋯ menu at breakfast (`door-prow-quiet` is
+  lunch and dinner only).
+- u4's not-made rows, the Not needed line and Make one anyway now show at breakfast; a breakfast not-made row answers
+  only **Something else** and the not-made answer (`doorNotMadeRowHTML`, `doorNotMadeAnswer` refuses the others); the
+  diabetic one says the regular plate, a green row.
+- Gate browser `tests/browser/plate_rows_b1b.mjs` (35 at 2000, 820, 390 and 320 px, in CI), red 22/35 on `main`.
+  Re-pinned with a dated note: `plate_rows_u1` 1g (breakfast draws rows). CI's job limit is 40 minutes (the browser
+  gates passed 25 on #371).
+
 ## Recent (2026-12-09) — breakfast safety in the meal panel (breakfast rows, slice b1a, `v31-standard.209`)
 Slice b1a of `docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md` (owner of the line, §8; Jason, 2026-12-09: "Follow
 leans on all nine, build the slices"). On screen only: the plating sheets, routing and Save are unchanged.

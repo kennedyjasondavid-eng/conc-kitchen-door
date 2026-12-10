@@ -7,7 +7,7 @@
 //     plate row has one head with its name, what they get and one chip; a row folds unless its chip is red; a folded
 //     amber or red chip counts what the warning collector holds for that row; opening and folding every row changes
 //     nothing; the draft signature, the Save snapshot and the warnings equal those with Show all details on; nothing in a
-//     head runs past the screen edge. Breakfast has no rows.
+//     head runs past the screen edge. Breakfast draws rows too (re-pinned 2026-12-10, b1b).
 //   2 the count on a head is the plating engine count; with no resident list it says counts are not available;
 //   3 a soft plate that is needed and not named is red, open, cannot fold, and is the one element saying alt-required;
 //   4 a named plate whose allergens are not known reads Check allergens, never Ready (review fold P2-7);
@@ -101,7 +101,8 @@ try {
         if (every !== after) out.same.push(key + ':every');
         closeMenuEdit();
       }
-      for (const w of ['1', '3']) for (const d of ['MONDAY', 'FRIDAY']) { openMenuEdit(w, d, 'breakfast'); updateSlotSummary(); if (document.querySelectorAll('.door-prow-head').length) out.bf.push(w + d); closeMenuEdit(); }
+      // Re-pinned 2026-12-10 (breakfast rows b1b, B1): breakfast draws rows too; plate_rows_b1b checks them.
+      for (const w of ['1', '3']) for (const d of ['MONDAY', 'FRIDAY']) { openMenuEdit(w, d, 'breakfast'); updateSlotSummary(); if (!document.querySelectorAll('.door-prow-head').length) out.bf.push(w + d); closeMenuEdit(); }
       return out;
     }, MEALS);
     if (r.missing) { check('1 at ' + width + ' px the plate rows exist', false, 'no doorProwRefresh'); await q.close(); break; }
@@ -111,7 +112,7 @@ try {
     check('1d at ' + width + ' px a chip counts what the collector holds for its row', r.count.length === 0, r.count);
     check('1e at ' + width + ' px opening and folding every row changes nothing', r.dirtyOpen.length === 0 && r.same.length === 0, r);
     check('1f at ' + width + ' px nothing in a head runs past the screen edge', r.wide.length === 0, r.wide);
-    check('1g at ' + width + ' px breakfast has no plate rows', r.bf.length === 0, r.bf);
+    check('1g at ' + width + ' px breakfast draws plate rows too (b1b)', r.bf.length === 0, r.bf);
     await q.close();
   }
   // ── 2: the count is the engine count; no list says so ──
