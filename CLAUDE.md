@@ -60,7 +60,7 @@ sausage, fruit & yoghurt, roll" (`breakfast_halal`, original kept). Routing coun
 halal dish name in `_components` moves. Asked about the same breakfast on Wk2 TUE, Wk3 THU and Wk4 THU: "just leave as
 halal", so those print "Halal …" as before. Written through the overlay writers and one publish (W6 method). Raised, not
 changed: room 901 (No Beef, No Pork) eats this halal plate and the sheet prints no beef note (breakfast halal plates
-carry no allergen line). Gate `tests/halal_beef_sausage_breakfast_gate.mjs` (3, red 1/3 on `main` `74dec0c`). Receipt
+carry no allergen line). Gate `tests/halal_beef_sausage_breakfast_gate.mjs` (3, red 1/3 on `main` `9566bf4`). Receipt
 `docs/receipts/door_halal_beef_sausage_breakfast_2026-12-10.md`.
 
 ## Recent (2026-12-10) — breakfast asks What do they get? (breakfast rows, slice b2, `v31-standard.211`)

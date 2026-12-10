@@ -24,7 +24,7 @@ three keep no halal line and print "Halal Scrambled eggs & sausage, …" as befo
 - EXPO plans no breakfast, so its board does not move.
 
 ## How (the W6 method)
-1. DOOR's own `index.html` (`main` `74dec0c`) ran in headless Chromium, seeded as a computer that took publication 105,
+1. DOOR's own `index.html` (`main` `9566bf4`) ran in headless Chromium, seeded as a computer that took publication 105,
    reading the kitchen files through DOOR's test transport (`RecoveryRemote`), with today's CODEX feed and
    `library_public.json` from Pages and `sites.json` from conc-kitchen-house.
 2. A control run with no edit rebuilt publication 105, with only stamps differing.
@@ -34,7 +34,7 @@ three keep no halal line and print "Halal Scrambled eggs & sausage, …" as befo
 4. One `publishToGitHub(true)`.
 5. The test transport answers a raw read as base64, so DOOR read the kitchen change log as empty and sent only this
    computer's 90 days (the real app reads it as the file). `change_log.json` was rebuilt as `doorPushChangeLog` merges:
-   the kitchen copy at `74dec0c` with the new entry first, this computer's copy winning an id both hold, before-copies
+   the kitchen copy at `9566bf4` with the new entry first, this computer's copy winning an id both hold, before-copies
    on the newest 10 only.
 
 ## What the sheet prints
@@ -47,6 +47,6 @@ DOOR reads no allergen line for a breakfast halal plate (it reads none from the 
 sausage was beef and unnamed; the plate now names the beef.
 
 ## Checks
-- `tests/halal_beef_sausage_breakfast_gate.mjs` (3), red 1/3 on `main` `74dec0c`.
+- `tests/halal_beef_sausage_breakfast_gate.mjs` (3), red 1/3 on `main` `9566bf4`.
 - Node suite 1429 pass, 0 fail, 1 skipped. Browser gates that read the live files (`halal_plate_a5`,
   `a3a_dish_owns_allergens`, `a4_sort_allergens`) pass.
