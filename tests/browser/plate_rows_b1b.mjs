@@ -6,8 +6,8 @@
 //     collector holds for that row; the count on a head is the plating engine count; opening and folding every row
 //     changes nothing; the draft signature, the Save snapshot and the warnings equal those with Show all details on;
 //     nothing in a head runs past the screen edge;
-//   2 an opened breakfast row keeps the breakfast controls (its words box; the soft row its type list and words) and asks
-//     no question yet (slice b2); it offers no house plate picker and no item card;
+//   2 an opened breakfast row keeps the breakfast controls (its words box; the soft row its type list and words); it offers
+//     no house plate or changed answer, no house plate picker and no item card (re-pinned 2026-12-10, b2 asks the question);
 //   3 a plate not made that the engine would seat residents on is a folded row whose answers are Something else and the
 //     not-made one only (B4); the diabetic one says the regular plate, a green row; Something else adds the row with the
 //     cursor in its box and writes nothing until words are typed; a house plate or changed answer does nothing;
@@ -147,7 +147,8 @@ try {
         if (row && row.style.display === 'none') return;
         DOOR_PROW_OPEN.add(k); doorProwRefresh();
         if (body.hidden) out.bad.push(key + ':' + k + ' did not open');
-        if (body.querySelector('.door-prow-q, .door-prow-answers')) out.bad.push(key + ':' + k + ' asks a question');
+        // Re-pinned 2026-12-10 (b2): breakfast now asks What do they get?, with no house plate or changed answer (plate_rows_b2).
+        if (body.querySelector('.door-prow-answer[data-ans="house"], .door-prow-answer[data-ans="changed"]')) out.bad.push(key + ':' + k + ' offers a house plate or changed answer');
         if (body.querySelector('.door-plate-pick, .door-alt-plate') || [...body.querySelectorAll('[id^="door-alt-plate-"]')].some((e) => e.children.length)) out.bad.push(key + ':' + k + ' house picker or item card');
         if (k === 'soft') {
           out.soft++;
@@ -165,7 +166,7 @@ try {
     }
     return out;
   });
-  check('2 an opened breakfast row keeps its words box (soft: type list and words), asks no question, offers no house plate or item card (' + t2.soft + ' soft, ' + t2.kitchen + ' kitchen)', t2.bad.length === 0 && t2.soft >= 28 && t2.kitchen >= 28, t2.bad);
+  check('2 an opened breakfast row keeps its words box (soft: type list and words), offers no house plate or changed answer, no house plate picker or item card (' + t2.soft + ' soft, ' + t2.kitchen + ' kitchen)', t2.bad.length === 0 && t2.soft >= 28 && t2.kitchen >= 28, t2.bad);
   // ── 3: plates not made at breakfast ──
   const t3 = await p.evaluate(() => {
     const out = { rows: 0, bad: [], diabetic: '', typed: null, refused: null };
