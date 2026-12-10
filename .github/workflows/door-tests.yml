@@ -35,7 +35,8 @@ jobs:
     # with every check passing, so the job has room again.
     # 2026-12-08: the browser gates grew past 15 minutes; main's own runs for 141af5d and 423ca31 were cancelled at
     # the limit while running them, so the job has 25.
-    timeout-minutes: 25
+    # 2026-12-10: main's run for 755e244 and PR #371's run were cancelled at 25 minutes in the browser gates, so 40.
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
