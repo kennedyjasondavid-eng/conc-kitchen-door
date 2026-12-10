@@ -53,6 +53,39 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-10) — breakfast asks What do they get? (breakfast rows, slice b2, `v31-standard.211`)
+Slice b2 of `docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md` (B4, B5; owner of the line, §8), the last slice of
+the line (#371 to this). On screen only.
+- Breakfast rows ask **What do they get?** (`doorProwQuestionHTML`, `doorProwAnswer`): the soft row **A ready plate**,
+  **Something else** and the not-made answer; gluten free **Something else** only (no breakfast house plate); the other
+  rows Something else and the not-made answer. Never A house plate or The regular plate, changed. Answers write through
+  the breakfast boxes (`setAltMealQP`, the words box), never `doorSoftStart`.
+- **The ready list** (`DOOR_BREAKFAST_READY_PLATES`, `doorBreakfastReadyRoster`): six breakfast plates, none a recipe.
+  Each says what its words show it holds at least (`doorBreakfastPlateFloor`: eggs; gluten from muffin, toast, bread;
+  dairy yoghurt) and names the seated residents to check its labels for; a plate a seated resident cannot eat for that
+  (or, anaphylactic, as containment reads them) is disabled and refused (`doorBreakfastFitConflicts`). A pick writes the
+  words only, with no ticks (the old plate ticks go), so its chip is never green. The old quick picks list the same six
+  (lunch plates were mixed in, `ALT_MEAL_QP` is gone), go through the same refusal, and hide while the row asks.
+- **Typed words** are read the same way: a red room warning in the row (breakfast now draws the soft feedback line), the
+  chip red, and Save holds a plate changed since open that a seated resident cannot eat (`doorCheckBreakfastPlates`, as
+  s2 holds a house plate at lunch).
+- Breakfast words for the no-egg and no-processed plates not made (`DOOR_PROW_NOTMADE_BREAKFAST`).
+- Gate browser `tests/browser/plate_rows_b2.mjs` (23, in CI), red 8/20 on the b1b build. Re-pinned with a dated note:
+  `plate_rows_b1b` 2 (breakfast asks now).
+- **Independent food-safety review (SHIP WITH FIXES, no P1), folded:**
+  - P2: the refusal could be passed by the old quick picks (Show all details, two plates) and by typed words; now one
+    check for all three, with the warning and the Save hold.
+  - P2: the fit line read as checked ("no one is kept off it"); it names who to check the labels for.
+  - P3: anaphylactic scoping; a pick drops the old plate ticks; the breakfast not-made words.
+  - Found by the fold's checks:
+    - a breakfast stored as no soft plate needed seated no one for the fit check, so an egg plate went to a No Eggs
+      resident (`doorPlateRowResidents` now reads a plate being named as made);
+    - the soft chip never read the collector's warnings for a numbered plate (keyed "0", lunch too).
+  - Noted, not changed:
+    - Something else on a none-needed breakfast turns none-needed off before words are typed (lunch does the same);
+    - "Add a plate instead" hides while the row asks (the answers replace it).
+  - Fold checks red 3/23 on the pre-fold build.
+
 ## Recent (2026-12-10) — breakfast draws its plates as rows (breakfast rows, slice b1b, `v31-standard.210`)
 Slice b1b of `docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md` (B1, B4; owner of the line, §8). On screen only.
 - Breakfast's soft or plain row and each kitchen plate are rows as at lunch and dinner (`doorProwEnabled`): a head (name,

@@ -13,6 +13,8 @@
 //   4 a ready plate writes its words only, no ticks, so its chip is not green; Something else on a breakfast storing no
 //     soft entry puts the cursor in a words box and writes nothing until words are typed; gluten free Something else puts
 //     the cursor in its box; the gluten-free not-made answer does nothing;
+//   review fold (2026-12-10): the old quick pick and typed words are refused or held too (red warning, Save holds); the
+//     fit line names who to check the labels for; an anaphylactic resident is refused; a pick drops the old plate ticks;
 //   5 lunch keeps its four answers;
 //   6 no uncaught browser errors.
 // Nothing sent; no network.
@@ -26,6 +28,7 @@ const check = (name, pass, detail) => { results.push({ name, pass: !!pass, detai
 const menu = published('menu_current.json').menu, overlay = published('menu_overlay.json');
 const TAGS = [['Regular'], ['Vegan'], ['Halal'], ['No Pork'], ['GF'], ['No Dairy'], ['No Eggs'], ['No Spicy'], ['Soft Meals'], ['Diabetic'], ['No Processed Food'], ['Halal', 'Soft Meals'], ['Soft Meals', 'No Eggs'], ['GF', 'No Dairy']];
 const RES = TAGS.map((tags, i) => ({ room: 'C' + String(100 + i), tags, rawRestriction: tags.join(', '), section: '' }));
+RES.push({ room: 'C900', tags: ['Soft Meals'], rawRestriction: 'Soft Meals', section: '', isAnaph: true, anaphTags: ['noEggs'] });   // review fold P3-1
 const browser = await chromium.launch();
 async function boot(width) {
   const p = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: width < 900 });
@@ -43,7 +46,7 @@ async function boot(width) {
   await p.evaluate((res) => {
     window.publishAndSync = function () {}; window.doorAsk = async () => true;
     REGISTRY_LIST.length = 0; res.forEach((r) => REGISTRY_LIST.push(r));
-    anaphRooms = [];
+    anaphRooms = ['C900'];
     showScreen('menu-config');
   }, RES);
   await p.waitForTimeout(300);
@@ -139,7 +142,24 @@ try {
       const before = JSON.stringify(ALT_MEALS);
       const refused = egg ? doorBreakfastReadyPick(egg.id) : null;
       const same = JSON.stringify(ALT_MEALS) === before;
-      const out = { key: w + d, opts, refused, same, plates: DOOR_BREAKFAST_READY_PLATES.slice() };
+      const out = { key: w + d, opts, refused, same, plates: DOOR_BREAKFAST_READY_PLATES.slice(), anaphSeated: seated.some((r) => r.room === 'C900') };
+      // review fold P2-1: the old quick pick (shown with Show all details) refuses it too
+      if (!doorEveryBoxOn()) doorToggleEveryBox(); updateSlotSummary();
+      const qp = [...document.querySelectorAll('#mc-alt-meals .door-soft-qp')].find((b) => b.textContent.trim() === 'Soft Egg & Toast');
+      const was = JSON.stringify(ALT_MEALS);
+      if (qp) qp.click();
+      out.qp = { shown: !!(qp && qp.getClientRects().length), same: JSON.stringify(ALT_MEALS) === was };
+      if (doorEveryBoxOn()) doorToggleEveryBox();
+      // typed words: a red warning in the row, its chip red, and Save holds
+      DOOR_PROW_OPEN.add('soft'); doorProwRefresh();
+      const inp = document.querySelector('#mc-alt-meals .door-soft-classic input');
+      updateAltMealText(doorProwSoftTarget(), 'Scrambled eggs and toast'); updateSlotSummary(); doorProwRefresh();   // the words box commit (its onblur)
+      out.typed = { warn: [...document.querySelectorAll('#door-alt-feedback-' + doorProwSoftTarget() + ' [data-door-warn="room-conflict"]')].map((e) => e.textContent),
+        chip: (document.querySelector('.door-prow-head[data-prow="soft"] .door-prow-chip') || {}).textContent,
+        collected: doorPlateWarnings().other.filter((x) => x.kind === 'room-conflict').length };
+      const flags = {}; FLAG_DEFS.forEach((f) => { const cb = document.getElementById('mc-flag-' + f.key); if (cb && cb.checked) flags[f.key] = true; });
+      out.typed.save = doorCheckNewPlainChoices(DOOR_LAST_ALT_FLAGS || flags);
+      out.typed.issue = (document.getElementById('door-alt-save-issue') || {}).textContent;
       closeMenuEdit(true);
       return out;
     }
@@ -147,6 +167,9 @@ try {
   });
   const egg = (t3 && t3.opts.filter((o) => /Egg/.test(o.text.split(' · ')[0]))) || [];
   check('3a the ready list holds only the six breakfast plates, each saying what it holds', !!t3 && t3.opts.length === 6 && t3.opts.every((o, i) => o.text.startsWith(t3.plates[i] + ' · ')) && !!t3.opts.find((o) => /^Soft Egg/.test(o.text)) && /holds at least Eggs?, Gluten|holds at least Gluten, Eggs?/i.test(t3.opts.find((o) => /^Soft Egg/.test(o.text)).text), t3);
+  check('3c the old quick pick, shown with Show all details, refuses it too; typed words naming eggs read red in the row, turn its chip red and Save holds them', !!t3 && t3.qp.shown && t3.qp.same && t3.typed.warn.some((x) => /C112/.test(x)) && /look at/.test(t3.typed.chip || '') && t3.typed.collected > 0 && t3.typed.save === false && /Not saved/.test(t3.typed.issue || ''), t3 && { qp: t3.qp, typed: t3.typed });
+  check('3d the fit line never reads as checked: it names the seated residents whose restrictions the words cannot rule out', !!t3 && t3.opts.filter((o) => !o.off).every((o) => /check its labels for room C112 \(No Eggs\)/.test(o.text)), t3 && t3.opts.map((o) => o.text));
+  check('3e an anaphylactic resident seated on the row is refused a plate whose words name their allergen', !!t3 && (!t3.anaphSeated || egg.every((o) => /C900/.test(o.text))), t3 && { seated: t3.anaphSeated, egg });
   check('3b a plate a resident on the row cannot eat is disabled and refused (No Eggs); the others are offered', !!t3 && egg.length === 3 && egg.every((o) => o.off && /not for room C112/.test(o.text)) && t3.refused === false && t3.same && t3.opts.filter((o) => !o.off).length === 3, t3);
   // ── 4 ──
   const t4 = await p.evaluate(() => {
@@ -157,6 +180,7 @@ try {
       if (out.ready) break;
       openMenuEdit(w, d, 'breakfast'); updateSlotSummary();
       if (ALT_MEALS.length > 1) { closeMenuEdit(true); continue; }
+      if (ALT_MEALS[doorProwSoftTarget()]) ALT_MEALS[doorProwSoftTarget()].flags = { hasDairy: true };   // review fold P3-3: the old plate ticks go
       const r = doorBreakfastReadyRoster().find((x) => x.text === 'Rice Porridge');
       const ok = doorBreakfastReadyPick(r.id); updateSlotSummary(); doorProwRefresh();
       const chip = document.querySelector('.door-prow-head[data-prow="soft"] .door-prow-chip');
