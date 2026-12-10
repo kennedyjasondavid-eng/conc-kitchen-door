@@ -53,6 +53,16 @@ The publish path is hardened end-to-end. `PublishAuth` centralizes credentials; 
 - **`computeDoorComplianceDiagnostics`** is built + tested but **intentionally unwired** — the engine for a future consolidated compliance gate (the live anaphylactic net runs via `getAnaphConflictRooms`/routing lockout/plating ALERT).
 - **No-build smoke harness:** `tests/door-smoke.mjs` (`node --test tests/*.mjs`) + a GitHub Actions check, 88 tests. `.gitattributes` forces `*.html`/`*.mjs` to LF (Windows edits CRLF-flipped `index.html` and broke the harness's marker extraction).
 
+## Recent (2026-12-10) — the Wk1 WED breakfast halal plate says halal beef sausage (menu data, publication 106)
+Jason, 2026-12-10: "Make the Wednesday halal sausage say halal beef sausage". Wk1 WED breakfast had no halal line, so the
+sheet made "Halal Scrambled eggs & sausage, …" from the pork line; it now has its own, "Scrambled eggs & halal beef
+sausage, fruit & yoghurt, roll" (`breakfast_halal`, original kept). Routing counts unchanged (Halal 57); only the
+halal dish name in `_components` moves. Asked about the same breakfast on Wk2 TUE, Wk3 THU and Wk4 THU: "just leave as
+halal", so those print "Halal …" as before. Written through the overlay writers and one publish (W6 method). Raised, not
+changed: room 901 (No Beef, No Pork) eats this halal plate and the sheet prints no beef note (breakfast halal plates
+carry no allergen line). Gate `tests/halal_beef_sausage_breakfast_gate.mjs` (3, red 1/3 on `main` `9566bf4`). Receipt
+`docs/receipts/door_halal_beef_sausage_breakfast_2026-12-10.md`.
+
 ## Recent (2026-12-10) — breakfast asks What do they get? (breakfast rows, slice b2, `v31-standard.211`)
 Slice b2 of `docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md` (B4, B5; owner of the line, §8), the last slice of
 the line (#371 to this). On screen only.
