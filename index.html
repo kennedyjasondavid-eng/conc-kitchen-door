@@ -17739,8 +17739,13 @@ function doorRenderAltEditorFeedback(flags) {
     if (row && o.residents.length && (o.target === 'anaphAlt' || o.target === 'gfAlt') && row.getAttribute('data-every-box') === '1') { row.removeAttribute('data-every-box'); _revealed = true; }
     const el = document.getElementById('door-alt-feedback-'+o.target);
     if (!el) continue;
-    // b2 review fold (P2-1): at breakfast no plate is a recipe, so the words decide what it holds at least.
-    if (_bfMeal && o.text && o.residents.length && typeof doorBreakfastFitConflicts === 'function') o.conflicts = doorBreakfastFitConflicts(o.text, o.residents);
+    // b2 review fold (P2-1): at breakfast no plate is a recipe, so the words decide what it holds at least. Only a plate
+    // changed since the meal opened is read (as Save holds it): a stored plate words are what the sheet already prints,
+    // with its own notes (the vegan yoghurt note, call 4), and a red line on most breakfasts would teach staff to skip red.
+    if (_bfMeal && o.text && o.residents.length && typeof doorBreakfastFitConflicts === 'function') {
+      const _was = doorPlateTextAtOpen(o.target);
+      if (_was === null || String(o.text).trim() !== String(_was).trim()) o.conflicts = doorBreakfastFitConflicts(o.text, o.residents);
+    }
     const rooms = o.residents.map(r => r.room).join(', ');
     if (o.text) DOOR_PROW_FACTS[o.target] = !_bfMeal && !!(o.facts && o.facts.known); else delete DOOR_PROW_FACTS[o.target];   // b1a: no breakfast plate prints a CONTAINS line (B6)   // plate rows u1 review fold P2-7
     let h = '<div style="font-size:11px;line-height:1.5;color:var(--muted);">';
@@ -18198,7 +18203,8 @@ const DOOR_BREAKFAST_READY_PLATES = ['Plain English Muffin, Scrambled Eggs, DF Y
 function doorBreakfastPlateFloor(text) {
   const t = String(text || ''), f = {};
   if (/\beggs?\b/i.test(t)) f.hasEgg = true;
-  if (/\b(muffins?|toast|bread|buns?|bagels?|waffles?|pancakes?)\b/i.test(t)) f.hasGluten = true;
+  // A bread word right after GF or gluten-free is the gluten-free version (GF bun, Gluten-free pancakes): not gluten.
+  if (/\b(muffins?|toast|bread|buns?|bagels?|waffles?|pancakes?)\b/i.test(t.replace(/\b(gf|gluten[- ]free)\s+(english\s+)?\w+/ig, ''))) f.hasGluten = true;
   if (typeof doorNamesDairyYoghurt === 'function' && doorNamesDairyYoghurt(t)) f.hasDairy = true;
   return f;
 }

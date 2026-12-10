@@ -81,6 +81,10 @@ the line (#371 to this). On screen only.
     - a breakfast stored as no soft plate needed seated no one for the fit check, so an egg plate went to a No Eggs
       resident (`doorPlateRowResidents` now reads a plate being named as made);
     - the soft chip never read the collector's warnings for a numbered plate (keyed "0", lunch too).
+  - Found by the full browser run: "GF bun", "GF bread" and "Gluten-free pancakes" read as gluten (a bread word after GF
+    or gluten-free no longer counts); and reading every stored breakfast plate lit the gluten-free row red on 24
+    breakfasts for a GF and No Dairy resident and its yoghurt, which the sheet's vegan yoghurt note already covers, so
+    the row warning reads only plates changed since open (as the Save hold does).
   - Noted, not changed:
     - Something else on a none-needed breakfast turns none-needed off before words are typed (lunch does the same);
     - "Add a plate instead" hides while the row asks (the answers replace it).
