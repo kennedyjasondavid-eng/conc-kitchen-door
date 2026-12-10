@@ -63,9 +63,15 @@ Slice b1b of `docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md` (B1, B4; o
 - u4's not-made rows, the Not needed line and Make one anyway now show at breakfast; a breakfast not-made row answers
   only **Something else** and the not-made answer (`doorNotMadeRowHTML`, `doorNotMadeAnswer` refuses the others); the
   diabetic one says the regular plate, a green row.
-- Gate browser `tests/browser/plate_rows_b1b.mjs` (35 at 2000, 820, 390 and 320 px, in CI), red 22/35 on `main`.
+- Gate browser `tests/browser/plate_rows_b1b.mjs` (41 at 2000, 820, 390 and 320 px, in CI), red 22/41 on `main`.
   Re-pinned with dated notes: `plate_rows_u1` 1g and `plate_rows_u4` 2 (breakfast draws rows and not-made rows). CI's job limit is 40 minutes (the browser
   gates passed 25 on #371).
+- **Independent food-safety review (SHIP WITH FIXES, no P1), folded:** P2, a named breakfast diabetic, no-dairy or no-egg
+  plate read grey "Named: no allergen list", but the sheet prints a CONTAINS line for it worked out from the main meal, not
+  the plate named; it reads amber "Check allergens", as at lunch (amends B6 on the safe side). P3: `doorProwAnswer` refuses
+  a house plate or changed answer at breakfast; the gate compares made rows with the plating sheet sections, types and
+  clears words, covers every breakfast and the no-list case (41 checks). Noted for b2: the breakfast quick picks still
+  list lunch plates; no-egg and no-processed not-made rows keep the lunch words (they match the breakfast sheet).
 
 ## Recent (2026-12-09) — breakfast safety in the meal panel (breakfast rows, slice b1a, `v31-standard.209`)
 Slice b1a of `docs/DOOR_MEAL_PANEL_BREAKFAST_ROWS_PLAN_2026-12-09.md` (owner of the line, §8; Jason, 2026-12-09: "Follow

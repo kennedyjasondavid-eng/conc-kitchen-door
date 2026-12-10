@@ -123,8 +123,8 @@ printed changes.
 | Slice | What | PR | State |
 |---|---|---|---|
 | plan | this plan, reviewed (FIX FIRST, folded §9); B1–B9 ruled on the leans | #371, with b1a | ruled |
-| b1a | breakfast safety (§5) | #371 | built, `v31-standard.209` |
-| b1b | rows at breakfast (§5) | | not started |
+| b1a | breakfast safety (§5) | #371 | merged, `v31-standard.209` |
+| b1b | rows at breakfast (§5) | b1b PR | built, `v31-standard.210`; review SHIP WITH FIXES, folded (B6 amended on the safe side: a named breakfast diabetic, no-dairy or no-egg plate reads amber Check allergens, its CONTAINS line coming from the main meal) |
 | b2 | the question at breakfast (§5) | | not started |
 
 ## 9. Review (independent, 2026-12-09: FIX FIRST), folded

@@ -18041,7 +18041,9 @@ function doorProwStatus(k, pw) {
     return ready(idx.every(i => DOOR_PROW_FACTS[i] !== false));
   }
   const el = typeof document !== 'undefined' ? document.getElementById('mc-kalt-' + k) : null;
-  if (String((el && el.value) || '').trim()) return ready(!bf && DOOR_PROW_FACTS[k] !== false);
+  // b1b review fold P2-2: at breakfast a named diabetic, no-dairy or no-egg plate prints a CONTAINS line worked out from
+  // the main meal (doorSectionAllergenStr), not from the plate named, so it asks for a check as at lunch, never grey.
+  if (String((el && el.value) || '').trim()) return bf && ['diabeticAlt', 'noDairyAlt', 'noEggAlt'].indexOf(k) >= 0 ? { text: 'Check allergens', level: 'amber' } : ready(!bf && DOOR_PROW_FACTS[k] !== false);
   if (k === 'gfAlt') return bf ? { text: 'Not named', level: 'grey' } : { text: 'House default', level: 'amber' };   // P5; b1a: no breakfast house plate (red above when residents need it)
   return { text: k === 'anaphAlt' ? 'Not named' : 'Not made', level: 'grey' };
 }
@@ -18215,6 +18217,7 @@ function doorProwRefreshQuestions() {
 function doorProwAnswer(k, kind) {
   const doc = typeof document !== 'undefined' ? document : null;
   if (!doc || !DOOR_PROW_NOTMADE[k]) return false;
+  if (doorEditingBreakfast() && (kind === 'house' || kind === 'changed')) return false;   // b1b review fold P3-2: no house plates or item cards at breakfast
   DOOR_PROW_OPEN.add(k);
   const focus = sel => { const el = doc.querySelector(sel); if (el && el.focus) { el.focus(); return true; } return false; };
   const cur0 = doorProwCurrent(k);
