@@ -141,7 +141,9 @@ try {
   // ── 3, 4, 5 ──
   const s = await boot(1280, true);
   const t3 = await s.evaluate(() => {
-    openMenuEdit('1', 'TUESDAY', 'dinner'); updateSlotSummary();
+    // Re-pinned 2026-12-09 (breakfast rows b1a, plan B3): Wk1 TUE dinner is a pork meal, whose soft residents eat the
+    // halal plate when no soft plate is named, so nothing is asked there; Wk2 THU lunch is not pork and names none.
+    openMenuEdit('2', 'THURSDAY', 'lunch'); updateSlotSummary();
     const chip = document.querySelector('.door-prow-head[data-prow="soft"] .door-prow-chip');
     const body = document.getElementById('door-prow-body-soft');
     if (!body || typeof doorProwToggle !== 'function') return { missing: true };

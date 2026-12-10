@@ -70,7 +70,8 @@ test('S5c-4 the soft plate is asked only when it can matter, and always with no 
   assert.equal(c.doorSoftQuestionNeeded(), true, 'a soft resident and a dish changed');
   c.doorDishesChangedSinceOpen = () => false;
   assert.equal(c.doorSoftQuestionNeeded(), false, 'only ticks changed');
-  assert.match(fn('saveMenuEdit'), /if \(!_alts\.length && !ALT_MEALS_NONE && doorSoftQuestionNeeded\(\)\)/);
+  // Re-pinned 2026-12-09 (breakfast rows b1a review fold P2-1): no soft question on a pork meal with no soft plate.
+  assert.match(fn('saveMenuEdit'), /if \(!_alts\.length && !ALT_MEALS_NONE && doorSoftQuestionNeeded\(\) && !\(typeof doorSoftOnHalalNow === 'function' && doorSoftOnHalalNow\(\)\)\)/);
 });
 
 test('S5c-5 a new anaphylactic conflict is a red question before the halal question and any write', () => {

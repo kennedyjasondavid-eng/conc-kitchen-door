@@ -173,16 +173,18 @@ try {
   // 5. The soft plate: not asked when no one on the list eats soft.
   const soft = await p.evaluate(async () => {
     const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-    for (const wk of [1, 2, 3, 4]) for (const day of DAYS) {
-      openMenuEdit(wk, day, 'dinner');
-      if (!buildAltMeals().length && !ALT_MEALS_NONE) {
+    for (const per of ['dinner', 'lunch']) for (const wk of [1, 2, 3, 4]) for (const day of DAYS) {
+      openMenuEdit(wk, day, per); updateSlotSummary();
+      // Re-pinned 2026-12-09 (breakfast rows b1a, plan B3): a pork meal with no soft plate asks nothing (its soft
+      // residents eat the halal plate), so the meal tried is one Save asks about; no dinner qualifies now, so lunch too.
+      if (!buildAltMeals().length && !ALT_MEALS_NONE && DOOR_ALT_REQUIRED) {
         slotAutoSave('vegside', 'Steamed Kale', 'enter');
         updateSlotSummary();
         const line = document.getElementById('mc-what-changes').textContent;
         const r = await window.__saveAndSee('back');
         document.querySelectorAll('.door-ask .door-ask-cancel').forEach((b) => b.click());
         closeMenuEdit(true);
-        return { meal: wk + ' ' + day, line, r };
+        return { meal: wk + ' ' + day + ' ' + per, line, r };
       }
       closeMenuEdit(true);
     }
@@ -196,7 +198,7 @@ try {
   for (const [label, list] of [['a soft resident on the list', RES.concat([SOFT])], ['no resident list', []]]) {
     const q = await boot(list);
     const r = await q.evaluate(async (meal) => {
-      openMenuEdit(Number(meal[0]), meal[1], 'dinner');
+      openMenuEdit(Number(meal[0]), meal[1], meal[2] || 'dinner');
       slotAutoSave('vegside', 'Steamed Kale', 'enter');
       updateSlotSummary();
       const r = await window.__saveAndSee('back');
