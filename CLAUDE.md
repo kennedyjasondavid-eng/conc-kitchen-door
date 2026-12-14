@@ -89,23 +89,34 @@ These were made in entries now in the archive and still hold. Each owner doc has
 - **Shared blocks are copied byte for byte, never edited here:** HOUSE's kept-copies block (`house_kept_copies.js`), the
   storage-alarm block (`house_storage_alarm.js`) and the `HOUSE_TESTABLE_CORE flow-validity` block. Each is pinned by
   sha256 in a gate; change it in conc-kitchen-house (or, for flow-validity, here, in EXPO and in HUB) in one change set.
-  HOUSE proven seams rows 11 and 12.
+  HOUSE proven seams row 11 (flow-validity) and row 12 (kept copies); the storage alarm is pinned the same way.
 - **F4 publication receipts:** never change `DOOR_FLOW_ACTIVATION_EPOCH` or `DOOR_FLOW_ACTIVATION_BASE` once receipts
   exist. Every DOOR data edition goes through the stamped publish; a file rewritten without a receipt reads as a conflict to
   EXPO and HUB.
 - **Menu data changes** go through DOOR's own writers (`saveMenuBaseOverlay`, the Edit Menu save) and one publish through
-  DOOR's publisher, with a gate and a receipt; a meal's kept original stays.
+  DOOR's publisher, with a gate and a receipt; a meal's kept original stays. After the merge, republish EXPO once
+  (Menu & Board → Review DOOR menu → Apply), or HUB shows its menu-drift banner.
 - **Don't bring back** the private data repository, its serving protocol or the breakfast resolver (removed 2026-11-18).
   A new protocol, private store or "inactive foundation" needs a call from Jason first. Owner: `docs/DOOR_BACK_ON_TRACK_PLAN_2026-11-18.md`.
 - **Allergen facts:** `docs/DOOR_ALLERGEN_FACTS_RULE.md`. Saved ticks follow CODEX add only; a recipe whose label is not
   checked is unknown, never safe; an allergen removal from the shared Library travels only with its confirmation (Option C).
 - **Pork is never halal:** `doorPorkNeverHalal` on every read and write of a meal, swap or special meal.
 - **One anaphylactic rule:** `doorIsAnaphResident` (the flag or the list). A room never leaves the anaphylactic list by
-  itself: only the list's Remove, the editor's checkbox, or an answered question at Generate takes it off.
+  itself: only the list's Remove, the editor's checkbox, or an answered question (the Enter Changes or Intake toggle
+  switched off, or the discharge or no-allergen question at Generate) takes it off.
 - **Allergen and routing rules in Settings** (`door_rules.json`): only a computer with a sending key and a name on the
   leads list (which only Jason changes) edits; words are add-only, plate rules protection-only; a field this build doesn't
   know is carried verbatim, never dropped.
 - **Another site picked:** DOOR refuses to change or send Rexdale's data (`doorSiteGuard`) until multi-site menus are built.
+- **A new inline handler** (`onclick` and the like) is added to `DOOR_INLINE_HANDLER_ALLOWLIST`, or it throws in the page.
+- **A new helper called from a function the node gates sandbox** is `typeof`-guarded, with the old behaviour as its
+  fallback, or it breaks every gate that lifts that function.
+- **Ask through `doorAsk`, never a browser `confirm()`** (`tests/publish_menu_ask_gate.mjs` scans for one).
+- **Storage:** app writes go through `doorSetItemSafe`. `door_routing_cache`, `door_menu_*_current_cache` and
+  `door_recipe_prod_records_cache` are HUB's keys despite the prefix: never add them to `DOOR_EXPENDABLE_KEYS`.
+- **Colours:** a fixed light colour written inline is `var(--partner, original)`, so dark mode and print stay readable
+  (the readable-themes gates check it).
+- **One reader for DOOR's own files:** `doorReadKitchenFile`, which owns the key, Pages and raw order.
 
 ## ⚠️ Reno-menu footgun (shared with EXPO)
 `menu_reno.json` is **NOT** in DOOR's normal publish set — it remains a static artifact generated from the Excel sources (`_gen_menu_reno.py`, in the EXPO repo), but DOOR no longer offers an Alt Menu view or edit path for it. Reno-menu fixes belong in the Excel + generator flow; a hand edit must leave a `_meta.manualEdits` breadcrumb so the next regen does not silently undo it.
