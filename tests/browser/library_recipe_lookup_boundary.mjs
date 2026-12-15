@@ -77,6 +77,10 @@ try {
   // row at every meal, and the Diabetics total counts Low Carb. tests/diabetic_green_gate.mjs and browser diabetic_green own
   // it; the rows only the diabetic mark adds are taken out and the old total put back here.
   await b.b.page.evaluate(()=>{const cp=window.computePlatingData;window.computePlatingData=(...a)=>{const pd=cp(...a);if(pd&&Array.isArray(pd.regularNotes)){pd.regularNotes=pd.regularNotes.filter(r=>!r.diabetic||r.conflictNote||r.serviceNote||r.labelNote||r.labelRed).map(r=>{const x={...r};delete x.diabetic;return x;});pd.diabCount=REGISTRY_LIST.filter(r=>(r.tags||[]).includes('Diabetic')).length;}return pd;};});
+  // 2026-12-15 (B30c, HOUSE finished-product assessment H2): the anaphylactic banner names only the rooms held from the
+  // meal, with whose roommate and what they get; tests/browser/anaph_banner_b30c.mjs owns it, so the old wording is put
+  // back here (the helper's fallback) and the identity checks still read every other byte.
+  await b.b.page.evaluate(()=>{window.doorAnaphBannerWords=()=>null;});
   const withSwap=await snapshot(b.b);
   await b.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});
   const guard=await snapshot(b.b);
