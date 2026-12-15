@@ -30743,7 +30743,7 @@ window.addEventListener('beforeunload', event => {
 window.addEventListener('load', () => {
   if (!DOOR_QUEUE_RESTORED || typeof showToast !== 'function') return;
   const t = DOOR_QUEUE_RESTORED.savedAt ? new Date(DOOR_QUEUE_RESTORED.savedAt) : null;
-  const when = t && !isNaN(t) ? ' from ' + t.toLocaleString('en-CA', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  const when = t && !isNaN(t) ? ' (saved ' + t.toLocaleString('en-CA', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ')' : '';
   setTimeout(() => showToast('Today\u2019s Queue kept ' + DOOR_QUEUE_RESTORED.n + ' change' + (DOOR_QUEUE_RESTORED.n !== 1 ? 's' : '') + when + '. Review and Generate them, or clear the queue.'), 800);
 });
 // S5a: Save is grey until the meal differs from how it opened (or a checked label waits to be written); the line beside
