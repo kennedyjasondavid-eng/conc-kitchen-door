@@ -50,6 +50,27 @@ check('it no longer reads "Swapped" (as if the rotation changed)', !/Swapped/.te
 const far = await run(true);
 check('a change for the next turn leaves this column on the every-week meal', far.ok && far.cell.startsWith(far.every) && !far.cell.startsWith('Test Swap Dish'), far.cell);
 check('and notes the date it is for', /Changed for [A-Z][a-z]{2} \d{1,2}: Test Swap Dish/.test(far.cell), far.cell);
+// Review fold: an older swap with no _rotationSlot (four weeks on) and two special meals on one slot all stay in view.
+{
+  const p = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.route(/^https?:/, (r) => r.abort());
+  await p.addInitScript(() => { window.Chart = function () { return { destroy() {}, update() {} }; }; });
+  await p.goto(pathToFileURL(source).href);
+  await p.waitForFunction(() => typeof renderMenuConfig === 'function');
+  const r = await p.evaluate(() => {
+    showScreen('menu-config'); mcWeek = 1;
+    const sun = getWeekStartDate(1); const at = (n) => { const d = new Date(sun); d.setDate(sun.getDate() + 1 + n); return doorDateKey(d); };
+    localStorage.setItem('concMealSwaps', JSON.stringify({ [at(28) + '-lunch']: { specialName: 'Legacy Swap', veg: '' } }));
+    localStorage.setItem('concSpecialMeals', JSON.stringify({ [at(0) + '-dinner']: { specialName: 'Test Gala Roast', eventName: 'Gala' }, [at(28) + '-dinner']: { specialName: 'Test Winter Feast', eventName: 'Feast' } }));
+    renderMenuConfig();
+    const rows = document.querySelectorAll('#mc-grid-body tr');
+    return { lunch: rows[1].children[2].innerText.replace(/\s+/g, ' ').trim(), dinner: rows[2].children[2].innerText.replace(/\s+/g, ' ').trim() };
+  });
+  check('an older swap with no slot label, four weeks on, is noted with its date', /Changed for [A-Z][a-z]{2} \d{1,2}: Legacy Swap/.test(r.lunch), r.lunch);
+  check('a special meal shows on its date and a later one on the same slot is noted', r.dinner.startsWith('Test Gala Roast') && /Special meal [A-Z][a-z]{2} \d{1,2}: Test Winter Feast/.test(r.dinner), r.dinner);
+  await p.close();
+}
 check('no page error', errors.length === 0, errors);
 await browser.close();
 const failed = results.filter((r) => !r.pass).length;

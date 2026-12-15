@@ -19641,6 +19641,8 @@ function renderMenuConfig() {
       // change for another date of this slot is a note ("Changed for Jan 18: ..."), and the cell keeps the every-week meal.
       // A swap made in this session (Swap Slots, not yet stored) still shows as before.
       const swap = sessionSwap || null;
+      // Special meals: find any future specials that map to this rotation slot
+      const slotSpecials = getSpecialsForRotationSlot(mcWeek, dayName, period);
       let datedHere = null;
       if ((period === 'lunch' || period === 'dinner') && typeof doorDateKey === 'function') {
         const colDay = new Date(weekSunday); colDay.setDate(weekSunday.getDate() + di);
@@ -19651,19 +19653,27 @@ function renderMenuConfig() {
         if (ent && ent.specialName) datedHere = { kind: sm ? 'special' : 'swap', name: ent.specialName, entry: ent, key: dkey, label: colDay.toLocaleDateString('en-CA', {month:'short', day:'numeric'}) };
       }
       const everyWeekName = menuEdit ? menuEdit.name : (dayData[period] || '—');
+      // Review fold: every upcoming dated change of this slot that is not this column date, swaps and special meals alike;
+      // a swap is found by its _rotationSlot, its next date or the slot its own date falls on (an older or merged entry
+      // without _rotationSlot), so none drops out of the grid.
       let otherDated = '';
-      if (persistedSwapEntry && typeof doorSwapKeysForSlot === 'function') {
-        const _all = loadMealSwaps();
+      {
+        const _md = d => new Date(d + 'T12:00:00').toLocaleDateString('en-CA', {month:'short', day:'numeric'});
         const _here = datedHere ? datedHere.key : '';
-        const _others = doorSwapKeysForSlot(mcWeek, dayName, period, _all).filter(k => k !== _here && _all[k] && _all[k].specialName);
-        if (_others.length) otherDated = _others.map(k => 'Changed for ' + new Date(k.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-CA', {month:'short', day:'numeric'}) + ': ' + _all[k].specialName).join(' · ');
+        const _today = doorDateKey(new Date());
+        const _all = loadMealSwaps();
+        const _bySlot = k => { try { const m = getMealForDate(new Date(k.slice(0, 10) + 'T12:00:00')); return m.week === mcWeek && m.day === dayName; } catch (e) { return false; } };
+        const _swapKeys = new Set(typeof doorSwapKeysForSlot === 'function' ? doorSwapKeysForSlot(mcWeek, dayName, period, _all) : []);
+        Object.keys(_all).forEach(k => { if (k.slice(11) === period && k.slice(0, 10) >= _today && _bySlot(k)) _swapKeys.add(k); });
+        const _lines = [...[..._swapKeys].filter(k => k !== _here && _all[k] && _all[k].specialName).map(k => ({ d: k.slice(0, 10), t: 'Changed for ' + _md(k.slice(0, 10)) + ': ' + _all[k].specialName })),
+          ...(datedHere ? slotSpecials.filter(sp => sp.key !== _here).map(sp => ({ d: sp.date, t: 'Special meal ' + _md(sp.date) + ': ' + sp.specialName })) : [])];
+        _lines.sort((a, b) => a.d.localeCompare(b.d));
+        otherDated = _lines.map(x => x.t).join(' · ');
       }
       const mealName = swap ? swap.name : datedHere ? datedHere.name : everyWeekName;
       const activeFlags = swap ? swap.flags : (datedHere && typeof doorDatedMealFlags === 'function' ? doorDatedMealFlags(datedHere.entry) : (menuEdit ? menuEdit.flags : flags));
       const isToday = mcWeek === MEAL_DATA.week && dayName === MEAL_DATA.day;
 
-      // Special meals: find any future specials that map to this rotation slot
-      const slotSpecials = getSpecialsForRotationSlot(mcWeek, dayName, period);
       const nextSpecial = slotSpecials[0] || null;
 
       const mealVeg = swap ? (swap.veg || '') : datedHere ? (datedHere.entry.veg || '') : (menuEdit ? (menuEdit.veg || '') : (dayData[period+'_veg'] || ''));
@@ -19688,7 +19698,7 @@ function renderMenuConfig() {
       const editBadge = (!swap && !datedHere && menuEdit) ? ('<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:rgba(37,99,235,0.12);color:#60a5fa;margin:1px;">' + doorIcon('edit') + ' Edited</span>') : '';
       const hasSoftResidents = REGISTRY_LIST.some(r => (r.tags||[]).includes('Soft Meals'));
       // C1 review P2-3: a soft plate set in the alternatives list counts as set, and "none needed" shows no badge.
-      const _softState = doorSoftBadgeState(dayData, period, hasSoftResidents);
+      const _softState = datedHere ? 'none' : doorSoftBadgeState(dayData, period, hasSoftResidents);   // D10a review: the rotation plate, not the dated meal
       const softAltBadge = _softState === 'none' ? '' : _softState === 'set'
         ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#0891b2').bg+';color:'+doorColourChip('#0891b2').ink+(';margin:1px;" title="Soft plate set for this meal">' + doorIcon('circle') + ' soft plate set</span>')
         : (hasSoftResidents ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#d97706').bg+';color:'+doorColourChip('#d97706').ink+(';margin:1px;" title="Residents eat soft and this meal names no soft plate">' + doorIcon('warning') + ' soft plate not named</span>') : '');
@@ -29822,14 +29832,14 @@ async function doorSaveJustOn(name, veg, flags) {
     if (REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);   // saved again after a removal (as before)
     saveSpecialMeals(meals);
     appendChangeLog({ type: 'special_meal', week, day, period, date: key.slice(0, 10), specialName: name, eventName, flags });
-    msg = 'Saved as a special meal (' + eventName + ') for ' + label + ' only. Showing the every-week meal, which is unchanged; remove it from Upcoming Special Meals to take it back.';
+    msg = 'Saved as a special meal (' + eventName + ') for ' + label + ' only: the week grid shows it on ' + label + '. The every-week meal is unchanged; remove it from Upcoming Special Meals to take it back.';
   } else {
     entry._oneDate = true;   // S6a review fold: a one-date change from Edit Menu (no partner, may keep the meal name); EXPO ignores it
     const swaps = loadMealSwaps();
     swaps[key] = entry;
     saveMealSwaps(swaps);
     appendChangeLog({ type: 'one_date', week, day, period, date: key.slice(0, 10), newName: name, flags });
-    msg = 'Saved for ' + label + ' only. Showing the every-week meal, which is unchanged; revert the ' + label + ' change from Active Swaps to take it back.';
+    msg = 'Saved for ' + label + ' only: the week grid shows it on ' + label + '. The every-week meal is unchanged; revert the ' + label + ' change from Active Swaps to take it back.';
   }
   closeMenuEdit(true);
   renderMenuConfig();
