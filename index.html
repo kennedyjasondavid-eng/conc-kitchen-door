@@ -35926,6 +35926,25 @@ function doorAssessAnaphAlternative(pd) {
     allergens: [...new Set(residents.filter(r => r._role === 'anaphylactic')
       .flatMap(r => getAnaphDisplayAllergens(r, pd.mealFlags)))] };
 }
+function doorAnaphBannerWords(pd) {
+  // B30c: the anaphylactic banner names the rooms the meal is held from (the anaphylactic section), each with its own
+  // allergens in this meal, a roommate said as one, and the meal they get instead. Never every anaphylactic room.
+  const sect = (pd && pd.anaphSect) || [];
+  if (!sect.length) return null;
+  const flags = (pd && pd.mealFlags) || {};
+  const own = r => r._role === 'anaphylactic' && typeof getAnaphDisplayAllergens === 'function' ? [...new Set(getAnaphDisplayAllergens(r, flags))] : [];
+  const base = r => typeof getRoomBase === 'function' ? getRoomBase(r.room) : r.room;
+  const rooms = sect.map(r => {
+    const algs = own(r);
+    if (algs.length) return 'Room ' + r.room + ' (' + algs.join(', ') + ')';
+    // Held because of the room: name whose roommate it is (an anaphylactic roommate with no allergen in this meal too).
+    const mate = sect.find(m => m !== r && base(m) === base(r) && own(m).length);
+    return 'Room ' + r.room + ' (roommate' + (mate ? ' of ' + mate.room : '') + ')';
+  });
+  const alt = typeof doorAnaphAlternativeLine === 'function' ? doorAnaphAlternativeLine(pd) : '';
+  return { head: 'ANAPHYLACTIC ALERT \u2014 ' + rooms.join('; '),
+    sub: 'Today\u2019s meal contains allergen \u2014 Do not deliver it to these rooms' + (alt ? '. They get: ' + alt : '') };
+}
 function doorAnaphAlternativeLine(pd) {
   const a = doorAssessAnaphAlternative(pd);
   return a.state === 'missing' ? 'UNRESOLVED — name the separate anaphylactic meal; do not serve the standard meal'
@@ -36100,10 +36119,11 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
 
   // Anaphylactic banner
   if (conflictRooms.size > 0) {
+    const bw = typeof doorAnaphBannerWords === 'function' ? doorAnaphBannerWords(pd) : null;   // B30c
     const anaphNames = REGISTRY_LIST.filter(r=>doorIsAnaphResident(r)).map(r=>r.room).join(', ');
     const allergens = [...new Set(REGISTRY_LIST.filter(r=>doorIsAnaphResident(r)).flatMap(r=>getAnaphDisplayAllergens(r, mealFlags)))].join(', ');
-    addMerged('ANAPHYLACTIC ALERT \u2014 Rooms '+anaphNames+' ('+allergens+')', F.whB, '993333', B.thick, 18);
-    addMerged('Today\u2019s meal contains allergen \u2014 Do not deliver to these rooms or roommates', F.whSm, '993333', B.thick, 14);
+    addMerged(bw ? bw.head : 'ANAPHYLACTIC ALERT \u2014 Rooms '+anaphNames+' ('+allergens+')', F.whB, '993333', B.thick, 18);
+    addMerged(bw ? bw.sub : 'Today\u2019s meal contains allergen \u2014 Do not deliver to these rooms or roommates', F.whSm, '993333', B.thick, 14);
   }
 
   // Title
@@ -36881,10 +36901,11 @@ function buildPlatingHtml(pd, isTest) {
   if (assessment.state === 'missing') h += '<tr><td colspan="3" class="ps-banner" style="border:3px solid #991b1b;color:#991b1b!important;background:#fff!important;font-weight:800;">DRAFT / NOT FOR SERVICE — Separate anaphylactic meal not named. Rooms ' + escapeHtml(assessment.rooms.join(', ')) + '. ' + escapeHtml(pd.dayLabel + ' ' + pd.periodLabel + ': ' + pd.mealName) + '</td></tr>';
 
   if (conflictRooms.size > 0) {
+    const bw = typeof doorAnaphBannerWords === 'function' ? doorAnaphBannerWords(pd) : null;   // B30c
     const anaphNames = REGISTRY_LIST.filter(r=>doorIsAnaphResident(r)).map(r=>r.room).join(', ');
     const algs = [...new Set(REGISTRY_LIST.filter(r=>doorIsAnaphResident(r)).flatMap(r=>getAnaphDisplayAllergens(r, mealFlags)))].join(', ');
-    h += `<tr><td colspan="3" class="ps-banner">${doorIcon("warning")}  ANAPHYLACTIC ALERT — Rooms ${escapeHtml(anaphNames)} (${escapeHtml(algs)})</td></tr>`;
-    h += `<tr><td colspan="3" class="ps-banner-sub">Today’s meal contains allergen — Do not deliver to these rooms or roommates</td></tr>`;
+    h += bw ? `<tr><td colspan="3" class="ps-banner">${doorIcon("warning")}  ${escapeHtml(bw.head)}</td></tr>` : `<tr><td colspan="3" class="ps-banner">${doorIcon("warning")}  ANAPHYLACTIC ALERT — Rooms ${escapeHtml(anaphNames)} (${escapeHtml(algs)})</td></tr>`;
+    h += `<tr><td colspan="3" class="ps-banner-sub">${escapeHtml(bw ? bw.sub : 'Today’s meal contains allergen — Do not deliver to these rooms or roommates')}</td></tr>`;
   }
 
   const titlePrefix = isTest ? 'TEST MEAL' : dayLabel + ' ' + periodLabel;
