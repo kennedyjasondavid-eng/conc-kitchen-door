@@ -634,6 +634,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
     .mc-day-picker { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; }
     .mc-day-picker button { min-height: 44px; min-width: 44px; }
     #mc-grid .mc-day-col:not(.mc-day-on) { display: none; }
+    #mc-grid td.mc-day-col:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--forest-light, #40916c); }   /* D10b: focus shows even where a special meal sets an outline */
     #screen-menu-config .topbar { padding-left: 66px; }
     /* below the dialogs (.modal-overlay 200) so Save's questions show over it; below the stale banner, which can sit on top */
     #mc-menu-edit-panel.mc-open { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 190; margin: 0 !important; border-radius: 0 !important; border: none !important; overflow-y: auto; padding: 16px 16px 112px !important; }
@@ -3015,7 +3016,7 @@ function updateCODEXBadge() {
     <div id="mc-slot-swap-banner" style="display:none;background:var(--info-faint, #eff6ff);border:1px solid #3b82f6;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;display:none;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <div>
-          <strong style="color:var(--info-ink, #1e40af);" id="mc-slot-swap-msg">Click the first meal slot to swap.</strong>
+          <strong style="color:var(--info-ink, #1e40af);" id="mc-slot-swap-msg">Choose the first meal slot to swap (click, or Tab to it and press Enter).</strong>
         </div>
         <button class="btn btn-ghost btn-sm" onclick="exitSlotSwapMode()">Cancel</button>
       </div>
@@ -19580,6 +19581,10 @@ let slotSwapMode = false;
 let slotSwapFirst = null; // {week, day, period}
 
 function renderMenuConfig() {
+  // D10b: note where focus was in the grid or the week tabs before both are drawn again, so a redraw keeps it there.
+  const _prevFocus = (typeof document !== 'undefined') ? document.activeElement : null;
+  const _prevSlot = (_prevFocus && _prevFocus.dataset && _prevFocus.dataset.mcSlot) || '';
+  const _prevTab = (_prevFocus && _prevFocus.parentElement && _prevFocus.parentElement.id === 'mc-week-tabs') ? Array.prototype.indexOf.call(_prevFocus.parentElement.children, _prevFocus) : -1;
   // Week tabs
   const tabsEl = document.getElementById('mc-week-tabs');
   tabsEl.innerHTML = '';
@@ -19589,7 +19594,10 @@ function renderMenuConfig() {
     btn.className = active ? 'btn btn-mint' : 'btn btn-ghost btn-sm';
     btn.textContent = 'Week ' + w;
     if (w === MEAL_DATA.week) btn.textContent += ' (current)';
-    btn.onclick = () => { mcWeek = w; renderMenuConfig(); };
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(active));
+    // D10b: the tabs are drawn again on each choice, so focus goes back to the week just chosen.
+    btn.onclick = () => { mcWeek = w; renderMenuConfig(); const t = tabsEl.children[w - 1]; if (t) t.focus(); };
     tabsEl.appendChild(btn);
   }
 
@@ -19720,7 +19728,25 @@ function renderMenuConfig() {
       td.innerHTML = `<div style="font-size:12px;font-weight:500;margin-bottom:3px;line-height:1.3;">${escapeHtml(mealName)}</div>${_plateItems ? '<div class="mc-plate-items" style="font-size:10px;color:var(--muted);margin:-2px 0 3px;">' + escapeHtml(_plateItems) + '</div>' : ''}
         <div style="font-size:10px;color:var(--muted);margin-bottom:4px;">${escapeHtml(mealVeg)}</div>
         <div>${datedBadge}${flagBadges}${swapBadge}${editBadge}${softAltBadge}${specialBadge}</div>${datedNote}${datedHere && datedHere.kind === 'special' ? '' : specialNote}${changedToday ? '<div class="mc-changed-today" style="font-size:10px;color:var(--info-ink, #1d4ed8);margin-top:2px;">' + escapeHtml(changedToday) + '</div>' : ''}`;
-      td.onclick = () => handleMealCellClick(mcWeek, dayName, period);
+      // D10b (2026-12-15, HOUSE service workplan; relief walk): a meal card is a button by keyboard too. Tab reaches it,
+      // Enter or Space opens the meal (or picks it in Swap Slots mode), its name says the day, date, meal and dish, and
+      // focus comes back to it after the grid redraws or the meal closes (_mcFocusSlot).
+      const _slot = mcWeek + '-' + dayName + '-' + period;
+      const _colDate = new Date(weekSunday); _colDate.setDate(weekSunday.getDate() + di);
+      td.tabIndex = 0;
+      td.setAttribute('role', 'button');
+      td.dataset.mcSlot = _slot;
+      td.setAttribute('aria-label', DAYS_SHORT[di] + ' ' + _colDate.toLocaleDateString('en-CA', {month:'short', day:'numeric'}) + ', ' + label + ': ' + mealName
+        + (datedHere ? ' (' + (datedHere.kind === 'special' ? 'special meal' : 'this date only') + ')' : '')
+        + (slotSwapMode ? '. Choose to swap' : '. Open the meal'));
+      const _open = () => {
+        _mcFocusSlot = _slot; handleMealCellClick(mcWeek, dayName, period);
+        // D10b: when the meal opens, focus moves to its title, so the next Tab is inside the meal (Close is next to it).
+        const _t = (mcMenuEditKey === _slot) ? document.getElementById('mc-menu-edit-title') : null;
+        if (_t) { _t.tabIndex = -1; _t.focus(); }
+      };
+      td.onclick = _open;
+      td.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _open(); } };
       if (slotSwapMode) {
         const isFirst = slotSwapFirst && slotSwapFirst.week === mcWeek && slotSwapFirst.day === dayName && slotSwapFirst.period === period;
         if (isFirst) td.style.outline = '3px solid #3b82f6';
@@ -19730,6 +19756,21 @@ function renderMenuConfig() {
 
     bodyEl.appendChild(tr);
   });
+
+  // D10b: after a redraw focus stays where it was: the same cell or week tab. With a meal open nothing moves here
+  // (closeMenuEdit gives focus back when the meal closes). Only when focus was lost after a pick in the grid (Swap
+  // Slots picks a first cell, then redraws) does it go to the cell last chosen.
+  if (typeof document !== 'undefined' && (typeof mcMenuEditKey === 'undefined' || !mcMenuEditKey)) {
+    const _a = document.activeElement;
+    const _lost = !_a || _a === document.body || !_a.isConnected;
+    if (_prevSlot && _lost) {
+      const _c = bodyEl.querySelector('td[data-mc-slot="' + _prevSlot + '"]'); if (_c) _c.focus();
+    } else if (_prevTab >= 0 && _lost) {
+      const _t = tabsEl.children[_prevTab]; if (_t) _t.focus();
+    } else if (_lost && typeof _mcFocusSlot !== 'undefined' && _mcFocusSlot && _prevFocus && !_prevFocus.isConnected) {
+      const _c = bodyEl.querySelector('td[data-mc-slot="' + _mcFocusSlot + '"]'); if (_c) _c.focus();
+    }
+  }
 
   // Update swaps banner
   renderSwapsBanner();
@@ -22264,6 +22305,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     if (e && e.button === 0 && typeof doorMealPanelClickOff === 'function') doorMealPanelClickOff(e.target);
   });
 }
+var _mcFocusSlot = null;   // D10b: the week grid cell to give focus back to
 function handleMealCellClick(week, day, period) {
   if (!slotSwapMode) {
     openMenuEdit(week, day, period);
@@ -22273,7 +22315,7 @@ function handleMealCellClick(week, day, period) {
   if (!slotSwapFirst) {
     slotSwapFirst = {week, day, period};
     document.getElementById('mc-slot-swap-msg').innerHTML =
-      `<strong>${day.charAt(0)+day.slice(1).toLowerCase()} ${period}</strong> (Wk ${week}) selected. Now click the slot to swap it with.`;
+      `<strong>${day.charAt(0)+day.slice(1).toLowerCase()} ${period}</strong> (Wk ${week}) selected. Now choose the slot to swap it with (click, or Enter).`;
     renderMenuConfig();
   } else {
     // Execute swap
@@ -22287,7 +22329,7 @@ function enterSlotSwapMode() {
   slotSwapMode = true;
   slotSwapFirst = null;
   document.getElementById('mc-slot-swap-banner').style.display = 'block';
-  document.getElementById('mc-slot-swap-msg').textContent = 'Click the first meal slot to swap.';
+  document.getElementById('mc-slot-swap-msg').textContent = 'Choose the first meal slot to swap (click, or Tab to it and press Enter).';
   document.getElementById('mc-swap-slots-btn').style.display = 'none';
 }
 
@@ -31088,6 +31130,13 @@ function doorStayOnSavedMeal(week, day, period, message) {
 }
 function closeMenuEdit(savedOrDiscarded) {
   if (!savedOrDiscarded && doorMenuDraftIsDirty()) { doorMenuDraftLeave(() => closeMenuEdit(true)); return; }
+  // D10b: closing the meal gives focus back to its card in the week grid, when focus was in the meal (or lost).
+  const _closingSlot = mcMenuEditKey;
+  if (_closingSlot && typeof document !== 'undefined' && typeof setTimeout === 'function') setTimeout(() => {
+    const _p = document.getElementById('mc-menu-edit-panel'), _a = document.activeElement;
+    if (_a && _a !== document.body && _a.isConnected && !(_p && _p.contains(_a))) return;
+    const _c = document.querySelector('#mc-grid-body td[data-mc-slot="' + _closingSlot + '"]'); if (_c) _c.focus();
+  }, 0);
   _doorMenuDraftBaseline = null;
   const panel = document.getElementById('mc-menu-edit-panel');
   if (panel) { panel.style.display = 'none'; if (panel.classList) panel.classList.remove('mc-open'); }
