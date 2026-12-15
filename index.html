@@ -9285,9 +9285,14 @@ function doorAnaphRoomsNamingNoAllergen(registry, rooms, queue) {
       room = r.room;
     } else return;
     names = names.filter((t) => t !== 'Regular');
-    const anaphFor = anaphTags.map((k) => TAG_LABELS_MAP[k]).filter(Boolean);
+    let anaphFor = anaphTags.map((k) => TAG_LABELS_MAP[k]).filter(Boolean);
     const contained = anaphFor.length ? anaphFor : names.filter(doorIsAnaphAllergenTag);
-    if (!onList || contained.some((t) => names.includes(t))) return;
+    // B31d recheck fold: an update with no new choice that drops one of the resident's anaphylactic allergies from the
+    // restriction is still asked about, naming that allergy (DOOR keeps it meanwhile). An explicit new choice is not.
+    const chose = c && c.isAnaph && Array.isArray(c.anaphTags) && c.anaphTags.length;
+    const dropped = c && c.type === 'update' && r && !chose ? (r.anaphTags || []).filter((k) => !(c.tags || {})[k]).map((k) => TAG_LABELS_MAP[k]).filter(Boolean) : [];
+    if (!onList || (contained.some((t) => names.includes(t)) && !dropped.length)) return;
+    if (dropped.length) anaphFor = dropped;
     const sig = [...names].sort().join(', ') + ' | ' + [...anaphFor].sort().join(', ');
     if (kept && kept.sig === sig) return;
     found.push({ room, anaphFor, restriction: names.length ? names.join(', ') : 'Regular', sig });
@@ -9349,7 +9354,7 @@ function doorQueueUnmatched(registryList, queue) {
 // B31d (review folds): the anaphylactic allergies a queued change leaves the resident with. One owner for Generate and
 // for the question Generate asks first. An intake keeps its choice (none: every allergy counts). An update with a choice
 // takes it. An update with none keeps the old choice; if an old anaphylactic allergy is no longer ticked it is kept all
-// the same (it still protects, and Generate asks a person about it) and every allergy now ticked is added, so a new one
+// the same (it still protects; doorAnaphRoomsNamingNoAllergen asks a person about it) and every allergy now ticked is added, so a new one
 // is covered too. Never narrower than before. A change that took the room off the list leaves none.
 function doorQueuedAnaphTags(c, r) {
   if (!c) return (r && r.anaphTags) || [];

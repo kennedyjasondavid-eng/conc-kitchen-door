@@ -145,3 +145,25 @@ test('9. the question still asks when an old anaphylactic allergy is no longer t
   const got = JSON.parse(vm.runInContext(`JSON.stringify(q({ type: 'update', tags: { noDairy: true }, isAnaph: false }, { anaphTags: ['noPeanuts'] }))`, sb));
   assert.ok(got.includes('noPeanuts'), 'kept, so doorAnaphRoomsNamingNoAllergen sees peanuts missing from the restriction and asks');
 });
+
+function questionSandbox() {
+  const sb = {
+    console, TAG_LABELS_MAP: { noPeanuts: 'No Peanuts', noDairy: 'No Dairy', noTreeNuts: 'No Tree Nuts' },
+    doorIsAnaphAllergenTag: l => /^No /.test(l)
+  };
+  vm.createContext(sb);
+  vm.runInContext(fnBlock('doorQueuedAnaphTags') + '\n' + fnBlock('doorAnaphRoomsNamingNoAllergen') + ';this.ask = doorAnaphRoomsNamingNoAllergen;', sb);
+  return sb;
+}
+
+test('10. Generate asks about T9 (peanuts dropped, nothing chosen) and names peanuts; not about an explicit new choice', () => {
+  let sb = questionSandbox();
+  const t9 = JSON.parse(vm.runInContext(`JSON.stringify(ask([{ room: 'T209', isAnaph: true, tags: ['No Peanuts','No Dairy'], anaphTags: ['noPeanuts'] }], ['T209'],
+    [{ room: 'T209', type: 'update', tags: { noDairy: true }, isAnaph: true }]))`, sb));
+  assert.equal(t9.length, 1, 'asked');
+  assert.deepEqual(t9[0].anaphFor, ['No Peanuts']);
+  sb = questionSandbox();
+  const chose = JSON.parse(vm.runInContext(`JSON.stringify(ask([{ room: 'T202', isAnaph: true, tags: ['No Peanuts'], anaphTags: ['noPeanuts'] }], ['T202'],
+    [{ room: 'T202', type: 'update', tags: { noTreeNuts: true }, isAnaph: true, anaphTags: ['noTreeNuts'] }]))`, sb));
+  assert.equal(chose.length, 0, 'an explicit new choice is the supervisor answer');
+});
