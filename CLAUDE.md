@@ -1,17 +1,26 @@
 # DOOR — Kitchen DOOR
 
-> **Cross-app status may be stale here — single source of truth for cross-app facts (versions, phases, schema seams) is the HOUSE status ledger, `conc-kitchen-house/HOUSE_STATUS_LEDGER.md` (moved there from `~/.claude/CLAUDE.md` on 2026-10-29 so cloud sessions can read it).**
+> **Cross-app status may be stale here — the single source of truth for cross-app facts (versions, phases, schema seams, and the operating rules every app keeps) is the HOUSE status ledger, `conc-kitchen-house/HOUSE_STATUS_LEDGER.md` (moved there from `~/.claude/CLAUDE.md` on 2026-10-29 so cloud sessions can read it).**
 
 ## HOUSE context
-DOOR is one app in **HOUSE** (CONC shelter-catering ops; Hospitality Operations Unified System Engine). It sits **upstream of everything**: the resident registry + the active menu source. Pipeline: **DOOR → EXPO → HUB**; MISE/CODEX feeds recipe + allergen data *into* DOOR.
-- Siblings: **EXPO** (`conc-kitchen-expo`, consumes DOOR's menu) · **HUB** (`conc-kitchen-hub`, daily board) · **MISE/CODEX** (`conc-recipe-hub`, recipe + allergen + cost source).
-- HOUSE map and cross-app status: `conc-kitchen-house/HOUSE_STATUS_LEDGER.md`. Ecosystem vision (the "why"): `…\OneDrive - CHRISTIE OSSINGTON NEIGHBOURHOOD CENTRE\~CONC Project Management Tool~\CURRENT\CONC_Kitchen_Operations_Vision_V42.html`.
-- Design lessons (KNOWLEDGE owner): cross-HOUSE design wisdom + lessons live in `conc-kitchen-house/INSIGHTS.md` (the single owner) — read it before a design pass; point here, don't restate.
-- Implementation seams: `conc-kitchen-house/HOUSE_PROVEN_SEAMS.md` — problem classes solved once somewhere in HOUSE (quota-safe writes, token handling, atomic multi-file publish, escaper families, …); **port the seam, don't reinvent — cite the row**. DOOR owns row 4 (`PublishAuth`). **Rows 1, 3 and 5 were DOOR's named gaps and are all closed:** row 5 `ghPushFilesAtomic` (2026-08-17, D1); row 3 `doorSanitizeConnectionKey` in `PublishAuth` (2026-09-11, publish-resilience P2, #91); row 1 `doorSetItemSafe` for the publish outbox (2026-09-11, P3, #92 — partial port: expendable-keys drop, no upkeep map). The registry cells are updated in the paired `conc-kitchen-house` changes.
+DOOR is one app in **HOUSE** (CONC shelter-catering ops; Hospitality Operations Unified System Engine). It sits **upstream of everything**: the resident registry and the active menu source.
+- **Pipeline:** MISE/CODEX → DOOR / EXPO → HUB, with PROOF reading the published feeds. DOOR is upstream of everything (residents and the menu); EXPO turns DOOR's menu into the schedule; HUB renders EXPO's schedule and never computes it; MISE/CODEX feeds recipes, allergens and production facts into DOOR and EXPO.
+- **Apps:** DOOR `conc-kitchen-door` · EXPO `conc-kitchen-expo` · HUB `conc-kitchen-hub` · MISE/CODEX `conc-recipe-hub` · PROOF `conc-kitchen-proof` · HOUSE `conc-kitchen-house` (the umbrella and owner of the docs below). All on `github.com/kennedyjasondavid-eng/`.
+- **Status:** cross-app facts in `conc-kitchen-house/HOUSE_STATUS_LEDGER.md`; DOOR's current version in the ledger's DOOR row; each line of work's status in its owner plan (Recent, below).
+- **Rulings:** `conc-kitchen-house/HOUSE_RULINGS_INDEX.md`, one line and a link per standing ruling.
+- **Design lessons:** `conc-kitchen-house/INSIGHTS.md`. Read it before a design pass; point to it, don't restate it.
+- **Proven seams:** `conc-kitchen-house/HOUSE_PROVEN_SEAMS.md`: port the seam, don't reinvent it, and cite the row. DOOR owns row 4 (`PublishAuth`) and row 11 (the `HOUSE_TESTABLE_CORE flow-validity` block, also copied into EXPO and HUB). **Rows 1, 3 and 5 were DOOR's named gaps and are all closed:** row 5 `ghPushFilesAtomic` (2026-08-17, D1); row 3 `doorSanitizeConnectionKey` in `PublishAuth` (2026-09-11, publish-resilience P2, #91); row 1 `doorSetItemSafe` for the publish outbox (2026-09-11, P3, #92; a partial port: expendable-keys drop, no upkeep map). DOOR carries row 12's kept-copies block.
+- **Vision (the "why"):** `…\OneDrive - CHRISTIE OSSINGTON NEIGHBOURHOOD CENTRE\~CONC Project Management Tool~\CURRENT\CONC_Kitchen_Operations_Vision_V42.html` (Jason's OneDrive, not in any repo).
+
+**HOUSE-wide rules** (the same in every app's `CLAUDE.md`; the ledger's "Operating rules that hold across every app" owns the full list, and `conc-kitchen-house/CLAUDE.md` owns this file's shape):
+- **Cross-repo data contracts** (silent-drift plan §X2): change a published shape's writer and its readers in the same change set. A fail-closed assertion about another app's data ships with that app's update, or fails loud and visible, never into a silent fallback. Reference: EXPO `tests/hub_meals_contract_gate.mjs` and HUB `tests/stage_nocard_contract.mjs` keep byte-identical `REQUIRED_PAYLOAD_KEYS`.
+- **Clones:** on Jason's own computer each repo lives in OneDrive only, never a second clone. In a cloud or work-account session the clone is the working copy. Before writing an owner doc, `git fetch` and compare with `origin/main`.
+- **Merges and deploys of app code are Jason-gated.**
+- **Shared storage:** every HOUSE app shares one github.io origin's ~5 MB localStorage. App writes go through the app's quota-safe writer (seams row 1); kept copies of published files go to HOUSE's shared IndexedDB store (row 12). HOUSE's shared blocks are copied byte for byte and pinned by sha256; change them in `conc-kitchen-house` and every app in one change set.
 
 ## What this is
 Daily operational interface for Rexdale shelter meal service. Staff enter resident changes once (intakes / discharges / restriction updates) and DOOR generates all plating sheets, dietary labels, and support files in one run. Allergen + anaphylactic routing checked **before** service.
-- `index.html`, single-file HTML/CSS/JS, ~20K lines. **`DOOR_APP_VERSION`** + `DOOR_BUILD_DATE = '2026-11-20'` drive a staff-visible build stamp; `menu_current.json` `_meta.version` **32**, `menu_reno.json` 2. `DOOR_SCHEMA_VERSIONS.menu_current` = 32 (mirror, gate-checked).
+- `index.html`, single-file HTML/CSS/JS, ~37K lines (2026-12-15). **`DOOR_APP_VERSION`** + `DOOR_BUILD_DATE` (the current value is in the ledger's DOOR row) drive a staff-visible build stamp; `menu_current.json` `_meta.version` **32**, `menu_reno.json` 2. `DOOR_SCHEMA_VERSIONS.menu_current` = 32 (mirror, gate-checked).
 - **Menu source truth:** Jason's July 2 workbook import, stored as `concUploadedMenu`, is the standard-menu base. `concMenuBase` is only a post-import delta layer. A standing `standardCutover` marker prunes pre-2026-07-13 overlay days at boot, daily sync, and publish pre-merge so old reno edits cannot resurrect from another device or the cloud.
 - Live: https://kennedyjasondavid-eng.github.io/conc-kitchen-door/ — Pages serves only the app and the files other apps read (`.github/workflows/pages.yml`, since 2026-10-31; README "What GitHub Pages serves").
 
@@ -31,9 +40,7 @@ Daily operational interface for Rexdale shelter meal service. Staff enter reside
 | `routing_by_meal.json` `{ _meta:{…, builtFromMenu:{exported,hash}}, wk: { DAY: { meal: { SectionLabel: n, _components: {dish: portions} } } } }` (`_meta.builtFromMenu` = the menu revision this routing was built from — D2, 2026-08-17; also stamped on `registry_summary`/`door_state`) | EXPO portion math (section labels) · HUB portion-aware CODEX deep-links (`_components`) |
 | `registry_summary` · `meal_swaps` · `recent_log` · `learned_nr` · `custom_tag_rules` · `special_meals` · `door_state` | snapshots / informational |
 
-**Change a published schema → update the EXPO consumer in the same change set** (or stage via menu overlays).
-
-**⚠ Cross-repo data-contract rule (HOUSE-wide, silent-drift plan §X2).** A **fail-closed assertion about another app's data may not ship in a change set that does not also update that app.** If it must ship alone, it fails **loud and visible** (an alarm the operator sees), never into a silent fallback. The reference implementation is the DOOR→EXPO→HUB required-key contract: EXPO's `hub_meals_contract_gate.mjs` (producer guarantee) and HUB's `stage_nocard_contract.mjs` (consumer backstop) assert the identical top-level key list, so a dropped key reddens the producer's CI first and the consumer's second — neither freezes a staff board. This is the durable form of the "update the consumer in the same change set" line above.
+**Change a published schema → update the EXPO consumer in the same change set** (or stage via menu overlays); the HOUSE-wide cross-repo rule is in HOUSE context, above.
 
 ### ⚠ The version contract — `_meta.version` is NOT what it looks like (D7, 2026-07-27)
 Every consumer that reads `_meta.version` must know three facts, each proven on live data:
@@ -127,7 +134,7 @@ The "Elegance" advisory stream's structural proposals are **retired**, not defer
 ## Rules
 - Single-file HTML; no build tools/npm/frameworks. Graceful degradation from `file://`.
 - localStorage is the user's data; architect changes via seeds, user edits in-app.
-- Push: `KitchenDOOR_Push.hta` (Save → Sync → push; auto-detects home/work OneDrive path). **OneDrive-only working folder — no second clone.**
+- Push: `KitchenDOOR_Push.hta` (Save → Sync → push; auto-detects home/work OneDrive path). The clone rule is in HOUSE context, above.
 - Future **HOUSE Phase 5:** SharePoint integration via Microsoft Graph API (post-renovation) — persistence layers are structured to swap to SharePoint calls one function at a time.
 - **A check on the live published files asserts only relations and safety rules, never a count, room, section, tag or
   note** (2026-12-04, `docs/DOOR_LIVE_DATA_TESTS_PLAN_2026-12-04.md`). DOOR's publisher rewrites `door_state.json`,
