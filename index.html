@@ -35932,9 +35932,14 @@ function doorAnaphBannerWords(pd) {
   const sect = (pd && pd.anaphSect) || [];
   if (!sect.length) return null;
   const flags = (pd && pd.mealFlags) || {};
+  const own = r => r._role === 'anaphylactic' && typeof getAnaphDisplayAllergens === 'function' ? [...new Set(getAnaphDisplayAllergens(r, flags))] : [];
+  const base = r => typeof getRoomBase === 'function' ? getRoomBase(r.room) : r.room;
   const rooms = sect.map(r => {
-    const algs = r._role === 'anaphylactic' && typeof getAnaphDisplayAllergens === 'function' ? getAnaphDisplayAllergens(r, flags) : [];
-    return 'Room ' + r.room + ' (' + (algs.length ? algs.join(', ') : 'roommate') + ')';
+    const algs = own(r);
+    if (algs.length) return 'Room ' + r.room + ' (' + algs.join(', ') + ')';
+    // Held because of the room: name whose roommate it is (an anaphylactic roommate with no allergen in this meal too).
+    const mate = sect.find(m => m !== r && base(m) === base(r) && own(m).length);
+    return 'Room ' + r.room + ' (roommate' + (mate ? ' of ' + mate.room : '') + ')';
   });
   const alt = typeof doorAnaphAlternativeLine === 'function' ? doorAnaphAlternativeLine(pd) : '';
   return { head: 'ANAPHYLACTIC ALERT \u2014 ' + rooms.join('; '),
