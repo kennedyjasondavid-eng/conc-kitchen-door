@@ -19633,17 +19633,50 @@ function renderMenuConfig() {
       const sessionSwap = mealSwaps[swapKey];
       // Also check persisted swap layer for this slot
       const persistedSwapEntry = getPersistedSwapForSlot(mcWeek, dayName, period);
-      const swap = sessionSwap || persistedSwapEntry;
       const menuEdit = getMenuEdit(mcWeek, dayName, period);
-      const mealName = swap ? swap.name : (menuEdit ? menuEdit.name : (dayData[period] || '—'));
-      const activeFlags = swap ? swap.flags : (menuEdit ? menuEdit.flags : flags);
-      const isToday = mcWeek === MEAL_DATA.week && dayName === MEAL_DATA.day;
-
+      // D10a (2026-12-15, HOUSE service workplan; relief walk): every stored swap is for one date. The cell showed the
+      // first upcoming one as "Swapped" under whatever date the column is headed with, so a one-date change read as the
+      // every-week meal, and a change four weeks out sat under the wrong date. Now a dated swap or special meal shows in
+      // the cell of its own date (this column date), marked "This date only" with the every-week meal named under it; a
+      // change for another date of this slot is a note ("Changed for Jan 18: ..."), and the cell keeps the every-week meal.
+      // A swap made in this session (Swap Slots, not yet stored) still shows as before.
+      const swap = sessionSwap || null;
       // Special meals: find any future specials that map to this rotation slot
       const slotSpecials = getSpecialsForRotationSlot(mcWeek, dayName, period);
+      let datedHere = null;
+      if ((period === 'lunch' || period === 'dinner') && typeof doorDateKey === 'function') {
+        const colDay = new Date(weekSunday); colDay.setDate(weekSunday.getDate() + di);
+        const dkey = doorDateKey(colDay) + '-' + period;
+        const sm = (typeof loadSpecialMeals === 'function' ? loadSpecialMeals() : {})[dkey];
+        const sw = (typeof loadMealSwaps === 'function' ? loadMealSwaps() : {})[dkey];
+        const ent = sm || sw;
+        if (ent && ent.specialName) datedHere = { kind: sm ? 'special' : 'swap', name: ent.specialName, entry: ent, key: dkey, label: colDay.toLocaleDateString('en-CA', {month:'short', day:'numeric'}) };
+      }
+      const everyWeekName = menuEdit ? menuEdit.name : (dayData[period] || '—');
+      // Review fold: every upcoming dated change of this slot that is not this column date, swaps and special meals alike;
+      // a swap is found by its _rotationSlot, its next date or the slot its own date falls on (an older or merged entry
+      // without _rotationSlot), so none drops out of the grid.
+      let otherDated = '';
+      {
+        const _md = d => new Date(d + 'T12:00:00').toLocaleDateString('en-CA', {month:'short', day:'numeric'});
+        const _here = datedHere ? datedHere.key : '';
+        const _today = doorDateKey(new Date());
+        const _all = loadMealSwaps();
+        const _bySlot = k => { try { const m = getMealForDate(new Date(k.slice(0, 10) + 'T12:00:00')); return m.week === mcWeek && m.day === dayName; } catch (e) { return false; } };
+        const _swapKeys = new Set(typeof doorSwapKeysForSlot === 'function' ? doorSwapKeysForSlot(mcWeek, dayName, period, _all) : []);
+        Object.keys(_all).forEach(k => { if (k.slice(11) === period && k.slice(0, 10) >= _today && _bySlot(k)) _swapKeys.add(k); });
+        const _lines = [...[..._swapKeys].filter(k => k !== _here && _all[k] && _all[k].specialName).map(k => ({ d: k.slice(0, 10), t: 'Changed for ' + _md(k.slice(0, 10)) + ': ' + _all[k].specialName })),
+          ...(datedHere ? slotSpecials.filter(sp => sp.key !== _here).map(sp => ({ d: sp.date, t: 'Special meal ' + _md(sp.date) + ': ' + sp.specialName })) : [])];
+        _lines.sort((a, b) => a.d.localeCompare(b.d));
+        otherDated = _lines.map(x => x.t).join(' · ');
+      }
+      const mealName = swap ? swap.name : datedHere ? datedHere.name : everyWeekName;
+      const activeFlags = swap ? swap.flags : (datedHere && typeof doorDatedMealFlags === 'function' ? doorDatedMealFlags(datedHere.entry) : (menuEdit ? menuEdit.flags : flags));
+      const isToday = mcWeek === MEAL_DATA.week && dayName === MEAL_DATA.day;
+
       const nextSpecial = slotSpecials[0] || null;
 
-      const mealVeg = swap ? (swap.veg || '') : (menuEdit ? (menuEdit.veg || '') : (dayData[period+'_veg'] || ''));
+      const mealVeg = swap ? (swap.veg || '') : datedHere ? (datedHere.entry.veg || '') : (menuEdit ? (menuEdit.veg || '') : (dayData[period+'_veg'] || ''));
       const mealCellSoftAlt = dayData[period+'_softAlt'] || '';
 
       // S6c: a card names the allergens a cook scans for an anaphylaxis trigger (MC_CARD_NAMED: peanuts, tree nuts,
@@ -19662,14 +19695,18 @@ function renderMenuConfig() {
         + (activeFlags.isSpicy ? _chip('Spicy', 'Spicy', '#dc2626') : '');
 
       const swapBadge = swap ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#d97706').bg+';color:'+doorColourChip('#d97706').ink+(';margin:1px;">' + doorIcon('swap') + ' Swapped</span>') : '';
-      const editBadge = (!swap && menuEdit) ? ('<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:rgba(37,99,235,0.12);color:#60a5fa;margin:1px;">' + doorIcon('edit') + ' Edited</span>') : '';
+      const editBadge = (!swap && !datedHere && menuEdit) ? ('<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:rgba(37,99,235,0.12);color:#60a5fa;margin:1px;">' + doorIcon('edit') + ' Edited</span>') : '';
       const hasSoftResidents = REGISTRY_LIST.some(r => (r.tags||[]).includes('Soft Meals'));
       // C1 review P2-3: a soft plate set in the alternatives list counts as set, and "none needed" shows no badge.
       const _softState = doorSoftBadgeState(dayData, period, hasSoftResidents);
-      const softAltBadge = _softState === 'none' ? '' : _softState === 'set'
+      // D10a review: under a dated meal the soft badge would describe the rotation plate, so none shows there.
+      const softAltBadge = (_softState === 'none' || datedHere) ? '' : _softState === 'set'
         ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#0891b2').bg+';color:'+doorColourChip('#0891b2').ink+(';margin:1px;" title="Soft plate set for this meal">' + doorIcon('circle') + ' soft plate set</span>')
         : (hasSoftResidents ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#d97706').bg+';color:'+doorColourChip('#d97706').ink+(';margin:1px;" title="Residents eat soft and this meal names no soft plate">' + doorIcon('warning') + ' soft plate not named</span>') : '');
-      const specialBadge = nextSpecial ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#059669').bg+';color:'+doorColourChip('#059669').ink+';margin:1px;">&#x2605; ' + escapeHtml(nextSpecial.date) + '</span>' : '';
+      const datedBadge = datedHere ? '<span class="mc-dated-badge" style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:700;background:'+doorColourChip('#b45309').bg+';color:'+doorColourChip('#b45309').ink+';margin:1px;">' + (datedHere.kind === 'special' ? '&#x2605; Special meal, ' : 'This date only, ') + escapeHtml(datedHere.label) + '</span>' : '';
+      const datedNote = (datedHere && !swap ? '<div class="mc-dated-every" style="font-size:10px;color:var(--muted);margin-top:2px;">Every week: ' + escapeHtml(everyWeekName) + '</div>' : '')
+        + (otherDated ? '<div class="mc-dated-other" style="font-size:10px;color:var(--warn-ink, #92400e);margin-top:2px;">' + escapeHtml(otherDated) + '</div>' : '');
+      const specialBadge = (nextSpecial && !(datedHere && datedHere.kind === 'special' && nextSpecial.specialName === datedHere.name)) ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#059669').bg+';color:'+doorColourChip('#059669').ink+';margin:1px;">&#x2605; ' + escapeHtml(nextSpecial.date) + '</span>' : '';
       const specialNote = nextSpecial ? '<div style="font-size:9px;color:var(--ok-ink, #065f46);margin-top:2px;">' + escapeHtml(nextSpecial.specialName) + (slotSpecials.length > 1 ? ' (+' + (slotSpecials.length-1) + ' more)' : '') + '</div>' : '';
 
       const td = document.createElement('td');
@@ -19679,10 +19716,10 @@ function renderMenuConfig() {
       td.style.cssText = `padding:8px 6px;border-bottom:1px solid var(--border);vertical-align:top;cursor:pointer;min-width:120px;${specialBg}`;
       if (nextSpecial) td.style.outline = '1.5px solid #6ee7b7';
       const changedToday = typeof doorChangedToday === 'function' ? doorChangedToday(mcWeek, dayName, period) : '';
-      const _plateItems = !swap && typeof doorPlateItemsLine === 'function' ? doorPlateItemsLine(dayData, period) : '';   // P1
+      const _plateItems = !swap && !datedHere && typeof doorPlateItemsLine === 'function' ? doorPlateItemsLine(dayData, period) : '';   // P1
       td.innerHTML = `<div style="font-size:12px;font-weight:500;margin-bottom:3px;line-height:1.3;">${escapeHtml(mealName)}</div>${_plateItems ? '<div class="mc-plate-items" style="font-size:10px;color:var(--muted);margin:-2px 0 3px;">' + escapeHtml(_plateItems) + '</div>' : ''}
         <div style="font-size:10px;color:var(--muted);margin-bottom:4px;">${escapeHtml(mealVeg)}</div>
-        <div>${flagBadges}${swapBadge}${editBadge}${softAltBadge}${specialBadge}</div>${specialNote}${changedToday ? '<div class="mc-changed-today" style="font-size:10px;color:var(--info-ink, #1d4ed8);margin-top:2px;">' + escapeHtml(changedToday) + '</div>' : ''}`;
+        <div>${datedBadge}${flagBadges}${swapBadge}${editBadge}${softAltBadge}${specialBadge}</div>${datedNote}${datedHere && datedHere.kind === 'special' ? '' : specialNote}${changedToday ? '<div class="mc-changed-today" style="font-size:10px;color:var(--info-ink, #1d4ed8);margin-top:2px;">' + escapeHtml(changedToday) + '</div>' : ''}`;
       td.onclick = () => handleMealCellClick(mcWeek, dayName, period);
       if (slotSwapMode) {
         const isFirst = slotSwapFirst && slotSwapFirst.week === mcWeek && slotSwapFirst.day === dayName && slotSwapFirst.period === period;
@@ -29796,14 +29833,14 @@ async function doorSaveJustOn(name, veg, flags) {
     if (REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);   // saved again after a removal (as before)
     saveSpecialMeals(meals);
     appendChangeLog({ type: 'special_meal', week, day, period, date: key.slice(0, 10), specialName: name, eventName, flags });
-    msg = 'Saved as a special meal (' + eventName + ') for ' + label + ' only. Showing the every-week meal, which is unchanged; remove it from Upcoming Special Meals to take it back.';
+    msg = 'Saved as a special meal (' + eventName + ') for ' + label + ' only: the week grid shows it on ' + label + '. The every-week meal is unchanged; remove it from Upcoming Special Meals to take it back.';
   } else {
     entry._oneDate = true;   // S6a review fold: a one-date change from Edit Menu (no partner, may keep the meal name); EXPO ignores it
     const swaps = loadMealSwaps();
     swaps[key] = entry;
     saveMealSwaps(swaps);
     appendChangeLog({ type: 'one_date', week, day, period, date: key.slice(0, 10), newName: name, flags });
-    msg = 'Saved for ' + label + ' only. Showing the every-week meal, which is unchanged; revert the ' + label + ' change from Active Swaps to take it back.';
+    msg = 'Saved for ' + label + ' only: the week grid shows it on ' + label + '. The every-week meal is unchanged; revert the ' + label + ' change from Active Swaps to take it back.';
   }
   closeMenuEdit(true);
   renderMenuConfig();
