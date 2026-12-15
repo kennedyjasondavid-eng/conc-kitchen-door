@@ -1650,7 +1650,10 @@ function doorTileAria(el) {
       const label = el.querySelector('.cb-label');
       if (label && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', label.textContent.trim());
     }
-    const want = el.classList.contains('checked') ? 'true' : 'false';
+    // Two Settings tiles (auto-send, send at once) keep their state in their own input, which the app reads; the form
+    // helpers strip the class from every tile, so for those the input is the truth.
+    const input = el.getAttribute('data-state-from') === 'input' ? el.querySelector('input[type="checkbox"]') : null;
+    const want = (input ? input.checked : el.classList.contains('checked')) ? 'true' : 'false';
     if (el.getAttribute('aria-checked') !== want) el.setAttribute('aria-checked', want);
   } else if (el.tagName === 'BUTTON' && el.classList.contains('toggle')) {
     const want = el.classList.contains('on') ? 'true' : 'false';
@@ -1664,7 +1667,7 @@ function doorFormA11yInit() {
   document.addEventListener('keydown', function(e) {
     const t = e.target;
     if (!t || !t.classList || !t.classList.contains('cb-item')) return;
-    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); t.click(); }
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) t.click(); }   // a held key ticks once
   });
   if (typeof MutationObserver === 'function' && document.body) {
     new MutationObserver(function(muts) {
@@ -2813,7 +2816,7 @@ function updateCODEXBadge() {
                   <option value="none">Off</option>
                 </select>
               </div>
-              <div class="cb-item" onclick="toggleCb(this,'notif_immediate')" style="margin-top:4px;">
+              <div class="cb-item" data-state-from="input" onclick="toggleCb(this,'notif_immediate')" style="margin-top:4px;">
                 <input type="checkbox" checked><div class="cb-box" style="background:var(--forest);"><span class="cb-check" style="display:block;"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M5 12l4 4L19 6"/></svg></span></div>
                 <span class="cb-label">Send immediately when flag is saved</span>
               </div>
@@ -2894,7 +2897,7 @@ function updateCODEXBadge() {
                 Send the current menu and resident counts to the kitchen after Generate or menu changes.
                 EXPO and HUB use this information. Resident names are never sent.
               </div>
-              <div class="cb-item" onclick="toggleCb(this,'gh_auto_publish')" style="margin-bottom:10px;">
+              <div class="cb-item" data-state-from="input" onclick="toggleCb(this,'gh_auto_publish')" style="margin-bottom:10px;">
                 <input type="checkbox" checked><div class="cb-box" style="background:var(--forest);"><span class="cb-check" style="display:block;"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M5 12l4 4L19 6"/></svg></span></div>
                 <span class="cb-label">Send changes to the kitchen automatically after Generate and menu changes</span>
               </div>
