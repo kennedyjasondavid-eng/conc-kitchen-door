@@ -2905,7 +2905,7 @@ function updateCODEXBadge() {
                 <input type="checkbox" checked autocomplete="off"><div class="cb-box"><span class="cb-check"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M5 12l4 4L19 6"/></svg></span></div>
                 <span class="cb-label">Send changes to the kitchen automatically after Generate and menu changes</span>
               </div>
-              <div id="gh-auto-publish-off-note" role="status" hidden style="font-size:12px;color:var(--warn-ink, #92400e);margin:-4px 0 10px;line-height:1.5;">Off until DOOR is reloaded. While it is off, changes stay on this computer. Turning it back on, or reloading, may not send them all: use Try again on the red line at the top of the screen.</div>
+              <div id="gh-auto-publish-off-note" role="status" hidden style="font-size:12px;color:var(--warn-ink, #92400e);margin:-4px 0 10px;line-height:1.5;">Off on this computer, and it stays off when DOOR is reopened. Nothing goes to the kitchen by itself while it is off: changes wait here.<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-sm" onclick="doorAutoSendSendNow()">Send waiting changes now</button><button type="button" class="btn btn-sm btn-ghost" onclick="doorAutoSendTurnOn()">Turn back on</button></div></div>
               <div style="font-size:11px;color:var(--muted);padding:8px 0;border-top:1px solid var(--border);margin-top:8px;cursor:pointer;user-select:none;" onclick="const d=this.nextElementSibling;d.style.display=d.style.display==='none'?'block':'none';this.querySelector('span').innerHTML=doorIcon(d.style.display==='none'?'right':'down');">
                 <span><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="m9 6 6 6-6 6"/></svg></span> Advanced connection setup
               </div>
@@ -6436,6 +6436,8 @@ function highlightHtml(value, query) {
 }
 
 const DOOR_INLINE_HANDLER_ALLOWLIST = {
+  doorAutoSendSendNow: true,  // 2026-12-16 B20c: send what waits while auto-send is off
+  doorAutoSendTurnOn: true,   // 2026-12-16 B20c: turn auto-send back on from its note
   doorProwToggle: true,     // 2026-12-09 plate rows u1: a plate row opens and closes on its head
   doorProwAnswer: true,     // 2026-12-09 plate rows u2: What do they get?
   doorProwSplit: true,      // 2026-12-09 plate rows u3: Split in the soft row menu
@@ -7084,6 +7086,42 @@ function onTypeChange() {
   if (room) lookupRoom(room);
 }
 
+// B20c (HOUSE register B20c; Jason, Decisions 32, 2026-12-16): DOOR remembers the auto-send choice on this computer.
+// Off is stored (concAutoSendOff); on is the default, so a computer that never chose keeps sending as before. The choice
+// is put back on the tile before anything can send at boot, so reopening never silently reverses it.
+const DOOR_AUTO_SEND_OFF_KEY = 'concAutoSendOff';
+function doorAutoSendRemember(on) {
+  try {
+    if (on) localStorage.removeItem(DOOR_AUTO_SEND_OFF_KEY);
+    else if (typeof doorSetItemSafe === 'function') doorSetItemSafe(DOOR_AUTO_SEND_OFF_KEY, '1');
+    else localStorage.setItem(DOOR_AUTO_SEND_OFF_KEY, '1');
+  } catch (e) {}
+}
+function doorAutoSendStoredOff() { try { return localStorage.getItem(DOOR_AUTO_SEND_OFF_KEY) === '1'; } catch (e) { return false; } }
+function doorAutoSendRestore() {
+  if (typeof document === 'undefined') return;
+  const tile = document.querySelector('[onclick*="gh_auto_publish"]');
+  const own = tile && tile.querySelector('input[type="checkbox"]');
+  if (!own) return;
+  own.checked = !doorAutoSendStoredOff();
+  if (typeof doorTileAria === 'function') doorTileAria(tile);
+  const note = document.getElementById('gh-auto-publish-off-note');
+  if (note) note.hidden = own.checked;
+}
+function doorAutoSendTurnOn() {
+  const tile = typeof document !== 'undefined' ? document.querySelector('[onclick*="gh_auto_publish"]') : null;
+  const own = tile && tile.querySelector('input[type="checkbox"]');
+  if (own && !own.checked) tile.click();
+}
+// Send what waits, by hand, without turning auto-send back on (the Send Now path in Advanced connection setup).
+function doorAutoSendSendNow() {
+  if (typeof publishToGitHub === 'function') publishToGitHub(true).catch(function () {});
+}
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', doorAutoSendRestore);
+  else doorAutoSendRestore();
+}
+
 function toggleCb(el, key) {
   // B20a: the auto-send tile keeps its state in its input alone (the class is stripped by the form helpers), so a
   // click flips the input, and the tick, its spoken state, the note and the delivery strip follow it at once.
@@ -7091,6 +7129,8 @@ function toggleCb(el, key) {
     const own = el.querySelector('input[type="checkbox"]');
     if (!own) return;
     own.checked = !own.checked;
+    // B20c (Decisions 32): the choice is kept on this computer, across reloads and browser restarts.
+    if (typeof doorAutoSendRemember === 'function') doorAutoSendRemember(own.checked);
     if (typeof doorTileAria === 'function') doorTileAria(el);
     const note = typeof document !== 'undefined' ? document.getElementById('gh-auto-publish-off-note') : null;
     if (note) note.hidden = own.checked;
@@ -11167,7 +11207,7 @@ async function generateFiles() {
       ? doorStatusWords('notSent', { why: 'this computer’s connection key has expired', next: 'Use Connect to enter a new one, or ask Jason.' })
       : (!hasToken
           ? doorStatusWords('notSent', { why: 'this computer isn’t connected yet', next: 'Use Connect, or ask Jason.' })
-          : doorStatusWords('notSent', { why: 'this computer isn’t set to send changes on its own', next: 'Turn on Send changes automatically in Settings, then use Try again.' }));
+          : doorStatusWords('notSent', { why: 'this computer isn’t set to send changes on its own', next: 'Use Send waiting changes now, or turn it back on, in Settings.' }));
     updateSyncBar(who + hint, 'var(--forest-mid-text)');
   }
 }
