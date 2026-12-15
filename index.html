@@ -2902,10 +2902,10 @@ function updateCODEXBadge() {
                 EXPO and HUB use this information. Resident names are never sent.
               </div>
               <div class="cb-item" data-state-from="input" onclick="toggleCb(this,'gh_auto_publish')" data-tick="input" style="margin-bottom:10px;">
-                <input type="checkbox" checked><div class="cb-box"><span class="cb-check"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M5 12l4 4L19 6"/></svg></span></div>
+                <input type="checkbox" checked autocomplete="off"><div class="cb-box"><span class="cb-check"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M5 12l4 4L19 6"/></svg></span></div>
                 <span class="cb-label">Send changes to the kitchen automatically after Generate and menu changes</span>
               </div>
-              <div id="gh-auto-publish-off-note" hidden style="font-size:12px;color:var(--warn-ink, #92400e);margin:-4px 0 10px;line-height:1.5;">Off until DOOR is reloaded. Saves wait on this computer; reloading DOOR turns this back on and sends them.</div>
+              <div id="gh-auto-publish-off-note" role="status" hidden style="font-size:12px;color:var(--warn-ink, #92400e);margin:-4px 0 10px;line-height:1.5;">Off until DOOR is reloaded. While it is off, changes stay on this computer. Turning it back on, or reloading, may not send them all: use Try again on the red line at the top of the screen.</div>
               <div style="font-size:11px;color:var(--muted);padding:8px 0;border-top:1px solid var(--border);margin-top:8px;cursor:pointer;user-select:none;" onclick="const d=this.nextElementSibling;d.style.display=d.style.display==='none'?'block':'none';this.querySelector('span').innerHTML=doorIcon(d.style.display==='none'?'right':'down');">
                 <span><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="m9 6 6 6-6 6"/></svg></span> Advanced connection setup
               </div>
@@ -9773,6 +9773,8 @@ function doorDeviceCapability(inp) {
     // computer whose last send failed (or was skipped before its key was saved) is offered Try again.
     const connectedNow = !!inp.hasToken && !inp.tokenExpired && !viewing;
     if (connectedNow && m.action === 'connect' && inp.lastSkip.reason !== 'viewing_key') m = { label: 'the last send didn’t go through', action: 'retry' };
+    // B20a review fold: a save held while auto-send was off, once auto-send is back on, is sent with Try again, not Settings.
+    if (inp.lastSkip.reason === 'auto_publish_off' && inp.autoPublishOn !== false) m = { label: 'a save waited while sending was off', action: 'retry' };
     // don't double-report a cause already listed live (e.g. missing key AND missing_auth skip)
     const dup = (m.action === 'connect' && reasons.some(r => r.action === 'connect')) ||
                 (inp.lastSkip.reason === 'stale-tab' && inp.tabStale) ||
@@ -11165,7 +11167,7 @@ async function generateFiles() {
       ? doorStatusWords('notSent', { why: 'this computer’s connection key has expired', next: 'Use Connect to enter a new one, or ask Jason.' })
       : (!hasToken
           ? doorStatusWords('notSent', { why: 'this computer isn’t connected yet', next: 'Use Connect, or ask Jason.' })
-          : doorStatusWords('notSent', { why: 'this computer isn’t set to send changes on its own', next: 'Ask Jason to switch that on.' }));
+          : doorStatusWords('notSent', { why: 'this computer isn’t set to send changes on its own', next: 'Turn on Send changes automatically in Settings, then use Try again.' }));
     updateSyncBar(who + hint, 'var(--forest-mid-text)');
   }
 }

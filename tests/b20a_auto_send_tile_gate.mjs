@@ -6,9 +6,10 @@
 // nothing; only the second click turned auto-send off. Enter Changes' form helpers strip the class from every tile, so
 // after any cleared form the next click was dead again. What is sent always followed the input; the tile misled.
 //
-// Kept as it was, on purpose: the setting is not saved, so a reload turns auto-send back on and the boot drain sends
-// any save that waited while it was off. The tile now says so in words when it is off (Decisions: keep it across a
-// reload?). The Notifications card and its "Send immediately" tile are on hold (Jason, 2026-12-15) and are unchanged.
+// Kept as it was, on purpose: the setting is not saved, so a reload turns auto-send back on. A menu or list save that
+// waited is sent by the boot drain; a Generate is not queued, and the red line offers Try again. The tile says so in
+// words when it is off (HOUSE Decisions 32: keep it across a reload?). The Notifications card and its "Send
+// immediately" tile are on hold (Jason, 2026-12-15) and are unchanged.
 //
 // Authored to fail on main a10a296.
 import test from 'node:test';
@@ -63,7 +64,7 @@ function autoSendTile() {
 test('1. the tile draws its tick from the input, never from inline style', () => {
   const m = tileMarkup('gh_auto_publish');
   assert.match(m, /data-tick="input"/);
-  assert.match(m, /<input type="checkbox" checked><div class="cb-box"><span class="cb-check">/, 'no inline tick');
+  assert.match(m, /<input type="checkbox" checked autocomplete="off"><div class="cb-box"><span class="cb-check">/, 'no inline tick; a browser never restores it off');
   assert.doesNotMatch(m, /background:var\(--forest\)|display:block/);
   assert.match(html, /\.cb-item\[data-tick="input"\] input:checked \+ \.cb-box \{ background: var\(--forest\)/);
   assert.match(html, /\.cb-item\[data-tick="input"\] input:checked \+ \.cb-box \.cb-check \{ display: block; \}/);
@@ -94,8 +95,24 @@ test('3. a cleared Enter Changes form cannot re-arm a dead click, and the tile s
   assert.deepEqual(Object.keys(sb.checkedBoxes), [], 'not a resident tag');
 });
 
-test('4. off, the tile says in words that a reload turns it back on and sends what waited', () => {
-  assert.match(html, /<div id="gh-auto-publish-off-note" hidden [^>]*>Off until DOOR is reloaded\. Saves wait on this computer; reloading DOOR turns this back on and sends them\.<\/div>/);
+test('4. off, the tile says in words, aloud too, that a reload turns it back on and what waited may need Try again', () => {
+  assert.match(html, /<div id="gh-auto-publish-off-note" role="status" hidden [^>]*>Off until DOOR is reloaded\. While it is off, changes stay on this computer\. Turning it back on, or reloading, may not send them all: use Try again on the red line at the top of the screen\.<\/div>/);
+  assert.match(html, /next: 'Turn on Send changes automatically in Settings, then use Try again\.'/, 'Generate says the same');
+  assert.doesNotMatch(html, /Ask Jason to switch that on/);
+});
+
+test('4b. turned back on, a save held while it was off offers Try again, not Settings', () => {
+  const sb = { console };
+  vm.createContext(sb);
+  vm.runInContext('const DOOR_PUBLISH_SKIP_REASONS = { auto_publish_off: { label: "x", action: "settings" } };' + fnBlock('doorDeviceCapability') + ';this.cap = doorDeviceCapability;', sb);
+  const base = { hasToken: true, tokenExpired: false, operatorName: 'QA', tabStale: false, lastSkip: { reason: 'auto_publish_off', at: '2026-12-15T10:00:00Z' }, outbox: [{ operationId: 'a', ts: '2026-12-15T10:00:00Z', reason: 'auto_publish_off' }] };
+  const on = sb.cap(Object.assign({}, base, { autoPublishOn: true }));
+  const held = on.reasons.find(r => r.code === 'last-skip');
+  assert.ok(held && held.action === 'retry' && /waited while sending was off/.test(held.label), JSON.stringify(on.reasons));
+  assert.ok(!on.reasons.some(r => r.action === 'settings'));
+  const off = sb.cap(Object.assign({}, base, { autoPublishOn: false }));
+  assert.ok(off.reasons.some(r => r.code === 'auto-publish-off' && r.action === 'settings'));
+  assert.ok(!off.reasons.some(r => r.code === 'last-skip'));
 });
 
 test('5. every sender still reads the input, and an ordinary tile still ticks by its class', () => {

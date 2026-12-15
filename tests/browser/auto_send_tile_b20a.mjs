@@ -48,11 +48,16 @@ try {
     await p.evaluate(() => clearForm());
     s = await state(p);
     check(w + ' a cleared Enter Changes form leaves it off', !s.input && !s.ticked && s.aria === 'false', s);
+    // A menu save while it is off: held, recorded, owed (as publishAndSync does on a skip).
+    await p.evaluate(() => { localStorage.setItem('concLastPublishSkip', JSON.stringify({ reason: 'auto_publish_off', message: 'auto-publish is off', at: new Date().toISOString() }));
+      localStorage.setItem('concPublishOutbox', JSON.stringify([{ operationId: 'h1', ts: new Date().toISOString(), context: 'menu edit saved', reason: 'auto_publish_off' }])); doorRenderDeliveryStrip(); });
     await p.keyboard.press('Escape');
     await p.focus(TILE); await p.keyboard.press('Space');
     s = await state(p);
     check(w + ' Space turns it back on in one press: ticked, said on, no note', s.input && s.ticked && s.aria === 'true' && !s.note, s);
     check(w + ' the strip no longer names it', !/set to send changes to the kitchen on its own/.test(s.strip), s);
+    check(w + ' the save that waited is offered Try again, not Settings', /waited while sending was off/.test(s.strip) && /Try again/.test(s.strip) && !/Open settings/.test(s.strip), s);
+    await p.evaluate(() => { localStorage.removeItem('concLastPublishSkip'); localStorage.removeItem('concPublishOutbox'); });
     await p.click(TILE);
     await p.reload();
     await p.waitForFunction(() => typeof toggleCb === 'function');
