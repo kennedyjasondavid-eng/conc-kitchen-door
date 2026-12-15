@@ -20460,6 +20460,14 @@ function doorTypedDishUnanswered(state, slotId) {
 }
 // The slot boxes that are dishes (not the Event Name).
 const DOOR_TYPED_DISH_IDS = ['main', 'mainalt', 'noporkalt', 'veganalt', 'starch', 'vegside', 'xtra', 'vegextras', 'halalextras', 'platextras'];
+// D30a: the typed dishes of one meal that nobody has answered (no recipe, not declared, no allergen tick). One owner for
+// the Menu Config to-do list and the change preview, so the two never disagree.
+function doorMealTypedUnanswered(slots) {
+  if (!slots || typeof slots !== 'object') return [];
+  const fs = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots);   // F1: each item of a list box is asked on its own
+  const ids = (typeof doorIdsFor === 'function' ? doorIdsFor(fs, DOOR_TYPED_DISH_IDS) : DOOR_TYPED_DISH_IDS);
+  return [...new Set(ids.filter(id => doorTypedDishUnanswered(fs[id], id)).map(id => String(fs[id].manual).trim()))];
+}
 // The typed dishes not answered on the menu: every meal, for the Menu Config list (one sitting).
 function doorMealsTypedUnanswered(menu) {
   const out = [];
@@ -20467,9 +20475,13 @@ function doorMealsTypedUnanswered(menu) {
   Object.keys(m || {}).forEach(week => Object.keys(m[week] || {}).forEach(day => ['breakfast', 'lunch', 'dinner'].forEach(period => {
     const slots = m[week][day] && m[week][day][period + '_slots'];
     if (!slots || typeof slots !== 'object') return;
-    const fs = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots);   // F1: each item of a list box is asked on its own
-    const dishes = (typeof doorIdsFor === 'function' ? doorIdsFor(fs, DOOR_TYPED_DISH_IDS) : DOOR_TYPED_DISH_IDS).filter(id => doorTypedDishUnanswered(fs[id], id)).map(id => String(fs[id].manual).trim());
-    if (dishes.length) out.push({ week: String(week), day, period, dishes: [...new Set(dishes)] });
+    let dishes;
+    if (typeof doorMealTypedUnanswered === 'function') dishes = doorMealTypedUnanswered(slots);   // D30a: one owner
+    else {
+      const fs = (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots);   // F1: each item of a list box is asked on its own
+      dishes = [...new Set((typeof doorIdsFor === 'function' ? doorIdsFor(fs, DOOR_TYPED_DISH_IDS) : DOOR_TYPED_DISH_IDS).filter(id => doorTypedDishUnanswered(fs[id], id)).map(id => String(fs[id].manual).trim()))];
+    }
+    if (dishes.length) out.push({ week: String(week), day, period, dishes });
   })));
   return out;
 }
@@ -29835,10 +29847,12 @@ function doorAnaphSaveQuestionInner(flags) {
   const into = list.filter(r => sb[r.room] !== 'Anaphylactic Alternative' && sa[r.room] === 'Anaphylactic Alternative')
     .map(r => 'Room ' + r.room + (doorIsAnaphResident(r) ? ' (anaphylactic)' : ' (shares the room)'));
   const label = m.newUnchecked.length && m.anaphRooms.length;
-  if (!into.length && !label) return null;
+  const unanswered = (m.newUnanswered || []).length && m.anaphRooms.length;   // D30a: unknown, never safe
+  if (!into.length && !label && !unanswered) return null;
   const lines = [];
   if (into.length) lines.push('This change puts an allergen they are anaphylactic to on this meal. The plating sheet moves them to the Anaphylactic Alternative:');
   if (label) lines.push('The label of ' + m.newUnchecked.join(', ') + ' is not checked, so its allergens are unknown. Check it before serving rooms ' + m.anaphRooms.join(', ') + '.');
+  if (unanswered) lines.push('Nobody has said what ' + m.newUnanswered.join(', ') + ' contains, so its allergens are unknown and the plating sheet only knows the ticks. Say what it contains before serving rooms ' + m.anaphRooms.join(', ') + '.');
   // B4 (HOUSE walkthrough fix plan, 2026-11-29; friction log 28): the sheet stays DRAFT until their meal is named, and the
   // box for it sits at the bottom of the meal view, so the question offers to go there now. Going back stays the default.
   const named = typeof document !== 'undefined' && document.getElementById('mc-kalt-anaphAlt') && document.getElementById('mc-kalt-anaphAlt').value.trim();
@@ -30742,6 +30756,7 @@ function doorFooterSummaryText(f, m) {
     // and the all-clear is said only when nothing waits: held words, a label not checked, an anaphylactic room moving.
     const parts = [];
     if ((m.newUnchecked || []).length) parts.push('Label not checked: ' + m.newUnchecked.join(', '));
+    if ((m.newUnanswered || []).length) parts.push('Allergens not answered: ' + m.newUnanswered.join(', '));   // D30a
     let gains = false;
     (m.plates || []).forEach(x => {
       if (x.added.length) gains = true;
@@ -30749,11 +30764,12 @@ function doorFooterSummaryText(f, m) {
         + (x.added.length && x.removed.length ? ',' : '') + (x.removed.length ? ' loses ' + words(x.removed.join(', ')) : ''));
     });
     const oldUnchecked = (m.unchecked || []).filter(d => !(m.newUnchecked || []).includes(d));
+    const oldUnanswered = (m.unanswered || []).filter(d => !(m.newUnanswered || []).includes(d));   // D30a review fold
     const anaphMoves = (m.anaph || []).filter(a => a.before !== a.after).length;
-    const look = (m.held || []).length + oldUnchecked.length + anaphMoves;
+    const look = (m.held || []).length + oldUnchecked.length + oldUnanswered.length + anaphMoves;
     if (!parts.length) parts.push(look ? 'No plate gains or loses an allergen yet' : 'No plate gains or loses an allergen');
     if (look) parts.push(look + ' to look at in Check before saving');
-    return { text: parts.join(' · '), warn: !!((m.newUnchecked || []).length || gains || look) };
+    return { text: parts.join(' · '), warn: !!((m.newUnchecked || []).length || (m.newUnanswered || []).length || gains || look) };
   }
   return { text: f ? 'Regular plate contains: ' + (f.allergenStr ? words(f.allergenStr) : 'nothing on the allergen list') : '', warn: false };
 }
@@ -35269,7 +35285,9 @@ function doorPlateFacts(dayData, period, opts) {
   return {
     mealName, mealVeg, mealHalal, mealMainItem, mealMainAlt, mealSides, mealSoftAlt, mealNoPorkAlt, mealAltMealsNone,
     mealAltMeals, mealFlags, mealKitchenAlts, mealGfAlt, plateLabels, allergenStr, vegAllergenStr,
-    halalAllergenStr: halalAllergenShown, halalPorkDishes
+    halalAllergenStr: halalAllergenShown, halalPorkDishes,
+    // D30a: the change preview reads the typed dishes nobody has answered (unknown, never safe); the sheets do not (Decisions 28).
+    typedUnanswered: typeof doorMealTypedUnanswered === 'function' ? doorMealTypedUnanswered(dayData && dayData[period + '_slots']) : []
   };
 }
 // S2b (D8): the dishes on the halal plate whose own name says pork: the halal line words, the halal main, a halal side
@@ -35320,8 +35338,11 @@ function doorWhatChanges(beforeFacts, afterFacts, registry, rooms, swaps) {
   const unchecked = f => { const out = []; const lab = (f && f.plateLabels) || {};
     ['regular', 'vegan', 'halal'].forEach(k => (lab[k] || []).forEach(d => { const n = d && d.known === null ? d.dish : null; if (n && !out.includes(n)) out.push(n); })); return out; };
   const ua = unchecked(afterFacts), ub = unchecked(beforeFacts);
+  // D30a: a typed dish nobody has answered is unknown too, and the preview says so in its own words.
+  // Review fold: a typed dish marked label-not-checked is already named by that check, so it is not named twice.
+  const na = ((afterFacts && afterFacts.typedUnanswered) || []).filter(d => !ua.includes(d)), nb = ((beforeFacts && beforeFacts.typedUnanswered) || []).filter(d => !ub.includes(d));
   const out = { plates, swaps: swaps || [], counts: list.length ? 'ok' : 'none', moves: [], moved: 0, anaph: [],
-    unchecked: ua, newUnchecked: ua.filter(d => !ub.includes(d)), anaphRooms: list.filter(r => doorIsAnaphResident(r, rooms)).map(r => r.room) };
+    unchecked: ua, newUnchecked: ua.filter(d => !ub.includes(d)), unanswered: na, newUnanswered: na.filter(d => !nb.includes(d)), anaphRooms: list.filter(r => doorIsAnaphResident(r, rooms)).map(r => r.room) };
   if (!list.length) return out;
   const sb = doorSeatsForFacts(beforeFacts, list, rooms), sa = doorSeatsForFacts(afterFacts, list, rooms);
   const tally = {};
@@ -35344,7 +35365,8 @@ function doorWhatChangesHTML(m) {
   let h = '<div class="door-what-changes" style="margin:0 0 10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--paper);">'
     + '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);">What changes (' + escapeHtml(m.whenLabel || 'every week') + ')</div>';
   if ((m.newUnchecked || []).length) h += row(doorIcon('warning') + ' Label not checked: ' + escapeHtml(m.newUnchecked.join(', ')) + '. Its allergens are unknown until someone reads the package.', 'color:var(--warn-ink, #92400e);font-weight:700;');
-  else if (!m.plates.length) h += row('<span style="color:var(--muted);">No plate gains or loses an allergen.</span>');
+  if ((m.newUnanswered || []).length) h += row(doorIcon('warning') + ' Allergens not answered: ' + escapeHtml(m.newUnanswered.join(', ')) + '. Nobody has said what ' + (m.newUnanswered.length > 1 ? 'they contain' : 'it contains') + ', so ' + (m.newUnanswered.length > 1 ? 'their' : 'its') + ' allergens are unknown. The plating sheet only knows the ticks.', 'color:var(--warn-ink, #92400e);font-weight:600;');
+  if (!(m.newUnchecked || []).length && !(m.newUnanswered || []).length && !m.plates.length) h += row('<span style="color:var(--muted);">No plate gains or loses an allergen.</span>');
   // P1 (plate-items plan): the items on the plate that are not in the menu words are named, so they are not missed.
   // F1: every item of the list.
   const _pe = typeof MEAL_SLOT_STATE !== 'undefined' && MEAL_SLOT_STATE ? (typeof doorBoxItems === 'function' ? doorBoxItems(MEAL_SLOT_STATE, 'platextras') : [].concat(MEAL_SLOT_STATE.platextras || []).filter(x => x && typeof x === 'object')).map(x => String(_slotText(x) || '').trim()).filter(Boolean).join(', ') : '';
@@ -35366,7 +35388,7 @@ function doorWhatChangesHTML(m) {
   if (m.counts === 'ok') {
     const hit = m.anaph.filter(a => a.before !== a.after);
     if (!m.anaph.length) h += row('No anaphylactic residents on the list.', 'color:var(--muted);');
-    else if (!hit.length && !(m.unchecked || []).length) h += row('Anaphylactic residents: not affected.', 'color:var(--muted);');
+    else if (!hit.length && !(m.unchecked || []).length && !(m.unanswered || []).length) h += row('Anaphylactic residents: not affected.', 'color:var(--muted);');
     else hit.forEach(a => {
       const into = a.after === 'Anaphylactic Alternative';
       h += row(doorIcon('warning') + ' Room ' + escapeHtml(a.room) + ' (anaphylactic): ' + escapeHtml(a.before + ' → ' + a.after)
@@ -35376,6 +35398,8 @@ function doorWhatChangesHTML(m) {
   }
   if ((m.unchecked || []).length && (m.anaphRooms || []).length) h += row(doorIcon('warning') + ' Anaphylactic ' + (m.anaphRooms.length === 1 ? 'room ' : 'rooms ')
     + escapeHtml(m.anaphRooms.join(', ')) + ': check the label of ' + escapeHtml(m.unchecked.join(', ')) + ' before serving.', 'color:var(--danger-ink, #991b1b);font-weight:700;');
+  if ((m.unanswered || []).length && (m.anaphRooms || []).length) h += row(doorIcon('warning') + ' Anaphylactic ' + (m.anaphRooms.length === 1 ? 'room ' : 'rooms ')
+    + escapeHtml(m.anaphRooms.join(', ')) + ': say what ' + escapeHtml(m.unanswered.join(', ')) + ' contains before serving.', 'color:var(--danger-ink, #991b1b);font-weight:700;');
   const when = key => { const d = new Date(String(key).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? String(key).slice(0, 10) : d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }); };
   (m.swaps || []).forEach(sw => {
     h += sw.special
