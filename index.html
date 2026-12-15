@@ -10882,12 +10882,6 @@ async function generateFiles() {
   // v25: Ensure operator is identified for change attribution
   if (!ensureOperatorName()) return;
   if (_doorGenerateBusy) return;
-  // B31b review fold: changes entered before today may be older than the list; ask once before applying them.
-  const _old = typeof doorQueuedBeforeToday === 'function' ? changesQueue.filter(c => doorQueuedBeforeToday(c)) : [];
-  if (_old.length && typeof doorAsk === 'function' && !(await doorAsk({ title: 'Changes from before today',
-      lines: [_old.length + ' change' + (_old.length !== 1 ? 's' : '') + ' in Today\u2019s Queue ' + (_old.length !== 1 ? 'were' : 'was') + ' entered before today: '
-        + _old.map(c => 'Room ' + c.room).join(', ') + '. The resident list may have changed since. Check ' + (_old.length !== 1 ? 'them' : 'it') + ' in the queue before applying.'],
-      cancelLabel: 'Go back', goLabel: 'Apply them' }))) return;
   // The kitchen's newer list first (2026-10-18): Generate marks the list as this computer's change, so a tab open since
   // the morning sent its own copy over a room another computer had just put on the anaphylactic list. Then the
   // anaphylactic rooms the queue discharges are asked about, on that list, then the rooms it leaves on the list naming
@@ -10895,6 +10889,12 @@ async function generateFiles() {
   let anaphListAnswers = [];
   _doorGenerateBusy = true;
   try {
+    // B31b review fold (inside the busy section, so a second click waits): changes entered before today may be older than the list; ask once before applying them.
+    const _old = typeof doorQueuedBeforeToday === 'function' ? changesQueue.filter(c => doorQueuedBeforeToday(c)) : [];
+    if (_old.length && typeof doorAsk === 'function' && !(await doorAsk({ title: 'Changes from before today',
+      lines: [_old.length + ' change' + (_old.length !== 1 ? 's' : '') + ' in Today\u2019s Queue ' + (_old.length !== 1 ? 'were' : 'was') + ' entered before today: '
+        + _old.map(c => 'Room ' + c.room).join(', ') + '. The resident list may have changed since. Check ' + (_old.length !== 1 ? 'them' : 'it') + ' in the queue before applying.'],
+      cancelLabel: 'Go back', goLabel: 'Apply them' }))) return;
     if (!(await doorAskGenerateWithoutKitchenList())) return;   // 2026-11-01: no key to read the kitchen's list
     await doorTakeNewerKitchenList();
     await doorAskDischargedAnaphRooms(changesQueue);
