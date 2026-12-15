@@ -8860,7 +8860,9 @@ function buildReview() {
   }
   const totalDischarges = discharges + autoDischarges.length;
 
-  const net = REGISTRY_LIST.length + intakes - discharges;
+  // B31e: the count is the list as Generate will leave it (the same projection the sheets and the preview read).
+  const projectedForReview = doorProjectRegistryQueue(changesQueue);
+  const net = projectedForReview && Array.isArray(projectedForReview.residents) ? projectedForReview.residents.length : REGISTRY_LIST.length + intakes - discharges;
 
   const _lastImportCount = parseInt(localStorage.getItem('concLastImportCount') || '0', 10);
   let reconcileHtml = '';
@@ -9068,7 +9070,8 @@ function buildReview() {
     : '';
   const mealsEl = document.getElementById('review-meals-summary');
   // The kitchen fixes a plate not named in Menu Config; here it is one folded line, never a wall.
-  const readiness = doorPlatingReadiness(doorRotationServices(), doorProjectRegistryQueue(changesQueue));
+  const readiness = doorPlatingReadiness(doorRotationServices(), projectedForReview);
+  const lunchPreview = typeof doorReviewLunchPreview === 'function' ? doorReviewLunchPreview(projectedForReview) : null;
   const readyHtml = doorPlatingReadinessHTML(readiness);
   // The review fold: a separate anaphylactic meal not named stays open, and its line says so.
   const anaphMissing = (readiness.issues || []).some(i => i.kind === 'anaph-missing');
@@ -9094,7 +9097,7 @@ function buildReview() {
         <td><strong style="font-family:'DM Mono',monospace">${escapeHtml(_roomLabel)}</strong>${_hist ? ('<div style="font-size:10px;color:var(--violet-ink, #7c3aed);margin-top:2px;">' + doorIcon('down') + ' history</div>') : ''}</td>
         <td><span class="change-type-badge badge-${_escAttr(_typeClass)}">${escapeHtml((c.type || '').toUpperCase())}</span></td>
         <td>${c.type === 'discharge' ? '—' : (c.tagLabels.length ? c.tagLabels.map(t=>'<span class="tag '+_escAttr(getTagClass(t))+'">'+escapeHtml(t)+'</span>').join(' ') : '<span class="tag">Regular</span>')}</td>
-        <td>${c.type === 'discharge' ? '<span style="color:var(--red-text)">Removed from all sheets</span>' + (doorDischargeAnaphRoom(c) ? (c.anaphCleared === true ? ' <span style="color:var(--red-text);font-weight:700">· comes off the anaphylactic list</span>' : c.anaphCleared === false ? ' <span style="color:var(--red-text);font-weight:700">· stays on the anaphylactic list</span>' : (' <span style="color:var(--red-text);font-weight:700">· ' + doorIcon('warning') + ' on the anaphylactic list — Generate asks</span>')) : '') : '<strong style="color:var(--forest-mid-text)">→ '+escapeHtml(c.route)+'</strong>'}</td>
+        <td>${c.type === 'discharge' ? '<span style="color:var(--red-text)">Removed from all sheets</span>' + (doorDischargeAnaphRoom(c) ? (c.anaphCleared === true ? ' <span style="color:var(--red-text);font-weight:700">· comes off the anaphylactic list</span>' : c.anaphCleared === false ? ' <span style="color:var(--red-text);font-weight:700">· stays on the anaphylactic list</span>' : (' <span style="color:var(--red-text);font-weight:700">· ' + doorIcon('warning') + ' on the anaphylactic list — Generate asks</span>')) : '') : '<strong style="color:var(--forest-mid-text)">→ '+escapeHtml((lunchPreview && lunchPreview.roomPlate[String(c.room).toLowerCase()]) || c.route)+'</strong>'}</td>
         <td>${c.isAnaph ? ('<span class="flag" title="Anaphylactic">' + doorIcon('warning') + ' Flag</span>') : (c.anaphCandidate && !c.anaphAsked) ? ('<span style="color:var(--red-text);font-size:12px;font-weight:700" title="The meal list says anaphylactic">' + doorIcon('warning') + ' Anaphylactic? Generate asks</span>') : ('<span style="color:var(--mint);font-size:12px;font-weight:700" title="Auto-routed">' + doorIcon('check') + ' Auto</span>')}</td>
       </tr>`;
         const histRow = _hist ? '<tr style="cursor:default;"><td colspan="5" style="padding:4px 12px 10px;background:var(--warm);border-bottom:1px solid var(--border);">' +
@@ -9113,27 +9116,38 @@ function buildReview() {
     </tbody></table></div>`;
   }
 
-  // Preview sections
-  const delta = {};
-  changesQueue.forEach(c => {
-    if (c.type === 'discharge') delta[c.hadSection || 'Regular'] = (delta[c.hadSection || 'Regular'] || 0) - 1;
-    else if (c.type === 'intake') delta[c.route] = (delta[c.route] || 0) + 1;
-  });
+  // Preview sections. B31e: the plates come from the projected list (doorReviewLunchPreview), so the table and the
+  // preview say the same thing, and a plate the changes open shows. Without it, the old adding-up stays.
+  let previewSections;
+  if (lunchPreview) {
+    const baseCount = {};
+    BASE_SECTIONS.forEach(s => { baseCount[s.name] = s.count; });
+    const seen = new Set(lunchPreview.sections.map(s => s.name));
+    previewSections = lunchPreview.sections.map(s => ({ name: s.name, color: s.color, meal: s.meal, count: s.count, d: s.count - (baseCount[s.name] || 0) }))
+      .concat(BASE_SECTIONS.filter(s => !seen.has(s.name) && s.count > 0).map(s => ({ name: s.name, color: s.color, meal: s.meal, count: 0, d: -s.count })));
+  } else {
+    const delta = {};
+    changesQueue.forEach(c => {
+      if (c.type === 'discharge') delta[c.hadSection || 'Regular'] = (delta[c.hadSection || 'Regular'] || 0) - 1;
+      else if (c.type === 'intake') delta[c.route] = (delta[c.route] || 0) + 1;
+    });
+    previewSections = BASE_SECTIONS.map(s => ({ name: s.name, color: s.color, meal: s.meal, count: s.count + (delta[s.name] || 0), d: delta[s.name] || 0 }));
+  }
 
-  document.getElementById('preview-sections').innerHTML = BASE_SECTIONS.map(s => {
-    const d = delta[s.name] || 0;
-    const count = s.count + d;
+  document.getElementById('preview-sections').innerHTML = previewSections.map(s => {
+    const d = s.d;
+    const count = s.count;
     return `<div class="section-row">
       <div class="section-dot" style="background:${doorTrustedColor(s.color, '#888')}"></div>
       <div class="section-name">${escapeHtml(s.name)}</div>
       <div class="section-meal">${escapeHtml(s.meal)}</div>
       <div class="section-count">${count}</div>
-      ${d > 0 ? `<span class="section-new">+${d} NEW</span>` : ''}
+      ${d > 0 ? `<span class="section-new">+${d}</span>` : ''}
       ${d < 0 ? `<span style="font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--red-pale);color:var(--red-text)">${d}</span>` : ''}
     </div>`;
   }).join('');
 
-  document.getElementById('preview-total-badge').textContent = net + ' residents';
+  document.getElementById('preview-total-badge').textContent = (lunchPreview ? lunchPreview.total : net) + ' residents';
 }
 
 // ============================================================
@@ -16963,15 +16977,18 @@ function renderTodayMealContext() {
 }
 
 // Recompute BASE_SECTIONS from real registry using routing engine
-function computeBaseSections() {
+function computeBaseSections(registry, rooms) {
   // Today's lunch, seated as its plating sheet seats it (2026-10-18, Jason: "Per meal everywhere"). It contained a room
   // for lunch when the allergen was at dinner. At first load the plating engine isn't ready, so it reads lunch's own
   // flags; initDynamic() refreshes it from the engine.
+  // B31e (2026-12-15): given a resident list (the queue projected onto the list, doorProjectRegistryQueue), it seats
+  // that list instead, the same way the plating sheet will. With none it reads today's list, as before.
+  const reg = registry || REGISTRY_LIST;
   let pd = null;
-  try { pd = computePlatingData('lunch', MEAL_DATA.week, MEAL_DATA.day); } catch (e) { pd = null; }
-  const conflictRooms = pd ? pd.conflictRooms : getAnaphConflictRooms(MEAL_DATA.lunch, {});
-  const routingRegistry = REGISTRY_LIST.filter(r => !conflictRooms.has(r.room));
-  const anaphCount = REGISTRY_LIST.length - routingRegistry.length;
+  try { pd = registry ? computePlatingData('lunch', MEAL_DATA.week, MEAL_DATA.day, registry, rooms) : computePlatingData('lunch', MEAL_DATA.week, MEAL_DATA.day); } catch (e) { pd = null; }
+  const conflictRooms = pd ? pd.conflictRooms : (registry ? getAnaphConflictRooms(MEAL_DATA.lunch, {}, registry, rooms) : getAnaphConflictRooms(MEAL_DATA.lunch, {}));
+  const routingRegistry = reg.filter(r => !conflictRooms.has(r.room));
+  const anaphCount = reg.length - routingRegistry.length;
 
   const sectionColorMap = {
     halal:'#059669', vegan:'#16a34a', gf:'#d97706', no_dairy:'#9333ea', no_processed:'#7c3aed',
@@ -16992,11 +17009,26 @@ function computeBaseSections() {
       name: s.rule.label,
       count: s.residents.length,
       color: sectionColorMap[s.rule.key] || '#9ca3af',
-      meal: getAltMeal(s.rule.altType, ctx)
+      meal: getAltMeal(s.rule.altType, ctx),
+      rooms: s.residents.map(r => r.room)
     });
   });
+  if (anaphCount > 0 && result[0] && result[0].name === 'Anaphylactic Alternative') result[0].rooms = reg.filter(r => conflictRooms.has(r.room)).map(r => r.room);
 
   return result;
+}
+
+// B31e (2026-12-15, relief walk): the Review screen previews the plates the lunch sheet will use, with every change in
+// the queue applied the way Generate applies it (updates, switches and new plates too), not today's plates plus or
+// minus the intakes and discharges. Returns {sections, roomPlate} or null when the projection can't run.
+function doorReviewLunchPreview(projected) {
+  if (!projected || !Array.isArray(projected.residents)) return null;
+  let sections;
+  try { sections = computeBaseSections(projected.residents, projected.anaphRooms); } catch (e) { return null; }
+  if (!Array.isArray(sections)) return null;
+  const roomPlate = {};
+  sections.forEach(s => (s.rooms || []).forEach(room => { roomPlate[String(room).toLowerCase()] = s.name; }));
+  return { sections, roomPlate, total: projected.residents.length };
 }
 
 // Dynamic meal lookup from real menu
