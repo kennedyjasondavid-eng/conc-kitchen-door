@@ -35940,7 +35940,7 @@ function doorPlatingErrorWords(e) {
   if (/\b(JSZip|XLSX)\b.*not defined|Cannot read propert[^ ]* of undefined \(reading 'utils'\)/.test(m))
     return 'The spreadsheet tools did not load on this computer (no internet when DOOR opened?). Reload DOOR when online, then download again.';
   if (/^Bad range|encode_range|Invalid (cell|range)/i.test(m)) return 'A sheet came out empty and could not be written. Tell Jason; the plating sheets on screen still print.';
-  return m.split('\n')[0] || 'Could not build the complete requested plating file.';
+  return m || 'Could not build the complete requested plating file.';   // review fold: the whole message (a not-ready alert names the meal and the rooms)
 }
 function doorReportPlatingError(e) {
   console.error('[DOOR plating]', e);
@@ -36448,7 +36448,7 @@ function doorDownloadAllStopText(e) {
       return 'No ZIP downloaded: ' + n + (n === 1 ? ' meal needs' : ' meals need') + ' attention first (' + reasons + ').';
     }
   }
-  return 'No ZIP downloaded: ' + (typeof doorPlatingErrorWords === 'function' ? doorPlatingErrorWords(e) : String(e && e.message || 'the complete file set could not be built.').split('\n')[0]);
+  return 'No ZIP downloaded: ' + (typeof doorPlatingErrorWords === 'function' ? doorPlatingErrorWords(e) : String(e && e.message || 'the complete file set could not be built.')).split('\n')[0];   // the note beside the button: its first line, as before
 }
 function doorDownloadAllNote(btns, text) {
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
@@ -36656,7 +36656,12 @@ function populateRecentGenerated() {
 function doorResidentListState() {
   if (REGISTRY_LIST.length) return { state: 'list' };
   const at = typeof getRegistryProvenanceTs === 'function' ? getRegistryProvenanceTs() : 0;
-  return at ? { state: 'zero', at } : { state: 'none' };
+  // Review fold: a zero is only a zero when the saved list itself reads back empty. A reset registry (its saved list
+  // removed, the time kept) or an unreadable saved list is no list, never a verified zero.
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('concRegistryState') || 'null'); } catch (e) { saved = null; }
+  const savedEmpty = !!(saved && Array.isArray(saved.residents) && saved.residents.length === 0);
+  return at && savedEmpty ? { state: 'zero', at } : { state: 'none' };
 }
 function doorResidentListWhenText(at) {
   const d = new Date(at);

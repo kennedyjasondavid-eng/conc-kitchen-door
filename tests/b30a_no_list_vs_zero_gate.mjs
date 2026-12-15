@@ -31,8 +31,9 @@ function fnBlock(name) {
   }
   return html.slice(m.index, i + 1);
 }
-function sandbox(list, provenance) {
-  const sb = { console, REGISTRY_LIST: list, getRegistryProvenanceTs: () => provenance };
+function sandbox(list, provenance, savedState) {
+  const store = { concRegistryState: savedState === undefined ? JSON.stringify({ residents: list }) : savedState };
+  const sb = { console, REGISTRY_LIST: list, getRegistryProvenanceTs: () => provenance, localStorage: { getItem: k => (k in store && store[k] !== null ? store[k] : null) } };
   vm.createContext(sb);
   vm.runInContext(['doorResidentListState', 'doorResidentListWhenText', 'doorResidentListSheetWords', 'doorPlatingErrorWords'].map(fnBlock).join('\n'), sb);
   return sb;
@@ -76,4 +77,18 @@ test('6. a failed download says why in kitchen words', () => {
   assert.equal(vm.runInContext("doorPlatingErrorWords(new Error('Plating NOT READY — separate anaphylactic meal is not named.'))", sb), 'Plating NOT READY — separate anaphylactic meal is not named.');
   assert.match(fnBlock('doorReportPlatingError'), /doorPlatingErrorWords\(e\)/);
   assert.match(fnBlock('doorDownloadAllStopText'), /doorPlatingErrorWords\(e\)/);
+});
+
+// Review fold (2026-12-15)
+test('7. a reset registry or an unreadable saved list is no list, never a verified zero', () => {
+  const at = Date.parse('2026-12-15T10:19:00Z');
+  assert.equal(vm.runInContext('doorResidentListState().state', sandbox([], at, null)), 'none', 'reset: saved list removed, time kept');
+  assert.equal(vm.runInContext('doorResidentListState().state', sandbox([], at, '{not json')), 'none', 'unreadable saved list');
+  assert.equal(vm.runInContext('doorResidentListState().state', sandbox([], at, JSON.stringify({ residents: [] }))), 'zero');
+});
+
+test('8. a not-ready alert keeps every line (the meal, the rooms, the reason)', () => {
+  const sb = sandbox([], 0);
+  const msg = 'Print NOT READY.\nW2 TUESDAY dinner \u2014 Rooms T201: Separate anaphylactic meal is not named';
+  assert.equal(vm.runInContext('doorPlatingErrorWords(new Error(' + JSON.stringify(msg) + '))', sb), msg);
 });
