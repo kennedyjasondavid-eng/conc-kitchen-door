@@ -35933,11 +35933,20 @@ function doorPlatingReadinessHTML(readiness) {
     escapeHtml(doorPlatingReadinessText(readiness)).replace(/\n/g, '<br>') +
     '<br>Follow the current manual service process and obtain a supervisor-confirmed separate meal for affected residents. A blank manual alternative does not resolve this gap. Resident changes can still be saved and sent.</div></div>';
 }
+// B30a: a plating output that fails says why in kitchen words, never a raw program message. The spreadsheet and zip
+// tools come from the internet when the page opens; without them every download stops.
+function doorPlatingErrorWords(e) {
+  const m = String(e && e.message || '');
+  if (/\b(JSZip|XLSX)\b.*not defined|Cannot read propert[^ ]* of undefined \(reading 'utils'\)/.test(m))
+    return 'The spreadsheet tools did not load on this computer (no internet when DOOR opened?). Reload DOOR when online, then download again.';
+  if (/^Bad range|encode_range|Invalid (cell|range)/i.test(m)) return 'A sheet came out empty and could not be written. Tell Jason; the plating sheets on screen still print.';
+  return m || 'Could not build the complete requested plating file.';   // review fold: the whole message (a not-ready alert names the meal and the rooms)
+}
 function doorReportPlatingError(e) {
   console.error('[DOOR plating]', e);
   const readiness = typeof doorCreatePlatingReadinessError === 'function' ? doorCreatePlatingReadinessError.readinessFor(e) : null;
   if (readiness && doorPlatingReadinessFeedbackModel(readiness).ordinaryDefinitionGaps && doorPresentPlatingReadiness(readiness)) return true;
-  alert(String(e && e.message || 'Could not build the complete requested plating file.'));
+  alert(typeof doorPlatingErrorWords === 'function' ? doorPlatingErrorWords(e) : String(e && e.message || 'Could not build the complete requested plating file.'));
   return false;
 }
 
@@ -36000,6 +36009,8 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
   if (pd.plateItems) addMerged(pd.plateItems, F.stdB, 'FCE4D6', B.thin, 14);   // P1
   if (pd.newerMeal) addMerged(pd.newerMeal, F.redB, 'FEE2E2', B.thin, 28);   // F1a
   addMerged('CONTAINS: '+(allergenStr||'\u2014'), F.redB, 'FCE4D6', B.thin, 14);
+  { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
+    if (lw) addMerged(lw, F.redB, 'FEE2E2', B.thin, 28); }
 
   // Stats
   addRow(xCell('',F.std,null,B.thin), xCell('Total Meals',F.stdB,null,B.thin), xCell(String(REGISTRY_LIST.length),F.stdB,'FFFF00',B.thin,A.center), 13);
@@ -36160,6 +36171,8 @@ function buildRestrictionListXlsx(ds) {
   const title = xCell('CONC Rexdale — Restriction List  ·  '+ds, F.whB, '1B4332', B.thick);
   rows[R] = [title, xCell('',F.whB,'1B4332',B.thick), xCell('',F.whB,'1B4332',B.thick), xCell('',F.whB,'1B4332',B.thick)];
   merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++;
+  { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
+    if (lw) { rows[R] = [xCell(lw, F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin)]; merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++; } }
 
   rows[R] = [xCell('Room',F.stdB,'FFFF00',B.thin), xCell('Restrictions',F.stdB,'FFFF00',B.thin), xCell('Section',F.stdB,'FFFF00',B.thin), xCell('Status',F.stdB,'FFFF00',B.thin)]; R++;
 
@@ -36200,6 +36213,8 @@ function buildDiabeticListXlsx(ds) {
 
   rows[R] = [xCell('CONC Rexdale — Diabetic List  ·  '+ds, F.whB, '1B4332', B.thick), xCell('',F.whB,'1B4332',B.thick), xCell('',F.whB,'1B4332',B.thick), xCell('',F.whB,'1B4332',B.thick)];
   merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++;
+  { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
+    if (lw) { rows[R] = [xCell(lw, F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin)]; merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++; } }
 
   rows[R] = [xCell('Room',F.stdB,'92D050',B.thin), xCell('Restrictions',F.stdB,'92D050',B.thin), xCell('Section',F.stdB,'92D050',B.thin), xCell('Meal Note',F.stdB,'92D050',B.thin)]; R++;
 
@@ -36237,6 +36252,8 @@ function buildAnaphListXlsx(ds) {
   // Banner
   rows[R] = [xCell(' ANAPHYLACTIC RESIDENTS — '+ds+'  ·  DO NOT SUBSTITUTE — PREPARE SEPARATELY', F.whB, 'CC0000', B.thick), xCell('',F.whB,'CC0000',B.thick), xCell('',F.whB,'CC0000',B.thick), xCell('',F.whB,'CC0000',B.thick)];
   merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++;
+  { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
+    if (lw) { rows[R] = [xCell(lw, F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin)]; merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++; } }
 
   rows[R] = [xCell('Room',F.stdB,'FFFF00',B.thin), xCell('Allergen / Restriction',F.stdB,'FFFF00',B.thin), xCell('Section',F.stdB,'FFFF00',B.thin), xCell('Emergency Note',F.stdB,'FFFF00',B.thin)]; R++;
 
@@ -36347,6 +36364,13 @@ function buildLabelsXlsx(ds) {
     rows[R] = lblRow3; R++;
   }
 
+  // B30a: no resident needs a label. The sheet says so (and why, when there is no list) instead of an empty range,
+  // which made Download All stop with a raw "Bad range" alert.
+  if (!restricted.length) {
+    const lw = (typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '') || 'No resident needs a label today.';
+    rows[R] = [{v: lw, t:'s', s:{font:F.redB, alignment:{vertical:'center', wrapText:true}}}, null, null, null, null, null, null, null];
+    merges.push({s:{r:R,c:0},e:{r:R,c:7}}); R++;
+  }
   rows.forEach((row, ri) => { row.forEach((cell, ci) => { if(cell) ws[XLSX.utils.encode_cell({r:ri,c:ci})] = cell; }); });
   ws['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0},e:{r:R-1,c:7}});
   ws['!merges'] = merges;
@@ -36424,7 +36448,7 @@ function doorDownloadAllStopText(e) {
       return 'No ZIP downloaded: ' + n + (n === 1 ? ' meal needs' : ' meals need') + ' attention first (' + reasons + ').';
     }
   }
-  return 'No ZIP downloaded: ' + String(e && e.message || 'the complete file set could not be built.').split('\n')[0];
+  return 'No ZIP downloaded: ' + (typeof doorPlatingErrorWords === 'function' ? doorPlatingErrorWords(e) : String(e && e.message || 'the complete file set could not be built.')).split('\n')[0];   // the note beside the button: its first line, as before
 }
 function doorDownloadAllNote(btns, text) {
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
@@ -36626,12 +36650,39 @@ function populateRecentGenerated() {
 // with no residents that reads as finished (2026-10-31, when the built-in list left this page).
 // 2026-11-01: a computer whose last try at the kitchen's list found no key says that too, with the date of the list it
 // holds, even when that list has residents: it may be out of date (privacy plan phase 2).
+// B30a (2026-12-15, HOUSE service workplan, G00 item 5): every plating output tells no list from a verified zero.
+// "none": this computer never held a resident list (no saved list time), so a count of 0 means nothing. "zero": a
+// list was saved here (concRegistryProvenance) and it has no residents. "list": residents are on it.
+function doorResidentListState() {
+  if (REGISTRY_LIST.length) return { state: 'list' };
+  const at = typeof getRegistryProvenanceTs === 'function' ? getRegistryProvenanceTs() : 0;
+  // Review fold: a zero is only a zero when the saved list itself reads back empty. A reset registry (its saved list
+  // removed, the time kept) or an unreadable saved list is no list, never a verified zero.
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('concRegistryState') || 'null'); } catch (e) { saved = null; }
+  const savedEmpty = !!(saved && Array.isArray(saved.residents) && saved.residents.length === 0);
+  return at && savedEmpty ? { state: 'zero', at } : { state: 'none' };
+}
+function doorResidentListWhenText(at) {
+  const d = new Date(at);
+  return isNaN(d.getTime()) ? 'an unknown date' : d.toLocaleString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+// The one sentence the downloaded sheets carry when the list is not a list with residents ('' when it is).
+function doorResidentListSheetWords() {
+  const st = doorResidentListState();
+  if (st.state === 'none') return 'NO RESIDENT LIST ON THIS COMPUTER: these counts are not real. Do not plate from this sheet.';
+  if (st.state === 'zero') return 'The resident list saved ' + doorResidentListWhenText(st.at) + ' has no residents.';
+  return '';
+}
 function doorNoResidentListNoticeHTML() {
   const noKey = (typeof doorKitchenListUnreadable === 'function') && doorKitchenListUnreadable();
   if (REGISTRY_LIST.length && !noKey) return '';
   const box = '<div class="door-no-resident-list" role="alert" style="margin:0 0 12px;padding:10px 14px;border:2px solid #dc2626;border-radius:6px;background:var(--danger-faint, #fef2f2);color:var(--danger-ink, #991b1b);font-weight:600;font-size:13px;">';
   if (noKey) return box + 'This computer can’t get the kitchen’s resident list — it needs a viewing key. The list here is from ' +
     escapeHtml(doorKitchenListDateText()) + '.' + (REGISTRY_LIST.length ? '' : ' These sheets show no residents.') + '</div>';
+  const st = typeof doorResidentListState === 'function' ? doorResidentListState() : { state: 'none' };   // sandboxed gates lift this function alone
+  if (st.state === 'zero') return '<div class="door-no-resident-list door-zero-resident-list" role="status" style="margin:0 0 12px;padding:10px 14px;border:2px solid #b45309;border-radius:6px;background:var(--warn-faint, #fffbeb);color:var(--warn-ink, #78350f);font-weight:600;font-size:13px;">' +
+    'The resident list saved ' + escapeHtml(doorResidentListWhenText(st.at)) + ' has no residents, so these sheets show none. If that is wrong, press ' + doorIcon('refresh') + ' Refresh list on Enter Changes or ↑ Import Daily List.</div>';
   return box +
     ('No resident list on this computer — these sheets show no residents. Press ' + doorIcon('refresh') + ' Refresh list on Enter Changes when online, or ↑ Import Daily List.</div>');
 }
