@@ -2905,7 +2905,7 @@ function updateCODEXBadge() {
                 <input type="checkbox" checked autocomplete="off"><div class="cb-box"><span class="cb-check"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M5 12l4 4L19 6"/></svg></span></div>
                 <span class="cb-label">Send changes to the kitchen automatically after Generate and menu changes</span>
               </div>
-              <div id="gh-auto-publish-off-note" role="status" hidden style="font-size:12px;color:var(--warn-ink, #92400e);margin:-4px 0 10px;line-height:1.5;">Off on this computer, and it stays off when DOOR is reopened. Nothing goes to the kitchen by itself while it is off: changes wait here.<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-sm" onclick="doorAutoSendSendNow()">Send waiting changes now</button><button type="button" class="btn btn-sm btn-ghost" onclick="doorAutoSendTurnOn()">Turn back on</button></div></div>
+              <div id="gh-auto-publish-off-note" hidden style="font-size:12px;color:var(--warn-ink, #92400e);margin:-4px 0 10px;line-height:1.5;"><span id="gh-auto-publish-off-words" role="status">Off on this computer, and it stays off when DOOR is reopened. Nothing goes to the kitchen by itself while it is off: changes wait here.</span><div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-sm" onclick="doorAutoSendSendNow()">Send waiting changes now</button><button type="button" class="btn btn-sm btn-ghost" onclick="doorAutoSendTurnOn()">Turn back on</button></div><div id="gh-auto-publish-send-result" role="status" style="margin-top:4px;"></div></div>
               <div style="font-size:11px;color:var(--muted);padding:8px 0;border-top:1px solid var(--border);margin-top:8px;cursor:pointer;user-select:none;" onclick="const d=this.nextElementSibling;d.style.display=d.style.display==='none'?'block':'none';this.querySelector('span').innerHTML=doorIcon(d.style.display==='none'?'right':'down');">
                 <span><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="m9 6 6 6-6 6"/></svg></span> Advanced connection setup
               </div>
@@ -7091,11 +7091,25 @@ function onTypeChange() {
 // is put back on the tile before anything can send at boot, so reopening never silently reverses it.
 const DOOR_AUTO_SEND_OFF_KEY = 'concAutoSendOff';
 function doorAutoSendRemember(on) {
+  let kept = true;
   try {
     if (on) localStorage.removeItem(DOOR_AUTO_SEND_OFF_KEY);
-    else if (typeof doorSetItemSafe === 'function') doorSetItemSafe(DOOR_AUTO_SEND_OFF_KEY, '1');
+    else if (typeof doorSetItemSafe === 'function') kept = doorSetItemSafe(DOOR_AUTO_SEND_OFF_KEY, '1') !== false;
     else localStorage.setItem(DOOR_AUTO_SEND_OFF_KEY, '1');
-  } catch (e) {}
+  } catch (e) { kept = false; }
+  // A choice that could not be stored is said, never left to reverse quietly at the next reopen.
+  const words = typeof document !== 'undefined' ? document.getElementById('gh-auto-publish-off-words') : null;
+  if (words && !on) words.textContent = kept
+    ? 'Off on this computer, and it stays off when DOOR is reopened. Nothing goes to the kitchen by itself while it is off: changes wait here.'
+    : 'Off for now, but this computer could not keep the choice (its storage is full): reopening DOOR turns it back on.';
+  return kept;
+}
+// Off by the tile or by the stored choice (another tab, or before the tile is restored).
+function doorAutoSendIsOff() {
+  if (doorAutoSendStoredOff()) return true;
+  const tile = typeof document !== 'undefined' ? document.querySelector('[onclick*="gh_auto_publish"]') : null;
+  const own = tile && tile.querySelector('input[type="checkbox"]');
+  return !!own && !own.checked;
 }
 function doorAutoSendStoredOff() { try { return localStorage.getItem(DOOR_AUTO_SEND_OFF_KEY) === '1'; } catch (e) { return false; } }
 function doorAutoSendRestore() {
@@ -7115,11 +7129,24 @@ function doorAutoSendTurnOn() {
 }
 // Send what waits, by hand, without turning auto-send back on (the Send Now path in Advanced connection setup).
 function doorAutoSendSendNow() {
-  if (typeof publishToGitHub === 'function') publishToGitHub(true).catch(function () {});
+  const out = typeof document !== 'undefined' ? document.getElementById('gh-auto-publish-send-result') : null;
+  const say = (t) => { if (out) out.textContent = t; };
+  // The words come from the one status owner (C4): In the kitchen hh:mm, or Not sent: why.
+  const words = (state, o) => (typeof doorStatusWords === 'function') ? doorStatusWords(state, o) : (o && o.why ? o.why + '.' : '');
+  const waits = 'Changes still wait here.';
+  if (typeof doorIsOffline === 'function' && doorIsOffline()) { say(words('notSent', { why: 'this computer is offline', next: waits })); return; }
+  if (typeof publishToGitHub !== 'function') return;
+  say('Sending to the kitchen\u2026');
+  publishToGitHub(true).then(function (r) {
+    if (r && r.skipped) say(words('notSent', { why: r.message || r.reason || 'the send was held', next: waits }));
+    else say(words('kitchen', { at: new Date().toISOString() }) + ' Auto-send stays off.');
+  }).catch(function (e) { say(words('notSent', { why: (e && e.message) || 'the send failed', next: waits })); });
 }
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', doorAutoSendRestore);
   else doorAutoSendRestore();
+  // Another tab on this computer changed the choice: this tab follows it at once.
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('storage', function (e) { if (e && e.key === DOOR_AUTO_SEND_OFF_KEY) doorAutoSendRestore(); });
 }
 
 function toggleCb(el, key) {
@@ -10233,6 +10260,9 @@ function doorOutboxClear() {
 // Returns the number of owed entries it attempted to send (0 = nothing to do or no key).
 // Does not clear: the publisher acknowledges only the input it actually committed.
 function doorOutboxDrain(trigger) {
+  // B20c review fold: while auto-send is off nothing drains by itself; what waits stays one entry each, until it is sent by
+  // hand (Send waiting changes now) or auto-send is turned back on.
+  if (typeof doorAutoSendIsOff === 'function' && doorAutoSendIsOff()) return 0;
   const list = doorOutboxRead();
   let receipt = null;
   try { receipt = JSON.parse(localStorage.getItem('concPublishTransaction') || 'null'); } catch(e) {}
@@ -15732,7 +15762,7 @@ async function _doPublishToGitHub(manual) {
   let knownCommittedSha=null;
   if(!manual){
     const cb=document.querySelector('[onclick*="gh_auto_publish"]');
-    if(cb&&!cb.querySelector('input').checked) return { skipped:true, reason:'auto_publish_off', message:'auto-publish is off' };
+    if((cb&&!cb.querySelector('input').checked)||(typeof doorAutoSendStoredOff==='function'&&doorAutoSendStoredOff())) return { skipped:true, reason:'auto_publish_off', message:'auto-publish is off' };   // B20c: the stored choice holds too
   }
   // G1: another site picked. Nothing is read or sent; the caller keeps the work in the outbox.
   if (typeof doorSiteEditable === 'function' && !doorSiteEditable()) {

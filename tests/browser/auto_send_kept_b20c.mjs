@@ -4,7 +4,8 @@
 // (the manual send) and "Turn back on". A computer that never chose opens with it on, as before.
 // Before B20c the choice was not saved: reopening DOOR turned it back on and the boot drain sent what had waited.
 // The stored choice is set by an init script (file:// storage does not reliably survive a reload). Empty page, network
-// blocked, sends stubbed. Authored to fail on main 87cad04.
+// blocked, sends stubbed. Authored to fail on main 87cad04. Review fold: boot runs the real publisher (the outbox is counted), the stored
+// choice holds an automatic send by itself, a second tab is followed, and Send now says what happened.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
@@ -29,15 +30,18 @@ async function boot(w, h, storedOff) {
   }, storedOff);
   await p.goto(pathToFileURL(source).href);
   await p.waitForFunction(() => typeof toggleCb === 'function' && typeof publishToGitHub === 'function');
-  // A connected computer; every GitHub write is stubbed and recorded, never made.
+  // A connected computer. Boot runs with the REAL publisher (network blocked): the review fold checks the outbox itself.
+  await p.evaluate(() => { PublishAuth.getSavedToken = () => 'stub-key'; PublishAuth.isExpired = () => false; });
+  return { p, ctx };
+}
+// After boot, every GitHub write is stubbed and recorded, never made.
+async function stubSends(p) {
   await p.evaluate(() => {
-    PublishAuth.getSavedToken = () => 'stub-key'; PublishAuth.isExpired = () => false;
     const real = window._doPublishToGitHub;
     window._doPublishToGitHub = async (manual) => { window.__sends.push({ manual: !!manual, held: !manual && !document.querySelector('[onclick*="gh_auto_publish"] input').checked });
       return manual || document.querySelector('[onclick*="gh_auto_publish"] input').checked ? { ok: true, stub: true } : { skipped: true, reason: 'auto_publish_off', message: 'auto-publish is off' }; };
     window.__realPublish = real;
   });
-  return { p, ctx };
 }
 const state = (p) => p.evaluate((sel) => {
   const t = document.querySelector(sel), note = document.getElementById('gh-auto-publish-off-note');
@@ -52,14 +56,31 @@ try {
     check(w + ' reopened after choosing off: it is still off, said off, the note shows', !s.input && s.aria === 'false' && !s.ticked && s.note, s);
     check(w + ' the note says it stays off and changes wait here', /stays off when DOOR is reopened/.test(s.noteText) && /changes wait here/.test(s.noteText), s.noteText);
     await p.waitForTimeout(3500);   // past the boot drain (0.5 s, the list read, then 1.5 s)
+    const ob = await p.evaluate(() => JSON.parse(localStorage.getItem('concPublishOutbox') || '[]').length);
+    check(w + ' the boot drain held: the save that waited is still one entry, nothing appended', ob === 1, ob);
+    // The stored choice holds the automatic send even where the tile reads on (a second tab, a stale tile).
+    const held = await p.evaluate(async () => { const i = document.querySelector('[onclick*="gh_auto_publish"] input'); const was = i.checked; i.checked = true;
+      const r = await _doPublishToGitHub(false); i.checked = was; return r; });
+    check(w + ' an automatic send is held by the stored choice alone', held && held.skipped && held.reason === 'auto_publish_off', held);
+    await stubSends(p);
     let sends = await p.evaluate(() => window.__sends);
-    check(w + ' nothing was sent by itself at boot', !sends.some((x) => !x.held), sends);
     await p.evaluate(() => showScreen('settings', document.querySelector('[data-screen="settings"]')));
     await p.getByRole('button', { name: 'Send waiting changes now' }).click();
     await p.waitForTimeout(300);
     sends = await p.evaluate(() => window.__sends);
     s = await state(p);
     check(w + ' Send waiting changes now sends by hand and leaves auto-send off', sends.some((x) => x.manual) && !s.input && s.stored === '1', { sends, s });
+    const said = await p.evaluate(() => document.getElementById('gh-auto-publish-send-result').textContent);
+    check(w + ' the send says what happened beside the button', /^In the kitchen \d{1,2}:\d{2}/.test(said) && /Auto-send stays off/.test(said), said);
+    const roles = await p.evaluate(() => ({ note: document.getElementById('gh-auto-publish-off-note').getAttribute('role'), words: document.getElementById('gh-auto-publish-off-words').getAttribute('role') }));
+    check(w + ' the status is the words, not the buttons', roles.note === null && roles.words === 'status', roles);
+    // Another tab turns it back on: this tab follows at once.
+    await p.evaluate(() => { localStorage.removeItem('concAutoSendOff'); window.dispatchEvent(new StorageEvent('storage', { key: 'concAutoSendOff', oldValue: '1', newValue: null })); });
+    s = await state(p);
+    check(w + ' another tab turned it on: this tab reads on', s.input && s.ticked && !s.note, s);
+    await p.evaluate(() => { localStorage.setItem('concAutoSendOff', '1'); window.dispatchEvent(new StorageEvent('storage', { key: 'concAutoSendOff', oldValue: null, newValue: '1' })); });
+    s = await state(p);
+    check(w + ' another tab turned it off: this tab reads off', !s.input && !s.ticked && s.note, s);
     await p.getByRole('button', { name: 'Turn back on' }).click();
     s = await state(p);
     check(w + ' Turn back on: ticked, said on, the note goes, the choice is cleared', s.input && s.ticked && s.aria === 'true' && !s.note && s.stored === null, s);

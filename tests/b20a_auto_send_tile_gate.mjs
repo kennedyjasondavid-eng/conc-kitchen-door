@@ -97,7 +97,7 @@ test('3. a cleared Enter Changes form cannot re-arm a dead click, and the tile s
 });
 
 test('4. off, the tile says in words, aloud too, that it stays off and how to send what waits', () => {
-  assert.match(html, /<div id="gh-auto-publish-off-note" role="status" hidden [^>]*>Off on this computer, and it stays off when DOOR is reopened\. Nothing goes to the kitchen by itself while it is off: changes wait here\./);
+  assert.match(html, /<div id="gh-auto-publish-off-note" hidden [^>]*><span id="gh-auto-publish-off-words" role="status">Off on this computer, and it stays off when DOOR is reopened\. Nothing goes to the kitchen by itself while it is off: changes wait here\./);
   assert.match(html, /onclick="doorAutoSendSendNow\(\)">Send waiting changes now<\/button>/);
   assert.match(html, /onclick="doorAutoSendTurnOn\(\)">Turn back on<\/button>/);
   assert.match(html, /next: 'Use Send waiting changes now, or turn it back on, in Settings\.'/, 'Generate says the same');
@@ -120,7 +120,7 @@ test('4b. turned back on, a save held while it was off offers Try again, not Set
 
 test('5. every sender still reads the input, and an ordinary tile still ticks by its class', () => {
   assert.match(fnBlock('doorDeviceCapabilityInput'), /\[onclick\*="gh_auto_publish"\] input/);
-  assert.match(fnBlock('_doPublishToGitHub'), /if\(cb&&!cb\.querySelector\('input'\)\.checked\) return \{ skipped:true, reason:'auto_publish_off'/);
+  assert.match(fnBlock('_doPublishToGitHub'), /if\(\(cb&&!cb\.querySelector\('input'\)\.checked\)\|\|\(typeof doorAutoSendStoredOff==='function'&&doorAutoSendStoredOff\(\)\)\) return \{ skipped:true, reason:'auto_publish_off'/);
   assert.match(html, /autoPublishCb\.querySelector\('input'\)\.checked/);
   const sb = sandbox();
   const set = new Set(['cb-item']); const input = { checked: false };
