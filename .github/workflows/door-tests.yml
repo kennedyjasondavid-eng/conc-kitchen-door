@@ -30,7 +30,11 @@ jobs:
   smoke:
     name: DOOR safety checks
     # Keep this OS paired with the reviewed test-only Playwright version.
-    runs-on: ubuntu-24.04
+    # WHERE it runs (2026-12-15, HOUSE A11a: before the repository goes private, Jason: "a move for DOOR CIs to my local
+    # VM"): repo variable GATE_RUNS_ON, a JSON label list such as ["self-hosted","conc-gates"] for the conc-ci runner VM,
+    # as CODEX's method-gate.yml and EXPO's schedule-gate.yml. Unset = GitHub-hosted ubuntu-24.04, as before. If the
+    # VM is offline, delete the variable and runs go back to GitHub. Runner setup: EXPO docs/CI_SELF_HOSTED_RUNNER.md.
+    runs-on: ${{ fromJSON(vars.GATE_RUNS_ON || '"ubuntu-24.04"') }}
     # 2026-11-19: a PR run took 9.5 of its 10 minutes (run 827) and the next was cancelled at the limit (run 829)
     # with every check passing, so the job has room again.
     # 2026-12-08: the browser gates grew past 15 minutes; main's own runs for 141af5d and 423ca31 were cancelled at
@@ -71,7 +75,14 @@ jobs:
 
       - name: Install Chromium for publisher contracts
         if: ${{ !cancelled() && steps.browser_scope.outputs.browser != 'false' }}
-        run: npx --no-install playwright install --with-deps chromium
+        # --with-deps apt-installs Chromium's system libraries and needs root. The self-hosted runner has them from
+        # its one-time setup (as for EXPO and CODEX), so there it only fetches the browser if it is missing.
+        run: |
+          if [ "${{ runner.environment }}" = "github-hosted" ]; then
+            npx --no-install playwright install --with-deps chromium
+          else
+            npx --no-install playwright install chromium
+          fi
 
       - name: Run coherent publisher browser contracts
         if: ${{ !cancelled() && steps.browser_scope.outputs.browser != 'false' }}
