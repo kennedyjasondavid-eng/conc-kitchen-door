@@ -104,3 +104,30 @@ test('4. Generate counts only changes it applies, says which were not applied, a
   assert.match(g, /changesQueue\s*=\s*_unmatched/, 'after Generate the unmatched changes stay in the queue');
   assert.doesNotMatch(g, /changesQueue\s*=\s*\[\]\s*;\s*renderQueue/, 'the queue is not simply emptied');
 });
+
+// Review fold (2026-12-15): Done keeps what was not applied; the screen says so plainly.
+test('5. Done after Generate keeps a change that was not applied', () => {
+  const sb = { changesQueue: [{ room: 'T102', type: 'update' }], renderQueue() {}, updateBadge() {}, renderRecentLog() {},
+    showScreen() {}, document: { querySelector: () => null } };
+  vm.createContext(sb);
+  vm.runInContext(fnBlock('resetAndGoHome') + ';resetAndGoHome();', sb);
+  assert.equal(vm.runInContext('changesQueue.length', sb), 1, 'the kept change is still queued');
+});
+
+test('6. the confirmation names the kind of change in kitchen words and changes its headline', () => {
+  const g = fnBlock('generateFiles');
+  assert.match(g, /restriction change/);
+  assert.match(g, /room move/);
+  assert.match(g, /Some Not Applied/);
+  assert.match(g, /No Resident Changes Applied/);
+  assert.match(html, /id="confirm-title"/, 'the headline has an id Generate can set');
+});
+
+test('7. a room already in the queue gets a message, not only a red border', async () => {
+  const { sb, toasts } = addChangeSandbox('intake', 'T108');
+  vm.runInContext("changesQueue.push({ room: 'T108', type: 'intake' })", sb);
+  await sb.run();
+  assert.equal(vm.runInContext('changesQueue.length', sb), 1);
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0], /already in Today/);
+});
