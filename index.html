@@ -323,6 +323,9 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
   .cb-item.checked .cb-box { background: var(--forest); border-color: var(--forest); }
   .cb-check { color: #fff; font-size: 10px; display: none; }
   .cb-item.checked .cb-check { display: block; }
+  /* B20a: the auto-send tile draws its tick from the input the app reads, so no form helper can make it lie */
+  .cb-item[data-tick="input"] input:checked + .cb-box { background: var(--forest); border-color: var(--forest); }
+  .cb-item[data-tick="input"] input:checked + .cb-box .cb-check { display: block; }
   .cb-label { font-size: 13px; font-weight: 500; }
 
   /* ANAPH TOGGLE */
@@ -2898,10 +2901,11 @@ function updateCODEXBadge() {
                 Send the current menu and resident counts to the kitchen after Generate or menu changes.
                 EXPO and HUB use this information. Resident names are never sent.
               </div>
-              <div class="cb-item" data-state-from="input" onclick="toggleCb(this,'gh_auto_publish')" style="margin-bottom:10px;">
-                <input type="checkbox" checked><div class="cb-box" style="background:var(--forest);"><span class="cb-check" style="display:block;"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M5 12l4 4L19 6"/></svg></span></div>
+              <div class="cb-item" data-state-from="input" onclick="toggleCb(this,'gh_auto_publish')" data-tick="input" style="margin-bottom:10px;">
+                <input type="checkbox" checked><div class="cb-box"><span class="cb-check"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M5 12l4 4L19 6"/></svg></span></div>
                 <span class="cb-label">Send changes to the kitchen automatically after Generate and menu changes</span>
               </div>
+              <div id="gh-auto-publish-off-note" hidden style="font-size:12px;color:var(--warn-ink, #92400e);margin:-4px 0 10px;line-height:1.5;">Off until DOOR is reloaded. Saves wait on this computer; reloading DOOR turns this back on and sends them.</div>
               <div style="font-size:11px;color:var(--muted);padding:8px 0;border-top:1px solid var(--border);margin-top:8px;cursor:pointer;user-select:none;" onclick="const d=this.nextElementSibling;d.style.display=d.style.display==='none'?'block':'none';this.querySelector('span').innerHTML=doorIcon(d.style.display==='none'?'right':'down');">
                 <span><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="m9 6 6 6-6 6"/></svg></span> Advanced connection setup
               </div>
@@ -7081,6 +7085,18 @@ function onTypeChange() {
 }
 
 function toggleCb(el, key) {
+  // B20a: the auto-send tile keeps its state in its input alone (the class is stripped by the form helpers), so a
+  // click flips the input, and the tick, its spoken state, the note and the delivery strip follow it at once.
+  if (el && el.getAttribute && el.getAttribute('data-tick') === 'input') {
+    const own = el.querySelector('input[type="checkbox"]');
+    if (!own) return;
+    own.checked = !own.checked;
+    if (typeof doorTileAria === 'function') doorTileAria(el);
+    const note = typeof document !== 'undefined' ? document.getElementById('gh-auto-publish-off-note') : null;
+    if (note) note.hidden = own.checked;
+    if (typeof updateDailyImportPrompt === 'function') { try { updateDailyImportPrompt(); } catch (e) {} }
+    return;
+  }
   el.classList.toggle('checked');
   checkedBoxes[key] = el.classList.contains('checked');
   // v32 fix: sync the actual <input> checked property — publishToGitHub gate reads it
