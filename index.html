@@ -7138,9 +7138,12 @@ function doorAutoSendSendNow() {
   if (typeof publishToGitHub !== 'function') return;
   say('Sending to the kitchen\u2026');
   publishToGitHub(true).then(function (r) {
-    if (r && r.skipped) say(words('notSent', { why: r.message || r.reason || 'the send was held', next: waits }));
+    // A refusal reads in kitchen words from the skip table, as publishAndSync says it; a flagged send reads pending.
+    const reasons = (typeof DOOR_PUBLISH_SKIP_REASONS !== 'undefined') ? DOOR_PUBLISH_SKIP_REASONS : {};
+    if (r && r.skipped) say(words('notSent', { why: ((reasons[r.reason] || {}).label) || 'this computer didn\u2019t send it', next: waits }));
+    else if (r && (r.advisory || r.held)) say(words('pending', { at: new Date().toISOString() }) + ' Auto-send stays off.');
     else say(words('kitchen', { at: new Date().toISOString() }) + ' Auto-send stays off.');
-  }).catch(function (e) { say(words('notSent', { why: (e && e.message) || 'the send failed', next: waits })); });
+  }).catch(function () { say(words('notSent', { why: 'the send did not go through', next: waits })); });
 }
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', doorAutoSendRestore);
@@ -9973,6 +9976,8 @@ function doorIsOffline() {
 const DOOR_OFFLINE_COPY = 'Offline: it will send when the connection is back.';
 function doorRetrySend() {
   if (doorIsOffline()) { if (typeof showToast === 'function') showToast('Still offline. ' + DOOR_OFFLINE_COPY); return 0; }
+  // B20c: auto-send off, Try again sends nothing (it would only add a held entry); Settings has the manual send.
+  if (typeof doorAutoSendIsOff === 'function' && doorAutoSendIsOff()) return 0;
   const n = (typeof doorOutboxDrain === 'function') ? doorOutboxDrain('try again') : 0;
   if (!n && typeof publishAndSync === 'function') publishAndSync('try again');
   return n || 1;
