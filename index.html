@@ -19698,8 +19698,9 @@ function renderMenuConfig() {
       const editBadge = (!swap && !datedHere && menuEdit) ? ('<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:rgba(37,99,235,0.12);color:#60a5fa;margin:1px;">' + doorIcon('edit') + ' Edited</span>') : '';
       const hasSoftResidents = REGISTRY_LIST.some(r => (r.tags||[]).includes('Soft Meals'));
       // C1 review P2-3: a soft plate set in the alternatives list counts as set, and "none needed" shows no badge.
-      const _softState = datedHere ? 'none' : doorSoftBadgeState(dayData, period, hasSoftResidents);   // D10a review: the rotation plate, not the dated meal
-      const softAltBadge = _softState === 'none' ? '' : _softState === 'set'
+      const _softState = doorSoftBadgeState(dayData, period, hasSoftResidents);
+      // D10a review: under a dated meal the soft badge would describe the rotation plate, so none shows there.
+      const softAltBadge = (_softState === 'none' || datedHere) ? '' : _softState === 'set'
         ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#0891b2').bg+';color:'+doorColourChip('#0891b2').ink+(';margin:1px;" title="Soft plate set for this meal">' + doorIcon('circle') + ' soft plate set</span>')
         : (hasSoftResidents ? '<span style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:'+doorColourChip('#d97706').bg+';color:'+doorColourChip('#d97706').ink+(';margin:1px;" title="Residents eat soft and this meal names no soft plate">' + doorIcon('warning') + ' soft plate not named</span>') : '');
       const datedBadge = datedHere ? '<span class="mc-dated-badge" style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:700;background:'+doorColourChip('#b45309').bg+';color:'+doorColourChip('#b45309').ink+';margin:1px;">' + (datedHere.kind === 'special' ? '&#x2605; Special meal, ' : 'This date only, ') + escapeHtml(datedHere.label) + '</span>' : '';
