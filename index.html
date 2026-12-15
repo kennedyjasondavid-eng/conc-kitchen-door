@@ -6641,16 +6641,34 @@ function doorLoadChangesQueue() {
     return list;
   } catch (e) {
     console.warn('[DOOR] the kept change queue could not be read; it is set aside as ' + DOOR_CHANGES_QUEUE_KEY + '_unreadable:', e && e.message);
-    try { localStorage.setItem(DOOR_CHANGES_QUEUE_KEY + '_unreadable', raw); localStorage.removeItem(DOOR_CHANGES_QUEUE_KEY); } catch (e2) {}
+    try { const k = DOOR_CHANGES_QUEUE_KEY + '_unreadable' + (localStorage.getItem(DOOR_CHANGES_QUEUE_KEY + '_unreadable') === null ? '' : '_' + Date.now());
+      (typeof doorSetItemSafe === 'function' ? doorSetItemSafe(k, raw) : localStorage.setItem(k, raw)); localStorage.removeItem(DOOR_CHANGES_QUEUE_KEY); } catch (e2) {}
     return [];
   }
 }
+let DOOR_QUEUE_KEEP_FAILED = false, DOOR_QUEUE_KEEP_TOLD = false;
 function doorKeepChangesQueue() {
+  let ok = false;
   try {
-    if (!changesQueue.length) { localStorage.removeItem(DOOR_CHANGES_QUEUE_KEY); return true; }
-    const value = JSON.stringify({ v: 1, savedAt: new Date().toISOString(), changes: changesQueue });
-    return typeof doorSetItemSafe === 'function' ? doorSetItemSafe(DOOR_CHANGES_QUEUE_KEY, value) : (localStorage.setItem(DOOR_CHANGES_QUEUE_KEY, value), true);
-  } catch (e) { console.warn('[DOOR] the change queue could not be kept on this computer:', e && e.message); return false; }
+    if (!changesQueue.length) { localStorage.removeItem(DOOR_CHANGES_QUEUE_KEY); ok = true; }
+    else {
+      const now = new Date().toISOString();
+      changesQueue.forEach(c => { if (c && !c.queuedAt) c.queuedAt = now; });   // review fold: when each change was entered
+      const value = JSON.stringify({ v: 1, savedAt: now, changes: changesQueue });
+      ok = typeof doorSetItemSafe === 'function' ? doorSetItemSafe(DOOR_CHANGES_QUEUE_KEY, value) : (localStorage.setItem(DOOR_CHANGES_QUEUE_KEY, value), true);
+    }
+  } catch (e) { console.warn('[DOOR] the change queue could not be kept on this computer:', e && e.message); ok = false; }
+  DOOR_QUEUE_KEEP_FAILED = !ok;
+  // Fail loud (review fold): once per session, in words.
+  if (!ok && !DOOR_QUEUE_KEEP_TOLD && typeof showToast === 'function') { DOOR_QUEUE_KEEP_TOLD = true; showToast('Today\u2019s Queue could not be kept on this computer (storage is full). Generate before closing DOOR.'); }
+  return ok;
+}
+// Review fold: a change entered before today, by this computer's date (YYYY-MM-DD of its queuedAt, local time).
+function doorQueuedBeforeToday(c, today) {
+  if (!c || !c.queuedAt) return false;
+  const d = new Date(c.queuedAt); if (isNaN(d)) return false;
+  const t = today || new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()) < new Date(t.getFullYear(), t.getMonth(), t.getDate());
 }
 let changesQueue = (typeof doorLoadChangesQueue === 'function') ? doorLoadChangesQueue() : [];
 let checkedBoxes = {};
@@ -7205,6 +7223,7 @@ function renderQueue() {
           (c.tagLabels.length ? c.tagLabels.map(t => `<span class="tag ${_escAttr(getTagClass(t))}">${escapeHtml(t)}</span>`).join('') : '<span class="tag">Regular</span>')}
       </div>
       <span class="change-route" style="font-size:11px;font-weight:600;color:var(--forest-mid-text)">→ ${escapeHtml(c.route)}</span>
+      ${typeof doorQueuedBeforeToday === 'function' && doorQueuedBeforeToday(c) ? `<span class="change-old" style="font-size:11px;font-weight:700;color:var(--warn-ink, #92400e);">Entered ${escapeHtml(new Date(c.queuedAt).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' }))}, before today</span>` : ''}
       ${typeof c.breakfastNote === 'string' ? `<span class="change-bf-note" style="font-size:11px;color:var(--info-ink, #1e40af);">${c.breakfastNote ? 'Breakfast note: ' + escapeHtml(c.breakfastNote) : 'Breakfast note cleared'}</span>` : ''}
       <button class="remove-btn" onclick="${_escAttr('removeChange(' + Number(i) + ')')}" aria-label="Remove">${doorIcon("close")}</button>
     </div>
@@ -8493,7 +8512,7 @@ async function nrDoneReview(room, opts) {
   _appliedAll[room] = _applied;
   try { localStorage.setItem('concNRApplied', JSON.stringify(_appliedAll)); } catch (e) {}
   if (_applied.to === 'queue' && typeof renderQueue === 'function') renderQueue();
-  // Review P3: the queue lives in memory, so after a reload a room it held has nowhere to take the answer. Say so.
+  // Review P3: a room no longer on the list or in the queue (B31b keeps the queue across a reload) has nowhere to take the answer. Say so.
   if (_applied.to === 'none') showToast('Room ' + room + ' isn’t on the list or in today’s changes any more. Import today’s meal list again to apply this answer.');
 
   localStorage.setItem('concNRResolutions', JSON.stringify(nrRes));
@@ -10863,6 +10882,12 @@ async function generateFiles() {
   // v25: Ensure operator is identified for change attribution
   if (!ensureOperatorName()) return;
   if (_doorGenerateBusy) return;
+  // B31b review fold: changes entered before today may be older than the list; ask once before applying them.
+  const _old = typeof doorQueuedBeforeToday === 'function' ? changesQueue.filter(c => doorQueuedBeforeToday(c)) : [];
+  if (_old.length && typeof doorAsk === 'function' && !(await doorAsk({ title: 'Changes from before today',
+      lines: [_old.length + ' change' + (_old.length !== 1 ? 's' : '') + ' in Today\u2019s Queue ' + (_old.length !== 1 ? 'were' : 'was') + ' entered before today: '
+        + _old.map(c => 'Room ' + c.room).join(', ') + '. The resident list may have changed since. Check ' + (_old.length !== 1 ? 'them' : 'it') + ' in the queue before applying.'],
+      cancelLabel: 'Go back', goLabel: 'Apply them' }))) return;
   // The kitchen's newer list first (2026-10-18): Generate marks the list as this computer's change, so a tab open since
   // the morning sent its own copy over a room another computer had just put on the anaphylactic list. Then the
   // anaphylactic rooms the queue discharges are asked about, on that list, then the rooms it leaves on the list naming
@@ -30737,11 +30762,15 @@ async function doorMenuDraftLeave(next) {
   } finally { _doorMenuDraftLeavePending = false; }
 }
 window.addEventListener('beforeunload', event => {
-  if (doorMenuDraftIsDirty() || (typeof changesQueue !== 'undefined' && changesQueue.length)) { event.preventDefault(); event.returnValue = ''; }   // B31b: queued changes too
+  if (doorMenuDraftIsDirty() || (typeof changesQueue !== 'undefined' && changesQueue.length && DOOR_QUEUE_KEEP_FAILED)) { event.preventDefault(); event.returnValue = ''; }   // B31b: queued changes this computer could not keep
 });
 // B31b: opening again says the queue was kept, so nobody enters the same changes twice.
 window.addEventListener('load', () => {
-  if (!DOOR_QUEUE_RESTORED || typeof showToast !== 'function') return;
+  if (!DOOR_QUEUE_RESTORED) return;
+  // Review fold: draw the kept queue and its badge, so the screen and the note agree.
+  if (typeof renderQueue === 'function') renderQueue();
+  if (typeof updateBadge === 'function') updateBadge();
+  if (typeof showToast !== 'function') return;
   const t = DOOR_QUEUE_RESTORED.savedAt ? new Date(DOOR_QUEUE_RESTORED.savedAt) : null;
   const when = t && !isNaN(t) ? ' (saved ' + t.toLocaleString('en-CA', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ')' : '';
   setTimeout(() => showToast('Today\u2019s Queue kept ' + DOOR_QUEUE_RESTORED.n + ' change' + (DOOR_QUEUE_RESTORED.n !== 1 ? 's' : '') + when + '. Review and Generate them, or clear the queue.'), 800);

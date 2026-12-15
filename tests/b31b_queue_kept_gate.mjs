@@ -33,14 +33,14 @@ function sandbox(seed) {
   const sb = {
     console: { warn: (...a) => warnings.push(a.join(' ')), log() {} }, JSON, Date,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
-    doorSetItemSafe: (k, v) => { store[k] = String(v); return true; },
+    doorSetItemSafe: (k, v) => { if (sb._full) return false; store[k] = String(v); return true; }, showToast: m => sb._toasts.push(m), _toasts: [],
     changesQueue: []
   };
   vm.createContext(sb);
   const keyLine = /const DOOR_CHANGES_QUEUE_KEY = '[^']+';/.exec(html);
   assert.ok(keyLine, 'DOOR_CHANGES_QUEUE_KEY is declared');
-  vm.runInContext(keyLine[0] + '\n' + fnBlock('doorLoadChangesQueue') + '\n' + fnBlock('doorKeepChangesQueue')
-    + ';this.load = doorLoadChangesQueue; this.keep = doorKeepChangesQueue; this.KEY = DOOR_CHANGES_QUEUE_KEY;', sb);
+  vm.runInContext(keyLine[0] + '\nlet DOOR_QUEUE_RESTORED = null;\nlet DOOR_QUEUE_KEEP_FAILED = false, DOOR_QUEUE_KEEP_TOLD = false;\n' + fnBlock('doorLoadChangesQueue') + '\n' + fnBlock('doorKeepChangesQueue') + '\n' + fnBlock('doorQueuedBeforeToday')
+    + ';this.load = doorLoadChangesQueue; this.keep = doorKeepChangesQueue; this.old = doorQueuedBeforeToday; this.KEY = DOOR_CHANGES_QUEUE_KEY; this.failed = () => DOOR_QUEUE_KEEP_FAILED;', sb);
   return { sb, store, warnings };
 }
 
@@ -85,6 +85,35 @@ test('4. the queue starts from the kept copy, every redraw keeps it, Go home kee
 });
 
 test('5. leaving with changes still queued asks first; opening again says the queue was kept', () => {
-  assert.match(html, /window\.addEventListener\('beforeunload', event => \{\s*\n\s*if \(doorMenuDraftIsDirty\(\) \|\| \(typeof changesQueue !== 'undefined' && changesQueue\.length\)\)/);
+  assert.match(html, /window\.addEventListener\('beforeunload', event => \{\s*\n\s*if \(doorMenuDraftIsDirty\(\) \|\| \(typeof changesQueue !== 'undefined' && changesQueue\.length && DOOR_QUEUE_KEEP_FAILED\)\)/, 'asks only when the queue could not be kept');
   assert.match(html, /Today(?:’|\\u2019)s Queue kept/);
+});
+
+// Review fold (2026-12-15)
+test('6. the kept queue is drawn when the page opens, so the note and the screen agree', () => {
+  const at = html.indexOf("window.addEventListener('load', () => {\n  if (!DOOR_QUEUE_RESTORED) return;");
+  assert.ok(at > 0);
+  const seg = html.slice(at, at + 600);
+  assert.ok(seg.indexOf('renderQueue()') > 0 && seg.indexOf('updateBadge()') > 0 && seg.indexOf('renderQueue()') < seg.indexOf('showToast('));
+});
+
+test('7. each change records when it was entered, and one from before today is marked and asked about', () => {
+  const { sb } = sandbox();
+  vm.runInContext('changesQueue = ' + JSON.stringify(q) + '; keep();', sb);
+  assert.ok(vm.runInContext('changesQueue.every(c => !!c.queuedAt)', sb));
+  assert.equal(sb.old({ queuedAt: new Date().toISOString() }), false);
+  assert.equal(sb.old({ queuedAt: new Date(Date.now() - 2 * 864e5).toISOString() }), true);
+  assert.equal(sb.old({}), false, 'no stamp: not called old');
+  assert.match(fnBlock('renderQueue'), /before today/);
+  const g = html.slice(html.indexOf('async function generateFiles('), html.indexOf('async function generateFiles(') + 2500);
+  assert.match(g, /Changes from before today/);
+});
+
+test('8. a keep that fails says so once and makes leaving ask', () => {
+  const { sb } = sandbox();
+  sb._full = true;
+  vm.runInContext('changesQueue = ' + JSON.stringify(q) + '; keep(); keep();', sb);
+  assert.equal(sb.failed(), true);
+  assert.equal(sb._toasts.length, 1);
+  assert.match(sb._toasts[0], /could not be kept/);
 });
