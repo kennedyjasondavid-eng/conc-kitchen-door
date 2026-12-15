@@ -2191,7 +2191,12 @@ function updateCODEXBadge() {
                     <small>Flags red on all sheets · Added to Anaphylactic List · Room-level routing lockout · Confirm with H&W</small>
                   </div>
                 </div>
-                <button class="toggle" id="anaph-toggle" onclick="toggleAnaph(this)"></button>
+                <button class="toggle" id="anaph-toggle" onclick="toggleAnaph(this)" aria-label="Confirmed anaphylactic (epi-pen)" aria-pressed="false"></button>
+              </div>
+              <div id="anaph-pick" style="display:none;margin:6px 0 0;padding:8px 12px;border:1px solid #fca5a5;border-radius:8px;background:var(--danger-faint, #fef2f2);">
+                <div style="font-size:12px;font-weight:700;color:var(--danger-ink, #991b1b);margin-bottom:4px;">Which allergy is anaphylactic?</div>
+                <div id="anaph-pick-list"></div>
+                <div style="font-size:11px;color:var(--muted);margin-top:4px;">None chosen: DOOR treats every allergy ticked above as anaphylactic.</div>
               </div>
               <div class="anaph-section" style="border-color:var(--amber);background:var(--amber-pale);margin-top:8px;" id="moderate-section">
                 <div class="anaph-left">
@@ -6968,7 +6973,8 @@ function lookupRoom(val) {
       dcBox.style.display = 'none';
       prePopulateCheckboxes(exact.tags);
       // The anaphylactic toggle starts as the resident is (2026-10-18): it started off, so an update took them off.
-      { const at = document.getElementById('anaph-toggle'); anaphActive = doorIsAnaphResident(exact); if (at) at.classList.toggle('on', anaphActive); _doorAnaphPrefilled = exact.room; }
+      { const at = document.getElementById('anaph-toggle'); anaphActive = doorIsAnaphResident(exact); if (at) at.classList.toggle('on', anaphActive); _doorAnaphPrefilled = exact.room;
+        if (typeof doorRenderAnaphPick === 'function') doorRenderAnaphPick(exact.anaphTags || []); }   // B31d: as the resident has it
       // Pre-fill service note from existing resident
       const notesEl = document.getElementById('change-notes');
       if (notesEl && exact.serviceNote) notesEl.value = exact.serviceNote;
@@ -7028,12 +7034,29 @@ function toggleCb(el, key) {
   // v32 fix: sync the actual <input> checked property — publishToGitHub gate reads it
   const inp = el.querySelector('input[type="checkbox"]');
   if (inp) inp.checked = checkedBoxes[key];
+  if (typeof doorRenderAnaphPick === 'function') doorRenderAnaphPick();
+}
+// B31d: beside the anaphylactic switch, which of the allergies ticked above is the anaphylactic one. Real checkboxes
+// with labels; a choice already made stays across a redraw; none chosen keeps DOOR's safe fallback, said in words.
+function doorRenderAnaphPick(preset) {
+  const box = typeof document !== 'undefined' && document.getElementById('anaph-pick');
+  if (!box) return;
+  const list = document.getElementById('anaph-pick-list');
+  if (!anaphActive) { box.style.display = 'none'; return; }
+  const kept = new Set(preset || [...document.querySelectorAll('.anaph-pick-tag:checked')].map(e => e.dataset.key));
+  const keys = Object.keys(checkedBoxes || {}).filter(k => checkedBoxes[k] && TAG_LABELS_MAP[k] && doorIsAnaphAllergenTag(TAG_LABELS_MAP[k]));
+  list.innerHTML = keys.length ? keys.map(k => '<label class="anaph-pick-opt" style="display:inline-flex;align-items:center;gap:5px;margin:2px 8px 2px 0;font-size:12px;font-weight:600;color:var(--danger-ink, #991b1b);">'
+      + '<input type="checkbox" class="anaph-pick-tag" data-key="' + _escAttr(k) + '"' + (kept.has(k) ? ' checked' : '') + '> ' + escapeHtml(TAG_LABELS_MAP[k]) + '</label>').join('')
+    : '<span style="font-size:12px;color:var(--danger-ink, #991b1b);">Tick the allergy above first.</span>';
+  box.style.display = 'block';
 }
 
 function toggleAnaph(btn) {
   _doorAnaphPrefilled = null;   // someone chose it: it is the form's own now
   anaphActive = !anaphActive;
   btn.classList.toggle('on', anaphActive);
+  btn.setAttribute('aria-pressed', anaphActive ? 'true' : 'false');
+  if (typeof doorRenderAnaphPick === 'function') doorRenderAnaphPick();
   // Mutually exclusive with moderate
   if (anaphActive && moderateActive) {
     moderateActive = false;
@@ -7089,6 +7112,7 @@ function clearForm() {
   _doorAnaphPrefilled = null;
   moderateActive = false;
   document.getElementById('anaph-toggle')?.classList.remove('on');
+  if (typeof doorRenderAnaphPick === 'function') doorRenderAnaphPick();
   const modToggle = document.getElementById('moderate-toggle');
   if (modToggle) modToggle.classList.remove('on');
   const modNoteRow = document.getElementById('moderate-note-row');
@@ -7177,7 +7201,9 @@ async function addChange() {
   }
 
   if (type === 'intake' || type === 'discharge') doorRetireLearnedRooms([room], type);   // review fold P2-2
-  const item = { room, type, tags, tagLabels, route, notes, isAnaph: anaphActive, anaphCleared, isModerate: moderateActive, moderateNote, hadSection: existingResident ? existingResident.section : null };
+  // B31d: which allergy is anaphylactic, from the allergies ticked on the form (none chosen: every allergy counts).
+  const anaphTags = anaphActive ? [...document.querySelectorAll('.anaph-pick-tag:checked')].map(e => e.dataset.key).filter(k => tags[k]) : [];
+  const item = { room, type, tags, tagLabels, route, notes, isAnaph: anaphActive, anaphTags, anaphCleared, isModerate: moderateActive, moderateNote, hadSection: existingResident ? existingResident.section : null };
   if (breakfastNote !== undefined) item.breakfastNote = breakfastNote;
   changesQueue.push(item);
   renderQueue();
@@ -7510,6 +7536,7 @@ async function saveChangeEdit() {
   c.route = route;
   c.notes = notes;
   c.isAnaph = isAnaph;
+  c.anaphTags = isAnaph ? getAnaphTagsFromEditor() : [];   // B31d: the editor offers the choice, so it keeps it
   // U3 S1, review fold (P3-4): written only when changed here (or already on the change), so a queued change opened in
   // the editor never carries a copy that could overwrite a newer note from the other computer.
   { const bfEl = document.getElementById('ce-breakfast-note');
@@ -9359,6 +9386,8 @@ function doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, an
         preferences: accommodations,
         avoidances: avoidances,
         isAnaph: c.isAnaph || false,
+        // B31d: the allergy chosen as anaphylactic; none chosen keeps the safe fallback (every allergy counts).
+        anaphTags: c.isAnaph && Array.isArray(c.anaphTags) ? c.anaphTags.slice() : [],
         rawRestriction: tagLabels.join(', ') || 'Regular',
         isModerate: c.isModerate || false,
         moderateNote: c.moderateNote || '',
@@ -9397,6 +9426,8 @@ function doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, an
         // Kept unless the change took it off (2026-10-18): an import's update, or one made with the toggle off, reset it.
         r.isAnaph = !!c.isAnaph || (!!r.isAnaph && !c.anaphCleared);
         if (c.anaphCleared) { r.anaphTags = []; const ai = anaphRooms.indexOf(r.room); if (ai !== -1) anaphRooms.splice(ai, 1); }
+        // B31d: a chosen allergy replaces the old choice; choosing none keeps it (never cleared by itself).
+        else if (c.isAnaph && Array.isArray(c.anaphTags) && c.anaphTags.length) r.anaphTags = c.anaphTags.slice();
         r.isModerate = c.isModerate || false;
         r.moderateNote = c.moderateNote || '';
         r.rawRestriction = tagLabels.join(', ') || 'Regular';
