@@ -87,11 +87,11 @@ test('3. a projection that cannot run says so (null), so Review keeps its old ad
 const review = fnBlock('buildReview');
 
 test('4. Review reads one projection for the count, the plates and the table', () => {
-  assert.match(review, /const projectedForReview = doorProjectRegistryQueue\(changesQueue\)/);
+  assert.match(review, /projectedForReview = doorProjectRegistryQueue\(changesQueue\)/);
   assert.match(review, /doorPlatingReadiness\(doorRotationServices\(\), projectedForReview\)/);
   assert.match(review, /typeof doorReviewLunchPreview === 'function' \? doorReviewLunchPreview\(projectedForReview\) : null/);
   assert.match(review, /projectedForReview\.residents\.length/, 'the resident count');
-  assert.match(review, /lunchPreview\.roomPlate\[String\(c\.room\)\.toLowerCase\(\)\]/, 'the table lunch column');
+  assert.match(review, /doorReviewLunchCell\(c, lunchPreview\)/, 'the table lunch column');
   assert.match(review, /lunchPreview \? lunchPreview\.total : net/, 'the preview badge');
 });
 
@@ -103,4 +103,24 @@ test('5. the preview draws the projected plates, and shows a plate the changes e
   assert.match(before, /count: 0, d: -s\.count/);
   assert.match(review.slice(i, i + 1200), /previewSections\.map/);
   assert.doesNotMatch(review.slice(i, i + 1200), /NEW<\/span>/, 'an update is not new: the change reads +N');
+});
+
+// Review fold (2026-12-15)
+test('6. a switch names the room the resident moves to and its plate, not the plate left behind', () => {
+  const sb = { console };
+  vm.createContext(sb);
+  vm.runInContext(fnBlock('doorReviewLunchCell') + ';this.cell = doorReviewLunchCell;', sb);
+  const preview = { roomPlate: { t201: 'Regular', t202: 'Vegan / Vegetarian' } };
+  sb.preview = preview;
+  // a two-way swap: each row names its own destination
+  assert.equal(vm.runInContext(`cell({ type: 'switch', room: 'T201', route: '→ T202' }, preview)`, sb), '→ T202 · Vegan / Vegetarian');
+  assert.equal(vm.runInContext(`cell({ type: 'switch', room: 'T202', route: '→ T201' }, preview)`, sb), '→ T201 · Regular');
+  assert.equal(vm.runInContext(`cell({ type: 'switch', room: 'T201', route: '→ T299' }, preview)`, sb), '→ T299', 'an empty destination still names it');
+  assert.equal(vm.runInContext(`cell({ type: 'update', room: 'T202', route: 'Halal' }, preview)`, sb), '→ Vegan / Vegetarian');
+  assert.equal(vm.runInContext(`cell({ type: 'intake', room: 'T205', route: 'Halal' }, null)`, sb), '→ Halal', 'no preview: the route as entered');
+});
+
+test('7. a projection that throws leaves Review drawn, and the preview says it could not work it out', () => {
+  assert.match(review, /try \{ projectedForReview = doorProjectRegistryQueue\(changesQueue\); \} catch \(e\) \{ reviewProjectionFailed = true;/);
+  assert.match(review, /couldn’t work out the plates with today’s changes applied/);
 });

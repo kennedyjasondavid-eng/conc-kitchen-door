@@ -8861,7 +8861,9 @@ function buildReview() {
   const totalDischarges = discharges + autoDischarges.length;
 
   // B31e: the count is the list as Generate will leave it (the same projection the sheets and the preview read).
-  const projectedForReview = doorProjectRegistryQueue(changesQueue);
+  // Review fold: a projection that throws must not blank the screen; the preview then says it could not work it out.
+  let projectedForReview = null, reviewProjectionFailed = false;
+  try { projectedForReview = doorProjectRegistryQueue(changesQueue); } catch (e) { reviewProjectionFailed = true; console.error('[DOOR] Review could not apply the queue for its preview', e); }
   const net = projectedForReview && Array.isArray(projectedForReview.residents) ? projectedForReview.residents.length : REGISTRY_LIST.length + intakes - discharges;
 
   const _lastImportCount = parseInt(localStorage.getItem('concLastImportCount') || '0', 10);
@@ -9097,7 +9099,7 @@ function buildReview() {
         <td><strong style="font-family:'DM Mono',monospace">${escapeHtml(_roomLabel)}</strong>${_hist ? ('<div style="font-size:10px;color:var(--violet-ink, #7c3aed);margin-top:2px;">' + doorIcon('down') + ' history</div>') : ''}</td>
         <td><span class="change-type-badge badge-${_escAttr(_typeClass)}">${escapeHtml((c.type || '').toUpperCase())}</span></td>
         <td>${c.type === 'discharge' ? '—' : (c.tagLabels.length ? c.tagLabels.map(t=>'<span class="tag '+_escAttr(getTagClass(t))+'">'+escapeHtml(t)+'</span>').join(' ') : '<span class="tag">Regular</span>')}</td>
-        <td>${c.type === 'discharge' ? '<span style="color:var(--red-text)">Removed from all sheets</span>' + (doorDischargeAnaphRoom(c) ? (c.anaphCleared === true ? ' <span style="color:var(--red-text);font-weight:700">· comes off the anaphylactic list</span>' : c.anaphCleared === false ? ' <span style="color:var(--red-text);font-weight:700">· stays on the anaphylactic list</span>' : (' <span style="color:var(--red-text);font-weight:700">· ' + doorIcon('warning') + ' on the anaphylactic list — Generate asks</span>')) : '') : '<strong style="color:var(--forest-mid-text)">→ '+escapeHtml((lunchPreview && lunchPreview.roomPlate[String(c.room).toLowerCase()]) || c.route)+'</strong>'}</td>
+        <td>${c.type === 'discharge' ? '<span style="color:var(--red-text)">Removed from all sheets</span>' + (doorDischargeAnaphRoom(c) ? (c.anaphCleared === true ? ' <span style="color:var(--red-text);font-weight:700">· comes off the anaphylactic list</span>' : c.anaphCleared === false ? ' <span style="color:var(--red-text);font-weight:700">· stays on the anaphylactic list</span>' : (' <span style="color:var(--red-text);font-weight:700">· ' + doorIcon('warning') + ' on the anaphylactic list — Generate asks</span>')) : '') : '<strong style="color:var(--forest-mid-text)">'+escapeHtml(typeof doorReviewLunchCell === 'function' ? doorReviewLunchCell(c, lunchPreview) : '→ ' + c.route)+'</strong>'}</td>
         <td>${c.isAnaph ? ('<span class="flag" title="Anaphylactic">' + doorIcon('warning') + ' Flag</span>') : (c.anaphCandidate && !c.anaphAsked) ? ('<span style="color:var(--red-text);font-size:12px;font-weight:700" title="The meal list says anaphylactic">' + doorIcon('warning') + ' Anaphylactic? Generate asks</span>') : ('<span style="color:var(--mint);font-size:12px;font-weight:700" title="Auto-routed">' + doorIcon('check') + ' Auto</span>')}</td>
       </tr>`;
         const histRow = _hist ? '<tr style="cursor:default;"><td colspan="5" style="padding:4px 12px 10px;background:var(--warm);border-bottom:1px solid var(--border);">' +
@@ -9134,7 +9136,10 @@ function buildReview() {
     previewSections = BASE_SECTIONS.map(s => ({ name: s.name, color: s.color, meal: s.meal, count: s.count + (delta[s.name] || 0), d: delta[s.name] || 0 }));
   }
 
-  document.getElementById('preview-sections').innerHTML = previewSections.map(s => {
+  const previewNote = (reviewProjectionFailed || !lunchPreview) && changesQueue.length
+    ? '<div class="alert alert-warn" style="margin:8px 12px;"><span class="alert-icon">' + doorIcon('warning') + '</span><div class="alert-body">DOOR couldn’t work out the plates with today’s changes applied. These counts are today’s plates plus intakes and minus discharges; the plating sheet is the one to trust.</div></div>'
+    : '';
+  document.getElementById('preview-sections').innerHTML = previewNote + previewSections.map(s => {
     const d = s.d;
     const count = s.count;
     return `<div class="section-row">
@@ -17029,6 +17034,18 @@ function doorReviewLunchPreview(projected) {
   const roomPlate = {};
   sections.forEach(s => (s.rooms || []).forEach(room => { roomPlate[String(room).toLowerCase()] = s.name; }));
   return { sections, roomPlate, total: projected.residents.length };
+}
+
+// The table lunch cell for one change (review fold): a switch names the room the resident moves to and the plate
+// waiting there; any other change names the plate its room gets. Without a preview, the route as entered.
+function doorReviewLunchCell(c, preview) {
+  const plates = preview && preview.roomPlate ? preview.roomPlate : {};
+  if (c && c.type === 'switch') {
+    const dest = String(c.route || '').replace(/^→\s*/, '');
+    const plate = dest ? plates[dest.toLowerCase()] : '';
+    return '→ ' + (dest || '?') + (plate ? ' · ' + plate : '');
+  }
+  return '→ ' + ((c && plates[String(c.room).toLowerCase()]) || (c && c.route) || '—');
 }
 
 // Dynamic meal lookup from real menu
