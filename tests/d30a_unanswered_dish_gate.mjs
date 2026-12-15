@@ -80,6 +80,7 @@ test('3. the preview never says "not affected" or "no allergen change" over an u
   assert.doesNotMatch(h, /not affected/);
   assert.doesNotMatch(h, /No plate gains or loses an allergen/);
   assert.match(h, /Allergens not answered: Test Chili Mac/);
+  assert.match(h, /plating sheet only knows the ticks/, 'it does not promise the sheet plates around it');
   assert.match(h, /T101/, 'the anaphylactic room is named');
 });
 
@@ -104,4 +105,34 @@ test('6. the plate facts carry the list, and the anaphylactic Save question asks
   assert.match(fnBlock('doorPlateFacts'), /typedUnanswered/);
   assert.match(fnBlock('doorAnaphSaveQuestionInner'), /newUnanswered/);
   assert.match(fnBlock('doorMealsTypedUnanswered'), /doorMealTypedUnanswered\(/, 'the to-do list and the preview read one helper');
+});
+
+// Review fold (2026-12-15)
+test('7. a dish already unanswered before this change keeps the line beside Save from the all-clear', () => {
+  const api = sandbox();
+  const m = api.doorWhatChanges({ typedUnanswered: ['Old Dish'] }, { typedUnanswered: ['Old Dish'] }, [], undefined, []);
+  const s = api.doorFooterSummaryText({}, m);
+  assert.notEqual(s.text, 'No plate gains or loses an allergen');
+  assert.match(s.text, /to look at/);
+  assert.equal(s.warn, true);
+});
+
+test('8. a list-box item is read on its own', () => {
+  const sb = {};
+  vm.createContext(sb);
+  vm.runInContext([idsLine, fnBlock('doorTypedDishUnanswered'), fnBlock('doorMealTypedUnanswered')].join('\n')
+    + ";this.FLAG_DEFS=[{key:'hasDairy'}];"
+    + "this.doorSlotsFlat = s => { const o = {}; Object.keys(s).forEach(k => { if (Array.isArray(s[k])) s[k].forEach((x, i) => { o[k + '_' + i] = x; }); else o[k] = s[k]; }); return o; };"
+    + "this.doorIdsFor = (fs, ids) => Object.keys(fs).filter(k => ids.includes(k.replace(/_\\d+$/, '')));"
+    + "this.f = doorMealTypedUnanswered;", sb);
+  const got = sb.f({ platextras: [{ manual: 'Test Pickle' }, { manual: 'Test Sauce', flags: { hasDairy: true } }] });
+  assert.equal(JSON.stringify(got), '["Test Pickle"]');
+});
+
+test('9. a dish marked label-not-checked is named once, by that check', () => {
+  const api = sandbox();
+  const after = { typedUnanswered: ['Test Bun'], plateLabels: { regular: [{ dish: 'Test Bun', known: null }] } };
+  const m = api.doorWhatChanges({}, after, [{ room: 'T101', isAnaph: true }], undefined, []);
+  assert.equal(JSON.stringify(m.newUnchecked), '["Test Bun"]');
+  assert.equal(JSON.stringify(m.newUnanswered), '[]');
 });

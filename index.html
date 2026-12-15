@@ -29852,7 +29852,7 @@ function doorAnaphSaveQuestionInner(flags) {
   const lines = [];
   if (into.length) lines.push('This change puts an allergen they are anaphylactic to on this meal. The plating sheet moves them to the Anaphylactic Alternative:');
   if (label) lines.push('The label of ' + m.newUnchecked.join(', ') + ' is not checked, so its allergens are unknown. Check it before serving rooms ' + m.anaphRooms.join(', ') + '.');
-  if (unanswered) lines.push('Nobody has said what ' + m.newUnanswered.join(', ') + ' contains, so its allergens are unknown. Answer it before serving rooms ' + m.anaphRooms.join(', ') + '.');
+  if (unanswered) lines.push('Nobody has said what ' + m.newUnanswered.join(', ') + ' contains, so its allergens are unknown and the plating sheet only knows the ticks. Say what it contains before serving rooms ' + m.anaphRooms.join(', ') + '.');
   // B4 (HOUSE walkthrough fix plan, 2026-11-29; friction log 28): the sheet stays DRAFT until their meal is named, and the
   // box for it sits at the bottom of the meal view, so the question offers to go there now. Going back stays the default.
   const named = typeof document !== 'undefined' && document.getElementById('mc-kalt-anaphAlt') && document.getElementById('mc-kalt-anaphAlt').value.trim();
@@ -30764,8 +30764,9 @@ function doorFooterSummaryText(f, m) {
         + (x.added.length && x.removed.length ? ',' : '') + (x.removed.length ? ' loses ' + words(x.removed.join(', ')) : ''));
     });
     const oldUnchecked = (m.unchecked || []).filter(d => !(m.newUnchecked || []).includes(d));
+    const oldUnanswered = (m.unanswered || []).filter(d => !(m.newUnanswered || []).includes(d));   // D30a review fold
     const anaphMoves = (m.anaph || []).filter(a => a.before !== a.after).length;
-    const look = (m.held || []).length + oldUnchecked.length + anaphMoves;
+    const look = (m.held || []).length + oldUnchecked.length + oldUnanswered.length + anaphMoves;
     if (!parts.length) parts.push(look ? 'No plate gains or loses an allergen yet' : 'No plate gains or loses an allergen');
     if (look) parts.push(look + ' to look at in Check before saving');
     return { text: parts.join(' · '), warn: !!((m.newUnchecked || []).length || (m.newUnanswered || []).length || gains || look) };
@@ -35338,7 +35339,8 @@ function doorWhatChanges(beforeFacts, afterFacts, registry, rooms, swaps) {
     ['regular', 'vegan', 'halal'].forEach(k => (lab[k] || []).forEach(d => { const n = d && d.known === null ? d.dish : null; if (n && !out.includes(n)) out.push(n); })); return out; };
   const ua = unchecked(afterFacts), ub = unchecked(beforeFacts);
   // D30a: a typed dish nobody has answered is unknown too, and the preview says so in its own words.
-  const na = ((afterFacts && afterFacts.typedUnanswered) || []).slice(), nb = (beforeFacts && beforeFacts.typedUnanswered) || [];
+  // Review fold: a typed dish marked label-not-checked is already named by that check, so it is not named twice.
+  const na = ((afterFacts && afterFacts.typedUnanswered) || []).filter(d => !ua.includes(d)), nb = ((beforeFacts && beforeFacts.typedUnanswered) || []).filter(d => !ub.includes(d));
   const out = { plates, swaps: swaps || [], counts: list.length ? 'ok' : 'none', moves: [], moved: 0, anaph: [],
     unchecked: ua, newUnchecked: ua.filter(d => !ub.includes(d)), unanswered: na, newUnanswered: na.filter(d => !nb.includes(d)), anaphRooms: list.filter(r => doorIsAnaphResident(r, rooms)).map(r => r.room) };
   if (!list.length) return out;
@@ -35363,7 +35365,7 @@ function doorWhatChangesHTML(m) {
   let h = '<div class="door-what-changes" style="margin:0 0 10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--paper);">'
     + '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);">What changes (' + escapeHtml(m.whenLabel || 'every week') + ')</div>';
   if ((m.newUnchecked || []).length) h += row(doorIcon('warning') + ' Label not checked: ' + escapeHtml(m.newUnchecked.join(', ')) + '. Its allergens are unknown until someone reads the package.', 'color:var(--warn-ink, #92400e);font-weight:700;');
-  if ((m.newUnanswered || []).length) h += row(doorIcon('warning') + ' Allergens not answered: ' + escapeHtml(m.newUnanswered.join(', ')) + '. Until someone says what it contains, DOOR treats its allergens as unknown.', 'color:var(--warn-ink, #92400e);font-weight:600;');
+  if ((m.newUnanswered || []).length) h += row(doorIcon('warning') + ' Allergens not answered: ' + escapeHtml(m.newUnanswered.join(', ')) + '. Nobody has said what ' + (m.newUnanswered.length > 1 ? 'they contain' : 'it contains') + ', so ' + (m.newUnanswered.length > 1 ? 'their' : 'its') + ' allergens are unknown. The plating sheet only knows the ticks.', 'color:var(--warn-ink, #92400e);font-weight:600;');
   if (!(m.newUnchecked || []).length && !(m.newUnanswered || []).length && !m.plates.length) h += row('<span style="color:var(--muted);">No plate gains or loses an allergen.</span>');
   // P1 (plate-items plan): the items on the plate that are not in the menu words are named, so they are not missed.
   // F1: every item of the list.
