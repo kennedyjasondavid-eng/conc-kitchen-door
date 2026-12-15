@@ -19581,6 +19581,10 @@ let slotSwapMode = false;
 let slotSwapFirst = null; // {week, day, period}
 
 function renderMenuConfig() {
+  // D10b: note where focus was in the grid or the week tabs before both are drawn again, so a redraw keeps it there.
+  const _prevFocus = (typeof document !== 'undefined') ? document.activeElement : null;
+  const _prevSlot = (_prevFocus && _prevFocus.dataset && _prevFocus.dataset.mcSlot) || '';
+  const _prevTab = (_prevFocus && _prevFocus.parentElement && _prevFocus.parentElement.id === 'mc-week-tabs') ? Array.prototype.indexOf.call(_prevFocus.parentElement.children, _prevFocus) : -1;
   // Week tabs
   const tabsEl = document.getElementById('mc-week-tabs');
   tabsEl.innerHTML = '';
@@ -19753,10 +19757,17 @@ function renderMenuConfig() {
     bodyEl.appendChild(tr);
   });
 
-  // D10b: after a redraw (Swap Slots picks a first cell; a save redraws the grid) focus returns to the cell it was on.
-  if (typeof _mcFocusSlot !== 'undefined' && _mcFocusSlot && typeof document !== 'undefined') {
+  // D10b: after a redraw focus stays where it was: the same cell or week tab. With a meal open nothing moves here
+  // (closeMenuEdit gives focus back when the meal closes). Only when focus was lost after a pick in the grid (Swap
+  // Slots picks a first cell, then redraws) does it go to the cell last chosen.
+  if (typeof document !== 'undefined' && (typeof mcMenuEditKey === 'undefined' || !mcMenuEditKey)) {
     const _a = document.activeElement;
-    if (!_a || _a === document.body || !_a.isConnected || (bodyEl.contains(_a) && _a.dataset && _a.dataset.mcSlot !== _mcFocusSlot)) {
+    const _lost = !_a || _a === document.body || !_a.isConnected;
+    if (_prevSlot && _lost) {
+      const _c = bodyEl.querySelector('td[data-mc-slot="' + _prevSlot + '"]'); if (_c) _c.focus();
+    } else if (_prevTab >= 0 && _lost) {
+      const _t = tabsEl.children[_prevTab]; if (_t) _t.focus();
+    } else if (_lost && typeof _mcFocusSlot !== 'undefined' && _mcFocusSlot && _prevFocus && !_prevFocus.isConnected) {
       const _c = bodyEl.querySelector('td[data-mc-slot="' + _mcFocusSlot + '"]'); if (_c) _c.focus();
     }
   }

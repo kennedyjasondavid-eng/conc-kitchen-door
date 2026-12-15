@@ -41,8 +41,8 @@ let reached = null;
 for (let i = 0; i < 40 && !reached; i++) { await p.keyboard.press('Tab'); const a = await active(); if (a.slot) reached = a; }
 check('Tab reaches a meal card in the week grid', !!reached, reached);
 check('the card is a button named with its day, date, meal and dish', reached && reached.role === 'button' && /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2}, (Breakfast|Lunch|Dinner): .+\. Open the meal$/.test(reached.label), reached);
-const ring = await p.evaluate(() => { const s = getComputedStyle(document.activeElement); return { shadow: s.boxShadow, outline: s.outlineStyle }; });
-check('a focused card shows a focus mark', ring.shadow && ring.shadow !== 'none' || ring.outline !== 'none', ring);
+const ring = await p.evaluate(() => { const a = document.activeElement; const s = getComputedStyle(a); return { cell: !!(a.dataset && a.dataset.mcSlot), shadow: s.boxShadow, outline: s.outlineStyle }; });
+check('a focused card shows a focus mark', ring.cell && (ring.shadow && ring.shadow !== 'none' || ring.outline !== 'none'), ring);
 
 // 2. Enter opens it; focus moves into the meal; Close returns focus to the card.
 const slot = reached && reached.slot;
@@ -84,6 +84,27 @@ const first = await p.evaluate(() => slotSwapFirst && (slotSwapFirst.week + '-' 
 check('in Swap Slots mode the card says it is for choosing', /\. Choose to swap$/.test(sw.label), sw);
 check('Enter picks it and focus stays on it after the grid redraws', first === sw.slot && afterSw.slot === sw.slot, { first, afterSw, sw });
 await p.evaluate(() => { slotSwapMode = false; slotSwapFirst = null; renderMenuConfig(); });
+
+// 6. Review fold: a background redraw (a sync, a theme change, a save) keeps focus where it was.
+{
+  const r = await p.evaluate(async () => {
+    mcWeek = 1; renderMenuConfig();
+    const cells = [...document.querySelectorAll('#mc-grid-body td[data-mc-slot]')];
+    cells[0].focus(); cells[0].click(); closeMenuEdit(true); await new Promise((x) => setTimeout(x, 50));
+    const other = document.querySelector('#mc-grid-body td[data-mc-slot]:nth-child(6)'); const want = other.dataset.mcSlot; other.focus();
+    renderMenuConfig();
+    const onCell = document.activeElement.dataset.mcSlot;
+    document.querySelectorAll('#mc-week-tabs button')[2].focus(); renderMenuConfig();
+    const onTab = document.activeElement.textContent;
+    cells[0] && document.querySelector('#mc-grid-body td[data-mc-slot]').click(); document.activeElement.blur(); renderMenuConfig();
+    const open = { key: mcMenuEditKey, inGrid: !!document.activeElement.closest('#mc-grid-body') };
+    closeMenuEdit(true);
+    return { want, onCell, onTab, open };
+  });
+  check('a redraw keeps focus on the card it was on, not the last one opened', r.onCell === r.want, r);
+  check('a redraw keeps focus on the week tab it was on', /^Week 3/.test(r.onTab), r);
+  check('with a meal open, a redraw does not move focus to the grid behind it', r.open.key && !r.open.inGrid, r);
+}
 
 check('no page error', errors.length === 0, errors);
 await browser.close();
