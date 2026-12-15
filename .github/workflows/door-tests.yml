@@ -34,6 +34,7 @@ jobs:
     # VM"): repo variable GATE_RUNS_ON, a JSON label list such as ["self-hosted","conc-gates"] for the conc-ci runner VM,
     # as CODEX's method-gate.yml and EXPO's schedule-gate.yml. Unset = GitHub-hosted ubuntu-24.04, as before. If the
     # VM is offline, delete the variable and runs go back to GitHub. Runner setup: EXPO docs/CI_SELF_HOSTED_RUNNER.md.
+    # Set it ONLY once this repository is private: a self-hosted runner runs whatever a branch or a fork's PR contains.
     runs-on: ${{ fromJSON(vars.GATE_RUNS_ON || '"ubuntu-24.04"') }}
     # 2026-11-19: a PR run took 9.5 of its 10 minutes (run 827) and the next was cancelled at the limit (run 829)
     # with every check passing, so the job has room again.
