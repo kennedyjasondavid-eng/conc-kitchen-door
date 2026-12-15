@@ -2310,7 +2310,7 @@ function updateCODEXBadge() {
     <div class="card" style="max-width:640px;margin:0 auto;">
       <div class="confirm-center">
         <div class="confirm-check"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M5 12l4 4L19 6"/></svg></div>
-        <div class="confirm-title">Resident Changes Saved</div>
+        <div class="confirm-title" id="confirm-title">Resident Changes Saved</div>
         <div class="confirm-sub" id="confirm-sub">Loading…</div>
       </div>
       <div class="file-list" id="confirm-files"></div>
@@ -7091,6 +7091,17 @@ async function addChange() {
     const inp = document.getElementById('room-number');
     inp.style.borderColor = 'var(--red)';
     setTimeout(() => inp.style.borderColor = '', 2000);
+    showToast('Room ' + room + ' is already in Today\u2019s Queue. Edit or remove it there first.');   // B31a review fold
+    return;
+  }
+
+  // B31a: an update, discharge or room switch needs a room on the list; it would not apply at Generate.
+  if ((type === 'update' || type === 'discharge' || type === 'switch') && !REGISTRY_MAP[room.toLowerCase()]) {
+    const inp = document.getElementById('room-number');
+    inp.style.borderColor = 'var(--red)';
+    inp.focus();
+    setTimeout(() => inp.style.borderColor = '', 2000);
+    showToast('Room ' + room + ' is not on the resident list on this computer, so this change was not added. For someone new, choose New Intake. If the list has not loaded, refresh it first.');
     return;
   }
 
@@ -9245,6 +9256,21 @@ function doorApplyAnaphListAnswers(answers) {
 }
 
 // Shared transition: only supplied records/lists are changed. Projection supplies clones and no effects.
+// B31a (HOUSE G00, 2026-12-15): a change that names a room the list does not hold cannot apply.
+// Generate reads this list, leaves those changes in the queue and says they were not applied,
+// rather than counting them as recorded. An intake anywhere in the same queue counts as on the list
+// (a room is never queued twice: addChange and the import both refuse a duplicate room).
+function doorQueueUnmatched(registryList, queue) {
+  const have = new Set((registryList || []).map(r => String(r.room || '').toLowerCase()));
+  (queue || []).forEach(c => { if (c && c.type === 'intake') have.add(String(c.room || '').toLowerCase()); });
+  return (queue || []).filter(c => {
+    if (!c) return false;
+    if (c.type === 'update' || c.type === 'discharge' || c.type === 'switch') return !have.has(String(c.room || '').toLowerCase());
+    if (c.type === 'reassign') return !have.has(String(c.fromRoom || '').toLowerCase());
+    return false;
+  });
+}
+
 function doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, anaphListAnswers, effects) {
   effects = effects || {};
   const pushResidentHistory = effects.history || (() => {});
@@ -10830,6 +10856,9 @@ async function generateFiles() {
       goLabel:'Save resident changes', cancelLabel:'Keep queue for review' }))) return;
   } finally { _doorGenerateBusy = false; }
 
+  // B31a: a change for a room the list does not hold is not applied or counted; it stays in the queue.
+  const _unmatched = typeof doorQueueUnmatched === 'function' ? doorQueueUnmatched(REGISTRY_LIST, changesQueue) : [];
+  if (_unmatched.length) changesQueue = changesQueue.filter(c => !_unmatched.includes(c));
   const intakes = changesQueue.filter(c => c.type === 'intake').length;
   const discharges = changesQueue.filter(c => c.type === 'discharge').length;
 
@@ -10855,7 +10884,15 @@ async function generateFiles() {
   const others = changesQueue.filter(c => c.type !== 'intake' && c.type !== 'discharge').length;
   if (others) parts.push(`${others} update${others>1?'s':''}`);
   const clog = document.getElementById('confirm-changelog');
-  if (parts.length) { document.getElementById('confirm-changelog-text').textContent = `Change log updated — ${parts.join(', ')} recorded`; clog.style.display = 'flex'; }
+  const _kindWords = { update: 'restriction change', discharge: 'discharge', switch: 'room move', reassign: 'room move' };
+  const _notApplied = _unmatched.length
+    ? `\u26a0 Not applied: ${_unmatched.map(c => 'Room ' + (c.type === 'reassign' ? c.fromRoom : c.room) + ' (' + (_kindWords[c.type] || c.type) + ')').join(', ')}, not on the resident list on this computer. ${_unmatched.length > 1 ? 'They stay' : 'It stays'} in Today\u2019s Queue to fix.`
+    : '';
+  const _title = document.getElementById('confirm-title');
+  if (_title) _title.textContent = !_unmatched.length ? 'Resident Changes Saved'
+    : (changesQueue.length ? 'Resident Changes Saved, Some Not Applied' : 'No Resident Changes Applied');
+  const _logLine = parts.length ? `Change log updated — ${parts.join(', ')} recorded` : '';
+  if (_logLine || _notApplied) { document.getElementById('confirm-changelog-text').textContent = [_logLine, _notApplied].filter(Boolean).join('. '); clog.style.display = 'flex'; }
   else clog.style.display = 'none';
 
   // Add today's changes to recent log
@@ -10898,8 +10935,8 @@ async function generateFiles() {
   document.getElementById('confirm-sub').textContent = `${months2[n2.getMonth()]} ${n2.getDate()}, ${n2.getFullYear()} · ${REGISTRY_LIST.length} residents saved · ` +
     (committedReadiness.ready ? 'Files available to download' : 'Plating NOT READY — ' + committedReadiness.issues.length + ' unresolved services');
 
-  // Clear the queue — changes are now committed to the registry
-  changesQueue = []; renderQueue(); updateBadge(); saveRecentLog();
+  // Clear the queue — changes are now committed to the registry; a change that could not apply stays (B31a)
+  changesQueue = _unmatched; renderQueue(); updateBadge(); saveRecentLog();
 
   // Populate the recently generated files panel on review screen
   populateRecentGenerated();
@@ -10939,7 +10976,8 @@ async function generateFiles() {
 }
 
 function resetAndGoHome() {
-  changesQueue = []; renderQueue(); updateBadge(); renderRecentLog();
+  // B31a: Done after Generate keeps a change that was not applied (Generate left only those in the queue).
+  renderQueue(); updateBadge(); renderRecentLog();
   showScreen('enter', document.querySelector('[data-screen=enter]'));
 }
 
