@@ -2194,9 +2194,9 @@ function updateCODEXBadge() {
                 <button class="toggle" id="anaph-toggle" onclick="toggleAnaph(this)" aria-label="Confirmed anaphylactic (epi-pen)" aria-pressed="false"></button>
               </div>
               <div id="anaph-pick" style="display:none;margin:6px 0 0;padding:8px 12px;border:1px solid #fca5a5;border-radius:8px;background:var(--danger-faint, #fef2f2);">
-                <div style="font-size:12px;font-weight:700;color:var(--danger-ink, #991b1b);margin-bottom:4px;">Which allergy is anaphylactic?</div>
+                <div style="font-size:12px;font-weight:700;color:var(--danger-ink, #991b1b);margin-bottom:4px;">Tick each allergy that is anaphylactic (epi-pen).</div>
                 <div id="anaph-pick-list"></div>
-                <div style="font-size:11px;color:var(--muted);margin-top:4px;">None chosen: DOOR treats every allergy ticked above as anaphylactic.</div>
+                <div style="font-size:11px;color:var(--muted);margin-top:4px;">An allergy left unticked here is still kept out of meals as an ordinary allergy, not in red. None chosen: DOOR treats every allergy ticked above as anaphylactic.</div>
               </div>
               <div class="anaph-section" style="border-color:var(--amber);background:var(--amber-pale);margin-top:8px;" id="moderate-section">
                 <div class="anaph-left">
@@ -7536,7 +7536,7 @@ async function saveChangeEdit() {
   c.route = route;
   c.notes = notes;
   c.isAnaph = isAnaph;
-  c.anaphTags = isAnaph ? getAnaphTagsFromEditor() : [];   // B31d: the editor offers the choice, so it keeps it
+  c.anaphTags = isAnaph ? getAnaphTagsFromEditor().filter(k => tags[k]) : [];   // B31d: the editor offers the choice, so it keeps it (only allergies still ticked)
   // U3 S1, review fold (P3-4): written only when changed here (or already on the change), so a queued change opened in
   // the editor never carries a copy that could overwrite a newer note from the other computer.
   { const bfEl = document.getElementById('ce-breakfast-note');
@@ -9273,7 +9273,7 @@ function doorAnaphRoomsNamingNoAllergen(registry, rooms, queue) {
     if (c && (c.type === 'intake' || (c.type === 'update' && r))) {
       if (c.anaphCleared) return;
       names = labelsOf(c.tags);
-      anaphTags = c.type === 'intake' ? [] : (r.anaphTags || []);
+      anaphTags = typeof doorQueuedAnaphTags === 'function' ? doorQueuedAnaphTags(c, r) : (c.type === 'intake' ? [] : (r.anaphTags || []));   // B31d review fold: as Generate will store it
       onList = listed.has(key) || !!c.isAnaph || (c.type === 'update' && !!r.isAnaph);
       kept = c.type === 'intake' ? null : r.anaphListKept;
       room = r ? r.room : c.room;
@@ -9346,6 +9346,19 @@ function doorQueueUnmatched(registryList, queue) {
   });
 }
 
+// B31d (review fold): the anaphylactic allergies a queued change leaves the resident with. One owner for Generate and
+// for the question Generate asks first. An intake keeps its choice (none: every allergy counts). An update with a choice
+// takes it; with none, it keeps the old choice only for allergies still ticked, and with none left every allergy counts
+// again (wider protection, never narrower). A change that took the room off the list leaves none.
+function doorQueuedAnaphTags(c, r) {
+  if (!c) return (r && r.anaphTags) || [];
+  const ticked = k => !!(c.tags && c.tags[k]);
+  if (c.type === 'intake') return c.isAnaph && Array.isArray(c.anaphTags) ? c.anaphTags.filter(ticked) : [];
+  if (c.anaphCleared) return [];
+  if (c.isAnaph && Array.isArray(c.anaphTags) && c.anaphTags.length) return c.anaphTags.filter(ticked);
+  return ((r && r.anaphTags) || []).filter(ticked);
+}
+
 function doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, anaphListAnswers, effects) {
   effects = effects || {};
   const pushResidentHistory = effects.history || (() => {});
@@ -9387,7 +9400,7 @@ function doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, an
         avoidances: avoidances,
         isAnaph: c.isAnaph || false,
         // B31d: the allergy chosen as anaphylactic; none chosen keeps the safe fallback (every allergy counts).
-        anaphTags: c.isAnaph && Array.isArray(c.anaphTags) ? c.anaphTags.slice() : [],
+        anaphTags: typeof doorQueuedAnaphTags === 'function' ? doorQueuedAnaphTags(c, null) : (c.isAnaph && Array.isArray(c.anaphTags) ? c.anaphTags.slice() : []),
         rawRestriction: tagLabels.join(', ') || 'Regular',
         isModerate: c.isModerate || false,
         moderateNote: c.moderateNote || '',
@@ -9426,8 +9439,8 @@ function doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, an
         // Kept unless the change took it off (2026-10-18): an import's update, or one made with the toggle off, reset it.
         r.isAnaph = !!c.isAnaph || (!!r.isAnaph && !c.anaphCleared);
         if (c.anaphCleared) { r.anaphTags = []; const ai = anaphRooms.indexOf(r.room); if (ai !== -1) anaphRooms.splice(ai, 1); }
-        // B31d: a chosen allergy replaces the old choice; choosing none keeps it (never cleared by itself).
-        else if (c.isAnaph && Array.isArray(c.anaphTags) && c.anaphTags.length) r.anaphTags = c.anaphTags.slice();
+        // B31d: the allergies Generate keeps for this resident (doorQueuedAnaphTags: never narrower than what is ticked).
+        else if (typeof doorQueuedAnaphTags === 'function') r.anaphTags = doorQueuedAnaphTags(c, r);
         r.isModerate = c.isModerate || false;
         r.moderateNote = c.moderateNote || '';
         r.rawRestriction = tagLabels.join(', ') || 'Regular';

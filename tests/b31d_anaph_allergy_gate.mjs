@@ -38,7 +38,7 @@ function transitionSandbox() {
     pushResidentHistory: () => {}, clearResidentHistory: () => {}, getOperatorName: () => 'test'
   };
   vm.createContext(sb);
-  vm.runInContext(fnBlock('doorRegistryQueueTransition') + ';this.run = doorRegistryQueueTransition;', sb);
+  vm.runInContext(fnBlock('doorQueuedAnaphTags') + '\n' + fnBlock('doorRegistryQueueTransition') + ';this.run = doorRegistryQueueTransition; this.q = doorQueuedAnaphTags;', sb);
   return sb;
 }
 const out = (sb, expr) => JSON.parse(vm.runInContext('JSON.stringify(' + expr + ')', sb));
@@ -66,15 +66,20 @@ test('3. an update that chooses an allergy replaces it; one that chooses none ke
     sb = transitionSandbox();
     vm.runInContext(`this.list = [{ room: 'T204', tags: ['No Peanuts'], isAnaph: true, anaphTags: ['noPeanuts'] }];
       run(list, ['T204'], [{ room: 'T204', type: 'update', tags: { noPeanuts: true }, isAnaph: true, anaphTags: ${anaphTags} }], []);`, sb);
-    assert.deepEqual(out(sb, 'list[0].anaphTags'), ['noPeanuts'], 'kept with anaphTags ' + anaphTags);
+    assert.deepEqual(out(sb, 'list[0].anaphTags'), ['noPeanuts'], 'kept while still ticked, anaphTags ' + anaphTags);
   }
+  // Review fold: the old choice unticked and nothing chosen -> every allergy counts again (never narrower).
+  sb = transitionSandbox();
+  vm.runInContext(`this.list = [{ room: 'T206', tags: ['No Peanuts'], isAnaph: true, anaphTags: ['noPeanuts'] }];
+    run(list, ['T206'], [{ room: 'T206', type: 'update', tags: { noTreeNuts: true }, isAnaph: true, anaphTags: [] }], []);`, sb);
+  assert.deepEqual(out(sb, 'list[0].anaphTags'), [], 'a stale choice never narrows protection');
 });
 
 test('4. the queue editor stores the allergy it offers', () => {
   const s = fnBlock('saveChangeEdit');
   const q = s.indexOf('c.isAnaph = isAnaph;');
   assert.ok(q > 0);
-  assert.match(s.slice(q, q + 300), /c\.anaphTags = isAnaph \? getAnaphTagsFromEditor\(\) : \[\]/);
+  assert.match(s.slice(q, q + 300), /c\.anaphTags = isAnaph \? getAnaphTagsFromEditor\(\)\.filter\(k => tags\[k\]\) : \[\]/);
 });
 
 function formSandbox(checked, picked, anaph = true) {
@@ -112,4 +117,19 @@ test('6. the form shows the choice beside the switch, as real checkboxes, with t
   assert.match(r, /anaph-pick-tag/);
   assert.match(html, /None chosen: DOOR treats every allergy ticked above as anaphylactic/);
   for (const fn of ['toggleAnaph', 'toggleCb', 'clearForm']) assert.match(fnBlock(fn), /doorRenderAnaphPick/, fn + ' redraws the choice');
+});
+
+// Review fold (2026-12-15)
+test('7. the question Generate asks first reads the allergy just chosen, as Generate will store it', () => {
+  const q = fnBlock('doorAnaphRoomsNamingNoAllergen');
+  assert.match(q, /doorQueuedAnaphTags\(c, r\)/);
+  const sb = transitionSandbox();
+  // peanuts unticked, tree nuts ticked and chosen: Generate keeps tree nuts, and the question must see tree nuts
+  assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(q({ type: 'update', tags: { noTreeNuts: true }, isAnaph: true, anaphTags: ['noTreeNuts'] }, { anaphTags: ['noPeanuts'] }))`, sb)), ['noTreeNuts']);
+  assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(q({ type: 'intake', tags: { noPeanuts: true }, isAnaph: true, anaphTags: ['noPeanuts', 'noDairy'] }, null))`, sb)), ['noPeanuts'], 'only allergies ticked');
+});
+
+test('8. the form says what an unticked allergy means', () => {
+  assert.match(html, /Tick each allergy that is anaphylactic \(epi-pen\)/);
+  assert.match(html, /still kept out of meals as an ordinary allergy, not in red/);
 });
