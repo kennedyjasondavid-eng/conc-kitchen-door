@@ -9346,17 +9346,22 @@ function doorQueueUnmatched(registryList, queue) {
   });
 }
 
-// B31d (review fold): the anaphylactic allergies a queued change leaves the resident with. One owner for Generate and
+// B31d (review folds): the anaphylactic allergies a queued change leaves the resident with. One owner for Generate and
 // for the question Generate asks first. An intake keeps its choice (none: every allergy counts). An update with a choice
-// takes it; with none, it keeps the old choice only for allergies still ticked, and with none left every allergy counts
-// again (wider protection, never narrower). A change that took the room off the list leaves none.
+// takes it. An update with none keeps the old choice; if an old anaphylactic allergy is no longer ticked it is kept all
+// the same (it still protects, and Generate asks a person about it) and every allergy now ticked is added, so a new one
+// is covered too. Never narrower than before. A change that took the room off the list leaves none.
 function doorQueuedAnaphTags(c, r) {
   if (!c) return (r && r.anaphTags) || [];
   const ticked = k => !!(c.tags && c.tags[k]);
   if (c.type === 'intake') return c.isAnaph && Array.isArray(c.anaphTags) ? c.anaphTags.filter(ticked) : [];
   if (c.anaphCleared) return [];
   if (c.isAnaph && Array.isArray(c.anaphTags) && c.anaphTags.length) return c.anaphTags.filter(ticked);
-  return ((r && r.anaphTags) || []).filter(ticked);
+  const old = (r && r.anaphTags) || [];
+  if (old.every(ticked)) return old.slice();
+  const nowTicked = Object.keys(c.tags || {}).filter(k => ticked(k) && typeof TAG_LABELS_MAP !== 'undefined' && TAG_LABELS_MAP[k]
+    && (typeof doorIsAnaphAllergenTag !== 'function' || doorIsAnaphAllergenTag(TAG_LABELS_MAP[k])));
+  return [...new Set([...old, ...nowTicked])];
 }
 
 function doorRegistryQueueTransition(REGISTRY_LIST, anaphRooms, changesQueue, anaphListAnswers, effects) {

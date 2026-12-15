@@ -32,7 +32,8 @@ function fnBlock(name) {
 
 function transitionSandbox() {
   const sb = {
-    console, TAG_LABELS_MAP: { noPeanuts: 'No Peanuts', noDairy: 'No Dairy', halal: 'Halal' },
+    console, TAG_LABELS_MAP: { noPeanuts: 'No Peanuts', noDairy: 'No Dairy', noTreeNuts: 'No Tree Nuts', halal: 'Halal' },
+    doorIsAnaphAllergenTag: l => /^No /.test(l),
     ROUTING_TAGS: new Set(['Halal']), ALLERGEN_TAGS: new Set(['No Peanuts', 'No Dairy']), ACCOMMODATION_TAGS: new Set([]),
     filterServiceNote: () => '', dedupeServiceNote: (a, b) => b, doorApplyDocTags: () => {}, doorApplyBreakfastNote: () => {},
     pushResidentHistory: () => {}, clearResidentHistory: () => {}, getOperatorName: () => 'test'
@@ -68,11 +69,16 @@ test('3. an update that chooses an allergy replaces it; one that chooses none ke
       run(list, ['T204'], [{ room: 'T204', type: 'update', tags: { noPeanuts: true }, isAnaph: true, anaphTags: ${anaphTags} }], []);`, sb);
     assert.deepEqual(out(sb, 'list[0].anaphTags'), ['noPeanuts'], 'kept while still ticked, anaphTags ' + anaphTags);
   }
-  // Review fold: the old choice unticked and nothing chosen -> every allergy counts again (never narrower).
+  // Review folds: an old anaphylactic allergy no longer ticked, nothing chosen -> it is kept (and asked about), and
+  // every allergy now ticked is added. Never narrower than before (the T9 case: peanuts stay).
   sb = transitionSandbox();
   vm.runInContext(`this.list = [{ room: 'T206', tags: ['No Peanuts'], isAnaph: true, anaphTags: ['noPeanuts'] }];
     run(list, ['T206'], [{ room: 'T206', type: 'update', tags: { noTreeNuts: true }, isAnaph: true, anaphTags: [] }], []);`, sb);
-  assert.deepEqual(out(sb, 'list[0].anaphTags'), [], 'a stale choice never narrows protection');
+  assert.deepEqual(out(sb, 'list[0].anaphTags').sort(), ['noPeanuts', 'noTreeNuts'], 'tree nuts covered and peanuts kept');
+  sb = transitionSandbox();
+  vm.runInContext(`this.list = [{ room: 'T209', tags: ['No Peanuts', 'No Dairy'], isAnaph: true, anaphTags: ['noPeanuts'] }];
+    run(list, ['T209'], [{ room: 'T209', type: 'update', tags: { noDairy: true }, isAnaph: false }], []);`, sb);
+  assert.ok(out(sb, 'list[0].anaphTags').includes('noPeanuts'), 'an import-style update never drops peanuts silently');
 });
 
 test('4. the queue editor stores the allergy it offers', () => {
@@ -132,4 +138,10 @@ test('7. the question Generate asks first reads the allergy just chosen, as Gene
 test('8. the form says what an unticked allergy means', () => {
   assert.match(html, /Tick each allergy that is anaphylactic \(epi-pen\)/);
   assert.match(html, /still kept out of meals as an ordinary allergy, not in red/);
+});
+
+test('9. the question still asks when an old anaphylactic allergy is no longer ticked (T9)', () => {
+  const sb = transitionSandbox();
+  const got = JSON.parse(vm.runInContext(`JSON.stringify(q({ type: 'update', tags: { noDairy: true }, isAnaph: false }, { anaphTags: ['noPeanuts'] }))`, sb));
+  assert.ok(got.includes('noPeanuts'), 'kept, so doorAnaphRoomsNamingNoAllergen sees peanuts missing from the restriction and asks');
 });
