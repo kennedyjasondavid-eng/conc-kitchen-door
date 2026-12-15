@@ -6624,7 +6624,35 @@ function renderHistoryDiffHtml(entry, current) {
 // ============================================================
 // STATE
 // ============================================================
-let changesQueue = [];
+// B31b (HOUSE G00 and the relief walk, 2026-12-15): the day's change queue is working data, kept on this computer so a
+// refresh, a closed tab or a crash loses nothing (intake mode already kept its own). Written on every redraw of the
+// queue; an unreadable copy is set aside, never thrown away.
+const DOOR_CHANGES_QUEUE_KEY = 'concDoorChangesQueue';
+let DOOR_QUEUE_RESTORED = null;
+function doorLoadChangesQueue() {
+  let raw = null;
+  try { raw = localStorage.getItem(DOOR_CHANGES_QUEUE_KEY); } catch (e) { return []; }
+  if (raw === null) return [];
+  try {
+    const kept = JSON.parse(raw);
+    const list = kept && Array.isArray(kept.changes) ? kept.changes.filter(c => c && typeof c === 'object' && c.room && c.type) : null;
+    if (!list) throw new Error('not a kept queue');
+    if (list.length) DOOR_QUEUE_RESTORED = { n: list.length, savedAt: kept.savedAt || '' };
+    return list;
+  } catch (e) {
+    console.warn('[DOOR] the kept change queue could not be read; it is set aside as ' + DOOR_CHANGES_QUEUE_KEY + '_unreadable:', e && e.message);
+    try { localStorage.setItem(DOOR_CHANGES_QUEUE_KEY + '_unreadable', raw); localStorage.removeItem(DOOR_CHANGES_QUEUE_KEY); } catch (e2) {}
+    return [];
+  }
+}
+function doorKeepChangesQueue() {
+  try {
+    if (!changesQueue.length) { localStorage.removeItem(DOOR_CHANGES_QUEUE_KEY); return true; }
+    const value = JSON.stringify({ v: 1, savedAt: new Date().toISOString(), changes: changesQueue });
+    return typeof doorSetItemSafe === 'function' ? doorSetItemSafe(DOOR_CHANGES_QUEUE_KEY, value) : (localStorage.setItem(DOOR_CHANGES_QUEUE_KEY, value), true);
+  } catch (e) { console.warn('[DOOR] the change queue could not be kept on this computer:', e && e.message); return false; }
+}
+let changesQueue = (typeof doorLoadChangesQueue === 'function') ? doorLoadChangesQueue() : [];
 let checkedBoxes = {};
 let anaphActive = false;
 let moderateActive = false;
@@ -7143,6 +7171,7 @@ async function addChange() {
 // QUEUE
 // ============================================================
 function renderQueue() {
+  if (typeof doorKeepChangesQueue === 'function') doorKeepChangesQueue();   // B31b: every redraw keeps the queue
   // v31: In intake mode, delegate to intake queue renderer
   if (document.body.classList.contains('intake-mode') && typeof renderIntakeQueue === 'function') {
     renderIntakeQueue(); return;
@@ -25915,6 +25944,7 @@ async function goHome() {
   if (changesQueue.length) {
     if (!(await doorAsk({ title: 'Go home', lines: ['You have ' + changesQueue.length + ' change' + (changesQueue.length!==1?'s':'') + ' in the queue. Going home clears them.'], goLabel: 'Clear and go home', cancelLabel: 'Stay' }))) return;
     changesQueue = [];
+    if (typeof doorKeepChangesQueue === 'function') doorKeepChangesQueue();
   }
 
   // Close any open dialogs / panels
@@ -30707,7 +30737,14 @@ async function doorMenuDraftLeave(next) {
   } finally { _doorMenuDraftLeavePending = false; }
 }
 window.addEventListener('beforeunload', event => {
-  if (doorMenuDraftIsDirty()) { event.preventDefault(); event.returnValue = ''; }
+  if (doorMenuDraftIsDirty() || (typeof changesQueue !== 'undefined' && changesQueue.length)) { event.preventDefault(); event.returnValue = ''; }   // B31b: queued changes too
+});
+// B31b: opening again says the queue was kept, so nobody enters the same changes twice.
+window.addEventListener('load', () => {
+  if (!DOOR_QUEUE_RESTORED || typeof showToast !== 'function') return;
+  const t = DOOR_QUEUE_RESTORED.savedAt ? new Date(DOOR_QUEUE_RESTORED.savedAt) : null;
+  const when = t && !isNaN(t) ? ' from ' + t.toLocaleString('en-CA', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  setTimeout(() => showToast('Today\u2019s Queue kept ' + DOOR_QUEUE_RESTORED.n + ' change' + (DOOR_QUEUE_RESTORED.n !== 1 ? 's' : '') + when + '. Review and Generate them, or clear the queue.'), 800);
 });
 // S5a: Save is grey until the meal differs from how it opened (or a checked label waits to be written); the line beside
 // it says what the regular plate contains, read from the plate summary.
