@@ -36114,8 +36114,9 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
           // Review fold: an allergy keeps its "Warning:" mark, first, as the row always said it (an allergy apart from a preference).
           const _w = (list) => [...new Set(list.map(c => doorPlatingWordForTag(c.tag, c.mealFlag)))];
           const _alg = _w(conflicts.filter(c => c.tier === 'allergen'));
-          const diet = (_alg.length ? ['Warning: ' + doorPlatingJoin(_alg)] : []).concat(_w(conflicts.filter(c => c.tier !== 'allergen')),
-            [sp.soft, sp.yog].filter(Boolean).map(doorPlatingWord), row.labelNote ? [row.labelNote] : []);
+          // Recheck fold: the allergy group stands apart from the rest (" · "), so a preference never reads as an allergy.
+          const _rest = doorPlatingJoin(_w(conflicts.filter(c => c.tier !== 'allergen')).concat([sp.soft, sp.yog].filter(Boolean).map(doorPlatingWord), row.labelNote ? [row.labelNote] : []));
+          const diet = [[_alg.length ? 'Warning: ' + doorPlatingJoin(_alg) : '', _rest ? _rest.charAt(0).toUpperCase() + _rest.slice(1) : ''].filter(Boolean).join(' \u00B7 ')].filter(Boolean);
           const other = [sp.carb ? doorPlatingOtherWord(sp.carb) : '', sp.lead];
           if (diab && !diet.length && !other.some(Boolean)) other.push(doorPlatingOtherWord('diabetic'));
           row.cell = doorPlatingCellWords([...new Set(diet)], other);

@@ -48,6 +48,8 @@ n = 199; [['Vegan'], ['Vegan', 'No Dairy'], ['Vegan', 'Lactose Intolerant'], ['V
 n = 299; [['Halal'], ['Halal', 'No Dairy'], ['Halal', 'No Spicy'], ['Halal', 'No Fish'], ['Halal', 'Diabetic'], ['Halal'], ['Halal', 'No Nightshades'], ['Halal']].forEach((t) => add(t));
 n = 399; [['GF'], ['GF', 'No Dairy'], ['GF'], ['GF', 'No Spicy'], ['GF'], ['GF'], ['GF'], ['GF']].forEach((t) => add(t));
 n = 599; [['No Spicy'], ['No Spicy', 'Diabetic'], ['Diabetic'], ['No Nightshades'], ['No Fish']].forEach((t) => add(t));
+// A regular room with an allergy and a preference the meal sets off: the allergy stands apart.
+res.push({ room: 'R700', tags: ['No Nightshades', 'No Spicy'], rawRestriction: 'No Nightshades, No Spicy', section: 'Regular' });
 add(['No Dairy'], { isAnaph: true, rawRestriction: 'No Dairy (anaphylactic)' });
 
 const browser = await chromium.launch();
@@ -116,6 +118,8 @@ check('2e gluten-free reads "No gluten"', R.R401 && /^No gluten/.test(R.R401.ins
 const wb201 = mon.cells.find((c) => c.k.startsWith('C') && mon.cells.some((d) => d.k === 'B' + c.k.slice(1) && d.v === 'R201'));
 check('2f the workbook row reads "No dairy", bold', wb201 && wb201.v === 'No dairy' && wb201.bold, wb201);
 
+check('2h an allergy and a preference on one Regular Meal row: the allergy stands apart ("Warning: … · Not spicy")',
+  R.R700 && R.R700.instr === 'Warning: No tomato, potato or pepper \u00B7 Not spicy', R.R700);
 check('2g an allergy on a Regular Meal row keeps its "Warning:" mark (an allergy apart from a preference)',
   R.R603 && R.R603.instr === 'Warning: No tomato, potato or pepper' && R.R600 && R.R600.instr === 'Not spicy', { allergy: R.R603, other: R.R600 });
 
