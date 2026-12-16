@@ -24,6 +24,12 @@
 //  15. Decisions 73 (Jason, 2026-12-16): a stored "not halal-certified" answer wins over a main named "Halal ...": halal
 //      residents get the halal plate (here not named), not the regular plate. With no stored answer the name still fills
 //      it, as before.
+//  16. A move never brings a new dietary conflict (Jason, 2026-12-16), read from the facts:
+//      a. only a wheat halal extra added (the regular plate is halal-suitable): the Halal + GF resident keeps the regular
+//         plate; a plain Halal resident moves;
+//      b. the rice swapped for wheat couscous (the regular plate is not established as halal-suitable): neither plate
+//         suits the Halal + GF resident; they take the halal plate (the halal protection kept, as on a pork day) and its
+//         row names the restriction, the sign that it is unresolved.
 // Invented residents and menu only; nothing is sent. Authored to fail on main ac04106.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 const req = createRequire(import.meta.url);
@@ -178,6 +184,14 @@ try {
   const r15 = await page.evaluate(() => ({ no: window.__read(3, 'MONDAY'), absent: window.__read(3, 'TUESDAY') }));
   check('15a a stored No wins over a main named Halal: halal residents get the halal plate, not the regular plate', r15.no.seats.R301 === 'halal' && r15.no.rows.some((t) => /not named/.test(t)), r15.no.seats);
   check('15b with no stored answer the Halal name still fills it: halal residents eat the regular plate, as before', r15.absent.seats.R301 === 'regular', r15.absent.seats);
+  const r16 = await page.evaluate(() => {
+    const f = (w, d) => { const pd = computePlatingData('dinner', w, d); return { facts: pd.mealFlags._halalOwnPlateFacts || null, seats: Object.fromEntries(pd.sections.flatMap((s) => s.residents.map((r) => [r.room, s.rule.key]))) }; };
+    return { extra: f(1, 'TUESDAY'), swap: f(1, 'MONDAY'), swapRows: window.__read(1, 'MONDAY').rows };
+  });
+  check('16a facts: a wheat halal extra only, the regular plate halal-suitable', r16.extra.facts && r16.extra.facts.flags.hasGluten === true && r16.extra.facts.replaces === false, r16.extra.facts);
+  check('16a a Halal + GF resident keeps the gluten-free regular plate; a plain Halal resident moves', r16.extra.seats.R302 === 'regular' && r16.extra.seats.R301 === 'halal', r16.extra.seats);
+  check('16b facts: the swap replaces the regular rice, so the regular plate is not established as halal-suitable', r16.swap.facts && r16.swap.facts.flags.hasGluten === true && r16.swap.facts.replaces === true, r16.swap.facts);
+  check('16b neither plate suits the Halal + GF resident: the halal plate, its row naming the restriction', r16.swap.seats.R302 === 'halal' && r16.swapRows.some((t) => /R302/.test(t) && /No gluten/.test(t)), r16.swap.seats);
 } catch (e) {
   check('the gate ran', false, e && e.stack);
 }

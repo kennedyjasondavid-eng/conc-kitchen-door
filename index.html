@@ -18188,7 +18188,20 @@ function doorAddKitchenPlateFlags(mealFlags, dayData, period) {
   if (ka.noProcessedAlt) mealFlags._noProcessedAlt = ka.noProcessedAlt;
   if (dayData && dayData[period + '_altMealsNone'] === true) mealFlags._altMealsNone = true;
   // D30c 2c: the halal plate has dishes of its own (breakfast has no halal boxes).
-  if (period !== 'breakfast' && typeof doorHalalOwnDishes === 'function' && doorHalalOwnDishes(dayData && dayData[period + '_slots'])) mealFlags._halalOwnPlate = true;
+  if (period !== 'breakfast' && typeof doorHalalOwnDishes === 'function' && doorHalalOwnDishes(dayData && dayData[period + '_slots'])) {
+    mealFlags._halalOwnPlate = true;
+    // Review fold (Jason, 2026-12-16): the facts routing reads to keep a move from making a new conflict. What the halal
+    // plate's own boxes are recorded to contain, and whether it replaces any of the regular plate (a side swapped or left
+    // off, or a separate halal main), which leaves the regular plate not established as halal-suitable.
+    const slots = dayData[period + '_slots'];
+    const hm = doorHalalOwnPlateMainId(slots);
+    const ids = [hm].concat(DOOR_LINE_SIDE_IDS);
+    const plateFlags = typeof doorAllergenStrFlags === 'function' && typeof getVegAltSlotAllergenStr === 'function' ? doorAllergenStrFlags(getVegAltSlotAllergenStr(slots, ids, 'halal')) : {};
+    (doorLinePieces(slots, 'halal', ids) || []).forEach(x => Object.keys((x && x.flags) || {}).forEach(k => { if (x.flags[k] === true) plateFlags[k] = true; }));
+    const flat = typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots;
+    const replaces = hm === 'mainalt' || Object.keys(flat || {}).some(id => { const x = flat[id]; const v = x && x.lines && x.lines.halal; return !!(v && !v._readIn && DOOR_LINE_SIDE_IDS.indexOf(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) >= 0); });
+    Object.defineProperty(mealFlags, '_halalOwnPlateFacts', { value: { flags: plateFlags, replaces }, enumerable: false, configurable: true });
+  }
   return mealFlags;
 }
 
@@ -19593,7 +19606,16 @@ function computeSections(mealFlags, registry) {
     // Review fold (P1-1): an anaphylactic resident is never moved onto it. The anaphylactic check reads the meal ticks,
     // which the halal plate own dishes do not reach; on the regular plate it reads everything they are served.
     const anaph = r => (typeof doorIsAnaphResident === 'function' ? doorIsAnaphResident(r) : !!r.isAnaph);
-    const movers = reg && rule ? reg.residents.filter(r => (r.tags || []).includes('Halal') && !anaph(r)) : [];
+    // Review fold (Jason, 2026-12-16): a move never brings a new dietary conflict, read from the facts (a resident tag
+    // against what each plate records). One that would keeps the regular plate when that plate is halal-suitable (the halal
+    // plate only adds to it); when it is not established so (the halal plate replaces part of it), neither plate can be
+    // shown to suit them: they take the halal plate, keeping the halal protection as on a pork day, and its row names the
+    // restriction, which is the supervisor's sign that it is unresolved.
+    const pf = mealFlags._halalOwnPlateFacts || { flags: {}, replaces: true };
+    const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
+    const clash = (r, f) => rows.filter(x => (r.tags || []).includes(x.residentTag) && f[x.mealFlag]).map(x => x.mealFlag);
+    const newClash = r => { const was = clash(r, mealFlags); return clash(r, pf.flags).filter(k => was.indexOf(k) < 0); };
+    const movers = reg && rule ? reg.residents.filter(r => (r.tags || []).includes('Halal') && !anaph(r) && (!newClash(r).length || pf.replaces)) : [];
     if (!movers.length) return base;
     reg.residents = reg.residents.filter(r => !movers.includes(r));
     const order = k => ROUTING_RULES.findIndex(r => r.key === k);
