@@ -109,7 +109,7 @@ test('LW-4 Save, the draft summary and the preview write the kept lines; the lin
   assert.match(u, /const veg = \(typeof doorEditedVegLine === 'function'\) \? doorEditedVegLine\(\) : buildVegAlt\(\);/);
   assert.match(u, /const halalLine = \(typeof doorEditedHalalLine === 'function'\) \? doorEditedHalalLine\(\) : null;/);
   assert.match(w, /target\[period \+ '_mainItem'\] = \(typeof doorEditedMainItem === 'function'\) \? doorEditedMainItem\(\) : buildMainItem\(\);/);
-  assert.match(w, /target\[period \+ '_mainAlt'\] = \(_halalDrop \|\| !buildMainAltItem\(\)\) \? '' : \(typeof doorEditedMainAlt === 'function'\) \? doorEditedMainAlt\(\) : buildMainAltItem\(\);/);   // re-pinned 2026-12-16, D30c 2a
+  assert.match(w, /else if \(buildMainAltItem\(\)\) target\[period \+ '_mainAlt'\] = \(typeof doorEditedMainAlt === 'function'\) \? doorEditedMainAlt\(\) : buildMainAltItem\(\);/);   // re-pinned 2026-12-16, D30c 2a
   // review fold (P2): a halal line that lost its own sides is written as the dish alone. Re-pinned 2026-12-16 (D30c slice
   // 2a): doorDerivedHalalWords builds the full line only while the halal plate has its own sides, else the dish alone.
   assert.match(fnBlock('doorDerivedHalalWords'), /const full = typeof doorEditedHalalLine === 'function' \? doorEditedHalalLine\(\) : null;\s*return full \|\| doorEditedMainAlt\(\) \|\| '';/);

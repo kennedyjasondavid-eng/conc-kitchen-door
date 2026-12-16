@@ -27986,7 +27986,8 @@ function doorMakeExtrasSlot(text) { const v = doorMakeLineVersion(text); if (v) 
 // with its allergens; other words are a typed dish. Read before the draft baseline, so opening changes nothing.
 function doorReadInHalalMain(dayData, period) {
   if (_slotText(MEAL_SLOT_STATE.mainalt)) return;
-  const text = String((dayData || {})[period + '_halal'] || '').trim();
+  // D30c 2a review fold (P1-1): an older meal can hold its halal dish only in the halal main field; it is read in too.
+  const text = String((dayData || {})[period + '_halal'] || '').trim() || String((dayData || {})[period + '_mainAlt'] || '').trim();
   const piece = text.split(',')[0].trim();
   if (!piece) return;
   const def = typeof MEAL_SLOT_DEFS !== 'undefined' ? MEAL_SLOT_DEFS.find(d => d.id === 'mainalt') : null;
@@ -30416,7 +30417,11 @@ function doorHalalMainRedundant(flags) {
 // the regular main did not either, so the supervisor wording stands); '' when no halal dish is named or the halal main
 // is the certified regular main; the full line when the halal plate has its own sides; else the halal main kept words.
 function doorDerivedHalalWords(flags) {
-  const redundant = doorHalalMainRedundant(flags) && (doorHalalChangedSinceOpen() || doorPlatePartChangedSinceOpen('regular'));
+  // Review fold (P2-2): a halal plate with its own sides or extras keeps its main box and full line (one job downstream);
+  // an existing duplicate is tidied only by an edit to the halal plate or to which recipe the main is.
+  const _o = _doorSaveAskAtOpen;
+  const mainRelinked = !!(_o && _o.key === mcMenuEditKey && _o.mainLink !== doorSaveAskSnapshot().mainLink);
+  const redundant = doorHalalMainRedundant(flags) && !doorLineHasOwnSides(MEAL_SLOT_STATE, 'halal') && (doorHalalChangedSinceOpen() || mainRelinked);
   if (!redundant && !doorHalalChangedSinceOpen()) return undefined;
   if (redundant || !_slotText(MEAL_SLOT_STATE.mainalt)) return '';
   const full = typeof doorEditedHalalLine === 'function' ? doorEditedHalalLine() : null;
@@ -30427,7 +30432,8 @@ function doorOtherPlatesQuestion() {
   const o = _doorSaveAskAtOpen;
   if (!o || o.key !== mcMenuEditKey || !o.dishes) return null;
   const was = id => String(o.dishes[id] || '').split('|')[0];
-  const oldMain = was('main'), newMain = typeof doorWithSplitParts === 'function' ? doorWithSplitParts('main', _slotText(MEAL_SLOT_STATE.main)) : _slotText(MEAL_SLOT_STATE.main);   // slice l
+  // D30c 2a review fold (P2-3): with the main box emptied, the Event Name box names the new meal (the Christmas shape).
+  const oldMain = was('main'), newMain = (typeof doorWithSplitParts === 'function' ? doorWithSplitParts('main', _slotText(MEAL_SLOT_STATE.main)) : _slotText(MEAL_SLOT_STATE.main)) || _slotText(MEAL_SLOT_STATE.extras);   // slice l
   if (!oldMain || !newMain || oldMain.trim().toLowerCase() === newMain.trim().toLowerCase()) return null;
   if (oldMain.trim().toLowerCase() === String(_slotText(MEAL_SLOT_STATE.main) || '').trim().toLowerCase()) return null;   // slice l: the main box alone
   // D30c 2a: only a respelling is the same dish (the same words, in any order, plurals aside). Sharing one word is not:
@@ -30438,7 +30444,7 @@ function doorOtherPlatesQuestion() {
   const items = [], ids = [];
   [['veganalt', 'Vegan plate'], ['mainalt', 'Halal plate']].forEach(([id, plate]) => {
     const now = _slotText(MEAL_SLOT_STATE[id]);
-    if (now && was(id) === now) { items.push(plate + ': ' + now); ids.push(id); }
+    if (now && was(id) === now) { items.push(plate + ': ' + now + (MEAL_SLOT_STATE[id]._readIn ? ' (read from the meal’s older wording)' : '')); ids.push(id); }
   });
   if (!items.length) return null;
   // Jason, 2026-12-16: each plate is answered on its own, in the one question (ticked: keep; unticked: taken off).
@@ -31076,8 +31082,12 @@ function doorWriteEditorMeal(target, period, name, veg, flags) {
   target[period + '_noPorkAlt'] = buildNoPorkAlt(); // v30
   target[period + '_mainItem'] = (typeof doorEditedMainItem === 'function') ? doorEditedMainItem() : buildMainItem(); // v30; 2026-11-20: kept words
   // A5 review fold: a halal dish only read in from the words leaves the stored halal main as it was.
-  // D30c 2a: an empty halal main box, or one that is the certified regular main, writes no halal main.
-  if (!(typeof MEAL_SLOT_STATE !== 'undefined' && MEAL_SLOT_STATE.mainalt && MEAL_SLOT_STATE.mainalt._readIn)) target[period + '_mainAlt'] = (_halalDrop || !buildMainAltItem()) ? '' : (typeof doorEditedMainAlt === 'function') ? doorEditedMainAlt() : buildMainAltItem(); // v30; 2026-11-20: kept words
+  // D30c 2a: an emptied halal main box, or one that is the certified regular main, writes no halal main. A box that was
+  // empty at open and still is leaves the stored halal main as it was (review fold P1-1: an older meal kept it there).
+  if (!(typeof MEAL_SLOT_STATE !== 'undefined' && MEAL_SLOT_STATE.mainalt && MEAL_SLOT_STATE.mainalt._readIn)) {
+    if (_halalDrop || (!buildMainAltItem() && (typeof doorPlatePartChangedSinceOpen !== 'function' || doorPlatePartChangedSinceOpen('halalmain')))) target[period + '_mainAlt'] = '';   // lifted without the helper: as before
+    else if (buildMainAltItem()) target[period + '_mainAlt'] = (typeof doorEditedMainAlt === 'function') ? doorEditedMainAlt() : buildMainAltItem(); // v30; 2026-11-20: kept words
+  }
   target[period + '_sides']   = (typeof doorEditedSides === 'function') ? doorEditedSides() : buildSides(); // v30; 2026-11-20: the sides text keeps its words
   // v30: Save individual slot values for lossless re-open
   target[period + '_slots'] = _buildSlotSnapshot();

@@ -18,6 +18,9 @@
 //      box; the every-week meal keeps its halal dish.
 //  10. The certified regular main, halal plate deliberately given a separate halal side: the side stays a saved choice.
 //  11. The main's shown name changed, still the same linked recipe: the same dish, nothing asked.
+//  12-15 (review fold): an older halal main held only in the halal main field survives an unrelated save; a certified
+//      duplicate with a halal extra keeps its full line; a new meal named only in the Event Name box still asks; the
+//      real dialog starts ticked and answers with every box unticked.
 // Invented menu only; nothing is sent; no resident list. Authored to fail on main 020550b.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 const req = createRequire(import.meta.url);
@@ -57,6 +60,19 @@ D(1, 'SUNDAY', { dinner: 'Gate Pork Ribs, Gate Corn', dinner_mainItem: 'Gate Por
   dinner_halal: 'Gate Halal Beef Ribs (Rex batch)', dinner_mainAlt: 'Gate Halal Beef Ribs', dinner_flags: { hasPork: true },
   dinner_slots: { main: { manual: 'Gate Pork Ribs', flags: { hasPork: true }, declared: true }, starch: { manual: 'Gate Corn', flags: {}, declared: true },
     mainalt: { manual: 'Gate Halal Beef Ribs', flags: { hasBeef: true }, declared: true }, veganalt: { manual: 'Gate Tofu Ribs', flags: { hasSoy: true }, declared: true } } });
+// 12: an older meal whose halal dish is held only in the halal main field (review fold P1-1)
+D(2, 'MONDAY', { dinner: 'Gate Pork Stew, Gate Rice', dinner_mainItem: 'Gate Pork Stew', dinner_sides: 'Gate Rice', dinner_veg: 'Gate Bean Stew',
+  dinner_mainAlt: 'Gate Halal Chicken Stew', dinner_flags: { hasPork: true },
+  dinner_slots: { main: { manual: 'Gate Pork Stew', flags: { hasPork: true }, declared: true }, starch: { manual: 'Gate Rice', flags: {}, declared: true },
+    veganalt: { manual: 'Gate Bean Stew', flags: { hasBeans: true }, declared: true } } });
+// 13: certified, the halal main the same recipe, and a halal extra of its own (review fold P2-2)
+D(2, 'WEDNESDAY', { dinner: 'Gate Beef Meatballs, Gate Rice', dinner_mainItem: 'Gate Beef Meatballs', dinner_sides: 'Gate Rice', dinner_veg: 'Gate Bean Balls',
+  dinner_halal: 'Gate Beef Meatballs, Gate Rice, Gate Halal Naan', dinner_mainAlt: 'Gate Beef Meatballs', dinner_flags: { hasBeef: true, halalCertifiedMeat: true },
+  dinner_slots: { main: { recipeName: 'Gate Beef Meatballs', recipeId: 'gate-r1', flags: { hasBeef: true } }, starch: { manual: 'Gate Rice', flags: {}, declared: true },
+    mainalt: { recipeName: 'Gate Beef Meatballs', recipeId: 'gate-r1', flags: { hasBeef: true } }, halalextras: { items: [{ manual: 'Gate Halal Naan', flags: { hasGluten: true }, declared: true }] },
+    veganalt: { manual: 'Gate Bean Balls', flags: { hasBeans: true }, declared: true } } });
+// 14: the Christmas shape through the Event Name box (review fold P2-3)
+D(2, 'THURSDAY', adobo());
 // 6 and 7: an older meal held only as words (no halal box; its halal line names its own sides)
 D(1, 'MONDAY', { dinner: 'Gate Pork Roast, Gate Pork Rice', dinner_mainItem: 'Gate Pork Roast', dinner_sides: 'Gate Pork Rice', dinner_veg: 'Gate Lentils',
   dinner_halal: 'Gate Halal Beef, Gate Plain Rice, Gate Flatbread', dinner_flags: { hasPork: true },
@@ -86,7 +102,7 @@ await page.goto(pathToFileURL(source).href);
 await page.waitForFunction(() => typeof openMenuEdit === 'function' && typeof saveMenuEdit === 'function' && typeof doorJustOnTarget === 'function');
 await page.evaluate(() => {
   window.publishAndSync = () => {}; window.showToast = () => {}; showScreen('menu-config');
-  window.__asks = []; window.__answer = () => true;
+  window.__asks = []; window.__answer = () => true; window.__realAsk = window.doorAsk;
   window.doorAsk = async (q) => { window.__asks.push(JSON.parse(JSON.stringify(q))); return window.__answer(q); };
   new MutationObserver(() => { const y = document.getElementById('_halal-yes'); if (y) y.click(); }).observe(document.body, { childList: true, subtree: true });
   window.__save = async () => { const ok = await Promise.race([saveMenuEdit(), new Promise((r) => setTimeout(() => r('timeout'), 6000))]); if (mcMenuEditKey) closeMenuEdit(true); return ok; };
@@ -265,6 +281,57 @@ try {
     return { asks: window.__asks.map((q) => q.title), shown: ((window.__meal(1, 'WEDNESDAY').dinner_slots || {}).main || {}).displayText };
   });
   check('11 renaming a linked main (same recipe) asks nothing about the other plates', r11.shown === 'Gate House Meatballs' && !r11.asks.some((t) => /Keep the vegan and halal/.test(t)), r11);
+  // 12 ── an older meal whose halal dish is only in the halal main field, saved after a side edit
+  const r12 = await page.evaluate(async () => {
+    window.__asks = []; window.__answer = () => true;
+    openMenuEdit(2, 'MONDAY', 'dinner');
+    const shown = MEAL_SLOT_STATE.mainalt ? { text: MEAL_SLOT_STATE.mainalt.manual || MEAL_SLOT_STATE.mainalt.recipeName, readIn: !!MEAL_SLOT_STATE.mainalt._readIn } : null;
+    MEAL_SLOT_STATE.starch = { manual: 'Gate Coconut Rice', flags: {}, declared: true }; renderSlots(); updateSlotSummary();
+    await window.__save();
+    const m = window.__meal(2, 'MONDAY');
+    return { shown, mainAlt: m.dinner_mainAlt, box: (m.dinner_slots || {}).mainalt || null, sheet: window.__halalSheet(2, 'MONDAY') };
+  });
+  check('12 a halal dish held only in the halal main field is shown, kept on an unrelated save, and still on the sheet',
+    r12.shown && r12.shown.readIn && r12.mainAlt === 'Gate Halal Chicken Stew' && !r12.box && /Gate Halal Chicken Stew/.test(r12.sheet), r12);
+
+  // 13 ── certified, same recipe, with a halal extra of its own: the halal plate keeps its main box and its full line
+  const r13 = await page.evaluate(async () => {
+    window.__asks = []; window.__answer = () => true;
+    openMenuEdit(2, 'WEDNESDAY', 'dinner');
+    MEAL_SLOT_STATE.starch = { manual: 'Gate Jasmine Rice', flags: {}, declared: true }; renderSlots(); updateSlotSummary();
+    await window.__save();
+    const m = window.__meal(2, 'WEDNESDAY'); const sl = m.dinner_slots || {};
+    return { box: (sl.mainalt || {}).recipeName || null, extras: JSON.stringify(sl.halalextras || null), halal: m.dinner_halal };
+  });
+  check('13 with a halal extra of its own, the words name every chosen halal dish', r13.box === 'Gate Beef Meatballs' && /Gate Halal Naan/.test(r13.extras) && /Gate Halal Naan/.test(r13.halal || '') && /Gate Beef Meatballs/.test(r13.halal || ''), r13);
+
+  // 14 ── main box emptied, the new meal named in the Event Name box: still asked
+  const r14 = await page.evaluate(async () => {
+    window.__asks = [];
+    window.__answer = (q) => /Keep the vegan and halal dishes/.test(q.title || '') ? { answer: true, checked: [] } : true;
+    openMenuEdit(2, 'THURSDAY', 'dinner');
+    slotClear('main');
+    MEAL_SLOT_STATE.extras = { manual: 'Gate Christmas Roast Beef', flags: { hasBeef: true }, declared: true }; renderSlots(); updateSlotSummary();
+    await window.__save();
+    const m = window.__meal(2, 'THURSDAY');
+    return { asked: window.__asks.map((q) => q.title), halal: m.dinner_halal, mainAlt: m.dinner_mainAlt, box: (m.dinner_slots || {}).mainalt || null };
+  });
+  check('14 a new meal named only in the Event Name box asks about the vegan and halal dishes, and taking halal off clears it',
+    r14.asked.some((t) => /Keep the vegan and halal dishes/.test(t)) && r14.halal === '' && r14.mainAlt === '' && !r14.box, r14);
+
+  // 15 ── the real dialog: both ticked to start; with every box unticked Save still answers, keeping nothing
+  const r15 = await page.evaluate(async () => {
+    const real = window.__realAsk;
+    const p = real({ title: 'Keep the vegan and halal dishes?', lines: ['x'], items: ['Vegan plate: A', 'Halal plate: B'], checks: ['Keep Vegan plate: A', 'Keep Halal plate: B'], checked: true, allowNone: true, goLabel: 'Save', cancelLabel: 'Go back and change them' });
+    await new Promise((r) => setTimeout(r, 50));
+    const boxes = [...document.querySelectorAll('.door-ask-checks input[type=checkbox]')];
+    const start = boxes.map((b) => b.checked);
+    boxes.forEach((b) => { b.checked = false; b.dispatchEvent(new Event('change')); });
+    const go = document.querySelector('.door-ask-go'); const enabled = !go.disabled; (enabled ? go : document.querySelector('.door-ask-cancel')).click();   // a build without allowNone keeps Save shut
+    return { start, enabled, ans: await p };
+  });
+  check('15 the real dialog starts ticked, lets every box be unticked, and answers with nothing kept',
+    r15.start.join() === 'true,true' && r15.enabled && r15.ans && r15.ans.answer === true && r15.ans.checked.length === 0, r15);
 } catch (e) {
   check('the gate ran', false, e && e.stack);
 }
