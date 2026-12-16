@@ -216,9 +216,10 @@ try {
   });
   check('8b a removal is stamped after the entry it removes, even when that entry clock ran ahead', r3b.gone && !r3b.back && r3b.at > r3b.made, r3b);
   // 9 (review fold P3): the banner names the event, and a meal from Edit Menu is not "allergens unverified"
+  // 2026-12-16 (D30c): the warning reads the saved dishes, so the meal copy carries an answered dish for this check.
   const r4 = await p.evaluate(() => {
     const k = doorDateKey(nextDateForSlot(1, 'FRIDAY')) === '2026-12-25' ? '2026-12-25-dinner' : '2026-12-25-dinner';
-    const m = loadSpecialMeals(); m[k] = { specialName: 'QA Roast Turkey', eventName: 'QA <b>Party</b>', veg: '', allergens: ['hasTurkey'], verified: true, _meal: { '': 'QA Roast Turkey' }, createdAt: new Date().toISOString() };
+    const m = loadSpecialMeals(); m[k] = { specialName: 'QA Roast Turkey', eventName: 'QA <b>Party</b>', veg: '', allergens: ['hasTurkey'], verified: true, _meal: { '': 'QA Roast Turkey', _slots: { main: { manual: 'QA Roast Turkey', flags: { hasTurkey: true }, declared: true } } }, createdAt: new Date().toISOString() };
     saveSpecialMeals(m); renderSpecialsBanner();
     const el = document.getElementById('mc-specials-list');
     return { text: el ? el.textContent : '', html: el ? el.innerHTML : '' };

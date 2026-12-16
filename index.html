@@ -22394,19 +22394,30 @@ function getPersistedSwapForSlot(weekNum, dayName, period) {
   return null;
 }
 
-// D30c: what is not known about a saved special meal's allergens. null when every dish is answered (a linked recipe whose
-// label is checked, or a typed dish declared or ticked: doorTypedDishUnanswered, D30a's one owner); otherwise the dishes
-// nobody answered or whose label is not checked, or [] when the entry holds no dishes to check (a name only, as Rex's week
-// sheet saves it). Never read from the event name or the stored "verified" mark.
-function doorSpecialMealOpenAllergens(sm) {
-  const slots = sm && sm._meal && sm._meal._slots;
+// D30c: what is not known about a saved special meal's allergens, read the way its plating sheet reads it (review fold:
+// one reading, so the list and the sheet never disagree). null when every dish on every plate is answered; otherwise the
+// dishes the sheet names as allergens not verified (doorPlateChecks: typed dishes nobody answered, line versions
+// included) and those whose label is not checked (doorPlatesLabelUnchecked, against today's recipe list), or [] when
+// the entry holds no dishes to check (an older save or a synced entry with no meal copy). Never read from the event name
+// or the stored "verified" mark.
+function doorSpecialMealOpenAllergens(sm, period) {
+  const meal = sm && sm._meal, slots = meal && meal._slots;
   if (!slots || typeof slots !== 'object') return [];
   const fs = typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots;
   // A meal copy whose boxes hold no dish cannot be answered: as with no copy at all.
   if (!Object.keys(fs || {}).some(id => { const x = fs[id]; return x && typeof x === 'object' && (x.recipeName || String(x.manual || '').trim()); })) return [];
-  const open = typeof doorMealTypedUnanswered === 'function' ? doorMealTypedUnanswered(slots) : [];
-  Object.keys(fs || {}).forEach(id => { const x = fs[id];
-    if (x && typeof x === 'object' && x.labelUnchecked === true) { const n = String(x.displayText || x.recipeName || x.manual || '').trim(); if (n && open.indexOf(n) < 0) open.push(n); } });
+  const p = period || 'dinner';
+  const day = {};
+  Object.keys(meal).forEach(k => { day[p + k] = meal[k]; });   // the meal copy as the sheet reads a dated special
+  if (!day[p]) day[p] = sm.specialName || 'Special meal';
+  const open = [];
+  const add = n => { n = String(n || '').trim(); if (n && !open.some(x => x.toLowerCase() === n.toLowerCase())) open.push(n); };
+  const checks = typeof doorPlateChecks === 'function' ? doorPlateChecks(day, p, {}) : null;
+  if (checks) Object.keys(checks).forEach(k => (checks[k].dishes || []).forEach(add));
+  else if (typeof doorMealTypedUnanswered === 'function') doorMealTypedUnanswered(slots).forEach(add);
+  const labels = typeof doorPlatesLabelUnchecked === 'function' ? doorPlatesLabelUnchecked(day, p, null, {}) : null;
+  if (labels) Object.keys(labels).forEach(k => (labels[k] || []).forEach(x => add(x && x.dish)));
+  Object.keys(fs || {}).forEach(id => { const x = fs[id]; if (x && typeof x === 'object' && x.labelUnchecked === true) add(x.displayText || x.recipeName || x.manual); });
   return open.length ? open : null;
 }
 function renderSpecialsBanner() {
@@ -22430,7 +22441,7 @@ function renderSpecialsBanner() {
     const rotLabel = 'Wk ' + md.week + ' \xb7 ' + dayDisplay + ' ' + period;
     // D30c (Jason, 2026-12-16: verification reflects actual allergen knowledge, never the event name or a complete meal
     // object): the dishes of the saved meal nobody answered or whose label is not checked, from the plating sheet's owner.
-    const open = typeof doorSpecialMealOpenAllergens === 'function' ? doorSpecialMealOpenAllergens(sm) : null;
+    const open = typeof doorSpecialMealOpenAllergens === 'function' ? doorSpecialMealOpenAllergens(sm, period) : null;
     const verifiedBadge = open === null ? '' : (' <span style="color:var(--amber-text);font-size:10px;">' + doorIcon('warning') + ' ' + escapeHtml(open.length ? 'allergens not verified: ' + open.join(', ') : 'allergens not verified') + '</span>');
     return '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
       '<span style="font-weight:600;font-size:12px;">' + escapeHtml(date) + '</span>' +

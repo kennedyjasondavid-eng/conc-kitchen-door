@@ -6,7 +6,9 @@
 //      "Also on the plate") names them: "allergens not verified: Gravy, Yule Log".
 //   2. A special meal whose every dish is answered (declared, or linked with its label checked) says nothing.
 //   3. A dish whose label is not checked is named.
-//   4. A special meal with no meal copy (Rex's week sheet saves a name only) still says "allergens not verified".
+//   4. A special meal with no meal copy (an older save, or one synced from elsewhere) still says "allergens not verified".
+//   7. Review fold: the list reads the meal as its plating sheet does, so a vegan or halal line version nobody answered
+//      and a linked recipe whose label is not checked on today's list are named too.
 //   5. A meal copy holding no dish cannot be answered: "allergens not verified".
 //   6. Saving a special meal no longer writes a "verified" mark from the event name (EXPO and HUB never read it; the
 //      plating sheet already reads the dishes).
@@ -36,7 +38,10 @@ const specials = {
   '2099-12-27-dinner': { specialName: 'Gate Label Day', eventName: 'Gate Feast Three', veg: '', allergens: [], verified: true,
     _meal: meal({ main: { manual: 'Gate Stew', flags: {}, declared: true }, xtra: { recipeName: 'Gate Bought Pie', labelUnchecked: true, flags: {} } }) },
   '2099-12-28-dinner': { specialName: 'Gate Sheet Dinner', veg: '', allergens: [], verified: false },
-  '2099-12-29-dinner': { specialName: 'Gate Empty Copy', eventName: 'Gate Feast Four', veg: '', allergens: [], verified: true, _meal: meal({}) }
+  '2099-12-29-dinner': { specialName: 'Gate Empty Copy', eventName: 'Gate Feast Four', veg: '', allergens: [], verified: true, _meal: meal({}) },
+  '2099-12-30-dinner': { specialName: 'Gate Line Version', eventName: 'Gate Feast Five', veg: '', allergens: [], verified: true,
+    _meal: meal({ main: { manual: 'Gate Roast', flags: {}, declared: true },
+      starch: { manual: 'Gate Mash', flags: { hasDairy: true }, declared: true, lines: { vegan: { mode: 'swap', manual: 'Gate Vegan Mash', flags: {} } } } }) }
 };
 
 const browser = await chromium.launch();
@@ -64,6 +69,7 @@ check('2 every dish answered: no warning', row('2099-12-26') && !/not verified|u
 check('3 a dish whose label is not checked is named', /allergens not verified: Gate Bought Pie/.test(row('2099-12-27')), row('2099-12-27'));
 check('4 a special meal with no meal copy still warns', /allergens not verified$/.test(row('2099-12-28')), row('2099-12-28'));
 check('5 a meal copy holding no dish warns', /allergens not verified$/.test(row('2099-12-29')), row('2099-12-29'));
+check('7 a vegan line version nobody answered is named (as the plating sheet names it)', /allergens not verified: Gate Vegan Mash/.test(row('2099-12-30')), row('2099-12-30'));
 const html = fs.readFileSync(source, 'utf8');
 check('6 saving a special meal writes no "verified" mark from the event name', !/verified: !!eventName/.test(html), null);
 check('no page errors', errors.length === 0, errors);
