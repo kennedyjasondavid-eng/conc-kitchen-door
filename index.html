@@ -155,6 +155,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
     [data-theme="dark"] .ps-meal { background:#5c3d24 !important; color:#e8d5c4 !important; }
     [data-theme="dark"] .ps-meal.ps-allergen-unknown { background:#4a1d1d !important; color:#fca5a5 !important; }
     [data-theme="dark"] .ps-allergen { background:#5c3d24 !important; color:#ffb4b4 !important; }
+    [data-theme="dark"] .ps-check { background:#111 !important; color:#fff !important; border-color:#fff !important; }
     [data-theme="dark"] .ps-sect-hdr { background:#a89506 !important; color:#1a1a1a !important; border-color:#a89506; }
     [data-theme="dark"] .ps-total-val { background:#a89506 !important; color:#1a1a1a !important; }
     [data-theme="dark"] .ps-sect-total td:last-child { background:#a89506 !important; color:#1a1a1a !important; }
@@ -464,6 +465,8 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
   .ps-meal { background: #fce4d6; font-weight: 700; }
   .ps-meal.ps-allergen-unknown { background: #fee2e2; color: #b91c1c; }
   .ps-allergen { background: #fce4d6; font-weight: 700; color: #cc0000; }
+  .ps-check { border: 3px solid #000 !important; background: #fff; color: #000; font-weight: 700; }
+  .ps-check-dish { font-size: 0.85em; }
   .ps-sect-hdr { background: #ffff00; font-weight: 700; border-width: 2px; }
   .ps-anaph-hdr { background: #993333; color: #fff; font-weight: 700; border: 2px solid #993333; }
   .ps-anaph-row { background: #f2dcdc; font-weight: 700; color: #8b0000; border: 2px solid #993333; }
@@ -21584,6 +21587,91 @@ function doorSectionAllergenStr(s, pd) {
   return null;
 }
 
+// D30b with Decisions 66 (Jason, 2026-12-16; HOUSE register D30b): the plating sheet keeps what the plate's own dishes
+// are recorded to contain apart from what DOOR carries forward as a precaution, and names every typed dish nobody has
+// answered. Display only: the routing string (vegAllergenStr, the halal line), the resident notes and the anaphylactic
+// hold read exactly what they read before; this only changes what the CONTAINS line prints and adds one boxed line.
+// lines: { vegan: [confirmed, full], halal: [confirmed, full] }, each full string being the one routing reads.
+// Returns, per plate (the plates doorPlatesLabelUnchecked names), { confirmed, unconfirmed: [tokens], dishes: [names] }.
+function doorPlateChecks(dayData, period, lines) {
+  const slots = (dayData && dayData[period + '_slots']) || {};
+  const canon = t => { const u = String(t || '').trim().toUpperCase().replace(/\s+/g, ' '); return ({ WHEAT: 'GLUTEN', MILK: 'DAIRY', EGGS: 'EGG' })[u] || u; };
+  const toks = s => String(s || '').split(',').map(t => t.trim()).filter(Boolean);
+  const unanswered = (s, id) => !!s && typeof doorTypedDishUnanswered === 'function' && doorTypedDishUnanswered(s, id);
+  const add = (out, s) => { const n = String((s && (s.displayText || s.manual)) || '').trim(); if (n && !out.some(x => x.toLowerCase() === n.toLowerCase())) out.push(n); };
+  const fromIds = ids => {
+    const out = [];
+    const fs = typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots;
+    if (!fs || typeof fs !== 'object') return out;
+    (typeof doorIdsFor === 'function' ? doorIdsFor(fs, ids) : ids).forEach(id => {
+      const base = typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id;
+      if (unanswered(fs[id], base)) add(out, fs[id]);
+    });
+    return out;
+  };
+  const fromPieces = line => {
+    const out = [];
+    if (typeof doorLinePieces !== 'function') return out;
+    doorLinePieces(slots, line, (line === 'halal' ? ['mainalt'] : ['veganalt']).concat(typeof DOOR_LINE_SIDE_IDS !== 'undefined' ? DOOR_LINE_SIDE_IDS : []))
+      .forEach(s => { if (unanswered(s, null)) add(out, s); });
+    return out;
+  };
+  const plates = {
+    regular: { dishes: fromIds(['main', 'starch', 'vegside', 'xtra', 'platextras']) },
+    vegan: { dishes: fromPieces('vegan') },
+    halal: { dishes: fromPieces('halal') },
+    nopork: { dishes: fromIds(['noporkalt', 'starch', 'vegside', 'xtra', 'platextras']) }
+  };
+  // The alternative plates, as the label check reads them: one the kitchen names is its own dish (no slots, so none is
+  // named here); one it does not name is the regular plate it is made from.
+  const ka = typeof doorKitchenAlternatives === 'function' ? doorKitchenAlternatives(dayData, period) : {};
+  const altText = { gf: dayData && dayData[period + '_gfAlt'], diabetic: ka.diabeticAlt, nodairy: ka.noDairyAlt, noegg: ka.noEggAlt, bland: ka.blandAlt };
+  Object.keys(altText).forEach(k => { const t = typeof altText[k] === 'string' ? altText[k].trim() : ''; plates[k] = { dishes: t ? [] : plates.regular.dishes.slice() }; });
+  Object.keys(plates).forEach(k => { plates[k].confirmed = null; plates[k].unconfirmed = []; });
+  Object.keys(lines || {}).forEach(k => {
+    if (!plates[k] || !Array.isArray(lines[k])) return;
+    const known = new Set(toks(lines[k][0]).map(canon));
+    const full = toks(lines[k][1]);
+    plates[k].unconfirmed = full.filter(t => !known.has(canon(t)));
+    plates[k].confirmed = full.filter(t => known.has(canon(t))).join(', ');
+  });
+  return plates;
+}
+// The words of one plate's boxed line, or null when it has nothing to say. One box per plate (Jason, 2026-12-16):
+// "CHECK BEFORE SERVING: DAIRY — not confirmed", then each dish nobody answered ("Potatoes: allergens not verified");
+// with no carried-forward allergen, the dishes go on the first line ("CHECK BEFORE SERVING: Garden Salad — allergens not
+// verified"). Never truncated.
+function doorPlateCheckWords(c) {
+  if (!c) return null;
+  const u = Array.isArray(c.unconfirmed) ? c.unconfirmed : [], d = Array.isArray(c.dishes) ? c.dishes : [];
+  if (u.length) return { head: 'CHECK BEFORE SERVING: ' + u.join(', ') + ' — not confirmed', dishes: d.map(x => x + ': allergens not verified') };
+  if (d.length) return { head: 'CHECK BEFORE SERVING: ' + d.join(', ') + ' — allergens not verified', dishes: [] };
+  return null;
+}
+// The plate check a section prints under its meal line, from the plate it eats (doorSectionLabelPlate).
+function doorSectionPlateCheck(s, pd) {
+  const plate = pd && pd.plateChecks && typeof doorSectionLabelPlate === 'function' ? doorSectionLabelPlate(s, pd.mealFlags) : null;
+  return plate && pd.plateChecks[plate] ? pd.plateChecks[plate] : null;
+}
+// What a section's CONTAINS line prints: the plate's confirmed allergens when its line is the vegan or halal line routing
+// reads and part of it is carried forward; otherwise what it printed before. With nothing confirmed the meal line carries
+// no CONTAINS at all and the CHECK BEFORE SERVING box under it says what is open (Jason, 2026-12-16: "omit the CONTAINS
+// line and let the CHECK BEFORE SERVING box carry the information"; "Nothing to declare" stays for answered plates).
+function doorSectionContainsShown(s, pd, sectionAllergen) {
+  const c = doorSectionPlateCheck(s, pd);
+  if (!c || !c.unconfirmed.length || !sectionAllergen) return sectionAllergen;
+  const at = s && s.rule && s.rule.altType;
+  const line = at === 'vegan_alt' ? pd.vegAllergenStr : at === 'halal_alt' ? (pd.ctx && pd.ctx.halalAllergenStr) : null;
+  if (!line || line !== sectionAllergen) return sectionAllergen;
+  return c.confirmed || '';
+}
+function doorPlateCheckHtml(c) {
+  const w = doorPlateCheckWords(c);
+  if (!w) return '';
+  return '<tr><td colspan="3" class="ps-check"><div class="ps-check-head">' + escapeHtml(w.head) + '</div>'
+    + w.dishes.map(d => '<div class="ps-check-dish">' + escapeHtml(d) + '</div>').join('') + '</td></tr>';
+}
+
 // ─── COMPLIANCE TIERS ─────────────────────────────────────────────────────────
 // 'auto'  = self-declared lifestyle/religious preference — no documentation required.
 //            Confirmed immediately on intake/update.
@@ -35537,12 +35625,14 @@ const F = { // font presets
   amber:   {name:'Calibri',sz:10,bold:true,color:{rgb:'994400'}},
   noteRed: {name:'Calibri',sz:9, bold:true,color:{rgb:'8B0000'}},
   noteAmb: {name:'Calibri',sz:9, bold:true,color:{rgb:'994400'}},
+  chk:     {name:'Calibri',sz:10,bold:true,color:{rgb:'000000'}},   // D30b: the CHECK BEFORE SERVING box
 };
 const B = { // border presets
   thin: xBorder(XS.thin),
   thick: xBorder(XS.thick),
   anaph: xBorder(XS.anaphS),
   amber: xBorder(XS.amberS),
+  check: xBorder({style:'thick', color:{rgb:'000000'}}),   // D30b
 };
 const A = { // alignment presets
   wrap:   {vertical:'center', wrapText:true},
@@ -35701,6 +35791,12 @@ function doorPlateFacts(dayData, period, opts) {
     mealName, mealVeg, mealHalal, mealMainItem, mealMainAlt, mealSides, mealSoftAlt, mealNoPorkAlt, mealAltMealsNone,
     mealAltMeals, mealFlags, mealKitchenAlts, mealGfAlt, plateLabels, allergenStr, vegAllergenStr,
     halalAllergenStr: halalAllergenShown, halalPorkDishes,
+    // D30b (Decisions 66): display only. What each plate's dishes are recorded to contain, apart from what is carried
+    // forward, and the typed dishes nobody answered; routing reads vegAllergenStr and the halal line above, unchanged.
+    plateChecks: typeof doorPlateChecks === 'function' ? doorPlateChecks(dayData, period, {
+      vegan: [vegAllergenStored || mergeVegAltAllergenFloor(vegAllergenLookup, vegAllergenSlots), vegAllergenStr],
+      halal: [[halalAllergenStr === null ? '' : getVegAltSlotAllergenStr(halalSlots, ['mainalt', 'starch', 'vegside', 'xtra', 'platextras'], 'halal'),
+        halalPorkDishes.length ? 'PORK' : ''].join(', '), halalAllergenShown] }) : null,
     // D30a: the change preview reads the typed dishes nobody has answered (unknown, never safe); the sheets do not (Decisions 28).
     typedUnanswered: typeof doorMealTypedUnanswered === 'function' ? doorMealTypedUnanswered(dayData && dayData[period + '_slots']) : []
   };
@@ -35949,6 +36045,7 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
     plateItems: typeof doorPlateItemsLine === 'function' ? doorPlateItemsLine(dayData, period) : ''
   };
   { const _nm = typeof doorNewerMealPlatingLine === 'function' ? doorNewerMealPlatingLine(dayData, period) : ''; if (_nm) pd.newerMeal = _nm; }   // F1a
+  if (facts.plateChecks) pd.plateChecks = facts.plateChecks;   // D30b: display only
   // U3 S1: each resident breakfast note, checked against the plate they are seated on (breakfast only; display only).
   if (period === 'breakfast' && typeof doorPlatingBreakfastNotes === 'function') pd.breakfastNotes = doorPlatingBreakfastNotes(pd);
   return pd;
@@ -36224,6 +36321,12 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
   if (pd.plateItems) addMerged(pd.plateItems, F.stdB, 'FCE4D6', B.thin, 14);   // P1
   if (pd.newerMeal) addMerged(pd.newerMeal, F.redB, 'FEE2E2', B.thin, 28);   // F1a
   addMerged('CONTAINS: '+(allergenStr||'\u2014'), F.redB, 'FCE4D6', B.thin, 14);
+  // D30b: one boxed CHECK BEFORE SERVING row per plate, bold with a heavy black border, as tall as its lines need.
+  const addPlateCheck = (c) => { const w = typeof doorPlateCheckWords === 'function' ? doorPlateCheckWords(c) : null;
+    // Review fold: each line wraps on its own, so the row is as tall as every line's wrapped length together.
+    const lines = [w && w.head].concat(w ? w.dishes : []);
+    if (w) addMerged(lines.join('\n'), F.chk, 'FFFFFF', B.check, 15 * lines.reduce((n, t) => n + Math.max(1, Math.ceil(String(t).length / 78)), 0)); };
+  addPlateCheck(pd.plateChecks && pd.plateChecks.regular);
   { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
     if (lw) addMerged(lw, F.redB, 'FEE2E2', B.thin, 28); }
   { const pl = (typeof _doorPaperRun !== 'undefined' && _doorPaperRun && typeof doorPaperLine === 'function') ? doorPaperLine({ period, week: weekNum, day: dayName }, _doorPaperRun) : null;   // B30b
@@ -36268,11 +36371,13 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
     // gf/noproc: different meal — don't inherit main allergens
     const _sectionAllergen = doorSectionAllergenStr(s, pd);
     const _allergenUnknown = _sectionAllergen === 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING';
+    const _containsShown = typeof doorSectionContainsShown === 'function' ? doorSectionContainsShown(s, pd, _sectionAllergen) : _sectionAllergen;   // D30b: display only
     const altMealLine = _allergenUnknown ? altMeal + '  |  Allergens not recorded: check before serving'
-      : _sectionAllergen ? altMeal + '  |  CONTAINS: ' + _sectionAllergen : altMeal;
+      : _containsShown ? altMeal + '  |  CONTAINS: ' + _containsShown : altMeal;
     const sectionAllergenStr = _allergenUnknown ? null : _sectionAllergen;
     addMerged(title, F.stdB, 'FFFF00', B.thick, 16);
     addMerged(altMealLine, F.stdB, _allergenUnknown ? 'FF9999' : 'FCE4D6', B.thin, 22);
+    if (typeof doorSectionPlateCheck === 'function') addPlateCheck(doorSectionPlateCheck(s, pd));   // D30b
     const hasMultiAlts = s.rule.key === 'soft' && ctx.altMeals && ctx.altMeals.length > 1;
     s.residents.forEach(r => {
       const isDiab = hasCarbAccommodation(r);
@@ -37297,6 +37402,7 @@ function buildPlatingHtml(pd, isTest) {
   if (pd.plateItems) h += `<tr><td colspan="3" class="ps-meal ps-plate-items">${escapeHtml(pd.plateItems)}</td></tr>`;   // P1
   if (pd.newerMeal) h += `<tr><td colspan="3" class="ps-meal ps-allergen-unknown ps-newer-meal">${escapeHtml(pd.newerMeal)}</td></tr>`;   // F1a
   h += `<tr><td colspan="3" class="ps-allergen">CONTAINS: ${escapeHtml(allergenStr||'—')}</td></tr>`;
+  h += typeof doorPlateCheckHtml === 'function' ? doorPlateCheckHtml(pd.plateChecks && pd.plateChecks.regular) : '';   // D30b
   h += `<tr><td></td><td class="ps-total">Total Meals</td><td class="ps-total-val">${REGISTRY_LIST.length}</td></tr>`;
   h += `<tr><td></td><td class="ps-total">Standard Meal</td><td class="ps-total-val">${regCount}</td></tr>`;
   h += `<tr><td></td><td class="ps-total">Halal</td><td class="ps-total-val">${halalCount}</td></tr>`;
@@ -37328,8 +37434,9 @@ function buildPlatingHtml(pd, isTest) {
     const altMeal = breakfastGap && s.rule.altType === 'gf_alt' ? 'UNRESOLVED — specify the gluten-free breakfast' : getAltMeal(s.rule.altType, ctx);
     const _sectionAllergen = doorSectionAllergenStr(s, pd);
     const _allergenUnknown = _sectionAllergen === 'ALLERGENS NOT RECORDED: CHECK BEFORE SERVING';
+    const _containsShown = typeof doorSectionContainsShown === 'function' ? doorSectionContainsShown(s, pd, _sectionAllergen) : _sectionAllergen;   // D30b: display only
     const altMealLine = _allergenUnknown ? altMeal + '  |  Allergens not recorded: check before serving'
-      : _sectionAllergen ? altMeal + '  |  CONTAINS: ' + _sectionAllergen : altMeal;
+      : _containsShown ? altMeal + '  |  CONTAINS: ' + _containsShown : altMeal;
     const sectionAllergenStr = _allergenUnknown ? null : _sectionAllergen;
     const mergeNote = s._mergedLabels ? ' incl. ' + s._mergedLabels.join(', ') : '';
     const title = `Special Meal ${sectNum} (${s.rule.label}${mergeNote})`;
@@ -37337,6 +37444,7 @@ function buildPlatingHtml(pd, isTest) {
     const titleLine = `Special Meal ${sectNum} (${sectionLabel}${mergeNote})`;
     h += `<tr><td colspan="3" class="ps-sect-hdr">${escapeHtml(titleLine)}</td></tr>`;
     h += `<tr><td colspan="3" class="ps-meal${_allergenUnknown ? ' ps-allergen-unknown' : ''}">${escapeHtml(altMealLine)}</td></tr>`;
+    h += typeof doorPlateCheckHtml === 'function' && typeof doorSectionPlateCheck === 'function' ? doorPlateCheckHtml(doorSectionPlateCheck(s, pd)) : '';   // D30b
     const hasMultiAlts = s.rule.key === 'soft' && ctx.altMeals && ctx.altMeals.length > 1;
     res.forEach(r => {
       const isDiab  = hasCarbAccommodation(r);
@@ -37649,7 +37757,7 @@ function openDemoFile(filename, idx) {
     const w = window.open('', '_blank');
     w.document.write(`<!DOCTYPE html><html><head><title>${escapeHtml(filename)}</title>
     <style>${sharedStyles}
-      .ps-title{font-weight:700;font-size:14px;} .ps-meal{background:#fff9e6;} .ps-meal.ps-allergen-unknown{background:#fee2e2;color:#b91c1c;} .ps-allergen{color:#c00;font-weight:700;}
+      .ps-title{font-weight:700;font-size:14px;} .ps-meal{background:#fff9e6;} .ps-meal.ps-allergen-unknown{background:#fee2e2;color:#b91c1c;} .ps-allergen{color:#c00;font-weight:700;} .ps-check{border:3px solid #000 !important;background:#fff;color:#000;font-weight:700;} .ps-check-dish{font-size:0.85em;}
       .ps-sect-hdr{background:#ffff00;font-weight:700;} .ps-sect-total{background:#f0f0f0;font-weight:700;}
       .ps-anaph-hdr{background:#cc0000;color:#fff;font-weight:700;} .ps-anaph-row{background:#f2dcdc;font-weight:700;color:#8b0000;}
       .ps-roommate-row{background:#fde8e8;} .ps-diabetic{background:#92d050;}

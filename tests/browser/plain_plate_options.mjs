@@ -98,6 +98,10 @@ try {
  // meal, with whose roommate and what they get; tests/browser/anaph_banner_b30c.mjs owns it, so the old wording is put
  // back here (the helper's fallback) and the identity checks still read every other byte.
  await current.b.page.evaluate(()=>{window.doorAnaphBannerWords=()=>null;});
+ // 2026-12-16 (D30b with Decisions 66): the plating sheet keeps a plate's confirmed allergens on CONTAINS and boxes what is
+ // carried forward and the typed dishes nobody answered; tests/browser/d30b_check_before_serving.mjs owns it, so the old
+ // lines are put back here and the identity checks still read every other byte.
+ await current.b.page.evaluate(()=>{window.doorPlateCheckWords=()=>null;window.doorPlateCheckHtml=()=>'';window.doorSectionContainsShown=(s,pd,a)=>a;});
  const withSwap=await snapshot(current.b);
  await current.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});
  const after=await snapshot(current.b);
