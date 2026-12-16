@@ -203,6 +203,8 @@ try {
   const labNot = await page.evaluate(() => (document.getElementById('door-label-paper-line') || {}).textContent || '');
   check('8 an unconfirmed label print says so in each page top margin, with the instruction (Decisions 37, 39)', /content: "LIST NOT CONFIRMED: couldn.t read the kitchen list \(HTTP 500\)\. Last confirmed: .* Confirm rooms with the shift lead before serving\. · Generated /.test(labNot), labNot.slice(0, 300));
   const longest = await page.evaluate(() => { const l = doorPaperLine({ period: 'breakfast', week: 4, day: 'WEDNESDAY' }, { check: { state: 'failed', reason: 'x'.repeat(300), at: new Date().toISOString() }, at: new Date().toISOString() }).footer; return { n: l.length, l }; });
+  const shorts = await page.evaluate(() => ['waiting', 'differs', 'noKey', 'public', 'missing', 'empty', 'failed', 'other'].map((state) => doorPaperListWords({ state, at: new Date().toISOString(), reason: state === 'waiting' ? 'changes on this computer have not reached the kitchen (' + DOOR_LIST_NOT_GENERATED + ')' : 'a reason long enough to be cut somewhere in the middle of a word here' }).short));
+  check('7 each short reason is whole words, and changes not generated say so', shorts.every((x) => /^LIST NOT CONFIRMED: [^.]*[a-z\u2026]\. /.test(x) && !/ [a-z]{1,2}\. Last/.test(x)) && /changes here not generated yet/.test(shorts[0]), shorts);
   check('7 the longest not-confirmed footer keeps the instruction and Generated within 240 characters', longest.n <= 240 && /Confirm rooms with the shift lead before serving\. · Generated /.test(longest.l), longest);
   const missing = await words({ status: 404 });
   const empty = await words({ status: 200, body: { _meta: kitchenMeta, residents: [], anaphRooms: [] } });

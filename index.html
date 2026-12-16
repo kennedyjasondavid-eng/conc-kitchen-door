@@ -37046,9 +37046,24 @@ function doorPaperListWords(check, opts) {
   const reason = String(check.reason || 'the list could not be confirmed');
   return { ok: false,
     full: 'LIST NOT CONFIRMED: ' + reason + '. ' + lastWords + ' Confirm rooms with the shift lead before serving.',
-    // review fold: the instruction travels on the short form too (label page tops, workbook footers); the reason is cut
-    // so service, check and Generated stay within the 240 characters a footer takes.
-    short: ('LIST NOT CONFIRMED: ' + reason).slice(0, 70) + '. ' + lastWords + ' Confirm rooms with the shift lead before serving.' };
+    // review fold: the instruction travels on the short form too (label page tops, workbook footers), with a compact
+    // reason per state so service, check and Generated stay within the 240 characters a footer takes.
+    short: 'LIST NOT CONFIRMED: ' + doorPaperShortReason(check) + '. ' + lastWords + ' Confirm rooms with the shift lead before serving.' };
+}
+// The short reason, by state, whole words only (second review fold): the full reason is on the sheet's own line.
+function doorPaperShortReason(check) {
+  const r = String((check && check.reason) || '');
+  switch (check && check.state) {
+    case 'waiting': return (typeof DOOR_LIST_NOT_GENERATED !== 'undefined' && r.indexOf(DOOR_LIST_NOT_GENERATED) >= 0) ? 'changes here not generated yet' : 'changes here not in the kitchen yet';
+    case 'differs': return 'the kitchen list has changed';
+    case 'noKey': return 'no key on this computer';
+    case 'public': return 'read from the public copy, which can lag';
+    case 'missing': return 'no resident list in the kitchen yet';
+    case 'empty': return 'the kitchen list has no residents';
+    case 'failed': return r.length <= 50 ? r : (/could not run/.test(r) ? 'the list check could not run' : 'couldn\u2019t read the kitchen list');
+  }
+  if (r.length <= 50) return r || 'not confirmed';
+  const cut = r.slice(0, 50); return cut.slice(0, Math.max(cut.lastIndexOf(' '), 20)) + '\u2026';
 }
 function doorPaperServiceWords(period, week, day) {
   if (!period || !week || !day) return '';
