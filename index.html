@@ -21654,14 +21654,16 @@ function doorSectionPlateCheck(s, pd) {
   return plate && pd.plateChecks[plate] ? pd.plateChecks[plate] : null;
 }
 // What a section's CONTAINS line prints: the plate's confirmed allergens when its line is the vegan or halal line routing
-// reads and part of it is carried forward ("none confirmed" when nothing is); otherwise what it printed before.
+// reads and part of it is carried forward; otherwise what it printed before. With nothing confirmed the meal line carries
+// no CONTAINS at all and the CHECK BEFORE SERVING box under it says what is open (Jason, 2026-12-16: "omit the CONTAINS
+// line and let the CHECK BEFORE SERVING box carry the information"; "Nothing to declare" stays for answered plates).
 function doorSectionContainsShown(s, pd, sectionAllergen) {
   const c = doorSectionPlateCheck(s, pd);
   if (!c || !c.unconfirmed.length || !sectionAllergen) return sectionAllergen;
   const at = s && s.rule && s.rule.altType;
   const line = at === 'vegan_alt' ? pd.vegAllergenStr : at === 'halal_alt' ? (pd.ctx && pd.ctx.halalAllergenStr) : null;
   if (!line || line !== sectionAllergen) return sectionAllergen;
-  return c.confirmed || 'none confirmed';
+  return c.confirmed || '';
 }
 function doorPlateCheckHtml(c) {
   const w = doorPlateCheckWords(c);

@@ -13,6 +13,7 @@
 //   5. The halal plate: what its own dish records stays on CONTAINS; the main meal's dairy carried forward is boxed.
 //   6. One box per plate, expanding without truncation: three unanswered dishes, three lines, all in full, and a workbook row
 //      tall enough for them.
+//   8. Nothing confirmed but questions open (Jason, 2026-12-16): the meal line carries no CONTAINS and the box carries it.
 //   7. Words: "allergens not verified" (never "not answered"), "not confirmed" in lower case; on a black-and-white print the
 //      box keeps a heavy black border and black bold words.
 // Invented residents and menu only; nothing is sent. Authored to fail on main ec66b64 (the box does not exist there; the
@@ -57,6 +58,10 @@ meal('THURSDAY', { dinner: 'Gate Pork Chop, Gate Rice', dinner_mainItem: 'Gate P
     starch: { manual: 'Gate Rice', flags: {}, declared: true },
     mainalt: { manual: 'Gate Halal Chicken', flags: { hasCorn: true, hasChicken: true }, declared: true },
     veganalt: { manual: 'Gate Bean Stew', flags: { hasBeans: true, hasDairy: true }, declared: true } } });
+// SATURDAY: the vegan dish was typed and nobody answered it; the meal's dairy and gluten are carried forward.
+meal('SATURDAY', { dinner: 'Gate Mac Bake', dinner_mainItem: 'Gate Mac Bake', dinner_sides: '', dinner_veg: 'Gate Veg Curry',
+  dinner_flags: { hasDairy: true, hasGluten: true }, dinner_slots: { main: { manual: 'Gate Mac Bake', flags: { hasDairy: true, hasGluten: true }, declared: true },
+    veganalt: { manual: 'Gate Veg Curry', flags: {} } } });
 // FRIDAY: three dishes nobody answered on one plate, long names included.
 meal('FRIDAY', { dinner: 'Gate Fish Cakes, Roasted Root Vegetables With Maple And Thyme, Garden Salad, Braised Red Cabbage', dinner_mainItem: 'Gate Fish Cakes',
   dinner_sides: 'Roasted Root Vegetables With Maple And Thyme, Garden Salad, Braised Red Cabbage', dinner_veg: 'Gate Chickpea Cakes',
@@ -184,6 +189,20 @@ check('6d a long dish line wraps and the workbook row is tall enough (each line 
   longWb && longWb.v.includes('Extra Stock To Finish: allergens not verified') && (longWb.hpt || 0) >= 5 * 13, longWb);
 check('6c one box per plate on the sheet (regular and vegan; no plate twice)',
   fri.rows.filter((r) => r.cls === 'ps-check').length === 2 || fri.rows.filter((r) => r.cls === 'ps-check').length === fri.checks.length, fri.rows.filter((r) => r.cls === 'ps-check'));
+
+// 8 ── nothing confirmed: no CONTAINS on the meal line; the box carries it
+const sat = await read('SATURDAY');
+const satLine = sat.rows.find((r) => r.cls.includes('ps-meal') && /^Gate Veg Curry/.test(r.text));
+const satBox = rowAfter(sat.rows, (r) => r === satLine);
+check('8a nothing confirmed: the vegan meal line has no CONTAINS (never "none"), and the box under it names what is open',
+  satLine && satLine.text === 'Gate Veg Curry' && satBox && satBox.cls === 'ps-check' && /^CHECK BEFORE SERVING: .*DAIRY.* \u2014 not confirmed/.test(satBox.text)
+  && /Gate Veg Curry: allergens not verified/.test(satBox.text), { satLine, satBox });
+const satWb = sat.cells.find((c) => /^Gate Veg Curry/.test(c.v));
+check('8b the workbook meal row is the same, and its box row follows',
+  satWb && satWb.v === 'Gate Veg Curry' && /DAIRY/.test((sat.cells.find((c) => c.r === satWb.r + 1) || {}).v || ''), satWb);
+check('8c routing unchanged: the vegan rooms still sit on the vegan plate, the No Dairy room noted dairy-free, R202 held',
+  sat.seats.R201 === 'vegan' && /dairy-free/.test(sat.notes.R201 || '') && sat.seats.R202 === 'ANAPHYLACTIC:anaphylactic' && /DAIRY/.test(sat.vegAllergenStr || ''), { seats: sat.seats, notes: sat.notes });
+check('8d no line anywhere says "none confirmed"', ![mon, tue, thu, sat].some((m) => m.rows.some((r) => /none confirmed/i.test(r.text)) || m.cells.some((c) => /none confirmed/i.test(c.v))), null);
 
 // 7 ── words and a black-and-white print
 const allText = [mon, tue, thu, fri].flatMap((m) => m.rows.map((r) => r.text).concat(m.cells.map((c) => c.v))).join('\n');
