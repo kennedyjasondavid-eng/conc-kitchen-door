@@ -151,7 +151,13 @@ test('2. the plating sheet at breakfast: every seat, the plate the check reads, 
 test('3. both renderers print it: the HTML sheet (preview and print) and the XLSX', () => {
   const html1 = fn('buildPlatingHtml');
   assert.ok(html1.includes('pd.breakfastNotes'), 'the HTML sheet reads the notes');
-  assert.equal((html1.match(/noteCell\(/g) || []).length >= 5, true, 'anaphylactic, roommate, section and both regular rows');
+  // B30f (2026-12-16): section and regular rows print through the plating cell (doorPlatingCellHTML), which carries the
+  // breakfast note too; every kind of row still hands it the room's note.
+  assert.match(html1, /noteCell\('ANAPHYLACTIC', bfNotes\[r\.room\]\)/, 'the anaphylactic row prints the breakfast note');
+  assert.match(html1, /noteCell\('Room \(' \+ r\._anaph_room \+ '\)', bfNotes\[r\.room\]\)/, 'the roommate row prints it');
+  assert.match(html1, /instrCell\(doorSectionPlatingCell\(r, s, mealFlags, plateStr, altNote\), bfNotes\[r\.room\]\)/, 'a section row prints it');
+  assert.match(html1, /instrCell\(r\.cell, bfNotes\[r\.room\]\)/, 'a Regular Meal row prints it');
+  assert.ok(/function doorPlatingCellHTML\(cell, bf\)[\s\S]{0,900}Breakfast note: /.test(html), 'the plating cell prints the breakfast note');
   const xlsx = fn('buildDaySheet');
   assert.ok(xlsx.includes('pd.breakfastNotes'), 'the XLSX reads the notes');
   assert.equal((xlsx.match(/bfText\(/g) || []).length >= 4, true, 'the XLSX prints it on every kind of row');

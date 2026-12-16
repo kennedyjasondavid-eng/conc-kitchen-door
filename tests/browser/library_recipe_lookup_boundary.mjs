@@ -85,6 +85,11 @@ try {
   // carried forward and the typed dishes nobody answered; tests/browser/d30b_check_before_serving.mjs owns it, so the old
   // lines are put back here and the identity checks still read every other byte.
   await b.b.page.evaluate(()=>{window.doorPlateCheckWords=()=>null;window.doorPlateCheckHtml=()=>'';window.doorSectionContainsShown=(s,pd,a)=>a;});
+  // 2026-12-16 (B30f, Treatment C): the third column reads as plating instructions under a "Plating instructions" heading,
+  // each section is its own table with a repeating header, and the Regular Meal notes carry their plate's CONTAINS and box;
+  // tests/browser/b30f_plating_instructions.mjs owns it, so the old cells are put back here and the identity checks still
+  // read every other byte.
+  await b.b.page.evaluate(()=>{window.doorPlatingSectionOpen=undefined;window.doorPlatingCellHTML=undefined;window.doorSectionPlatingCell=undefined;window.doorPlatingCellWords=undefined;});
   const withSwap=await snapshot(b.b);
   await b.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});
   const guard=await snapshot(b.b);

@@ -156,6 +156,7 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
     [data-theme="dark"] .ps-meal.ps-allergen-unknown { background:#4a1d1d !important; color:#fca5a5 !important; }
     [data-theme="dark"] .ps-allergen { background:#5c3d24 !important; color:#ffb4b4 !important; }
     [data-theme="dark"] .ps-check { background:#111 !important; color:#fff !important; border-color:#fff !important; }
+    [data-theme="dark"] .ps-col-head td { background:#2a2f3a !important; color:#e5e7eb !important; }
     [data-theme="dark"] .ps-sect-hdr { background:#a89506 !important; color:#1a1a1a !important; border-color:#a89506; }
     [data-theme="dark"] .ps-total-val { background:#a89506 !important; color:#1a1a1a !important; }
     [data-theme="dark"] .ps-sect-total td:last-child { background:#a89506 !important; color:#1a1a1a !important; }
@@ -467,6 +468,10 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
   .ps-allergen { background: #fce4d6; font-weight: 700; color: #cc0000; }
   .ps-check { border: 3px solid #000 !important; background: #fff; color: #000; font-weight: 700; }
   .ps-check-dish { font-size: 0.85em; }
+  .ps-instr { font-weight: 700; }
+  .ps-instr-other { font-style: italic; }
+  .ps-col-head td { background: #eeeeee; font-weight: 700; font-size: 0.9em; }
+  .ps-sect-table { margin-top: -1px; }
   .ps-sect-hdr { background: #ffff00; font-weight: 700; border-width: 2px; }
   .ps-anaph-hdr { background: #993333; color: #fff; font-weight: 700; border: 2px solid #993333; }
   .ps-anaph-row { background: #f2dcdc; font-weight: 700; color: #8b0000; border: 2px solid #993333; }
@@ -8317,11 +8322,23 @@ function doorApplyBreakfastNote(r, change, freshPerson) {
 // plate), "soft" for a soft resident on a meal the kitchen marks "no soft alternative needed", then the resident's own
 // service note. Both plating sheets and the editor's test sheet read it.
 function doorRegularServiceNote(r, mealFlags) {
-  const t = (r && r.tags) || [], f = mealFlags || {};
+  if (typeof doorRegularServiceParts === 'function') {
+    const p = doorRegularServiceParts(r, mealFlags);
+    return [p.carb, p.soft, p.yog, p.lead].filter(Boolean).join(' · ');
+  }
+  const t = (r && r.tags) || [], f = mealFlags || {};   // a gate that lifts this function alone: as before B30f
   const carb = t.includes('Low Carb') || (t.includes('Diabetic') && !!f.isCarb);
   const soft = t.includes('Soft Meals') && !!f._altMealsNone;
   const yog = typeof doorYoghurtSwapFor === 'function' && doorYoghurtSwapFor(r, 'regular', f);
   return [carb ? 'extra veg less starch' : '', soft ? 'soft' : '', yog ? DOOR_YOGHURT_SWAP_NOTE : '', r && r.serviceNote].filter(Boolean).join(' · ');
+}
+// B30f: the parts of that note, kept apart (one owner): extra veg less starch, soft, the yoghurt swap, the lead's note.
+function doorRegularServiceParts(r, mealFlags) {
+  const t = (r && r.tags) || [], f = mealFlags || {};
+  const carb = t.includes('Low Carb') || (t.includes('Diabetic') && !!f.isCarb);
+  const soft = t.includes('Soft Meals') && !!f._altMealsNone;
+  const yog = typeof doorYoghurtSwapFor === 'function' && doorYoghurtSwapFor(r, 'regular', f);
+  return { carb: carb ? 'extra veg less starch' : '', soft: soft ? 'soft' : '', yog: yog ? DOOR_YOGHURT_SWAP_NOTE : '', lead: (r && r.serviceNote) || '' };
 }
 // Call 4 (2026-11-19, Jason: "Follow lean"): a dairy yoghurt on a breakfast plate. A mention reads as dairy unless the
 // words just before it say otherwise (DF, dairy-free, vegan, coconut, soy, oat, plant); lactose-free yoghurt is dairy.
@@ -21527,7 +21544,9 @@ function renderLabelResaveBanner() {
     list.map(x => escapeHtml('Wk' + x.week + ' ' + x.day.slice(0, 3) + ' ' + x.period + ' (' + x.dishes.join(', ') + ')')).join(', ');
   el.style.display = 'block';
 }
-function doorSectionLineNotes(r, section, mealFlags, plateAllergenStr) {
+// B30f: with asParts, the same notes kept apart ({ base, notes, label }) so the sheet can print the dietary instructions
+// (notes, label) apart from the other instructions (base: extra veg less starch). One owner for both.
+function doorSectionLineNotes(r, section, mealFlags, plateAllergenStr, asParts) {
   const tags = (r && r.tags) || [];
   const f = mealFlags || {};
   const plate = plateAllergenStr ? doorAllergenStrFlags(plateAllergenStr) : {};
@@ -21544,7 +21563,60 @@ function doorSectionLineNotes(r, section, mealFlags, plateAllergenStr) {
   }
   const base = hasCarbAccommodation(r) ? 'extra veg less starch' : '';
   const label = f._labelUnchecked && typeof doorLabelCheckNote === 'function' ? doorLabelCheckNote(r, doorSectionLabelPlate(section, f), f).note : '';
+  if (asParts) return { base, notes, label };
   return [base, notes.join(', '), label].filter(Boolean).join(' \u00B7 ');
+}
+function doorSectionLineParts(r, section, mealFlags, plateAllergenStr) { return doorSectionLineNotes(r, section, mealFlags, plateAllergenStr, true); }
+// B30f (Jason, 2026-12-16, Treatment C): the plating sheet's third column says what to do at the pass. One vocabulary for
+// the section rows and the Regular Meal notes. Each line keeps the meaning of the note it replaces and adds no
+// preparation the kitchen does not already do. A word not here (a lead's own words in Settings) prints as written.
+const DOOR_PLATING_WORDS = {
+  'dairy-free': 'No dairy', 'gluten-free': 'No gluten', 'no fish': 'No fish', 'no shellfish': 'No shellfish', 'NO PEANUTS': 'NO PEANUTS',
+  'no soy': 'No soy', 'no tree nuts': 'No tree nuts', 'no coconut': 'No coconut', 'no sesame': 'No sesame', 'no mustard': 'No mustard',
+  'no molluscs': 'No molluscs', 'no sulphites': 'No sulphites', 'no beans': 'No beans', 'no mushroom': 'No mushroom',
+  // Jason, 2026-12-16: the restriction's own name, then familiar examples marked as illustrative (the warning fires on any
+  // nightshade or brassica, so a closed list would name less than the restriction).
+  'no tomato/potato/pepper': 'No nightshades (e.g. tomato, potato, pepper, eggplant)',
+  'no broccoli/cauliflower/cabbage': 'No brassicas (e.g. broccoli, cauliflower, cabbage, kale, Brussels sprouts)',
+  'no corn': 'No corn', 'no egg': 'No egg', 'not spicy': 'Not spicy', 'no beef': 'No beef', 'no processed meat': 'No processed meat',
+  'soft': 'Soft', 'dairy-free: vegan yoghurt': 'No dairy: vegan yoghurt'
+};
+// The other instructions (not a dietary need), in the same plain words.
+const DOOR_PLATING_OTHER_WORDS = { 'extra veg less starch': 'Extra veg, less starch', 'diabetic': 'Diabetic' };
+function doorPlatingWord(w) { return Object.prototype.hasOwnProperty.call(DOOR_PLATING_WORDS, w) ? DOOR_PLATING_WORDS[w] : w; }
+function doorPlatingOtherWord(w) { return Object.prototype.hasOwnProperty.call(DOOR_PLATING_OTHER_WORDS, w) ? DOOR_PLATING_OTHER_WORDS[w] : w; }
+// A resident tag a regular-plate conflict names, in the sheet's words: the note its conflict row gives, else the tag.
+function doorPlatingWordForTag(tag, mealFlag) {
+  const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
+  // Review fold: the row for this tag and the meal flag that set the conflict off, so a lead's word on another flag never
+  // takes over the tag's wording.
+  const row = rows.find(x => x && x.residentTag === tag && (!mealFlag || x.mealFlag === mealFlag));
+  return row && row.note ? doorPlatingWord(row.note) : tag;
+}
+// One instruction list: the first word as given, the rest starting lower case unless it is written in capitals.
+function doorPlatingJoin(list) {
+  return list.filter(Boolean).map((x, i) => (i === 0 || /^[A-Z]{2,}/.test(x) ? x : x.charAt(0).toLowerCase() + x.slice(1))).join(', ');
+}
+// The cell of one row: { diet, other } as words. diet are dietary instructions (bold); other the rest, each as written.
+function doorPlatingCellWords(diet, other) {
+  return { diet: doorPlatingJoin(diet || []), other: (other || []).filter(Boolean).join(' \u00B7 ') };
+}
+function doorPlatingCellHTML(cell, bf) {
+  const c = cell || { diet: '', other: '' };
+  const parts = [];
+  if (c.diet) parts.push('<span class="ps-instr">' + escapeHtml(c.diet) + '</span>');
+  if (c.other) parts.push('<span class="ps-instr-other">' + escapeHtml(c.other) + '</span>');
+  const base = parts.join('<br>');
+  if (!bf) return base;
+  const note = escapeHtml('Breakfast note: ' + bf.note);
+  const check = bf.conflict ? ' <span class="ps-bf-check" style="background:#FFE699;color:#7c2d12;font-weight:700;padding:0 3px;">' + escapeHtml(bf.conflict) + '</span>' : '';
+  return base + (base ? '<br>' : '') + '<span class="ps-bf-note">' + note + '</span>' + check;
+}
+// A section row's cell: its dietary notes and label check (bold), then the alternative pick, extra veg and the lead's note.
+function doorSectionPlatingCell(r, section, mealFlags, plateAllergenStr, altNote) {
+  const p = doorSectionLineParts(r, section, mealFlags, plateAllergenStr);
+  return doorPlatingCellWords(p.notes.map(doorPlatingWord).concat(p.label ? [p.label] : []),
+    [altNote, p.base ? doorPlatingOtherWord(p.base) : '', r && r.serviceNote]);
 }
 
 // The CONTAINS line of a plating-sheet section: the allergens of the plate it eats (2026-10-18; both renderers had a copy).
@@ -21664,6 +21736,12 @@ function doorSectionContainsShown(s, pd, sectionAllergen) {
   const line = at === 'vegan_alt' ? pd.vegAllergenStr : at === 'halal_alt' ? (pd.ctx && pd.ctx.halalAllergenStr) : null;
   if (!line || line !== sectionAllergen) return sectionAllergen;
   return c.confirmed || '';
+}
+// B30f: closes the table so far and opens a section's own table, its header rows (and the column heading) in a <thead>
+// that a browser repeats when the section runs onto another page. The visual rows are the ones the sheet always had.
+function doorPlatingSectionOpen(headRows) {
+  return '</tbody></table><table class="ps-table ps-sect-table"><colgroup><col class="ps-col-restriction"><col class="ps-col-room"><col class="ps-col-notes"></colgroup>'
+    + '<thead>' + headRows + '<tr class="ps-col-head"><td>Restriction</td><td>Room</td><td>Plating instructions</td></tr></thead><tbody>';
 }
 function doorPlateCheckHtml(c) {
   const w = doorPlateCheckWords(c);
@@ -36032,6 +36110,20 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
       if (conflicts.length || svcNote || (label && label.note) || bfNote || diab) {
         const row = { room: r.room, rawRestriction: r.rawRestriction || '', tags: r.tags || [], conflictNote, serviceNote: svcNote, diabetic: diab };
         if (label && label.note) { row.labelNote = label.note; row.labelRed = label.red; }
+        // B30f: the row in the sheet's plating words (display only): what the meal sets off, soft, the yoghurt swap and a
+        // label check (bold); extra veg less starch, "Diabetic" when nothing else is said, and the lead's note.
+        if (typeof doorPlatingCellWords === 'function') {
+          const sp = typeof doorRegularServiceParts === 'function' ? doorRegularServiceParts(r, mealFlags) : { carb: '', soft: '', yog: '', lead: (r && r.serviceNote) || '' };
+          // Review fold: an allergy keeps its "Warning:" mark, first, as the row always said it (an allergy apart from a preference).
+          const _w = (list) => [...new Set(list.map(c => doorPlatingWordForTag(c.tag, c.mealFlag)))];
+          const _alg = _w(conflicts.filter(c => c.tier === 'allergen'));
+          // Recheck fold: the allergy group stands apart from the rest (" · "), so a preference never reads as an allergy.
+          const _rest = doorPlatingJoin(_w(conflicts.filter(c => c.tier !== 'allergen')).concat([sp.soft, sp.yog].filter(Boolean).map(doorPlatingWord), row.labelNote ? [row.labelNote] : []));
+          const diet = [[_alg.length ? 'Warning: ' + doorPlatingJoin(_alg) : '', _rest ? _rest.charAt(0).toUpperCase() + _rest.slice(1) : ''].filter(Boolean).join(' \u00B7 ')].filter(Boolean);
+          const other = [sp.carb ? doorPlatingOtherWord(sp.carb) : '', sp.lead];
+          if (diab && !diet.length && !other.some(Boolean)) other.push(doorPlatingOtherWord('diabetic'));
+          row.cell = doorPlatingCellWords([...new Set(diet)], other);
+        }
         regularNotes.push(row);
       }
     });
@@ -36327,6 +36419,8 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
     const lines = [w && w.head].concat(w ? w.dishes : []);
     if (w) addMerged(lines.join('\n'), F.chk, 'FFFFFF', B.check, 15 * lines.reduce((n, t) => n + Math.max(1, Math.ceil(String(t).length / 78)), 0)); };
   addPlateCheck(pd.plateChecks && pd.plateChecks.regular);
+  // B30f: the column heading over a section's rows ("Plating instructions").
+  const addColHead = () => { if (typeof doorPlatingCellWords === 'function') addRow(xCell('Restriction', F.stdB, 'EEEEEE', B.thin), xCell('Room', F.stdB, 'EEEEEE', B.thin, A.center), xCell('Plating instructions', F.stdB, 'EEEEEE', B.thin), 14); };
   { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
     if (lw) addMerged(lw, F.redB, 'FEE2E2', B.thin, 28); }
   { const pl = (typeof _doorPaperRun !== 'undefined' && _doorPaperRun && typeof doorPaperLine === 'function') ? doorPaperLine({ period, week: weekNum, day: dayName }, _doorPaperRun) : null;   // B30b
@@ -36344,6 +36438,7 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
     const allergens = [...new Set(anaphSect.filter(r=>r._role==='anaphylactic').flatMap(r=>getAnaphDisplayAllergens(r)))].join(', ');
     addMerged('Anaphylactic Alternative ('+allergens+')', F.whB, '993333', B.thick, 16);
     addMerged(doorAnaphAlternativeLine(pd)+'  |  '+allergens.toUpperCase(), F.stdB, 'FCE4D6', B.thin, 22);
+    addColHead();   // B30f
     anaphSect.forEach(r => {
       if (r._role==='anaphylactic') {
         addRow(xCell(r.rawRestriction,F.anaph,'F2DCDC',B.anaph), xCell(r.room,F.anaph,'F2DCDC',B.anaph,A.center), xCell(bfText('ANAPHYLACTIC', r.room),F.noteRed,'F2DCDC',B.anaph,A.center), 14);
@@ -36378,25 +36473,31 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
     addMerged(title, F.stdB, 'FFFF00', B.thick, 16);
     addMerged(altMealLine, F.stdB, _allergenUnknown ? 'FF9999' : 'FCE4D6', B.thin, 22);
     if (typeof doorSectionPlateCheck === 'function') addPlateCheck(doorSectionPlateCheck(s, pd));   // D30b
+    addColHead();   // B30f
     const hasMultiAlts = s.rule.key === 'soft' && ctx.altMeals && ctx.altMeals.length > 1;
     s.residents.forEach(r => {
       const isDiab = hasCarbAccommodation(r);
       const bg = isDiab ? '92D050' : null;
       let lineNote = doorSectionLineNotes(r, s, mealFlags, sectionAllergenStr);
       let altNote = '';
+      let plateStr = sectionAllergenStr;
       if (hasMultiAlts) {
         const isSoft = (r.tags||[]).includes('Soft Meals');
         const pick = ctx.altMeals.find(a => isSoft ? a.type==='soft' : a.type==='plain') || ctx.altMeals[0];
         const liveLabel = typeof doorTurnkeyAltLabel === 'function' ? doorTurnkeyAltLabel(pick) : null;
         const pickStr = liveLabel === null ? (pick && pick.flags ? flagsToAllergenStr(pick.flags).toUpperCase() : '') : liveLabel;
-        if (liveLabel !== null) lineNote = doorSectionLineNotes(r, s, mealFlags, pickStr);
+        if (liveLabel !== null) { lineNote = doorSectionLineNotes(r, s, mealFlags, pickStr); plateStr = pickStr; }
         altNote = (isSoft ? 'SOFT' : 'PLAIN') + ': ' + pick.text + (pickStr ? ' [CONTAINS: ' + pickStr + ']' : '');
       }
-      const allNotes = bfText([altNote, lineNote, r.serviceNote].filter(Boolean).join(' · '), r.room);
+      // B30f: the plating words, dietary line first, the rest on the next line (a cell holds one font, so bold when the row
+      // carries a dietary instruction).
+      const _cell = typeof doorSectionPlatingCell === 'function' ? doorSectionPlatingCell(r, s, mealFlags, plateStr, altNote) : null;
+      const allNotes = bfText(_cell ? [_cell.diet, _cell.other].filter(Boolean).join('\n') : [altNote, lineNote, r.serviceNote].filter(Boolean).join(' · '), r.room);
+      const _bold = !!(_cell && _cell.diet);
       if (mealFlags._labelUnchecked && doorLabelCheckNote(r, doorSectionLabelPlate(s, mealFlags), mealFlags).red)
         addRow(xCell(r.rawRestriction,F.anaph,'F2DCDC',B.anaph), xCell(r.room,F.anaph,'F2DCDC',B.anaph,A.center), xCell(allNotes,F.noteRed,'F2DCDC',B.anaph), 14);
       else if (bfAmber(r.room)) addRow(xCell(r.rawRestriction,F.std,bg,B.thin), xCell(r.room,F.std,bg,B.thin,A.center), xCell(allNotes,F.noteAmb,'FFE699',B.thin), 14);
-      else addRow(xCell(r.rawRestriction,F.std,bg,B.thin), xCell(r.room,F.std,bg,B.thin,A.center), xCell(allNotes,F.std,bg,B.thin), 14);
+      else addRow(xCell(r.rawRestriction,F.std,bg,B.thin), xCell(r.room,F.std,bg,B.thin,A.center), xCell(allNotes,_bold ? F.stdB : F.std,bg,B.thin), 14);
     });
     addRow(xCell(sectionLabel+' Total',F.stdB,'F0F0F0',B.thin), xCell('',F.std,'F0F0F0',B.thin), xCell(String(s.residents.length),F.stdB,'FFFF00',B.thin,A.center), 14);
     totalRestrictions += s.residents.length;
@@ -36406,13 +36507,15 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
   // v31: Regular Meal — Notes (residents with active conflicts or service notes)
   if (regularNotes && regularNotes.length) {
     addMerged('Regular Meal \u2014 Notes', F.stdB, 'D9E2F3', B.thick, 16);
-    addMerged('Standard meal with the following modifications', F.std, 'D9E2F3', B.thin, 14);
+    addMerged('Standard meal with the following modifications' + (typeof doorPlatingCellWords === 'function' && allergenStr ? '  |  CONTAINS: ' + allergenStr : ''), F.std, 'D9E2F3', B.thin, 14);   // B30f: its plate's allergens with its rows
+    if (typeof doorPlatingCellWords === 'function') addPlateCheck(pd.plateChecks && pd.plateChecks.regular);   // B30f: the regular plate's box with its rows
+    addColHead();   // B30f
     regularNotes.forEach(r => {
-      const note = bfText([r.conflictNote, r.serviceNote, r.labelNote].filter(Boolean).join(' \u00B7 '), r.room);
+      const note = bfText(r.cell ? [r.cell.diet, r.cell.other].filter(Boolean).join('\n') : [r.conflictNote, r.serviceNote, r.labelNote].filter(Boolean).join(' \u00B7 '), r.room);   // B30f
       if (r.labelRed) addRow(xCell(r.rawRestriction, F.anaph, 'F2DCDC', B.anaph), xCell(r.room, F.anaph, 'F2DCDC', B.anaph, A.center), xCell(note, F.noteRed, 'F2DCDC', B.anaph), 14);
       else if (bfAmber(r.room)) { const _g = r.diabetic ? '92D050' : 'E8EDF5'; addRow(xCell(r.rawRestriction, F.std, _g, B.thin), xCell(r.room, F.std, _g, B.thin, A.center), xCell(note || (r.diabetic ? 'diabetic' : ''), F.noteAmb, 'FFE699', B.thin), 14); }
-      else if (r.diabetic) addRow(xCell(r.rawRestriction, F.std, '92D050', B.thin), xCell(r.room, F.std, '92D050', B.thin, A.center), xCell(note || 'diabetic', F.std, '92D050', B.thin), 14);   // 2026-12-07: diabetics in green
-      else addRow(xCell(r.rawRestriction, F.std, 'E8EDF5', B.thin), xCell(r.room, F.std, 'E8EDF5', B.thin, A.center), xCell(note, F.std, 'E8EDF5', B.thin), 14);
+      else if (r.diabetic) addRow(xCell(r.rawRestriction, F.std, '92D050', B.thin), xCell(r.room, F.std, '92D050', B.thin, A.center), xCell(note || 'diabetic', r.cell && r.cell.diet ? F.stdB : F.std, '92D050', B.thin), 14);   // 2026-12-07: diabetics in green
+      else addRow(xCell(r.rawRestriction, F.std, 'E8EDF5', B.thin), xCell(r.room, F.std, 'E8EDF5', B.thin, A.center), xCell(note, r.cell && r.cell.diet ? F.stdB : F.std, 'E8EDF5', B.thin), 14);
     });
   }
 
@@ -37383,7 +37486,10 @@ function buildPlatingHtml(pd, isTest) {
   const breakfastGap = doorBreakfastDefinitionGap(pd);
   const bfNotes = pd.breakfastNotes || {};   // U3 S1
   const noteCell = typeof doorPlatingNoteCellHTML === 'function' ? doorPlatingNoteCellHTML : (n) => escapeHtml(n || '');
-  let h = '<table class="ps-table"><colgroup><col class="ps-col-restriction"><col class="ps-col-room"><col class="ps-col-notes"></colgroup>';
+  // B30f helpers, guarded (a gate may lift this function alone): without them the sheet reads as before.
+  const sectOpen = typeof doorPlatingSectionOpen === 'function' ? doorPlatingSectionOpen : (rows) => rows;
+  const instrCell = typeof doorPlatingCellHTML === 'function' ? doorPlatingCellHTML : null;
+  let h = '<table class="ps-table"><colgroup><col class="ps-col-restriction"><col class="ps-col-room"><col class="ps-col-notes"></colgroup>' + (typeof doorPlatingSectionOpen === 'function' ? '<tbody>' : '');
   if (breakfastGap) h += '<tr><td colspan="3" class="ps-banner" style="border:3px solid #991b1b;color:#991b1b!important;background:#fff!important;font-weight:800;">DRAFT / NOT FOR SERVICE — ' + escapeHtml(breakfastGap.reason) + '. Rooms ' + escapeHtml(breakfastGap.rooms.join(', ')) + '.</td></tr>';
   if (assessment.state === 'missing') h += '<tr><td colspan="3" class="ps-banner" style="border:3px solid #991b1b;color:#991b1b!important;background:#fff!important;font-weight:800;">DRAFT / NOT FOR SERVICE — Separate anaphylactic meal not named. Rooms ' + escapeHtml(assessment.rooms.join(', ')) + '. ' + escapeHtml(pd.dayLabel + ' ' + pd.periodLabel + ': ' + pd.mealName) + '</td></tr>';
 
@@ -37411,8 +37517,8 @@ function buildPlatingHtml(pd, isTest) {
 
   if (anaphSect.length) {
     const alg = [...new Set(anaphSect.filter(r=>r._role==='anaphylactic').flatMap(r=>getAnaphDisplayAllergens(r)))].join(', ');
-    h += `<tr><td colspan="3" class="ps-anaph-hdr">${doorIcon("warning")}  Anaphylactic Alternative (${escapeHtml(alg)})</td></tr>`;
-    h += `<tr><td colspan="3" class="ps-meal">${escapeHtml(doorAnaphAlternativeLine(pd))}  |  ${escapeHtml(alg.toUpperCase())}</td></tr>`;
+    h += sectOpen(`<tr><td colspan="3" class="ps-anaph-hdr">${doorIcon("warning")}  Anaphylactic Alternative (${escapeHtml(alg)})</td></tr>`
+      + `<tr><td colspan="3" class="ps-meal">${escapeHtml(doorAnaphAlternativeLine(pd))}  |  ${escapeHtml(alg.toUpperCase())}</td></tr>`);   // B30f
     anaphSect.forEach(r => {
       if (r._role==='anaphylactic') {
         h += `<tr class="ps-anaph-row"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${doorIcon("warning")} ${noteCell('ANAPHYLACTIC', bfNotes[r.room])}</td></tr>`;
@@ -37442,44 +37548,53 @@ function buildPlatingHtml(pd, isTest) {
     const title = `Special Meal ${sectNum} (${s.rule.label}${mergeNote})`;
     const sectionLabel = s.rule.key === 'soft' ? 'Alternative Meals' : s.rule.key === 'diabetic' ? 'Diabetic / Low Carb' : s.rule.label;
     const titleLine = `Special Meal ${sectNum} (${sectionLabel}${mergeNote})`;
-    h += `<tr><td colspan="3" class="ps-sect-hdr">${escapeHtml(titleLine)}</td></tr>`;
-    h += `<tr><td colspan="3" class="ps-meal${_allergenUnknown ? ' ps-allergen-unknown' : ''}">${escapeHtml(altMealLine)}</td></tr>`;
-    h += typeof doorPlateCheckHtml === 'function' && typeof doorSectionPlateCheck === 'function' ? doorPlateCheckHtml(doorSectionPlateCheck(s, pd)) : '';   // D30b
+    // B30f: each section is a table of its own whose header (title, meal line, CHECK box, column heading) a browser
+    // repeats at the top of a continuation page, so a section that runs onto the next page keeps its context.
+    h += sectOpen(`<tr><td colspan="3" class="ps-sect-hdr">${escapeHtml(titleLine)}</td></tr>`
+      + `<tr><td colspan="3" class="ps-meal${_allergenUnknown ? ' ps-allergen-unknown' : ''}">${escapeHtml(altMealLine)}</td></tr>`
+      + (typeof doorPlateCheckHtml === 'function' && typeof doorSectionPlateCheck === 'function' ? doorPlateCheckHtml(doorSectionPlateCheck(s, pd)) : ''));   // D30b
     const hasMultiAlts = s.rule.key === 'soft' && ctx.altMeals && ctx.altMeals.length > 1;
     res.forEach(r => {
       const isDiab  = hasCarbAccommodation(r);
       let lineNote = doorSectionLineNotes(r, s, mealFlags, sectionAllergenStr);
       let altNote = '';
+      let plateStr = sectionAllergenStr;
       if (hasMultiAlts) {
         const isSoft = (r.tags||[]).includes('Soft Meals');
         const pick = ctx.altMeals.find(a => isSoft ? a.type==='soft' : a.type==='plain') || ctx.altMeals[0];
         const liveLabel = typeof doorTurnkeyAltLabel === 'function' ? doorTurnkeyAltLabel(pick) : null;
         const pickStr = liveLabel === null ? (pick && pick.flags ? flagsToAllergenStr(pick.flags).toUpperCase() : '') : liveLabel;
-        if (liveLabel !== null) lineNote = doorSectionLineNotes(r, s, mealFlags, pickStr);
+        if (liveLabel !== null) { lineNote = doorSectionLineNotes(r, s, mealFlags, pickStr); plateStr = pickStr; }
         altNote = (isSoft ? 'SOFT' : 'PLAIN') + ': ' + pick.text + (pickStr ? ' [CONTAINS: ' + pickStr + ']' : '');
       }
       const allNotes = [altNote, lineNote, r.serviceNote].filter(Boolean).join(' · ');
       const labelRed = !!mealFlags._labelUnchecked && doorLabelCheckNote(r, doorSectionLabelPlate(s, mealFlags), mealFlags).red;
       const cls = labelRed ? ' class="ps-anaph-row"' : isDiab ? ' class="ps-diabetic"' : '';
-      h += `<tr${cls}><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(allNotes, bfNotes[r.room])}</td></tr>`;
+      // B30f: the plating words (bold dietary instructions; the rest in italics), from the same parts as allNotes.
+      const cellHtml = typeof doorSectionPlatingCell === 'function' && instrCell ? instrCell(doorSectionPlatingCell(r, s, mealFlags, plateStr, altNote), bfNotes[r.room]) : noteCell(allNotes, bfNotes[r.room]);
+      h += `<tr${cls}><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${cellHtml}</td></tr>`;
     });
     h += `<tr class="ps-sect-total"><td>${escapeHtml(sectionLabel)} Total</td><td></td><td>${res.length}</td></tr>`;
   });
   if (regularNotes && regularNotes.length) {
-    h += `<tr><td colspan="3" class="ps-sect-hdr" style="background:#D9E2F3;">Regular Meal — Notes</td></tr>`;
-    h += `<tr><td colspan="3" class="ps-meal" style="background:#E8EDF5;">Standard meal with the following modifications</td></tr>`;
+    h += sectOpen(`<tr><td colspan="3" class="ps-sect-hdr" style="background:#D9E2F3;">Regular Meal — Notes</td></tr>`
+      + `<tr><td colspan="3" class="ps-meal" style="background:#E8EDF5;">${escapeHtml('Standard meal with the following modifications' + (instrCell && allergenStr ? '  |  CONTAINS: ' + allergenStr : ''))}</td></tr>`
+      + (instrCell && typeof doorPlateCheckHtml === 'function' ? doorPlateCheckHtml(pd.plateChecks && pd.plateChecks.regular) : ''));   // B30f: the regular plate's box repeats with its rows
     regularNotes.forEach(r => {
       const note = [r.conflictNote, r.serviceNote, r.labelNote].filter(Boolean).join(' · ');
+      const cell = r.cell && instrCell ? instrCell(r.cell, bfNotes[r.room]) : noteCell(r.diabetic ? (note || 'diabetic') : note, bfNotes[r.room]);   // B30f
       h += r.labelRed
-        ? `<tr class="ps-anaph-row"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note, bfNotes[r.room])}</td></tr>`
+        ? `<tr class="ps-anaph-row"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${cell}</td></tr>`
         : r.diabetic
-        ? `<tr class="ps-notes-row ps-diabetic"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note || 'diabetic', bfNotes[r.room])}</td></tr>`
-        : `<tr class="ps-notes-row" style="background:#E8EDF5;"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${noteCell(note, bfNotes[r.room])}</td></tr>`;
+        ? `<tr class="ps-notes-row ps-diabetic"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${cell}</td></tr>`
+        : `<tr class="ps-notes-row" style="background:#E8EDF5;"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${cell}</td></tr>`;
     });
   }
+  // Review fold (B30f): the two totals sit in a table of their own, kept together, never under a repeated section header.
+  if (typeof doorPlatingSectionOpen === 'function') h += '</tbody></table><table class="ps-table ps-totals-table" style="break-inside:avoid;page-break-inside:avoid;margin-top:-1px;"><colgroup><col class="ps-col-restriction"><col class="ps-col-room"><col class="ps-col-notes"></colgroup><tbody>';
   h += `<tr class="ps-sect-total" style="border-top:3px solid #333;"><td>Total Restrictions</td><td></td><td>${restCount}</td></tr>`;
   h += `<tr class="ps-sect-total"><td>Total Standard</td><td></td><td>${regCount}</td></tr>`;
-  h += '</table>';
+  h += (typeof doorPlatingSectionOpen === 'function' ? '</tbody>' : '') + '</table>';
   return h;
 }
 
@@ -37757,7 +37872,7 @@ function openDemoFile(filename, idx) {
     const w = window.open('', '_blank');
     w.document.write(`<!DOCTYPE html><html><head><title>${escapeHtml(filename)}</title>
     <style>${sharedStyles}
-      .ps-title{font-weight:700;font-size:14px;} .ps-meal{background:#fff9e6;} .ps-meal.ps-allergen-unknown{background:#fee2e2;color:#b91c1c;} .ps-allergen{color:#c00;font-weight:700;} .ps-check{border:3px solid #000 !important;background:#fff;color:#000;font-weight:700;} .ps-check-dish{font-size:0.85em;}
+      .ps-title{font-weight:700;font-size:14px;} .ps-meal{background:#fff9e6;} .ps-meal.ps-allergen-unknown{background:#fee2e2;color:#b91c1c;} .ps-allergen{color:#c00;font-weight:700;} .ps-check{border:3px solid #000 !important;background:#fff;color:#000;font-weight:700;} .ps-check-dish{font-size:0.85em;} .ps-instr{font-weight:700;} .ps-instr-other{font-style:italic;} .ps-col-head td{background:#eee;font-weight:700;} .ps-sect-table{margin-top:-1px;}
       .ps-sect-hdr{background:#ffff00;font-weight:700;} .ps-sect-total{background:#f0f0f0;font-weight:700;}
       .ps-anaph-hdr{background:#cc0000;color:#fff;font-weight:700;} .ps-anaph-row{background:#f2dcdc;font-weight:700;color:#8b0000;}
       .ps-roommate-row{background:#fde8e8;} .ps-diabetic{background:#92d050;}
