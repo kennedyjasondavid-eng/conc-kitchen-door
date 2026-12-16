@@ -21718,7 +21718,7 @@ function doorPlateChecks(dayData, period, lines) {
     const hs = slots && (typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots)[hm];
     if (hm === 'main' && unanswered(hs, 'main')) add(out, hs);
     doorLinePieces(slots, line, [hm].concat(typeof DOOR_LINE_SIDE_IDS !== 'undefined' ? DOOR_LINE_SIDE_IDS : []))
-      .forEach(s => { if (s !== hs && unanswered(s, null)) add(out, s); });
+      .forEach(s => { if ((hm !== 'main' || s !== hs) && unanswered(s, null)) add(out, s); });   // recheck fold: only the regular main is read above
     return out;
   };
   const plates = {
@@ -28034,11 +28034,21 @@ function doorHalalOwnPlateMainId(slots) {
   const m = slots && slots.mainalt;
   return m && !m._readIn && (m.recipeName || m.manual) ? 'mainalt' : 'main';
 }
+// The meal flags DOOR guesses from the meal words: only set, never clear (chicken or turkey in the meal name; a main
+// whose name starts "Halal" is halal-certified). doorPlateFacts and doorHalalPlateMainBox read the meal the same way.
+function doorMealWordFlags(mealFlags, mealName, mainText) {
+  const meal = String(mealName || '').toLowerCase(), main = String(mainText || '').toLowerCase();
+  if (!mealFlags.halalCertifiedMeat && /^halal\s/i.test(main)) mealFlags.halalCertifiedMeat = true;
+  if (!mealFlags.hasChicken && /\bchicken\b/.test(meal)) mealFlags.hasChicken = true;
+  if (!mealFlags.hasTurkey && /\bturkey\b/.test(meal)) mealFlags.hasTurkey = true;
+  return mealFlags;
+}
 // The box the halal plate main is read from for one meal: the regular main on a certified meal whose halal plate has
 // dishes of its own and no separate halal main, else the halal main box. Every halal-plate reader asks this.
 function doorHalalPlateMainBox(dayData, period) {
   if (!dayData || typeof doorAddKitchenPlateFlags !== 'function') return 'mainalt';
   const mf = doorAddKitchenPlateFlags({ ...(dayData[period + '_flags'] || {}) }, dayData, period);
+  doorMealWordFlags(mf, dayData[period], dayData[period + '_mainItem'] || dayData[period]);   // review fold P2-2: as the sheet reads it
   return doorHalalPlateMade(mf) === 'own' ? doorHalalOwnPlateMainId(dayData[period + '_slots']) : 'mainalt';
 }
 function doorHalalOwnPlateWords(slots) {
@@ -36020,13 +36030,12 @@ function doorPlateFacts(dayData, period, opts) {
   // Smart defaults from meal name — only set, never clear. Catches gaps the
   // parser's allergen-row scrape misses (chicken/turkey not auto-detected;
   // halal-certified meals not flagged) without overriding explicit user edits.
-  const _mealLowerForDetect = (mealName || '').toLowerCase();
-  const _mainLowerForDetect = (mealMainItem || dayData[period] || '').toLowerCase();
-  if (!mealFlags.halalCertifiedMeat && /^halal\s/i.test(_mainLowerForDetect)) {
-    mealFlags.halalCertifiedMeat = true;
+  if (typeof doorMealWordFlags === 'function') doorMealWordFlags(mealFlags, mealName, mealMainItem || dayData[period]);   // D30c 2c: one owner, read by doorHalalPlateMainBox too
+  else {   // lifted without the helper: as before
+    if (!mealFlags.halalCertifiedMeat && /^halal\s/i.test(mealMainItem || dayData[period] || '')) mealFlags.halalCertifiedMeat = true;
+    if (!mealFlags.hasChicken && /\bchicken\b/.test(String(mealName || '').toLowerCase())) mealFlags.hasChicken = true;
+    if (!mealFlags.hasTurkey && /\bturkey\b/.test(String(mealName || '').toLowerCase())) mealFlags.hasTurkey = true;
   }
-  if (!mealFlags.hasChicken && /\bchicken\b/.test(_mealLowerForDetect)) mealFlags.hasChicken = true;
-  if (!mealFlags.hasTurkey && /\bturkey\b/.test(_mealLowerForDetect)) mealFlags.hasTurkey = true;
 
   // Allergen string — flags-first, fallback to hardcoded
   // An operator's vegan-line statement belongs to the rotation meal's vegan line, not a swap's.
@@ -36146,7 +36155,8 @@ function doorHalalPorkDishes(dayData, period) {
   String(dayData[period + '_halal'] || '').split(',').forEach(t => { if (t.trim()) names.push(t.trim()); });
   const slots = dayData[period + '_slots'];
   if (slots && typeof doorLinePieces === 'function') {
-    doorLinePieces(slots, 'halal', ['mainalt'].concat(typeof DOOR_LINE_SIDE_IDS !== 'undefined' ? DOOR_LINE_SIDE_IDS : []))
+    // D30c 2c recheck fold (P2-1): the halal plate main box, the regular main on a certified meal halal plate of its own.
+    doorLinePieces(slots, 'halal', [typeof doorHalalPlateMainBox === 'function' ? doorHalalPlateMainBox(dayData, period) : 'mainalt'].concat(typeof DOOR_LINE_SIDE_IDS !== 'undefined' ? DOOR_LINE_SIDE_IDS : []))
       .forEach(x => [x.displayText, x.recipeName, x.manual].forEach(t => { if (t) names.push(String(t)); }));
   }
   return [...new Set(names.filter(n => doorRecipeNamesPork({ recipeName: n })))];
