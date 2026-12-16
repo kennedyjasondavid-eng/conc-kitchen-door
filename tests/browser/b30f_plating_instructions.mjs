@@ -90,8 +90,9 @@ const read = (day) => page.evaluate((day) => {
   const seats = {}, lineNotes = {};
   pd.sections.forEach((s) => s.residents.forEach((r) => { seats[r.room] = s.rule.key; lineNotes[r.room] = doorSectionLineNotes(r, s, pd.mealFlags, doorSectionAllergenStr(s, pd)); }));
   pd.anaphSect.forEach((r) => { seats[r.room] = 'ANAPH'; });
+  const totalsInSection = [...box.querySelectorAll('tr.ps-sect-total')].filter((tr) => /Total (Standard|Restrictions)/.test(tr.textContent)).some((tr) => !!tr.closest('table').querySelector('thead'));
   const regular = {}; (pd.regularNotes || []).forEach((r) => { regular[r.room] = { conflictNote: r.conflictNote, serviceNote: r.serviceNote }; });
-  return { rooms, heads, sectHeads, theadSections, cells, seats, lineNotes, regular };
+  return { rooms, heads, sectHeads, theadSections, cells, seats, lineNotes, regular, totalsInSection };
 }, day);
 
 const mon = await read('MONDAY');
@@ -108,12 +109,15 @@ check('1b the workbook carries the heading over each section and the Regular Mea
 check('2a a No Dairy room on the vegan plate reads "No dairy", bold', R.R201 && R.R201.instr === 'No dairy' && R.R201.bold, R.R201);
 check('2b two needs read as one line: "No dairy, not spicy"', R.R207 && R.R207.instr === 'No dairy, not spicy', R.R207);
 check('2c a section No Nightshades and a Regular Meal No Nightshades read the same words',
-  R.R203 && R.R203.instr === 'No tomato, potato or pepper' && R.R603 && R.R603.instr === 'No tomato, potato or pepper', { sect: R.R203, reg: R.R603 });
+  R.R203 && R.R203.instr === 'No tomato, potato or pepper' && R.R603 && R.R603.instr.replace(/^Warning: /, '') === 'No tomato, potato or pepper', { sect: R.R203, reg: R.R603 });
 check('2d a section No Spicy and a Regular Meal No Spicy read the same words ("Not spicy")',
   R.R302 && /^Not spicy$/.test(R.R302.instr) && R.R600 && R.R600.instr === 'Not spicy', { sect: R.R302, reg: R.R600 });
 check('2e gluten-free reads "No gluten"', R.R401 && /^No gluten/.test(R.R401.instr), R.R401);
 const wb201 = mon.cells.find((c) => c.k.startsWith('C') && mon.cells.some((d) => d.k === 'B' + c.k.slice(1) && d.v === 'R201'));
 check('2f the workbook row reads "No dairy", bold', wb201 && wb201.v === 'No dairy' && wb201.bold, wb201);
+
+check('2g an allergy on a Regular Meal row keeps its "Warning:" mark (an allergy apart from a preference)',
+  R.R603 && R.R603.instr === 'Warning: No tomato, potato or pepper' && R.R600 && R.R600.instr === 'Not spicy', { allergy: R.R603, other: R.R600 });
 
 // 3 ── other instructions apart, in italics
 check('3a the lead note sits on its own line, in italics, apart from the dietary line', R.R205 && R.R205.other === 'Gate lead note: cut into small pieces' && R.R205.italic && !R.R205.instr, R.R205);
@@ -133,6 +137,7 @@ check('5 no room row repeats "not confirmed" (the box carries it)', !Object.valu
 
 // 6 ── a continuation page keeps its section's context
 check('6a each section header (title, meal line, CHECK box, column heading) is a repeating table header', mon.theadSections === mon.sectHeads, { thead: mon.theadSections, sects: mon.sectHeads });
+check('6d the two totals sit in a table of their own, never under a repeating section header', mon.totalsInSection === false, mon.totalsInSection);
 let pdftotext = true; try { execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); } catch { pdftotext = false; }
 if (pdftotext) {
   await page.evaluate(() => { showScreen('plating', document.querySelector('[data-screen="plating"]')); psPeriod = 'dinner'; psWeek = 1; psDay = 'MONDAY'; renderPlatingPreview(); });

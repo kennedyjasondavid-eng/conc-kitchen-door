@@ -21583,9 +21583,11 @@ const DOOR_PLATING_OTHER_WORDS = { 'extra veg less starch': 'Extra veg, less sta
 function doorPlatingWord(w) { return Object.prototype.hasOwnProperty.call(DOOR_PLATING_WORDS, w) ? DOOR_PLATING_WORDS[w] : w; }
 function doorPlatingOtherWord(w) { return Object.prototype.hasOwnProperty.call(DOOR_PLATING_OTHER_WORDS, w) ? DOOR_PLATING_OTHER_WORDS[w] : w; }
 // A resident tag a regular-plate conflict names, in the sheet's words: the note its conflict row gives, else the tag.
-function doorPlatingWordForTag(tag) {
+function doorPlatingWordForTag(tag, mealFlag) {
   const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
-  const row = rows.find(x => x && x.residentTag === tag);
+  // Review fold: the row for this tag and the meal flag that set the conflict off, so a lead's word on another flag never
+  // takes over the tag's wording.
+  const row = rows.find(x => x && x.residentTag === tag && (!mealFlag || x.mealFlag === mealFlag));
   return row && row.note ? doorPlatingWord(row.note) : tag;
 }
 // One instruction list: the first word as given, the rest starting lower case unless it is written in capitals.
@@ -36109,7 +36111,11 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
         // label check (bold); extra veg less starch, "Diabetic" when nothing else is said, and the lead's note.
         if (typeof doorPlatingCellWords === 'function') {
           const sp = typeof doorRegularServiceParts === 'function' ? doorRegularServiceParts(r, mealFlags) : { carb: '', soft: '', yog: '', lead: (r && r.serviceNote) || '' };
-          const diet = conflicts.map(c => doorPlatingWordForTag(c.tag)).concat([sp.soft, sp.yog].filter(Boolean).map(doorPlatingWord), row.labelNote ? [row.labelNote] : []);
+          // Review fold: an allergy keeps its "Warning:" mark, first, as the row always said it (an allergy apart from a preference).
+          const _w = (list) => [...new Set(list.map(c => doorPlatingWordForTag(c.tag, c.mealFlag)))];
+          const _alg = _w(conflicts.filter(c => c.tier === 'allergen'));
+          const diet = (_alg.length ? ['Warning: ' + doorPlatingJoin(_alg)] : []).concat(_w(conflicts.filter(c => c.tier !== 'allergen')),
+            [sp.soft, sp.yog].filter(Boolean).map(doorPlatingWord), row.labelNote ? [row.labelNote] : []);
           const other = [sp.carb ? doorPlatingOtherWord(sp.carb) : '', sp.lead];
           if (diab && !diet.length && !other.some(Boolean)) other.push(doorPlatingOtherWord('diabetic'));
           row.cell = doorPlatingCellWords([...new Set(diet)], other);
@@ -37580,6 +37586,8 @@ function buildPlatingHtml(pd, isTest) {
         : `<tr class="ps-notes-row" style="background:#E8EDF5;"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${cell}</td></tr>`;
     });
   }
+  // Review fold (B30f): the two totals sit in a table of their own, kept together, never under a repeated section header.
+  if (typeof doorPlatingSectionOpen === 'function') h += '</tbody></table><table class="ps-table ps-totals-table" style="break-inside:avoid;page-break-inside:avoid;margin-top:-1px;"><colgroup><col class="ps-col-restriction"><col class="ps-col-room"><col class="ps-col-notes"></colgroup><tbody>';
   h += `<tr class="ps-sect-total" style="border-top:3px solid #333;"><td>Total Restrictions</td><td></td><td>${restCount}</td></tr>`;
   h += `<tr class="ps-sect-total"><td>Total Standard</td><td></td><td>${regCount}</td></tr>`;
   h += (typeof doorPlatingSectionOpen === 'function' ? '</tbody>' : '') + '</table>';
