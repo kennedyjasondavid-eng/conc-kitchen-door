@@ -197,6 +197,13 @@ try {
   const words = async (k) => { kitchen = k; await printAndAnswer(page, 'Print this unconfirmed copy'); return lastPrinted(page); };
   const fail = await words({ status: 500 });
   check('5 a failed read says so, with the last confirmed match', /^For .* · LIST NOT CONFIRMED: couldn.t read the kitchen list \(HTTP 500\)\. Last confirmed: [A-Z][a-z]{2} \d/.test(fail), fail);
+  const ctrlpFail = await page.evaluate(() => { window.dispatchEvent(new Event('beforeprint')); const t = document.querySelector('#ps-preview .door-paper-line').textContent; window.dispatchEvent(new Event('afterprint')); return t; });
+  check('6 Ctrl+P after a check that failed keeps that failure on the line (Decisions 38)', /RESIDENT LIST NOT CHECKED FOR THIS PRINT\. THE LAST CHECK HERE \(.+\) DID NOT CONFIRM THE LIST: couldn.t read the kitchen list \(HTTP 500\)\./.test(ctrlpFail), ctrlpFail);
+  { const lp = page.evaluate(() => printLabels()); await page.waitForSelector('.door-ask', { timeout: 5000 }); await answer(page, 'Print this unconfirmed copy'); await lp; }
+  const labNot = await page.evaluate(() => (document.getElementById('door-label-paper-line') || {}).textContent || '');
+  check('8 an unconfirmed label print says so in each page top margin, with the instruction (Decisions 37, 39)', /content: "LIST NOT CONFIRMED: couldn.t read the kitchen list \(HTTP 500\)\. Last confirmed: .* Confirm rooms with the shift lead before serving\. · Generated /.test(labNot), labNot.slice(0, 300));
+  const longest = await page.evaluate(() => { const l = doorPaperLine({ period: 'breakfast', week: 4, day: 'WEDNESDAY' }, { check: { state: 'failed', reason: 'x'.repeat(300), at: new Date().toISOString() }, at: new Date().toISOString() }).footer; return { n: l.length, l }; });
+  check('7 the longest not-confirmed footer keeps the instruction and Generated within 240 characters', longest.n <= 240 && /Confirm rooms with the shift lead before serving\. · Generated /.test(longest.l), longest);
   const missing = await words({ status: 404 });
   const empty = await words({ status: 200, body: { _meta: kitchenMeta, residents: [], anaphRooms: [] } });
   check('5 no kitchen list and a verified-empty kitchen list are kept apart', /there is no resident list in the kitchen yet/.test(missing) && /the kitchen list has no residents/.test(empty), { missing, empty });
@@ -206,7 +213,7 @@ try {
   ({ page, ctx } = await boot({ key: false }));
   st = await page.evaluate(async () => { const c = await doorCheckKitchenList(); return c.state + '|' + (c.reason || ''); });
   const never = await page.evaluate(() => { localStorage.removeItem('concKitchenListConfirmed'); window.dispatchEvent(new Event('beforeprint')); const t = document.querySelector('#ps-preview .door-paper-line').textContent; window.dispatchEvent(new Event('afterprint')); return t; });
-  check('6 Ctrl+P on a computer that never confirmed says so (Decisions 37, 38)', /RESIDENT LIST NOT CHECKED FOR THIS PRINT\. Never confirmed on this computer\. To check it, print from Print Sheet\./.test(never), never);
+  check('6 Ctrl+P on a computer that never confirmed says so (Decisions 37, 38)', /RESIDENT LIST NOT CHECKED FOR THIS PRINT\. (THE LAST CHECK HERE \(.+\) DID NOT CONFIRM THE LIST: this computer reads the public copy, which can lag\. )?Never confirmed on this computer\. To check it, print from Print Sheet\./.test(never), never);
   check('5 a computer without a key never claims a match', /^(public\|this computer reads the public copy, which can lag|noKey\|)/.test(st) && !/^match/.test(st), st);
   await ctx.close();
   // 9. A long sheet prints the line on every page.

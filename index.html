@@ -36965,9 +36965,13 @@ function doorPaperTime(at) {
 }
 // The one check. Returns { state, at, via, reason, kitchen } where state is match, differs, waiting, failed, noKey,
 // public, missing or empty. Nothing on this computer changes here except the confirmation record on a match.
+let _doorLastListCheck = null;   // review fold (Decisions 38): the last check's result on this page, for the Ctrl+P line
 async function doorCheckKitchenList() {
-  try { return await doorCheckKitchenListOnce(); }
-  catch (e) { console.warn('[DOOR] list check:', e); return { state: 'failed', at: new Date().toISOString(), reason: 'the list check could not run' }; }   // paper is never blocked
+  let c;
+  try { c = await doorCheckKitchenListOnce(); }
+  catch (e) { console.warn('[DOOR] list check:', e); c = { state: 'failed', at: new Date().toISOString(), reason: 'the list check could not run' }; }   // paper is never blocked
+  _doorLastListCheck = c ? { state: c.state, at: c.at, reason: c.reason } : null;
+  return c;
 }
 async function doorCheckKitchenListOnce() {
   const at = new Date().toISOString();
@@ -37031,15 +37035,20 @@ function doorPaperListWords(check, opts) {
   if (!check) {
     let waiting = [];
     try { waiting = (typeof doorListWaiting === 'function') ? doorListWaiting() : []; } catch (e) { waiting = []; }
-    const stronger = waiting.length ? ' CHANGES ON THIS COMPUTER HAVE NOT REACHED THE KITCHEN (' + waiting.join('; ') + ').' : '';
+    // review fold (Decisions 38, known failures): a check here that did not confirm the list stays on the Ctrl+P line.
+    const lastBad = (typeof _doorLastListCheck !== 'undefined' && _doorLastListCheck && _doorLastListCheck.state !== 'match') ? _doorLastListCheck : null;
+    const stronger = (waiting.length ? ' CHANGES ON THIS COMPUTER HAVE NOT REACHED THE KITCHEN (' + waiting.join('; ') + ').' : '')
+      + (lastBad ? ' THE LAST CHECK HERE (' + doorPaperTime(lastBad.at) + ') DID NOT CONFIRM THE LIST: ' + String(lastBad.reason || 'not confirmed') + '.' : '');
     const w = 'RESIDENT LIST NOT CHECKED FOR THIS PRINT.' + stronger + ' ' + lastWords + ' To check it, print from Print Sheet.';
-    const sw = 'RESIDENT LIST NOT CHECKED FOR THIS PRINT.' + (waiting.length ? ' CHANGES HERE NOT IN THE KITCHEN.' : '') + ' ' + lastWords + ' Use Print Sheet to check.';
+    const sw = 'RESIDENT LIST NOT CHECKED FOR THIS PRINT.' + (waiting.length ? ' CHANGES HERE NOT IN THE KITCHEN.' : '') + (lastBad ? ' LAST CHECK DID NOT CONFIRM THE LIST.' : '') + ' ' + lastWords + ' Use Print Sheet to check.';
     return { ok: false, full: w, short: sw };
   }
   const reason = String(check.reason || 'the list could not be confirmed');
   return { ok: false,
     full: 'LIST NOT CONFIRMED: ' + reason + '. ' + lastWords + ' Confirm rooms with the shift lead before serving.',
-    short: ('LIST NOT CONFIRMED: ' + reason).slice(0, 90) + '. ' + lastWords };
+    // review fold: the instruction travels on the short form too (label page tops, workbook footers); the reason is cut
+    // so service, check and Generated stay within the 240 characters a footer takes.
+    short: ('LIST NOT CONFIRMED: ' + reason).slice(0, 70) + '. ' + lastWords + ' Confirm rooms with the shift lead before serving.' };
 }
 function doorPaperServiceWords(period, week, day) {
   if (!period || !week || !day) return '';
