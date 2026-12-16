@@ -216,15 +216,16 @@ try {
   });
   check('8b a removal is stamped after the entry it removes, even when that entry clock ran ahead', r3b.gone && !r3b.back && r3b.at > r3b.made, r3b);
   // 9 (review fold P3): the banner names the event, and a meal from Edit Menu is not "allergens unverified"
+  // 2026-12-16 (D30c): the warning reads the saved dishes, so the meal copy carries an answered dish for this check.
   const r4 = await p.evaluate(() => {
     const k = doorDateKey(nextDateForSlot(1, 'FRIDAY')) === '2026-12-25' ? '2026-12-25-dinner' : '2026-12-25-dinner';
-    const m = loadSpecialMeals(); m[k] = { specialName: 'QA Roast Turkey', eventName: 'QA <b>Party</b>', veg: '', allergens: ['hasTurkey'], verified: true, _meal: { '': 'QA Roast Turkey' }, createdAt: new Date().toISOString() };
+    const m = loadSpecialMeals(); m[k] = { specialName: 'QA Roast Turkey', eventName: 'QA <b>Party</b>', veg: '', allergens: ['hasTurkey'], verified: true, _meal: { '': 'QA Roast Turkey', _slots: { main: { manual: 'QA Roast Turkey', flags: { hasTurkey: true }, declared: true } } }, createdAt: new Date().toISOString() };
     saveSpecialMeals(m); renderSpecialsBanner();
     const el = document.getElementById('mc-specials-list');
     return { text: el ? el.textContent : '', html: el ? el.innerHTML : '' };
   });
   check('9 the banner names the event (escaped), with no "allergens unverified" or "(overwrite)"',
-    /QA <b>Party<\/b>:/.test(r4.text) && !/<b>Party/.test(r4.html) && !/unverified/.test(r4.text) && !/overwrite/.test(r4.text), r4);
+    /QA <b>Party<\/b>:/.test(r4.text) && !/<b>Party/.test(r4.html) && !/not verified|unverified/.test(r4.text) && !/overwrite/.test(r4.text), r4);
   // 10 (review fold): a picked date that already holds a swap or a special meal is refused, and the pick is cleared
   const r5 = await p.evaluate(async () => {
     closeMenuEdit(true); openMenuEdit(2, 'WEDNESDAY', 'dinner');
