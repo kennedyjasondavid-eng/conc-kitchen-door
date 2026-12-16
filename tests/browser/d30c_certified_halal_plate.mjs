@@ -33,6 +33,7 @@
 //      c. (recheck fold P1) a halal extra nobody answered is unknown, never safe: a Halal + GF resident keeps the regular
 //         plate known to suit them; a plain Halal resident moves.
 //      d. (recheck fold P2-a) a pork halal extra: no Halal resident moves onto it.
+//      e. (second recheck fold) a pork dish swapped in for a regular side: no Halal resident moves onto it either.
 // Invented residents and menu only; nothing is sent. Authored to fail on main ac04106.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 const req = createRequire(import.meta.url);
@@ -73,6 +74,7 @@ Object.assign(menu[3].TUESDAY, JSON.parse(JSON.stringify(menu[3].MONDAY)));
 delete menu[3].TUESDAY.dinner_flags.halalCertifiedMeat;
 Object.assign(menu[3].WEDNESDAY, beef({ dinner_slots: slots(null, { halalextras: { manual: 'Gate Halal Naan', flags: {} } }) }));
 Object.assign(menu[3].THURSDAY, beef({ dinner_slots: slots(null, { halalextras: { manual: 'Gate Bacon Bits', flags: { hasPork: true }, declared: true } }) }));
+Object.assign(menu[3].FRIDAY, beef({ dinner_slots: slots({ mode: 'swap', manual: 'Gate Pork Fried Rice', flags: { hasPork: true }, declared: true }) }));
 Object.assign(menu[2].TUESDAY, beef({ dinner: 'Gate Pork and Beef Meatballs, Gate Butter Rice', dinner_mainItem: 'Gate Pork and Beef Meatballs',
   dinner_slots: Object.assign(slots(couscous), { main: { manual: 'Gate Pork and Beef Meatballs', flags: { hasBeef: true }, declared: true } }) }));
 Object.assign(menu[2].MONDAY, beef({ dinner: 'Gate Beef Stew', dinner_mainItem: 'Gate Beef Stew', dinner_sides: '',
@@ -200,6 +202,8 @@ try {
   const r16cd = await page.evaluate(() => ({ unknown: window.__read(3, 'WEDNESDAY').seats, pork: window.__read(3, 'THURSDAY').seats }));
   check('16c an unanswered halal extra: the Halal + GF resident keeps the regular plate; a plain Halal resident moves', r16cd.unknown.R302 === 'regular' && r16cd.unknown.R301 === 'halal', r16cd.unknown);
   check('16d a pork halal extra: no Halal resident moves onto it', r16cd.pork.R301 === 'regular' && r16cd.pork.R302 === 'regular', r16cd.pork);
+  const r16e = await page.evaluate(() => window.__read(3, 'FRIDAY').seats);
+  check('16e a pork dish swapped in for a regular side: no Halal resident moves onto it', r16e.R301 === 'regular' && r16e.R302 === 'regular' && r16e.R303 !== 'halal', r16e);
 } catch (e) {
   check('the gate ran', false, e && e.stack);
 }

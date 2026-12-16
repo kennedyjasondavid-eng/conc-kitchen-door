@@ -19626,7 +19626,7 @@ function computeSections(mealFlags, registry) {
       if (!pf.answered && typeof doorResidentAllergenRestricted === 'function' && doorResidentAllergenRestricted(r)) out.push('unanswered');
       return out;
     };
-    const movers = reg && rule ? reg.residents.filter(r => (r.tags || []).includes('Halal') && !anaph(r) && (!newClash(r).length || pf.replaces)) : [];
+    const movers = reg && rule ? reg.residents.filter(r => (r.tags || []).includes('Halal') && !anaph(r) && (!newClash(r).length || (pf.replaces && !pf.flags.hasPork))) : [];   // second recheck fold: pork beats replaces
     if (!movers.length) return base;
     reg.residents = reg.residents.filter(r => !movers.includes(r));
     const order = k => ROUTING_RULES.findIndex(r => r.key === k);
