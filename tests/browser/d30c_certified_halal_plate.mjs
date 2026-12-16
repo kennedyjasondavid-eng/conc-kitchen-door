@@ -30,6 +30,9 @@
 //      b. the rice swapped for wheat couscous (the regular plate is not established as halal-suitable): neither plate
 //         suits the Halal + GF resident; they take the halal plate (the halal protection kept, as on a pork day) and its
 //         row names the restriction, the sign that it is unresolved.
+//      c. (recheck fold P1) a halal extra nobody answered is unknown, never safe: a Halal + GF resident keeps the regular
+//         plate known to suit them; a plain Halal resident moves.
+//      d. (recheck fold P2-a) a pork halal extra: no Halal resident moves onto it.
 // Invented residents and menu only; nothing is sent. Authored to fail on main ac04106.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 const req = createRequire(import.meta.url);
@@ -68,6 +71,8 @@ Object.assign(menu[3].MONDAY, beef({ dinner: 'Halal Chicken Curry, Gate Butter R
   dinner_slots: Object.assign(slots(null), { main: { manual: 'Halal Chicken Curry', flags: { hasChicken: true }, declared: true } }) }));
 Object.assign(menu[3].TUESDAY, JSON.parse(JSON.stringify(menu[3].MONDAY)));
 delete menu[3].TUESDAY.dinner_flags.halalCertifiedMeat;
+Object.assign(menu[3].WEDNESDAY, beef({ dinner_slots: slots(null, { halalextras: { manual: 'Gate Halal Naan', flags: {} } }) }));
+Object.assign(menu[3].THURSDAY, beef({ dinner_slots: slots(null, { halalextras: { manual: 'Gate Bacon Bits', flags: { hasPork: true }, declared: true } }) }));
 Object.assign(menu[2].TUESDAY, beef({ dinner: 'Gate Pork and Beef Meatballs, Gate Butter Rice', dinner_mainItem: 'Gate Pork and Beef Meatballs',
   dinner_slots: Object.assign(slots(couscous), { main: { manual: 'Gate Pork and Beef Meatballs', flags: { hasBeef: true }, declared: true } }) }));
 Object.assign(menu[2].MONDAY, beef({ dinner: 'Gate Beef Stew', dinner_mainItem: 'Gate Beef Stew', dinner_sides: '',
@@ -192,6 +197,9 @@ try {
   check('16a a Halal + GF resident keeps the gluten-free regular plate; a plain Halal resident moves', r16.extra.seats.R302 === 'regular' && r16.extra.seats.R301 === 'halal', r16.extra.seats);
   check('16b facts: the swap replaces the regular rice, so the regular plate is not established as halal-suitable', r16.swap.facts && r16.swap.facts.flags.hasGluten === true && r16.swap.facts.replaces === true, r16.swap.facts);
   check('16b neither plate suits the Halal + GF resident: the halal plate, its row naming the restriction', r16.swap.seats.R302 === 'halal' && r16.swapRows.some((t) => /R302/.test(t) && /No gluten/.test(t)), r16.swap.seats);
+  const r16cd = await page.evaluate(() => ({ unknown: window.__read(3, 'WEDNESDAY').seats, pork: window.__read(3, 'THURSDAY').seats }));
+  check('16c an unanswered halal extra: the Halal + GF resident keeps the regular plate; a plain Halal resident moves', r16cd.unknown.R302 === 'regular' && r16cd.unknown.R301 === 'halal', r16cd.unknown);
+  check('16d a pork halal extra: no Halal resident moves onto it', r16cd.pork.R301 === 'regular' && r16cd.pork.R302 === 'regular', r16cd.pork);
 } catch (e) {
   check('the gate ran', false, e && e.stack);
 }

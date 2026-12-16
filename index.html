@@ -18200,7 +18200,10 @@ function doorAddKitchenPlateFlags(mealFlags, dayData, period) {
     (doorLinePieces(slots, 'halal', ids) || []).forEach(x => Object.keys((x && x.flags) || {}).forEach(k => { if (x.flags[k] === true) plateFlags[k] = true; }));
     const flat = typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots;
     const replaces = hm === 'mainalt' || Object.keys(flat || {}).some(id => { const x = flat[id]; const v = x && x.lines && x.lines.halal; return !!(v && !v._readIn && DOOR_LINE_SIDE_IDS.indexOf(typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) >= 0); });
-    Object.defineProperty(mealFlags, '_halalOwnPlateFacts', { value: { flags: plateFlags, replaces }, enumerable: false, configurable: true });
+    // Recheck fold (P1): answered, every dish on the plate has its allergens recorded (an unanswered dish is unknown, never
+    // safe). Recheck fold (P3): carried as an ordinary key so a copy of the flags (the route previews) seats as the sheet does.
+    const answered = typeof doorPlateAnswered === 'function' ? doorPlateAnswered(dayData, period, 'halal', hm) : false;
+    mealFlags._halalOwnPlateFacts = { flags: plateFlags, replaces, answered };
   }
   return mealFlags;
 }
@@ -19611,10 +19614,18 @@ function computeSections(mealFlags, registry) {
     // plate only adds to it); when it is not established so (the halal plate replaces part of it), neither plate can be
     // shown to suit them: they take the halal plate, keeping the halal protection as on a pork day, and its row names the
     // restriction, which is the supervisor's sign that it is unresolved.
-    const pf = mealFlags._halalOwnPlateFacts || { flags: {}, replaces: true };
+    const pf = mealFlags._halalOwnPlateFacts || { flags: {}, replaces: true, answered: false };
     const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
     const clash = (r, f) => rows.filter(x => (r.tags || []).includes(x.residentTag) && f[x.mealFlag]).map(x => x.mealFlag);
-    const newClash = r => { const was = clash(r, mealFlags); return clash(r, pf.flags).filter(k => was.indexOf(k) < 0); };
+    const newClash = r => {
+      const was = clash(r, mealFlags);
+      const out = clash(r, pf.flags).filter(k => was.indexOf(k) < 0);
+      // Recheck fold (P2-a): pork on the halal plate is a conflict for every Halal resident.
+      if (pf.flags.hasPork && !mealFlags.hasPork) out.push('hasPork');
+      // Recheck fold (P1): a plate whose dishes are not all answered is unknown to a resident with an allergen restriction.
+      if (!pf.answered && typeof doorResidentAllergenRestricted === 'function' && doorResidentAllergenRestricted(r)) out.push('unanswered');
+      return out;
+    };
     const movers = reg && rule ? reg.residents.filter(r => (r.tags || []).includes('Halal') && !anaph(r) && (!newClash(r).length || pf.replaces)) : [];
     if (!movers.length) return base;
     reg.residents = reg.residents.filter(r => !movers.includes(r));
