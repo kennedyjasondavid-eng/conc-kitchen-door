@@ -36321,7 +36321,9 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
   addMerged('CONTAINS: '+(allergenStr||'\u2014'), F.redB, 'FCE4D6', B.thin, 14);
   // D30b: one boxed CHECK BEFORE SERVING row per plate, bold with a heavy black border, as tall as its lines need.
   const addPlateCheck = (c) => { const w = typeof doorPlateCheckWords === 'function' ? doorPlateCheckWords(c) : null;
-    if (w) addMerged([w.head].concat(w.dishes).join('\n'), F.chk, 'FFFFFF', B.check, 15 * (1 + w.dishes.length)); };
+    // Review fold: each line wraps on its own, so the row is as tall as every line's wrapped length together.
+    const lines = [w && w.head].concat(w ? w.dishes : []);
+    if (w) addMerged(lines.join('\n'), F.chk, 'FFFFFF', B.check, 15 * lines.reduce((n, t) => n + Math.max(1, Math.ceil(String(t).length / 78)), 0)); };
   addPlateCheck(pd.plateChecks && pd.plateChecks.regular);
   { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
     if (lw) addMerged(lw, F.redB, 'FEE2E2', B.thin, 28); }

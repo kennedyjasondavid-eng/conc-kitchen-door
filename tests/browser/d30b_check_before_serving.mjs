@@ -173,6 +173,15 @@ const friVeg = fri.checks.find((c) => /not confirmed$/.test(c.head));
 const friVegWb = wbRow(fri, (v) => /not confirmed\n/.test(v));
 check('6b the vegan box lists each dish on its own line, and the workbook row is tall enough for all of them',
   friVeg && friVeg.dishes.length === 3 && friVegWb && friVegWb.v.split('\n').length === 4 && (friVegWb.hpt || 0) >= 4 * 13, { friVeg, friVegWb });
+// Review fold: a dish name longer than a workbook line wraps, and the row grows with it.
+await page.evaluate(() => { const m = JSON.parse(localStorage.getItem('concUploadedMenu')); const sl = m[1].FRIDAY.dinner_slots;
+  sl.vegside.manual = 'Braised Red Cabbage With Apples, Caraway, Brown Sugar, Cider Vinegar And A Little Extra Stock To Finish';
+  localStorage.setItem('concUploadedMenu', JSON.stringify(m)); });
+await page.reload(); await page.waitForFunction(() => typeof computePlatingData === 'function' && typeof XLSX !== 'undefined');
+const friLong = await read('FRIDAY');
+const longWb = wbRow(friLong, (v) => /not confirmed\n/.test(v));
+check('6d a long dish line wraps and the workbook row is tall enough (each line counted on its own)',
+  longWb && longWb.v.includes('Extra Stock To Finish: allergens not verified') && (longWb.hpt || 0) >= 5 * 13, longWb);
 check('6c one box per plate on the sheet (regular and vegan; no plate twice)',
   fri.rows.filter((r) => r.cls === 'ps-check').length === 2 || fri.rows.filter((r) => r.cls === 'ps-check').length === fri.checks.length, fri.rows.filter((r) => r.cls === 'ps-check'));
 
