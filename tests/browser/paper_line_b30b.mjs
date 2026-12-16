@@ -2,16 +2,21 @@
 // docs/HOUSE_PAPER_LINE_DESIGN_2026-12-16.md), in the real page: every plating print and download checks the kitchen list
 // first and says on paper, in words, whether the list it used matches the kitchen copy.
 //   1. A match: the kitchen copy (read with this computer key) has the same plating facts and nothing waits to send. The
-//      print carries the service, "List matches the kitchen copy · checked …" and "Printed …"; the match is recorded.
+//      print carries the service (set first and larger), "List matches the kitchen copy · checked …" and
+//      "Generated …" (Decisions 36: printed and downloaded copies alike); the match is recorded.
 //   2. A difference only in bookkeeping (the daily import stamp, history, compliance answers) is still a match.
 //   3. The kitchen list changed: the ask offers to take it and review; taking it prints nothing, the sheet is rebuilt,
 //      and the next print matches.
 //   4. Changes wait to send: the ask never overwrites them; an unconfirmed print says so in words.
 //   5. A failed read, no key, a public copy, no kitchen list and a verified-empty kitchen list each say their own words,
 //      with the last confirmed match; missing and empty are kept apart.
-//   6. Ctrl+P (no check) says it was not checked; Print Sheet keeps its checked words through beforeprint.
+//   6. Ctrl+P (no check) says in plain words the resident list was not checked for this print, the last confirmation or
+//      "Never confirmed", and points to Print Sheet, keeping a warning about changes not yet in the kitchen (Decisions
+//      37, 38); Print Sheet keeps its checked words through beforeprint.
 //   7. A multi-day workbook (7 tabs) and Download All (14 files) carry the line in a row and in every sheet footer.
-//   8. The label print puts the line in each page top margin; the compliance print opens its window and carries the line.
+//   8. The label print puts the line in each page top margin; the compliance print opens its window and carries the line,
+//      worded "Rooms and restrictions match the kitchen copy" (Decisions 40, 44).
+//  10. The label line leaves the labels where they were: same pages, same label positions (Decisions 39; needs pdftotext).
 //   9. A long sheet prints the line on every page (needs pdftotext; reported, not counted, without it).
 // Invented residents and menu only; GitHub reads are answered by the gate; nothing is sent. Authored to fail on main ae86301.
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os'; import { execFileSync } from 'node:child_process';
@@ -98,7 +103,9 @@ try {
   let { page, ctx } = await boot();
   await printAndAnswer(page, null);
   let line = await lastPrinted(page);
-  check('1 a match prints the service, the list check and the print time', /^For [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2} dinner \(Wk 1 Mon\) · List matches the kitchen copy · checked .+ · Printed .+$/.test(line), line);
+  check('1 a match prints the service, the list check and the print time', /^For [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2} dinner \(Wk 1 Mon\) · List matches the kitchen copy · checked .+ · Generated .+$/.test(line), line);
+  const svc = await page.evaluate(() => { const e = document.querySelector('#ps-preview .door-paper-line .door-paper-service'); return e ? e.textContent : ''; });
+  check('1 the service is set on its own, first (Decisions 36)', /^For [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2} dinner \(Wk 1 Mon\)$/.test(svc), svc);
   const rec = await page.evaluate(() => JSON.parse(localStorage.getItem('concKitchenListConfirmed') || 'null'));
   check('1 the match is recorded, read with the key', rec && rec.via === 'key' && rec.residents === 4, rec);
   // 2. Bookkeeping only.
@@ -108,7 +115,7 @@ try {
   // 6. Ctrl+P after a checked print: not checked.
   await page.evaluate(() => { window.dispatchEvent(new Event('beforeprint')); window.__ctrlp = document.querySelector('#ps-preview .door-paper-line').textContent; window.dispatchEvent(new Event('afterprint')); });
   const ctrlp = await page.evaluate(() => window.__ctrlp);
-  check('6 Ctrl+P says the list was not checked at print, with the last confirmed match', /LIST NOT CHECKED AT PRINT: use Print Sheet to check first\. Last confirmed match: [A-Z]/.test(ctrlp), ctrlp);
+  check('6 Ctrl+P says the resident list was not checked for this print, the last confirmation, and Print Sheet', /RESIDENT LIST NOT CHECKED FOR THIS PRINT\. Last confirmed: [A-Z][a-z]{2} \d.*To check it, print from Print Sheet\./.test(ctrlp) && !/Printed |Downloaded /.test(ctrlp), ctrlp);
   check('6 Print Sheet kept its checked words through beforeprint', /List matches the kitchen copy/.test(line), line);
   // 7. A multi-day workbook and Download All.
   const dl = async (fn) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.evaluate(fn)]); const f = path.join(tmp, d.suggestedFilename()); await d.saveAs(f); return f; };
@@ -116,11 +123,11 @@ try {
   const buf = fs.readFileSync(wbFile); const zip = await JSZipN.loadAsync(buf);
   const sheets = Object.keys(zip.files).filter((p) => /^xl\/worksheets\/sheet\d+\.xml$/.test(p));
   const footers = await Promise.all(sheets.map(async (p) => { const x = await zip.file(p).async('string'); const m = x.match(/<oddFooter>([\s\S]*?)<\/oddFooter>/); return { ok: /<pageMargins[^>]*\/><headerFooter>/.test(x), f: m ? m[1] : '' }; }));
-  check('7 a lunch workbook has seven tabs, each with a footer in order after the margins', sheets.length === 7 && footers.every((x) => x.ok && /List matches the kitchen copy/.test(x.f) && /Downloaded /.test(x.f)), { n: sheets.length, footers: footers.map((x) => x.f.slice(0, 120)) });
+  check('7 a lunch workbook has seven tabs, each with a footer in order after the margins', sheets.length === 7 && footers.every((x) => x.ok && /List matches the kitchen copy/.test(x.f) && /Generated /.test(x.f) && !/Downloaded /.test(x.f)), { n: sheets.length, footers: footers.map((x) => x.f.slice(0, 120)) });
   const days = footers.map((x) => (x.f.match(/\(Wk 1 ([A-Z][a-z]{2})\)/) || [])[1]);
   check('7 each tab footer names its own service', new Set(days).size === 7 && days.every(Boolean), days);
   const wbR = XLSXn.read(buf, { type: 'buffer' });
-  const rowsHave = wbR.SheetNames.every((n) => Object.values(wbR.Sheets[n]).some((c) => c && typeof c.v === 'string' && /^For .* · List matches the kitchen copy · checked .* · Downloaded /.test(c.v)));
+  const rowsHave = wbR.SheetNames.every((n) => Object.values(wbR.Sheets[n]).some((c) => c && typeof c.v === 'string' && /^For .* · List matches the kitchen copy · checked .* · Generated /.test(c.v)));
   check('7 every tab carries the line in a row too', rowsHave, wbR.SheetNames);
   const zipFile = await dl(() => downloadAllFiles());
   const all = await JSZipN.loadAsync(fs.readFileSync(zipFile));
@@ -130,7 +137,7 @@ try {
     const inner = await JSZipN.loadAsync(await all.file(n).async('uint8array'));
     for (const p of Object.keys(inner.files).filter((q) => /^xl\/worksheets\/sheet\d+\.xml$/.test(q))) {
       const x = await inner.file(p).async('string');
-      if (!/<headerFooter><oddFooter>[^<]*List matches the kitchen copy[^<]*Downloaded /.test(x)) { allOk = false; bad.push(n + ' ' + p); }
+      if (!/<headerFooter><oddFooter>[^<]*List matches the kitchen copy[^<]*Generated /.test(x)) { allOk = false; bad.push(n + ' ' + p); }
       const order = ['<sheetData', '<mergeCells', '<pageMargins', '<pageSetup', '<headerFooter', '<ignoredErrors'].map((t) => x.indexOf(t)).filter((i) => i >= 0);
       if (order.some((v, i) => i && v < order[i - 1])) { allOk = false; bad.push(n + ' ' + p + ' element order'); }
       if (/^Labels /.test(n) && !/<printOptions horizontalCentered="1"\/><pageMargins[^>]*\/><pageSetup[^>]*\/><headerFooter>/.test(x)) { allOk = false; bad.push(n + ' print settings'); }
@@ -140,11 +147,11 @@ try {
   // 8. The label print and the compliance print.
   await page.evaluate(() => printLabels());
   const lab = await page.evaluate(() => (document.getElementById('door-label-paper-line') || {}).textContent || '');
-  check('8 the label print puts the line in each page top margin', /@page avery-5160 \{ @top-center \{ content: "List matches the kitchen copy · checked .* · Printed /.test(lab), lab.slice(0, 200));
+  check('8 the label print puts the line in each page top margin', /@page avery-5160 \{ @top-center \{ content: "List matches the kitchen copy · checked .* · Generated /.test(lab), lab.slice(0, 200));
   const [pop] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => printComplianceList())]);
   await pop.waitForFunction(() => /Compliance Review/.test(document.body.textContent || ''));
   const comp = await pop.evaluate(() => (document.querySelector('thead .door-paper-line') || {}).textContent || '');
-  check('8 the compliance print opens its window and carries the line in its repeating head', /^List matches the kitchen copy · checked .* · Printed /.test(comp), comp);
+  check('8 the compliance print opens its window and carries the line in its repeating head', /^Rooms and restrictions match the kitchen copy · checked .* · Generated /.test(comp) && !/List matches/.test(comp), comp);
   await pop.close();
   // 3. The kitchen list changed.
   // The kitchen copy keeps local provenance, so a background pull (after the popup closes) skips it and the ask is
@@ -161,7 +168,9 @@ try {
   await page.evaluate(() => localStorage.setItem('concPublishOutbox', JSON.stringify([{ operationId: 'w1', ts: new Date().toISOString(), context: 'a resident change', reason: 'offline' }])));
   t = await printAndAnswer(page, 'Print this unconfirmed copy');
   line = await lastPrinted(page);
-  check('4 waiting changes: the ask offers Send first, and the copy says so in words', /Send first/.test(t) && /LIST NOT CONFIRMED: changes on this computer have not reached the kitchen \(a save waits to send\)\. Last confirmed match: [A-Z].*Confirm rooms with the shift lead before serving\./.test(line), { t, line });
+  check('4 waiting changes: the ask offers Send first, and the copy says so in words', /Send first/.test(t) && /LIST NOT CONFIRMED: changes on this computer have not reached the kitchen \(a save waits to send\)\. Last confirmed: [A-Z].*Confirm rooms with the shift lead before serving\./.test(line), { t, line });
+  const ctrlpWait = await page.evaluate(() => { window.dispatchEvent(new Event('beforeprint')); const t = document.querySelector('#ps-preview .door-paper-line').textContent; window.dispatchEvent(new Event('afterprint')); return t; });
+  check('6 Ctrl+P with a change waiting keeps the stronger warning (Decisions 38)', /RESIDENT LIST NOT CHECKED FOR THIS PRINT\. CHANGES ON THIS COMPUTER HAVE NOT REACHED THE KITCHEN \(a save waits to send\)\./.test(ctrlpWait), ctrlpWait);
   const kept = await page.evaluate(() => REGISTRY_LIST.length);
   kitchen.body = { _meta: kitchenMeta, residents: base.slice(0, 2), anaphRooms: [] };
   t = await printAndAnswer(page, 'Go back');
@@ -187,7 +196,7 @@ try {
   // 5. The failures, each in its own words.
   const words = async (k) => { kitchen = k; await printAndAnswer(page, 'Print this unconfirmed copy'); return lastPrinted(page); };
   const fail = await words({ status: 500 });
-  check('5 a failed read says so, with the last confirmed match', /^For .* · LIST NOT CONFIRMED: couldn.t read the kitchen list \(HTTP 500\)\. Last confirmed match: [A-Z][a-z]{2} \d/.test(fail), fail);
+  check('5 a failed read says so, with the last confirmed match', /^For .* · LIST NOT CONFIRMED: couldn.t read the kitchen list \(HTTP 500\)\. Last confirmed: [A-Z][a-z]{2} \d/.test(fail), fail);
   const missing = await words({ status: 404 });
   const empty = await words({ status: 200, body: { _meta: kitchenMeta, residents: [], anaphRooms: [] } });
   check('5 no kitchen list and a verified-empty kitchen list are kept apart', /there is no resident list in the kitchen yet/.test(missing) && /the kitchen list has no residents/.test(empty), { missing, empty });
@@ -196,6 +205,8 @@ try {
   kitchen = { status: 200, body: { _meta: kitchenMeta, residents: base.map((r) => Object.assign({}, r)), anaphRooms: [] } };
   ({ page, ctx } = await boot({ key: false }));
   st = await page.evaluate(async () => { const c = await doorCheckKitchenList(); return c.state + '|' + (c.reason || ''); });
+  const never = await page.evaluate(() => { localStorage.removeItem('concKitchenListConfirmed'); window.dispatchEvent(new Event('beforeprint')); const t = document.querySelector('#ps-preview .door-paper-line').textContent; window.dispatchEvent(new Event('afterprint')); return t; });
+  check('6 Ctrl+P on a computer that never confirmed says so (Decisions 37, 38)', /RESIDENT LIST NOT CHECKED FOR THIS PRINT\. Never confirmed on this computer\. To check it, print from Print Sheet\./.test(never), never);
   check('5 a computer without a key never claims a match', /^(public\|this computer reads the public copy, which can lag|noKey\|)/.test(st) && !/^match/.test(st), st);
   await ctx.close();
   // 9. A long sheet prints the line on every page.
@@ -211,6 +222,23 @@ try {
     const pages = (text.match(/\f/g) || []).length;
     const lines = (text.match(/List matches the kitchen copy/g) || []).length;
     check('9 a long sheet prints the line on every page', pages >= 2 && lines >= pages, { pages, lines });
+    await ctx.close();
+    // 10. The label line leaves the labels where they were (Decisions 39).
+    kitchen = { status: 200, body: { _meta: kitchenMeta, residents: many, anaphRooms: [] } };
+    ({ page, ctx } = await boot({ residents: many }));
+    await page.evaluate(() => printLabels());
+    const lineCss = await page.evaluate(() => document.getElementById('door-label-paper-line').textContent);
+    await page.emulateMedia({ media: 'print' });
+    const labelPdf = async (withLine, f) => { await page.evaluate((w) => { document.getElementById('door-label-paper-line').textContent = w; document.body.classList.add('printing-labels'); }, withLine ? lineCss : ''); await page.pdf({ path: f, preferCSSPageSize: true }); await page.evaluate(() => document.body.classList.remove('printing-labels')); return f; };
+    const bboxWords = (f) => { const h = execFileSync('pdftotext', ['-bbox', f, '-']).toString(); const out = []; let pg = 0; for (const ln of h.split('\n')) { if (/<page /.test(ln)) pg++; const m = ln.match(/<word xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>([^<]*)<\/word>/); if (m) out.push({ pg, x: +m[1], y: +m[2], w: m[3] }); } return out; };
+    const pdfPages = (f) => Number((execFileSync('pdfinfo', [f]).toString().match(/Pages:\s+(\d+)/) || [])[1]);
+    const a = await labelPdf(false, path.join(tmp, 'labels-plain.pdf')), b = await labelPdf(true, path.join(tmp, 'labels-line.pdf'));
+    const wa = bboxWords(a), wb = bboxWords(b);
+    const lineWords = new Set(); for (const x of wb) if (x.y < 30) lineWords.add(x.pg + '|' + x.x + '|' + x.y);
+    const labelsB = wb.filter((x) => !lineWords.has(x.pg + '|' + x.x + '|' + x.y));
+    const same = wa.length === labelsB.length && wa.every((x, i) => x.w === labelsB[i].w && x.pg === labelsB[i].pg && Math.abs(x.x - labelsB[i].x) < 0.5 && Math.abs(x.y - labelsB[i].y) < 0.5);
+    const lineOnEvery = Array.from({ length: pdfPages(b) }, (_, i) => wb.some((x) => x.pg === i + 1 && x.y < 30 && /Generated/.test(x.w))).every(Boolean);
+    check('10 the label line is in every page top margin and moves no label (pages, words, positions)', pdfPages(a) === pdfPages(b) && pdfPages(a) >= 2 && same && lineOnEvery, { pagesPlain: pdfPages(a), pagesLine: pdfPages(b), plain: wa.length, labels: labelsB.length, firstLineWordY: (wb.find((x) => /Generated/.test(x.w)) || {}).y });
     await ctx.close();
   } else console.log('NOTE 9 skipped: pdftotext is not installed here (the line is in a repeating table head; checked by hand where it is)');
 } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
