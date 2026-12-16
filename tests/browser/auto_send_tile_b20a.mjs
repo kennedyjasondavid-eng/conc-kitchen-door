@@ -1,7 +1,7 @@
 // B20a (HOUSE service workplan, B20), in the real page at 1280 and 390 px: Settings' "Send changes to the kitchen
 // automatically" tile shows the state DOOR sends by. The first click turns it off and the tick goes; the off note and
 // the delivery strip say so; a cleared Enter Changes form does not change it; a background send is held while it is
-// off; a reload turns it back on (unchanged, said in the note). No resident data: an empty page, network blocked.
+// off; the choice is remembered on this computer (B20c owns what a reopened DOOR does with it). No resident data: an empty page, network blocked.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire(path.resolve('../conc-kitchen-expo/package.json'))('playwright'); }
 const { chromium } = pw;
@@ -59,10 +59,10 @@ try {
     check(w + ' the save that waited is offered Try again, not Settings', /waited while sending was off/.test(s.strip) && /Try again/.test(s.strip) && !/Open settings/.test(s.strip), s);
     await p.evaluate(() => { localStorage.removeItem('concLastPublishSkip'); localStorage.removeItem('concPublishOutbox'); });
     await p.click(TILE);
-    await p.reload();
-    await p.waitForFunction(() => typeof toggleCb === 'function');
-    s = await state(p);
-    check(w + ' a reload turns it back on, as the note says', s.input && s.ticked && s.aria === 'true' && !s.note, s);
+    const kept = await p.evaluate(() => localStorage.getItem('concAutoSendOff'));
+    await p.click(TILE);
+    const cleared = await p.evaluate(() => localStorage.getItem('concAutoSendOff'));
+    check(w + ' the choice is remembered on this computer: off kept, on cleared', kept === '1' && cleared === null, { kept, cleared });
     await ctx.close();
   }
 } finally { await browser.close(); }

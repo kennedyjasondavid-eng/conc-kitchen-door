@@ -6,7 +6,8 @@
 // nothing; only the second click turned auto-send off. Enter Changes' form helpers strip the class from every tile, so
 // after any cleared form the next click was dead again. What is sent always followed the input; the tile misled.
 //
-// Kept as it was, on purpose: the setting is not saved, so a reload turns auto-send back on. A menu or list save that
+// B20c (2026-12-16, Decisions 32) now keeps the choice across a reload; tests/browser/auto_send_kept_b20c.mjs owns that.
+// Before B20c: the setting was not saved, so a reload turned auto-send back on. A menu or list save that
 // waited is sent by the boot drain; a Generate is not queued, and the red line offers Try again. The tile says so in
 // words when it is off (HOUSE Decisions 32: keep it across a reload?). The Notifications card and its "Send
 // immediately" tile are on hold (Jason, 2026-12-15) and are unchanged.
@@ -95,9 +96,11 @@ test('3. a cleared Enter Changes form cannot re-arm a dead click, and the tile s
   assert.deepEqual(Object.keys(sb.checkedBoxes), [], 'not a resident tag');
 });
 
-test('4. off, the tile says in words, aloud too, that a reload turns it back on and what waited may need Try again', () => {
-  assert.match(html, /<div id="gh-auto-publish-off-note" role="status" hidden [^>]*>Off until DOOR is reloaded\. While it is off, changes stay on this computer\. Turning it back on, or reloading, may not send them all: use Try again on the red line at the top of the screen\.<\/div>/);
-  assert.match(html, /next: 'Turn on Send changes automatically in Settings, then use Try again\.'/, 'Generate says the same');
+test('4. off, the tile says in words, aloud too, that it stays off and how to send what waits', () => {
+  assert.match(html, /<div id="gh-auto-publish-off-note" hidden [^>]*><span id="gh-auto-publish-off-words" role="status">Off on this computer, and it stays off when DOOR is reopened\. Nothing goes to the kitchen by itself while it is off: changes wait here\./);
+  assert.match(html, /onclick="doorAutoSendSendNow\(\)">Send waiting changes now<\/button>/);
+  assert.match(html, /onclick="doorAutoSendTurnOn\(\)">Turn back on<\/button>/);
+  assert.match(html, /next: 'Use Send waiting changes now, or turn it back on, in Settings\.'/, 'Generate says the same');
   assert.doesNotMatch(html, /Ask Jason to switch that on/);
 });
 
@@ -117,7 +120,7 @@ test('4b. turned back on, a save held while it was off offers Try again, not Set
 
 test('5. every sender still reads the input, and an ordinary tile still ticks by its class', () => {
   assert.match(fnBlock('doorDeviceCapabilityInput'), /\[onclick\*="gh_auto_publish"\] input/);
-  assert.match(fnBlock('_doPublishToGitHub'), /if\(cb&&!cb\.querySelector\('input'\)\.checked\) return \{ skipped:true, reason:'auto_publish_off'/);
+  assert.match(fnBlock('_doPublishToGitHub'), /if\(\(cb&&!cb\.querySelector\('input'\)\.checked\)\|\|\(typeof doorAutoSendStoredOff==='function'&&doorAutoSendStoredOff\(\)\)\) return \{ skipped:true, reason:'auto_publish_off'/);
   assert.match(html, /autoPublishCb\.querySelector\('input'\)\.checked/);
   const sb = sandbox();
   const set = new Set(['cb-item']); const input = { checked: false };
