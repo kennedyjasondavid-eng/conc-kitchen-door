@@ -18203,9 +18203,63 @@ function doorAddKitchenPlateFlags(mealFlags, dayData, period) {
     // Recheck fold (P1): answered, every dish on the plate has its allergens recorded (an unanswered dish is unknown, never
     // safe). Recheck fold (P3): carried as an ordinary key so a copy of the flags (the route previews) seats as the sheet does.
     const answered = typeof doorPlateAnswered === 'function' ? doorPlateAnswered(dayData, period, 'halal', hm) : false;
-    mealFlags._halalOwnPlateFacts = { flags: plateFlags, replaces, answered };
+    // Jason, 2026-12-16 (R302): the plate's own dishes (not shared with the regular plate), so a row can name the dish to
+    // hold back. A dish's allergens are read by the plate's own reader, one dish at a time.
+    const shared = ['main', 'starch', 'vegside', 'xtra', 'platextras'].flatMap(id => typeof doorSlotsAt === 'function' ? doorSlotsAt(flat, [id]) : [(flat || {})[id]]);
+    // Review fold: a dish is answered by the plate's own rule (doorPlateDishAnswered), never a looser one.
+    const dish = x => {
+      const f = typeof doorAllergenStrFlags === 'function' && typeof getVegAltSlotAllergenStr === 'function' ? doorAllergenStrFlags(getVegAltSlotAllergenStr({ xtra: x }, ['xtra'], 'halal')) : {};
+      Object.keys(x.flags || {}).forEach(k => { if (x.flags[k] === true) f[k] = true; });
+      return { name: String(x.displayText || x.recipeName || x.manual || '').trim(), flags: f, unanswered: !(typeof doorPlateDishAnswered === 'function' && doorPlateDishAnswered(x)) };
+    };
+    const pieces = (doorLinePieces(slots, 'halal', ids) || []).filter(Boolean);
+    const own = pieces.filter(x => shared.indexOf(x) < 0).map(dish);
+    const sharedOn = pieces.filter(x => shared.indexOf(x) >= 0).map(dish);
+    // Third recheck: unknown beyond the boxes (words naming a dish in no box, plate ticks, the built-in recipe list).
+    const beyond = !answered && !doorPlateAnswered(dayData, period, 'halal', hm, { dishesAnswered: true });
+    mealFlags._halalOwnPlateFacts = { flags: plateFlags, replaces, answered, own, shared: sharedOn, beyond };
   }
   return mealFlags;
+}
+
+// Jason, 2026-12-16 (R302, approved wording): the row of a resident on the halal plate whose own dishes bring a confirmed
+// conflict, or are not verified for their restriction. A confirmed conflict names the dish and its allergen; an unverified
+// dish names the requirement it must meet. covers: the restriction notes these words replace on the row.
+function doorHalalUnresolvedRow(r, clashes, pf, rows) {
+  const tags = (r && r.tags) || [];
+  const own = (pf && pf.own) || [], shared = (pf && pf.shared) || [];
+  const all = own.concat(shared);
+  const mine = (rows || []).filter(x => tags.includes(x.residentTag));
+  const the = n => 'the ' + n;
+  const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1];
+  const parts = [], covers = [], named = new Set();
+  const flags = clashes.filter(k => k !== 'unanswered' && k !== 'hasPork');
+  // A confirmed conflict names every dish on the plate that brings it, own or shared (review fold: never the wrong dish).
+  const hits = all.filter(d => flags.some(k => d.flags && d.flags[k]));
+  if (hits.length) {
+    hits.forEach(d => named.add(d.name));
+    parts.push('Do not serve ' + list(hits.map(d => the(d.name) + ' (' + flags.filter(k => d.flags[k]).map(k => (typeof flagsToAllergenStr === 'function' ? flagsToAllergenStr({ [k]: true }) : k).toLowerCase()).join(', ') + ')')) + '. Supervisor to confirm an alternative before service.');
+    // Review fold: a note is covered only when its allergen comes from the named own dishes alone; one a shared dish also
+    // brings stays on the row.
+    // Recheck fold (B): a note two flags share is covered only when neither fires from the meal or a shared dish.
+    const fires = k => !!((pf && pf.mealFlags && pf.mealFlags[k]) || shared.some(d => d.flags && d.flags[k]));
+    mine.filter(x => flags.indexOf(x.mealFlag) >= 0 && !mine.some(y => y.note === x.note && fires(y.mealFlag))).forEach(x => covers.push(x.note));
+  } else if (flags.length) parts.push('Supervisor to confirm this resident\u2019s meal before service.');
+  // An unverified dish names the requirement it must meet. The row keeps every note it had (review fold): the notes may
+  // come from the shared dishes.
+  if (clashes.indexOf('unanswered') >= 0) {
+    // Recheck fold (A): only a dish the plate does not count as answered is named; when the unknown is not in a box (words
+    // naming another dish, the built-in recipe list), the supervisor confirms the whole meal.
+    const open = all.filter(d => d.unanswered && !named.has(d.name));
+    const needs = [...new Set(mine.map(x => x.note))];
+    if (!open.length) parts.push(parts.length ? 'Supervisor to confirm the rest of this resident\u2019s meal before service.' : 'Supervisor to confirm this resident\u2019s meal before service.');
+    else parts.push('Do not serve ' + list(open.map(d => the(d.name))) + ' until the supervisor confirms ' + (open.length === 1 ? 'it meets' : 'they meet') + ' the '
+      + (needs.length ? (needs.length < 2 ? needs[0] : needs.slice(0, -1).join(', ') + ' and ' + needs[needs.length - 1]).toLowerCase() + (needs.length === 1 ? ' requirement.' : ' requirements.') : 'resident\u2019s restrictions.'));
+    // Third recheck: an unknown beyond the boxes (words naming a dish in no box...) is said too, after the named dishes.
+    if (open.length && pf && pf.beyond) parts.push('Supervisor to confirm the rest of this resident\u2019s meal before service.');
+  }
+  if (!parts.length) parts.push('Supervisor to confirm this resident\u2019s meal before service.');
+  return { text: 'UNRESOLVED \u2014 ' + parts.join(' '), covers: [...new Set(covers)] };
 }
 
 // Edit Menu's "Alternatives the kitchen makes" (2026-10-19): filled when a meal opens, read by the preview and saved.
@@ -19612,8 +19666,8 @@ function computeSections(mealFlags, registry) {
     // Review fold (Jason, 2026-12-16): a move never brings a new dietary conflict, read from the facts (a resident tag
     // against what each plate records). One that would keeps the regular plate when that plate is halal-suitable (the halal
     // plate only adds to it); when it is not established so (the halal plate replaces part of it), neither plate can be
-    // shown to suit them: they take the halal plate, keeping the halal protection as on a pork day, and its row names the
-    // restriction, which is the supervisor's sign that it is unresolved.
+    // shown to suit them: they take the halal plate, keeping the halal protection as on a pork day, and its row says
+    // UNRESOLVED, the dish to hold back and that the supervisor resolves it (R302, below).
     const pf = mealFlags._halalOwnPlateFacts || { flags: {}, replaces: true, answered: false };
     const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
     const clash = (r, f) => rows.filter(x => (r.tags || []).includes(x.residentTag) && f[x.mealFlag]).map(x => x.mealFlag);
@@ -19631,7 +19685,11 @@ function computeSections(mealFlags, registry) {
     reg.residents = reg.residents.filter(r => !movers.includes(r));
     const order = k => ROUTING_RULES.findIndex(r => r.key === k);
     const at = base.findIndex(x => order(x.rule.key) > order('halal'));
-    base.splice(at < 0 ? base.length : at, 0, { rule, residents: movers });
+    // Jason, 2026-12-16 (R302): a resident moved although the plate brings a conflict or a dish not verified for them
+    // keeps the halal plate, and their row says which dish to hold back and that the supervisor resolves it before service.
+    const unresolved = {};
+    movers.forEach(r => { const c = newClash(r); if (c.length) unresolved[r.room] = typeof doorHalalUnresolvedRow === 'function' ? doorHalalUnresolvedRow(r, c, Object.assign({}, pf, { mealFlags }), rows) : { text: 'UNRESOLVED \u2014 Supervisor to confirm this resident\u2019s meal before service.', covers: [] }; });
+    base.splice(at < 0 ? base.length : at, 0, Object.keys(unresolved).length ? { rule, residents: movers, unresolved } : { rule, residents: movers });
     return base;
   }
 
@@ -21624,8 +21682,11 @@ function doorSectionLineNotes(r, section, mealFlags, plateAllergenStr, asParts) 
   }
   const base = hasCarbAccommodation(r) ? 'extra veg less starch' : '';
   const label = f._labelUnchecked && typeof doorLabelCheckNote === 'function' ? doorLabelCheckNote(r, doorSectionLabelPlate(section, f), f).note : '';
-  if (asParts) return { base, notes, label };
-  return [base, notes.join(', '), label].filter(Boolean).join(' \u00B7 ');
+  // R302 (Jason, 2026-12-16): an unresolved halal-plate row leads with its words; the notes they cover are not repeated.
+  const un = section && section.unresolved && r ? section.unresolved[r.room] : null;
+  const kept = un ? notes.filter(n => (un.covers || []).indexOf(n) < 0) : notes;
+  if (asParts) return { base, notes: kept, label, unresolved: un ? un.text : '' };
+  return [base, un ? un.text : '', kept.join(', '), label].filter(Boolean).join(' \u00B7 ');
 }
 function doorSectionLineParts(r, section, mealFlags, plateAllergenStr) { return doorSectionLineNotes(r, section, mealFlags, plateAllergenStr, true); }
 // B30f (Jason, 2026-12-16, Treatment C): the plating sheet's third column says what to do at the pass. One vocabulary for
@@ -21676,6 +21737,10 @@ function doorPlatingCellHTML(cell, bf) {
 // A section row's cell: its dietary notes and label check (bold), then the alternative pick, extra veg and the lead's note.
 function doorSectionPlatingCell(r, section, mealFlags, plateAllergenStr, altNote) {
   const p = doorSectionLineParts(r, section, mealFlags, plateAllergenStr);
+  if (p.unresolved) {   // R302: the unresolved words first, then the row's other dietary words
+    const c = doorPlatingCellWords(p.notes.map(doorPlatingWord).concat(p.label ? [p.label] : []), [altNote, p.base ? doorPlatingOtherWord(p.base) : '', r && r.serviceNote]);
+    return { diet: [p.unresolved, c.diet].filter(Boolean).join(' \u00B7 '), other: c.other };
+  }
   return doorPlatingCellWords(p.notes.map(doorPlatingWord).concat(p.label ? [p.label] : []),
     [altNote, p.base ? doorPlatingOtherWord(p.base) : '', r && r.serviceNote]);
 }
@@ -28566,7 +28631,7 @@ function getVegAltSlotAllergenStr(slots, ids, line) {
 //     it contains? Yes, that is all") with no label mark. One allergen tick on a typed dish is not enough;
 //   - every dish the line words name is one of those dishes (a dish only in the words has no allergens recorded).
 // Anything else, or a check that cannot run, is not answered and the floor stays. Pure: reads the meal and the recipe list.
-function doorPlateAnswered(dayData, period, line, halalMainId) {
+function doorPlateAnswered(dayData, period, line, halalMainId, opts) {
   if (!dayData || !period) return false;
   const slots = dayData[period + '_slots'];
   if (!slots || typeof slots !== 'object' || typeof doorLinePieces !== 'function' || typeof doorWordPieces !== 'function'
@@ -28582,8 +28647,24 @@ function doorPlateAnswered(dayData, period, line, halalMainId) {
   if (line === 'halal' && !(slots[hm] && (slots[hm].recipeName || slots[hm].manual))) return false;
   if (line !== 'halal' && !(slots.veganalt && (slots.veganalt.recipeName || slots.veganalt.manual))) return false;
   const norm = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
-  const answered = (s) => {
-    if (!s) return false;
+  const answered = (s) => (typeof doorPlateDishAnswered === 'function' ? doorPlateDishAnswered(s) : false);
+  // R302 (third recheck): opts.dishesAnswered asks whether the plate is answered apart from its boxed dishes.
+  if (!(opts && opts.dishesAnswered) && !pieces.every(answered)) return false;
+  // Every dish the line words name is the whole shown words of one of its boxes.
+  const held = new Set(pieces.map(s => norm(s.displayText || s.recipeName || s.manual)));
+  // D30c 2c: a certified meal halal plate of its own, saved before its words were written, reads the plate from its boxes.
+  const words = line === 'halal' ? (dayData[period + '_halal'] || dayData[period + '_mainAlt']
+    || (hm === 'main' && typeof doorHalalOwnPlateWords === 'function' ? doorHalalOwnPlateWords(slots) : '')) : (dayData[period + '_veg'] || '');
+  const named = doorWordPieces(words).pieces.map(norm).filter(Boolean);
+  if (!named.length) return false;
+  return named.every(n => held.has(n));
+}
+// One dish answered, as a plate counts it (lifted from doorPlateAnswered for R302, Jason 2026-12-16, so a row names
+// exactly the dishes the plate does not count as answered).
+function doorPlateDishAnswered(s) {
+  if (!s || typeof doorWordPieces !== 'function') return false;
+  const norm = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  {
     // Review fold (P1-1): a box whose shown words read as more than one dish ("Vegan Burger & Chipotle Sauce") is not one
     // answered dish, whatever its recipe.
     const shown = s.displayText || s.recipeName || s.manual;
@@ -28595,16 +28676,7 @@ function doorPlateAnswered(dayData, period, line, halalMainId) {
       return rs.length === 1 && Array.isArray(rs[0].allergens) && rs[0].labelUnchecked !== true;
     }
     return !!s.manual && s.declared === true && s.labelUnchecked !== true;
-  };
-  if (!pieces.every(answered)) return false;
-  // Every dish the line words name is the whole shown words of one of its boxes.
-  const held = new Set(pieces.map(s => norm(s.displayText || s.recipeName || s.manual)));
-  // D30c 2c: a certified meal halal plate of its own, saved before its words were written, reads the plate from its boxes.
-  const words = line === 'halal' ? (dayData[period + '_halal'] || dayData[period + '_mainAlt']
-    || (hm === 'main' && typeof doorHalalOwnPlateWords === 'function' ? doorHalalOwnPlateWords(slots) : '')) : (dayData[period + '_veg'] || '');
-  const named = doorWordPieces(words).pieces.map(norm).filter(Boolean);
-  if (!named.length) return false;
-  return named.every(n => held.has(n));
+  }
 }
 // What stays of the copied floor on an answered plate. A copied allergen comes off only when it is plainly a regular dish
 // own: a regular box names it by its recipe or its words (doorSortBoxNames), and no regular box holds it beyond what it
@@ -36800,7 +36872,7 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
       const _cell = typeof doorSectionPlatingCell === 'function' ? doorSectionPlatingCell(r, s, mealFlags, plateStr, altNote) : null;
       const allNotes = bfText(_cell ? [_cell.diet, _cell.other].filter(Boolean).join('\n') : [altNote, lineNote, r.serviceNote].filter(Boolean).join(' · '), r.room);
       const _bold = !!(_cell && _cell.diet);
-      if (mealFlags._labelUnchecked && doorLabelCheckNote(r, doorSectionLabelPlate(s, mealFlags), mealFlags).red)
+      if ((s.unresolved && s.unresolved[r.room]) || (mealFlags._labelUnchecked && doorLabelCheckNote(r, doorSectionLabelPlate(s, mealFlags), mealFlags).red))
         addRow(xCell(r.rawRestriction,F.anaph,'F2DCDC',B.anaph), xCell(r.room,F.anaph,'F2DCDC',B.anaph,A.center), xCell(allNotes,F.noteRed,'F2DCDC',B.anaph), 14);
       else if (bfAmber(r.room)) addRow(xCell(r.rawRestriction,F.std,bg,B.thin), xCell(r.room,F.std,bg,B.thin,A.center), xCell(allNotes,F.noteAmb,'FFE699',B.thin), 14);
       else addRow(xCell(r.rawRestriction,F.std,bg,B.thin), xCell(r.room,F.std,bg,B.thin,A.center), xCell(allNotes,_bold ? F.stdB : F.std,bg,B.thin), 14);
@@ -37874,7 +37946,7 @@ function buildPlatingHtml(pd, isTest) {
         altNote = (isSoft ? 'SOFT' : 'PLAIN') + ': ' + pick.text + (pickStr ? ' [CONTAINS: ' + pickStr + ']' : '');
       }
       const allNotes = [altNote, lineNote, r.serviceNote].filter(Boolean).join(' · ');
-      const labelRed = !!mealFlags._labelUnchecked && doorLabelCheckNote(r, doorSectionLabelPlate(s, mealFlags), mealFlags).red;
+      const labelRed = !!(s.unresolved && s.unresolved[r.room]) || (!!mealFlags._labelUnchecked && doorLabelCheckNote(r, doorSectionLabelPlate(s, mealFlags), mealFlags).red);   // R302: an unresolved row is red
       const cls = labelRed ? ' class="ps-anaph-row"' : isDiab ? ' class="ps-diabetic"' : '';
       // B30f: the plating words (bold dietary instructions; the rest in italics), from the same parts as allNotes.
       const cellHtml = typeof doorSectionPlatingCell === 'function' && instrCell ? instrCell(doorSectionPlatingCell(r, s, mealFlags, plateStr, altNote), bfNotes[r.room]) : noteCell(allNotes, bfNotes[r.room]);
