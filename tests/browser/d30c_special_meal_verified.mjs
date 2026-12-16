@@ -10,6 +10,9 @@
 //   7. Review fold: the list reads the meal as its plating sheet does, so a vegan or halal line version nobody answered
 //      and a linked recipe whose label is not checked on today's list are named too.
 //   5. A meal copy holding no dish cannot be answered: "allergens not verified".
+//   8. The change log (Jason, 2026-12-16): an entry saved now keeps what was not known when it was saved and says only
+//      that ("allergens not verified when saved: Gravy"); an entry whose dishes were all answered says nothing; an older
+//      entry reads as before. It never contradicts the list by implying a meal was verified.
 //   6. Saving a special meal no longer writes a "verified" mark from the event name (EXPO and HUB never read it; the
 //      plating sheet already reads the dishes).
 // Invented meals only; nothing is sent. Authored to fail on DOOR main 7c00e3e.
@@ -53,6 +56,12 @@ await page.addInitScript(({ menu, specials }) => {
   if (sessionStorage.getItem('d30cBooted')) return; sessionStorage.setItem('d30cBooted', '1');
   localStorage.clear(); localStorage.setItem('concUploadedMenu', JSON.stringify(menu)); localStorage.setItem('concMenuBase', '{}');
   localStorage.setItem('concSpecialMeals', JSON.stringify(specials));
+  const t = '2026-12-16T12:00:00.000Z';
+  localStorage.setItem('concMenuChangeLog', JSON.stringify([
+    { type: 'special_meal', timestamp: t, date: '2099-12-25', period: 'dinner', specialName: 'Gate Festive Dinner', eventName: 'Gate Feast', flags: { hasBeef: true }, openAtSave: ['Gravy', 'Yule Log'] },
+    { type: 'special_meal', timestamp: t, date: '2099-12-26', period: 'dinner', specialName: 'Gate Boxing Day', eventName: 'Gate Feast Two', flags: { hasGluten: true }, openAtSave: [] },
+    { type: 'special_meal', timestamp: t, date: '2099-12-29', period: 'dinner', specialName: 'Gate Empty Copy', flags: {}, openAtSave: [], noDishesAtSave: true },
+    { type: 'special_meal', timestamp: t, date: '2099-12-28', period: 'dinner', specialName: 'Gate Old Entry' }]));
   localStorage.setItem('concRegistryState', JSON.stringify({ residents: [], anaphRooms: [] }));
   localStorage.setItem('concAltFlagSweepV1', '1'); localStorage.setItem('concFirstRunDone', '1'); localStorage.setItem('concOperatorName', 'QA Lead');
   window.Chart = function () { return { destroy() {}, update() {} }; };
@@ -70,7 +79,14 @@ check('3 a dish whose label is not checked is named', /allergens not verified: G
 check('4 a special meal with no meal copy still warns', /allergens not verified$/.test(row('2099-12-28')), row('2099-12-28'));
 check('5 a meal copy holding no dish warns', /allergens not verified$/.test(row('2099-12-29')), row('2099-12-29'));
 check('7 a vegan line version nobody answered is named (as the plating sheet names it)', /allergens not verified: Gate Vegan Mash/.test(row('2099-12-30')), row('2099-12-30'));
+const log = await page.evaluate(() => { const el = document.getElementById('mc-change-log'); if (el) el.style.display = 'block'; try { renderChangeLog(); } catch (e) { return 'ERR ' + e.message; }
+  return (document.getElementById('mc-change-log') || {}).textContent || ''; });
+check('8a a log entry saved with open dishes says so, as the list does', /Gate Festive Dinner"\s*·\s*allergens not verified when saved: Gravy, Yule Log/.test(log), log.slice(0, 600));
+check('8b a log entry whose dishes were all answered says nothing about allergens', /Gate Boxing Day"(?!\s*·\s*allergens)/.test(log) && !/Gate Boxing Day"[^"]*unverified/.test(log), log.slice(0, 600));
+check('8c a log entry saved with no dishes to check says not verified', /Gate Empty Copy"\s*·\s*allergens not verified when saved/.test(log), log.slice(0, 600));
+check('8d an older entry reads as before', /Gate Old Entry" Warning: allergens unverified/.test(log), log.slice(0, 600));
 const html = fs.readFileSync(source, 'utf8');
+check('8e saving a special meal records what was not known (openAtSave, read as the list reads it)', /openAtSave: _open === null \? \[\] : _open/.test(html), null);
 check('6 saving a special meal writes no "verified" mark from the event name', !/verified: !!eventName/.test(html), null);
 check('no page errors', errors.length === 0, errors);
 await browser.close();

@@ -30177,7 +30177,10 @@ async function doorSaveJustOn(name, veg, flags) {
     meals[key] = entry;
     if (REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);   // saved again after a removal (as before)
     saveSpecialMeals(meals);
-    appendChangeLog({ type: 'special_meal', week, day, period, date: key.slice(0, 10), specialName: name, eventName, flags });
+    // D30c review (Jason, 2026-12-16): the log keeps what was not known when this was saved, read as the upcoming list
+    // reads it, so the history never says more than was true then (it carried the ticks, which hid every warning).
+    const _open = typeof doorSpecialMealOpenAllergens === 'function' ? doorSpecialMealOpenAllergens(entry, period) : null;
+    appendChangeLog({ type: 'special_meal', week, day, period, date: key.slice(0, 10), specialName: name, eventName, flags, openAtSave: _open === null ? [] : _open, ...(_open && !_open.length ? { noDishesAtSave: true } : {}) });
     msg = 'Saved as a special meal (' + eventName + ') for ' + label + ' only: the week grid shows it on ' + label + '. The every-week meal is unchanged; remove it from Upcoming Special Meals to take it back.';
   } else {
     entry._oneDate = true;   // S6a review fold: a one-date change from Edit Menu (no partner, may keep the meal name); EXPO ignores it
@@ -31999,7 +32002,10 @@ function renderChangeLog() {
         : '"' + (e.oldName||'') + '" \u2192 "' + (e.newName||'') + '"');
     } else if (e.type === 'special_meal') {
       // A8 review P3: the event name shows (escaped at the sink below); a meal from Edit Menu carries its flags (e.flags).
-      detail = (e.date||'') + ' ' + (e.period||'') + ' \u2014 ' + (e.eventName ? e.eventName + ': ' : '') + '"' + (e.specialName||'') + '"' + ((e.verified || e.flags) ? '' : " Warning: allergens unverified");
+      // D30c: an entry saved since then says what was not known when it was saved (openAtSave); an older entry as before.
+      const _o = Array.isArray(e.openAtSave) ? e.openAtSave : null;
+      detail = (e.date||'') + ' ' + (e.period||'') + ' \u2014 ' + (e.eventName ? e.eventName + ': ' : '') + '"' + (e.specialName||'') + '"'
+        + (_o ? (_o.length ? ' \u00B7 allergens not verified when saved: ' + _o.join(', ') : (e.noDishesAtSave ? ' \u00B7 allergens not verified when saved' : '')) : ((e.verified || e.flags) ? '' : " Warning: allergens unverified"));
     } else if (e.type === 'one_date') {
       const day = e.day ? e.day.charAt(0)+e.day.slice(1).toLowerCase() : '';
       detail = 'Wk ' + e.week + ' ' + day + ' ' + (e.period||'') + ' just on ' + (e.date||'') + ' \u2014 "' + (e.newName||'') + '"';
