@@ -30352,7 +30352,8 @@ function doorSaveAskSnapshot() {
   const line = l => (typeof doorLinePieces === 'function' ? doorLinePieces(MEAL_SLOT_STATE || {}, l, l === 'halal' ? ['mainalt'].concat(DOOR_LINE_SIDE_IDS) : undefined) || [] : []);
   const pieces = ['regular:' + words(at(['main', 'starch', 'vegside', 'xtra', 'extras', 'platextras'])), 'halalmain:' + words(at(['mainalt'])),
     'nopork:' + words(at(['noporkalt'])), 'vegan:' + words(line('vegan')), 'halal:' + words(line('halal'))].join('#');
-  return { key: mcMenuEditKey, meat: { main: meat('main'), mainalt: meat('mainalt') }, dishes, pieces };
+  const link = x => (x && (x.recipeId ? 'id:' + x.recipeId : x.recipeName ? 'name:' + String(x.recipeName).trim().toLowerCase() : '')) || '';
+  return { key: mcMenuEditKey, meat: { main: meat('main'), mainalt: meat('mainalt') }, dishes, pieces, mainLink: link((MEAL_SLOT_STATE || {}).main) };
 }
 // D30c slice 2a (Jason, 2026-12-16): the halal words follow the saved dish boxes. A plate part of the snapshot pieces
 // ('regular', 'halalmain', 'halal') changed since the meal opened; unknown (no open record) reads as unchanged.
@@ -30432,6 +30433,8 @@ function doorOtherPlatesQuestion() {
   // D30c 2a: only a respelling is the same dish (the same words, in any order, plurals aside). Sharing one word is not:
   // Chicken Adobo to Chicken Curry asks, so a halal dish carried over from the old main is never kept silently.
   if (doorSameDishWords(oldMain, newMain)) return null;
+  // The same recipe under new words (its "show as" name changed) is the same dish.
+  if (o.mainLink && o.mainLink === doorSaveAskSnapshot().mainLink) return null;
   const items = [], ids = [];
   [['veganalt', 'Vegan plate'], ['mainalt', 'Halal plate']].forEach(([id, plate]) => {
     const now = _slotText(MEAL_SLOT_STATE[id]);

@@ -52,7 +52,8 @@ async function boot(res) {
           const alt = ask && ask.querySelector('.door-ask-alt') ? ask.querySelector('.door-ask-alt').textContent : '';
           seen.push(title);
           // Re-pinned 2026-11-28 (A5): a new main also asks about the vegan and halal dishes; the walk-through keeps them.
-          if (through && /^(Take off the old dish’s meat marks|Keep the meal’s warnings|Take these allergens off the meal|Move these allergens to the dish that has them|Keep these allergens on the meal|Keep the vegan and halal dishes)\?$/.test(title)) { ask.querySelector('.door-ask-go').click(); await new Promise((r) => setTimeout(r, 30)); continue; }
+          // 2026-12-16 (D30c 2a): through 'plates' keeps only the vegan and halal dishes and reports the next question.
+          if (through && (through === 'plates' ? /^Keep the vegan and halal dishes\?$/ : /^(Take off the old dish’s meat marks|Keep the meal’s warnings|Take these allergens off the meal|Move these allergens to the dish that has them|Keep these allergens on the meal|Keep the vegan and halal dishes)\?$/).test(title)) { ask.querySelector('.door-ask-go').click(); await new Promise((r) => setTimeout(r, 30)); continue; }
           if (ask) ask.querySelector(answer === 'go' ? '.door-ask-go' : '.door-ask-cancel').click();
           else halal.remove();
           await new Promise((r) => setTimeout(r, 30));
@@ -125,7 +126,9 @@ try {
     const rec = DOOR_RECIPE_DATA.find((r) => Array.isArray(r.allergens) && r.allergens.every((a) => !/gluten|wheat|pork|beef|processed|sausage/i.test(a)) && r.stream !== 'vegan' && /main|entree|protein/i.test(r.category || '') && !/pork|sausage|beef|ham|chicken|turkey|fish|tofu|bean/i.test(r.recipeName));
     slotSelect('main', rec.recipeName);
     updateSlotSummary();
-    const r = await window.__saveAndSee('back');
+    // Re-pinned 2026-12-16 (D30c slice 2a): the vegan and halal dishes are answered first, before the meat is read from the
+    // boxes, so the walk keeps them ('plates') and reports the meat-marks question that follows.
+    const r = await window.__saveAndSee('back', 'plates');
     closeMenuEdit(true);
     return { rec: rec.recipeName, ...r };
   });

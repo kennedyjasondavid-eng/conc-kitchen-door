@@ -17,6 +17,7 @@
 //   9. A one-date change (Fri Dec 25) to a new main, halal taken off: the date meal carries no halal words, halal main or
 //      box; the every-week meal keeps its halal dish.
 //  10. The certified regular main, halal plate deliberately given a separate halal side: the side stays a saved choice.
+//  11. The main's shown name changed, still the same linked recipe: the same dish, nothing asked.
 // Invented menu only; nothing is sent; no resident list. Authored to fail on main 020550b.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 const req = createRequire(import.meta.url);
@@ -255,6 +256,15 @@ try {
     return { side: (((m.dinner_slots || {}).starch || {}).lines || {}).halal || null, box: (m.dinner_slots || {}).mainalt || null };
   });
   check('10 a separate halal side on a certified meal stays a saved choice, with no halal main', r10.side && r10.side.manual === 'Gate Halal Couscous' && !r10.side._readIn && !r10.box, r10);
+  // 11 ── the same recipe shown under new words is the same dish: nothing asked
+  const r11 = await page.evaluate(async () => {
+    window.__asks = []; window.__answer = () => true;
+    openMenuEdit(1, 'WEDNESDAY', 'dinner');
+    MEAL_SLOT_STATE.main = Object.assign({}, MEAL_SLOT_STATE.main, { displayText: 'Gate House Meatballs' }); renderSlots(); updateSlotSummary();
+    await window.__save();
+    return { asks: window.__asks.map((q) => q.title), shown: ((window.__meal(1, 'WEDNESDAY').dinner_slots || {}).main || {}).displayText };
+  });
+  check('11 renaming a linked main (same recipe) asks nothing about the other plates', r11.shown === 'Gate House Meatballs' && !r11.asks.some((t) => /Keep the vegan and halal/.test(t)), r11);
 } catch (e) {
   check('the gate ran', false, e && e.stack);
 }
