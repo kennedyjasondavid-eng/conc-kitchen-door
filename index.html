@@ -36375,6 +36375,8 @@ async function downloadPlatingSheet(filename, period, weekNum) {
 // is written through the footer path. opts.labels adds the labels print settings.
 async function doorPaperDownload(filename, build, opts) {
   try {
+    // A file that cannot be built (a meal not ready) says so first, before any question about the kitchen list.
+    if (!build()) return false;
     const check = await doorPaperBeforeOutput('Downloaded');
     if (!check) return false;
     _doorPaperRun = { check, verb: 'Downloaded', at: new Date().toISOString() };
