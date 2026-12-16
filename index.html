@@ -36719,9 +36719,10 @@ async function downloadAllFiles() {
 
   try {
     doorRequirePlatingReady(doorRotationServices());
-    const check = await doorPaperBeforeOutput('Downloaded');   // B30b
-    if (!check) return;
-    _doorPaperRun = { check, verb: 'Downloaded', at: new Date().toISOString() };
+    const paperOn = typeof doorPaperBeforeOutput === 'function';   // B30b (a gate may lift this function alone)
+    const check = paperOn ? await doorPaperBeforeOutput('Downloaded') : null;
+    if (paperOn && !check) return;
+    if (paperOn) _doorPaperRun = { check, verb: 'Downloaded', at: new Date().toISOString() };
     const zip = new JSZip();
     const files = buildAllFileList();
     const built = files.map(f => {
@@ -36733,9 +36734,16 @@ async function downloadAllFiles() {
     for (const f of built) {
         const wb = f.wb;
         // B30b: every file goes through the footer path (the Labels file also takes its print settings there).
-        const footers = wb.__doorServices ? doorPaperFootersFor(wb.__doorServices) : doorPaperLine(null, _doorPaperRun).footer;
-        const fileBlob = await doorXlsxWithFooters(wb, footers, { labels: /^Labels /.test(f.name) });
-        zip.file(f.name, await fileBlob.arrayBuffer());
+        if (paperOn) {
+          const footers = wb.__doorServices ? doorPaperFootersFor(wb.__doorServices) : doorPaperLine(null, _doorPaperRun).footer;
+          const fileBlob = await doorXlsxWithFooters(wb, footers, { labels: /^Labels /.test(f.name) });
+          zip.file(f.name, await fileBlob.arrayBuffer());
+        } else if (/^Labels /.test(f.name)) {
+          const labelsBlob = await buildLabelsXlsxBlob(wb);
+          zip.file(f.name, await labelsBlob.arrayBuffer());
+        } else {
+          zip.file(f.name, XLSX.write(wb, { bookType: 'xlsx', type: 'array' }));
+        }
     }
 
     const ds = getDateStamp();
@@ -36759,7 +36767,7 @@ async function downloadAllFiles() {
     if (!quiet && !doorReportPlatingError(e)) showToast('No ZIP downloaded — the complete file set could not be built.', 'error');
     if (typeof doorDownloadAllNote === 'function') doorDownloadAllNote(btns, doorDownloadAllStopText(e));
   } finally {
-    _doorPaperRun = null;
+    if (typeof _doorPaperRun !== 'undefined') _doorPaperRun = null;
     btns.forEach((b, i) => { b.disabled = false; b.innerHTML = origText[i] || doorIcon('download') + ' Download All (zip)'; });
   }
 }
@@ -36908,7 +36916,11 @@ const DOOR_LIST_BOOKKEEPING = ['lastImported', 'history', 'docs', 'confirm', 'co
 let _doorPaperRun = null;   // the output being made now: { check, verb, at }; read by every builder, cleared after
 
 function doorListProjection(residents, rooms) {
-  const keep = (r) => {
+  const keep = (rec) => {
+    // Both copies are read the way plating reads them: an older record gets its derived fields (restrictions,
+    // allergens, accommodations) from its tags, as checkAllResidentConflicts does before it plates.
+    let r = rec;
+    if (r && !r._tierMigrated && typeof migrateResidentTiers === 'function') { try { r = JSON.parse(JSON.stringify(rec)); migrateResidentTiers(r); } catch (e) { r = rec; } }
     const o = {};
     Object.keys(r || {}).sort().forEach(k => {
       if (k.charAt(0) === '_' || /^compliance/.test(k) || DOOR_LIST_BOOKKEEPING.indexOf(k) >= 0) return;
@@ -37071,10 +37083,13 @@ async function doorXlsxWithFooters(wb, footers, extra) {
     if (extra && extra.labels) xml = xml.replace(/<pageMargins([^/]*)\/>/, '<printOptions horizontalCentered="1"/><pageMargins$1/><pageSetup paperSize="1" scale="95" orientation="portrait"/>');
     const text = String(Array.isArray(footers) ? (footers[i] || footers[footers.length - 1] || '') : (footers || ''));
     if (text) {
-      const hf = '<headerFooter><oddFooter>' + xmlEsc('&L&8' + text.replace(/&/g, '&&').slice(0, 240)) + '</oddFooter></headerFooter>';
+      const hf = '<headerFooter><oddFooter>' + xmlEsc('&L&8' + text.slice(0, 240).replace(/&/g, '&&')) + '</oddFooter></headerFooter>';
       const before = xml;
       if (/<pageSetup[^>]*\/>/.test(xml)) xml = xml.replace(/(<pageSetup[^>]*\/>)/, '$1' + hf);
-      else xml = xml.replace(/(<pageMargins[^>]*\/>)/, '$1' + hf);
+      else if (/<pageMargins[^>]*\/>/.test(xml)) xml = xml.replace(/(<pageMargins[^>]*\/>)/, '$1' + hf);
+      // A sheet with no margins of its own (the special lists): Excel default margins, then the footer, before anything
+      // the schema puts after them (drawings, tables, extensions) or the end of the sheet.
+      else xml = xml.replace(/(<drawing |<legacyDrawing |<tableParts|<extLst|<\/worksheet>)/, '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' + hf + '$1');
       if (xml === before) throw new Error('The footer could not be added to ' + paths[i] + ': no download was made.');
     }
     zip.file(paths[i], xml);
@@ -37299,9 +37314,9 @@ function renderPlatingPreview() {
   try {
     const pd = computePlatingData(psPeriod, psWeek, psDay);
     if (!pd) throw new Error('Meal data unavailable');
-    const sheet = doorNoResidentListNoticeHTML() + buildPlatingHtml(pd, false);
+    preview.innerHTML = doorNoResidentListNoticeHTML() + buildPlatingHtml(pd, false);
     // B30b: the paper line in the head of one table around the whole sheet, so every printed page repeats it.
-    preview.innerHTML = typeof doorPaperWrapHTML === 'function' ? doorPaperWrapHTML(sheet, { period: psPeriod, week: psWeek, day: psDay }) : sheet;
+    if (typeof doorPaperWrapHTML === 'function') preview.innerHTML = doorPaperWrapHTML(preview.innerHTML, { period: psPeriod, week: psWeek, day: psDay });
     if (printHeader) printHeader.innerHTML = `<div class="ph-org">CONC Rexdale</div><div class="ph-detail">Week ${Number(psWeek)} ${escapeHtml(pd.dayLabel)} ${escapeHtml(pd.periodLabel)} — ${escapeHtml(pd.mealName)}</div>`;
   } catch (e) {
     // Browser print continues after listener errors. Replace any old ready plate before returning.
