@@ -480,8 +480,17 @@ try { if (localStorage.getItem('kdo-dark')) document.documentElement.setAttribut
   .ps-sect-total td:first-child { font-weight: 700; font-size: 12px; color: #555; }
   .ps-sect-total td:last-child { background: #ffff00; font-weight: 700; text-align: right; font-size: 14px; }
 
+  /* B30b: the paper line. One table wraps the whole plating sheet so its head repeats on every printed page; on screen
+     the line is hidden and the wrap adds nothing. A line that is not confirmed reads in capitals and a black border, so a
+     black-and-white printer keeps it. */
+  table.door-paper-wrap { width: 100%; border-collapse: collapse; border: 0; background: transparent; }
+  table.door-paper-wrap > thead > tr > td, table.door-paper-wrap > tbody > tr > td { padding: 0; border: 0; background: transparent; }
+  .door-paper-line { display: none; }
   @media print {
     @page { size: letter portrait; margin: 0.3in 0.4in; }
+    .door-paper-line { display: block !important; font-family: Calibri, Arial, sans-serif; font-size: 9px; font-weight: 700; color: #000 !important; background: #fff !important; padding: 1px 0 3px; margin-bottom: 3px; border-bottom: 1px solid #000; }
+    .door-paper-line.door-paper-line-not { font-size: 10px; font-weight: 800; border: 2px solid #000; padding: 3px 5px; }
+    .door-paper-line .door-paper-service { font-size: 12px; font-weight: 800; }   /* Decisions 36: the service leads */
     .sidebar, .topbar, .card-header, #ps-when-tabs, #ps-period-tabs, #ps-day-tabs,
     #plating-recent-generated, .nav-item, #mobile-menu-btn,
     .content > div:not(#ps-preview):not(#ps-print-header) { display: none !important; }
@@ -11586,7 +11595,14 @@ function openResidentHistory(room) {
 }
 
 // v29: Print compliance list
-function printComplianceList() {
+async function printComplianceList() {
+  // B30b (design P6): the window opens from the click (a wait first would lose the popup permission), then the kitchen
+  // list is checked and its words go in the repeating table head on every page. No ask: this is a review list.
+  const w = window.open('', '_blank');
+  if (!w) { if (typeof showToast === 'function') showToast('The print window was blocked. Allow pop-ups for DOOR and try again.'); return; }
+  try { w.document.write('<p style="font-family:Arial,sans-serif">Checking the kitchen list\u2026</p>'); } catch (e) {}
+  const listCheck = (typeof doorCheckKitchenList === 'function') ? await doorCheckKitchenList() : null;
+  const paper = (typeof doorPaperLine === 'function') ? doorPaperLine(null, { check: listCheck, verb: 'Printed', at: new Date().toISOString() }, { scope: 'compliance' }) : null;   // Decisions 40, 44
   const today = new Date(); today.setHours(0,0,0,0);
   // C2 review P3-9: every outstanding room (the filter went with the table), anaphylactic rooms first
   const filtered = getComplianceResidents(false).slice().sort((a, b) => (doorComplianceStateOf(a).anaph ? 0 : 1) - (doorComplianceStateOf(b).anaph ? 0 : 1) || a.room.localeCompare(b.room, undefined, { numeric: true }));
@@ -11610,7 +11626,7 @@ function printComplianceList() {
   const filterLabel = activeFilter === 'all' ? 'All restrictions' : activeFilter;
   const dateStr = new Date().toLocaleDateString('en-CA', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
 
-  const w = window.open('', '_blank');
+  w.document.open();
   w.document.write(`<!DOCTYPE html><html><head><title>Compliance Review — ${escapeHtml(dateStr)}</title>
   <style>
     body { font-family: Arial, sans-serif; font-size: 12px; margin: 20px; }
@@ -11625,7 +11641,7 @@ function printComplianceList() {
   <h1>Compliance Review — CONC Rexdale Shelter</h1>
   <div class="meta">${escapeHtml(dateStr)} · ${filtered.length} residents · Filter: ${escapeHtml(filterLabel)}</div>
   <table>
-    <thead><tr><th>Room</th><th>Restrictions</th><th>Status</th><th>Deadline</th><th>Reason</th><th>Notes</th><th>Last on List</th></tr></thead>
+    <thead>${paper ? `<tr><th colspan="7" class="door-paper-line" style="text-transform:none;letter-spacing:0;font-size:10px;color:#000;${paper.ok ? '' : 'font-weight:800;border:2px solid #000;'}">${escapeHtml(paper.text)}</th></tr>` : ''}<tr><th>Room</th><th>Restrictions</th><th>Status</th><th>Deadline</th><th>Reason</th><th>Notes</th><th>Last on List</th></tr></thead>
     <tbody>${rows}</tbody>
   </table></body></html>`);
   w.document.close();
@@ -36210,6 +36226,8 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
   addMerged('CONTAINS: '+(allergenStr||'\u2014'), F.redB, 'FCE4D6', B.thin, 14);
   { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
     if (lw) addMerged(lw, F.redB, 'FEE2E2', B.thin, 28); }
+  { const pl = (typeof _doorPaperRun !== 'undefined' && _doorPaperRun && typeof doorPaperLine === 'function') ? doorPaperLine({ period, week: weekNum, day: dayName }, _doorPaperRun) : null;   // B30b
+    if (pl) addMerged(pl.text, pl.ok ? F.stdB : F.redB, pl.ok ? null : 'FEE2E2', B.thin, 28); }
 
   // Stats
   addRow(xCell('',F.std,null,B.thin), xCell('Total Meals',F.stdB,null,B.thin), xCell(String(REGISTRY_LIST.length),F.stdB,'FFFF00',B.thin,A.center), 13);
@@ -36305,7 +36323,7 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
   ws['!merges'] = merges;
   ws['!cols'] = COL_W.map(w => ({wch: w}));
   ws['!rows'] = rowHeights.map(h => ({hpt: h, hpx: Math.round(h * 1.33)}));
-  ws['!margins'] = {left:0.25,right:0.25,top:0.25,bottom:0.25,header:0.1,footer:0.1};
+  ws['!margins'] = (typeof _doorPaperRun !== 'undefined' && _doorPaperRun) ? {left:0.25,right:0.25,top:0.25,bottom:0.45,header:0.1,footer:0.2} : {left:0.25,right:0.25,top:0.25,bottom:0.25,header:0.1,footer:0.1};   // B30b: the footer prints inside the printable edge
   ws['!pageSetup'] = {
     paperSize: 1,        // Letter
     orientation: 'portrait',
@@ -36331,12 +36349,12 @@ function buildBreakfastCombinedXlsx(weekA, weekB) {
     if (!result) throw new Error('Incomplete breakfast workbook — no sheet built.');
     XLSX.utils.book_append_sheet(wb, result.ws, ('W' + service.week + ' ' + result.tabName).slice(0,31));
   });
+  Object.defineProperty(wb, '__doorServices', { value: sheets.map(x => x.service), enumerable: false });   // B30b: one footer per tab
   return wb;
 }
 
 async function downloadBreakfastCombined(filename, weekA, weekB) {
-  try { const wb = buildBreakfastCombinedXlsx(weekA, weekB); XLSX.writeFile(wb, filename); }
-  catch (e) { doorReportPlatingError(e); }
+  await doorPaperDownload(filename, () => buildBreakfastCombinedXlsx(weekA, weekB));
 }
 
 function buildPlatingXlsx(period, weekNum) {
@@ -36347,12 +36365,30 @@ function buildPlatingXlsx(period, weekNum) {
     if (!result) throw new Error('Incomplete plating workbook — no sheet built.');
     XLSX.utils.book_append_sheet(wb, result.ws, result.tabName);
   });
+  Object.defineProperty(wb, '__doorServices', { value: sheets.map(x => x.service), enumerable: false });   // B30b: one footer per tab
   return wb;
 }
 
 async function downloadPlatingSheet(filename, period, weekNum) {
-  try { const wb = buildPlatingXlsx(period, weekNum); XLSX.writeFile(wb, filename); }
-  catch (e) { doorReportPlatingError(e); }
+  await doorPaperDownload(filename, () => buildPlatingXlsx(period, weekNum));
+}
+// B30b: every workbook download checks the kitchen list first, carries the line in a row and in every page footer, and
+// is written through the footer path. opts.labels adds the labels print settings.
+async function doorPaperDownload(filename, build, opts) {
+  try {
+    // A file that cannot be built (a meal not ready) says so first, before any question about the kitchen list.
+    if (!build()) return false;
+    if (typeof showToast === 'function') showToast('Checking the kitchen list\u2026');
+    const check = await doorPaperBeforeOutput('Downloaded');
+    if (!check) return false;
+    _doorPaperRun = { check, verb: 'Downloaded', at: new Date().toISOString() };
+    const wb = build();
+    if (!wb) return false;
+    const footers = wb.__doorServices ? doorPaperFootersFor(wb.__doorServices) : doorPaperLine(null, _doorPaperRun).footer;
+    doorSaveBlob(await doorXlsxWithFooters(wb, footers, opts), filename);
+    return true;
+  } catch (e) { doorReportPlatingError(e); return false; }
+  finally { _doorPaperRun = null; }
 }
 
 // ============================================================
@@ -36372,6 +36408,8 @@ function buildRestrictionListXlsx(ds) {
   merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++;
   { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
     if (lw) { rows[R] = [xCell(lw, F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin)]; merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++; } }
+  { const pl = (typeof _doorPaperRun !== 'undefined' && _doorPaperRun && typeof doorPaperLine === 'function') ? doorPaperLine(null, _doorPaperRun) : null;   // B30b
+    if (pl) { const pf = pl.ok ? F.stdB : F.redB, pfill = pl.ok ? null : 'FEE2E2'; rows[R] = [xCell(pl.text, pf, pfill, B.thin), xCell('', pf, pfill, B.thin), xCell('', pf, pfill, B.thin), xCell('', pf, pfill, B.thin)]; merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++; } }
 
   rows[R] = [xCell('Room',F.stdB,'FFFF00',B.thin), xCell('Restrictions',F.stdB,'FFFF00',B.thin), xCell('Section',F.stdB,'FFFF00',B.thin), xCell('Status',F.stdB,'FFFF00',B.thin)]; R++;
 
@@ -36414,6 +36452,8 @@ function buildDiabeticListXlsx(ds) {
   merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++;
   { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
     if (lw) { rows[R] = [xCell(lw, F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin)]; merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++; } }
+  { const pl = (typeof _doorPaperRun !== 'undefined' && _doorPaperRun && typeof doorPaperLine === 'function') ? doorPaperLine(null, _doorPaperRun) : null;   // B30b
+    if (pl) { const pf = pl.ok ? F.stdB : F.redB, pfill = pl.ok ? null : 'FEE2E2'; rows[R] = [xCell(pl.text, pf, pfill, B.thin), xCell('', pf, pfill, B.thin), xCell('', pf, pfill, B.thin), xCell('', pf, pfill, B.thin)]; merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++; } }
 
   rows[R] = [xCell('Room',F.stdB,'92D050',B.thin), xCell('Restrictions',F.stdB,'92D050',B.thin), xCell('Section',F.stdB,'92D050',B.thin), xCell('Meal Note',F.stdB,'92D050',B.thin)]; R++;
 
@@ -36453,6 +36493,8 @@ function buildAnaphListXlsx(ds) {
   merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++;
   { const lw = typeof doorResidentListSheetWords === 'function' ? doorResidentListSheetWords() : '';   // B30a
     if (lw) { rows[R] = [xCell(lw, F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin), xCell('', F.redB, 'FEE2E2', B.thin)]; merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++; } }
+  { const pl = (typeof _doorPaperRun !== 'undefined' && _doorPaperRun && typeof doorPaperLine === 'function') ? doorPaperLine(null, _doorPaperRun) : null;   // B30b
+    if (pl) { const pf = pl.ok ? F.stdB : F.redB, pfill = pl.ok ? null : 'FEE2E2'; rows[R] = [xCell(pl.text, pf, pfill, B.thin), xCell('', pf, pfill, B.thin), xCell('', pf, pfill, B.thin), xCell('', pf, pfill, B.thin)]; merges.push({s:{r:R,c:0},e:{r:R,c:3}}); R++; } }
 
   rows[R] = [xCell('Room',F.stdB,'FFFF00',B.thin), xCell('Allergen / Restriction',F.stdB,'FFFF00',B.thin), xCell('Section',F.stdB,'FFFF00',B.thin), xCell('Emergency Note',F.stdB,'FFFF00',B.thin)]; R++;
 
@@ -36595,7 +36637,7 @@ function buildLabelsXlsx(ds) {
   // 0.1875" margins and 100% scale, the rightmost column lands inside the
   // printer's unprintable area and gets clipped. The 95% scale shifts the print
   // by ~2-3mm from true Avery position but keeps all content visible.
-  ws['!margins'] = {left:0.0787, right:0.0787, top:0.5, bottom:0.5, header:0, footer:0};
+  ws['!margins'] = {left:0.0787, right:0.0787, top:0.5, bottom:0.5, header:0, footer:(typeof _doorPaperRun !== 'undefined' && _doorPaperRun) ? 0.2 : 0};   // B30b: the footer prints inside the printable edge
   ws['!pageSetup'] = {
     paperSize: 1,
     orientation: 'portrait',
@@ -36681,6 +36723,10 @@ async function downloadAllFiles() {
 
   try {
     doorRequirePlatingReady(doorRotationServices());
+    const paperOn = typeof doorPaperBeforeOutput === 'function';   // B30b (a gate may lift this function alone)
+    const check = paperOn ? await doorPaperBeforeOutput('Downloaded') : null;
+    if (paperOn && !check) return;
+    if (paperOn) _doorPaperRun = { check, verb: 'Downloaded', at: new Date().toISOString() };
     const zip = new JSZip();
     const files = buildAllFileList();
     const built = files.map(f => {
@@ -36691,15 +36737,16 @@ async function downloadAllFiles() {
 
     for (const f of built) {
         const wb = f.wb;
-        // The Labels file needs <printOptions>/<pageSetup> injected — see
-        // buildLabelsXlsxBlob — so it goes through the async path. Everything
-        // else can use the synchronous writer.
-        if (/^Labels /.test(f.name)) {
+        // B30b: every file goes through the footer path (the Labels file also takes its print settings there).
+        if (paperOn) {
+          const footers = wb.__doorServices ? doorPaperFootersFor(wb.__doorServices) : doorPaperLine(null, _doorPaperRun).footer;
+          const fileBlob = await doorXlsxWithFooters(wb, footers, { labels: /^Labels /.test(f.name) });
+          zip.file(f.name, await fileBlob.arrayBuffer());
+        } else if (/^Labels /.test(f.name)) {
           const labelsBlob = await buildLabelsXlsxBlob(wb);
           zip.file(f.name, await labelsBlob.arrayBuffer());
         } else {
-          const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-          zip.file(f.name, buf);
+          zip.file(f.name, XLSX.write(wb, { bookType: 'xlsx', type: 'array' }));
         }
     }
 
@@ -36724,11 +36771,12 @@ async function downloadAllFiles() {
     if (!quiet && !doorReportPlatingError(e)) showToast('No ZIP downloaded — the complete file set could not be built.', 'error');
     if (typeof doorDownloadAllNote === 'function') doorDownloadAllNote(btns, doorDownloadAllStopText(e));
   } finally {
+    if (typeof _doorPaperRun !== 'undefined') _doorPaperRun = null;
     btns.forEach((b, i) => { b.disabled = false; b.innerHTML = origText[i] || doorIcon('download') + ' Download All (zip)'; });
   }
 }
 
-function downloadSpecialFile(type) {
+async function downloadSpecialFile(type) {
   const ds = getDateStamp();
   const builders = {
     restriction: () => buildRestrictionListXlsx(ds),
@@ -36742,13 +36790,7 @@ function downloadSpecialFile(type) {
     anaph:       `Anaphylactic List ${ds}.xlsx`,
     labels:      `Labels ${ds}.xlsx`,
   };
-  const wb = builders[type]();
-  if (!wb) return;
-  if (type === 'labels') {
-    downloadLabelsXlsxWithPrintSettings(wb, names[type]);
-  } else {
-    XLSX.writeFile(wb, names[type]);
-  }
+  return doorPaperDownload(names[type], builders[type], { labels: type === 'labels' });   // B30b
 }
 
 // xlsx-js-style 1.2.0 silently drops both <printOptions> and <pageSetup> when
@@ -36867,6 +36909,271 @@ function doorResidentListWhenText(at) {
   return isNaN(d.getTime()) ? 'an unknown date' : d.toLocaleString('en-CA', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 // The one sentence the downloaded sheets carry when the list is not a list with residents ('' when it is).
+// B30b (HOUSE register B30b; Jason, Decisions 31, 2026-12-16; design conc-kitchen-house docs/HOUSE_PAPER_LINE_DESIGN_2026-12-16.md):
+// every plating print and download checks the kitchen list first and says on paper, in words, whether the list it used
+// matches the kitchen copy. A match is claimed only when the kitchen copy, read with this computer key, has the same
+// plating facts as this computer and nothing waits to send. The paper line has its own words for each part: the
+// service, the list check and the print time (the revision joins it in B30d).
+const DOOR_LIST_CONFIRMED_KEY = 'concKitchenListConfirmed';
+// Bookkeeping that never changes a plate: the daily import stamp, history, the compliance answers and anything private.
+const DOOR_LIST_BOOKKEEPING = ['lastImported', 'history', 'docs', 'confirm', 'confirmBy', 'complianceDeadline', 'moderateNote'];
+let _doorPaperRun = null;   // the output being made now: { check, verb, at }; read by every builder, cleared after
+const DOOR_LIST_NOT_GENERATED = 'changes are entered but not generated';   // the waiting reason that needs Generate, not a send
+
+function doorListProjection(residents, rooms) {
+  const keep = (rec) => {
+    // Both copies are read the way plating reads them: an older record gets its derived fields (restrictions,
+    // allergens, accommodations) from its tags, as checkAllResidentConflicts does before it plates.
+    let r = rec;
+    if (r && !r._tierMigrated && typeof migrateResidentTiers === 'function') { try { r = JSON.parse(JSON.stringify(rec)); migrateResidentTiers(r); } catch (e) { r = rec; } }
+    const o = {};
+    Object.keys(r || {}).sort().forEach(k => {
+      if (k.charAt(0) === '_' || /^compliance/.test(k) || DOOR_LIST_BOOKKEEPING.indexOf(k) >= 0) return;
+      o[k] = r[k];
+    });
+    return o;
+  };
+  const list = (Array.isArray(residents) ? residents : []).map(keep)
+    .sort((a, b) => String(a.room || '').localeCompare(String(b.room || ''), undefined, { numeric: true }));
+  const anaph = (Array.isArray(rooms) ? rooms : []).map(String).sort();
+  const canon = (typeof houseFlowCanonical === 'function') ? houseFlowCanonical : JSON.stringify;
+  // A JSON round trip first, so a field left undefined or a stray NaN on either copy never stops the check.
+  return canon(JSON.parse(JSON.stringify({ residents: list, anaphRooms: anaph })));
+}
+// What waits to send on this computer: an outbox entry, a send under way, changes not yet generated, unsent rules.
+function doorListWaiting() {
+  const out = [];
+  const box = (typeof doorOutboxRead === 'function') ? doorOutboxRead() : [];
+  if (box.length) out.push(box.length === 1 ? 'a save waits to send' : box.length + ' saves wait to send');
+  if ((typeof _doorSendsActive !== 'undefined' && _doorSendsActive > 0) || (typeof _doorPublishInFlight !== 'undefined' && _doorPublishInFlight)) out.push('a send is under way');
+  let interrupted = null;
+  try { interrupted = JSON.parse(localStorage.getItem('concPublishTransaction') || 'null'); } catch (e) {}
+  if (interrupted && (interrupted.status === 'pending' || interrupted.status === 'prepared')) out.push('a send was cut off part way');
+  let storedQueue = [];
+  try { storedQueue = JSON.parse(localStorage.getItem('concIntakeQueue') || '[]'); } catch (e) {}   // another tab on this computer
+  if ((typeof INTAKE_QUEUE !== 'undefined' && Array.isArray(INTAKE_QUEUE) && INTAKE_QUEUE.length) || (Array.isArray(storedQueue) && storedQueue.length)) out.push(DOOR_LIST_NOT_GENERATED);
+  const rules = (typeof doorRulesUnsent === 'function') ? doorRulesUnsent() : [];
+  if (rules.length) out.push('a rule change waits to send');
+  return out;
+}
+function doorListConfirmedRead() {
+  try { const c = JSON.parse(localStorage.getItem(DOOR_LIST_CONFIRMED_KEY) || 'null'); return c && typeof c.at === 'string' ? c : null; } catch (e) { return null; }
+}
+function doorPaperTime(at) {
+  const d = new Date(at);
+  return isNaN(d.getTime()) ? 'an unknown time' : d.toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
+// The one check. Returns { state, at, via, reason, kitchen } where state is match, differs, waiting, failed, noKey,
+// public, missing or empty. Nothing on this computer changes here except the confirmation record on a match.
+let _doorLastListCheck = null;   // review fold (Decisions 38): the last check's result on this page, for the Ctrl+P line
+async function doorCheckKitchenList() {
+  let c;
+  try { c = await doorCheckKitchenListOnce(); }
+  catch (e) { console.warn('[DOOR] list check:', e); c = { state: 'failed', at: new Date().toISOString(), reason: 'the list check could not run' }; }   // paper is never blocked
+  _doorLastListCheck = c ? { state: c.state, at: c.at, reason: c.reason } : null;
+  return c;
+}
+async function doorCheckKitchenListOnce() {
+  const at = new Date().toISOString();
+  const r = await doorReadKitchenFile('door_state.json');
+  if (!r || r.noKey) return { state: 'noKey', at, reason: 'this computer has no key to read the kitchen list' };
+  if (r.absent) return { state: 'missing', at, reason: 'there is no resident list in the kitchen yet' };
+  if (!r.ok) return { state: 'failed', at, reason: 'couldn’t read the kitchen list (' + String(r.error || 'no answer') + ')' };
+  const k = r.data || {};
+  if (!Array.isArray(k.residents) || !k.residents.length) return { state: 'empty', at, via: r.via, reason: 'the kitchen list has no residents' };
+  if (r.via !== 'key') return { state: 'public', at, via: r.via, reason: 'this computer reads the public copy, which can lag', kitchen: k };
+  const waiting = doorListWaiting();
+  const same = doorListProjection(k.residents, k.anaphRooms) === doorListProjection(REGISTRY_LIST, anaphRooms);
+  if (waiting.length) return { state: 'waiting', at, via: r.via, reason: 'changes on this computer have not reached the kitchen (' + waiting.join('; ') + ')', kitchen: k, same };
+  if (!same) return { state: 'differs', at, via: r.via, reason: 'the kitchen list has changed since this computer took it', kitchen: k };
+  const rec = { at, via: r.via, residents: REGISTRY_LIST.length, anaph: anaphRooms.length };
+  try { if (typeof doorSetItemSafe === 'function') doorSetItemSafe(DOOR_LIST_CONFIRMED_KEY, JSON.stringify(rec)); else localStorage.setItem(DOOR_LIST_CONFIRMED_KEY, JSON.stringify(rec)); } catch (e) {}
+  return { state: 'match', at, via: r.via, kitchen: k };
+}
+// Take the copy the check read. Refuses while anything waits, while a send is under way, or when this computer list is
+// newer than the kitchen copy; it never reads again. Returns { taken, why }.
+function doorAdoptCheckedList(check) {
+  const k = check && check.kitchen;
+  if (!k || !Array.isArray(k.residents) || !k.residents.length) return { taken: false, why: 'there is no kitchen list to take' };
+  const waiting = doorListWaiting();
+  if (waiting.length) return { taken: false, why: 'changes on this computer have not reached the kitchen (' + waiting.join('; ') + ')' };
+  const localTs = (typeof getRegistryProvenanceTs === 'function') ? getRegistryProvenanceTs() : 0;
+  const kitchenTs = (typeof doorRegistryDataTs === 'function') ? doorRegistryDataTs(k._meta) : 0;
+  if (localTs && kitchenTs && Number(kitchenTs) < Number(localTs)) return { taken: false, why: 'the list on this computer is newer than the kitchen copy' };   // both in milliseconds
+  REGISTRY_LIST.splice(0, REGISTRY_LIST.length, ...k.residents);
+  anaphRooms.splice(0, anaphRooms.length, ...(Array.isArray(k.anaphRooms) ? k.anaphRooms : []));
+  if (typeof dedupeRegistryList === 'function') dedupeRegistryList();
+  if (typeof doorMigrateRegistryDocs === 'function') doorMigrateRegistryDocs();
+  Object.keys(REGISTRY_MAP).forEach(key => delete REGISTRY_MAP[key]);
+  REGISTRY_LIST.forEach(r => { REGISTRY_MAP[String(r.room).toLowerCase()] = r; });
+  if (typeof doorRefreshBaseSections === 'function') doorRefreshBaseSections();
+  saveRegistryState();
+  if (k._meta && (k._meta.registryModifiedAt || k._meta.exported) && typeof setRegistryProvenance === 'function') setRegistryProvenance(k._meta.registryModifiedAt || k._meta.exported);
+  const put = (key, v) => { try { if (typeof doorSetItemSafe === 'function') doorSetItemSafe(key, v); else localStorage.setItem(key, v); } catch (e) {} };
+  if (k.lastImportDate) {
+    put('concLastImportDate', k.lastImportDate);
+    put('concLastImportFile', k.lastImportFile || '');
+    if (k.lastImportCount) put('concLastImportCount', String(k.lastImportCount));
+  }
+  if (typeof renderRegistry === 'function') { try { renderRegistry(REGISTRY_LIST); } catch (e) {} }
+  if (typeof updateDailyImportPrompt === 'function') { try { updateDailyImportPrompt(); } catch (e) {} }
+  return { taken: true };
+}
+// The words. Full: the sentence on the sheet. Short: within a workbook footer (255 characters a section).
+// Decisions 37, 38, 40 and 44 (Jason, 2026-12-16): the last confirmation's time or "Never confirmed"; Ctrl+P says in
+// plain words that the resident list was not checked for this print and points to Print Sheet, keeping any warning
+// about changes not yet in the kitchen; the compliance print names what was compared (rooms and restrictions) and
+// nothing more. opts.scope 'compliance' words the match for the Compliance Review print.
+function doorPaperListWords(check, opts) {
+  const what = opts && opts.scope === 'compliance' ? 'Rooms and restrictions match the kitchen copy' : 'List matches the kitchen copy';
+  if (check && check.state === 'match') {
+    const w = what + ' · checked ' + doorPaperTime(check.at);
+    return { ok: true, full: w, short: w };
+  }
+  const last = doorListConfirmedRead();
+  const lastWords = last ? 'Last confirmed: ' + doorPaperTime(last.at) + '.' : 'Never confirmed on this computer.';
+  if (!check) {
+    let waiting = [];
+    try { waiting = (typeof doorListWaiting === 'function') ? doorListWaiting() : []; } catch (e) { waiting = []; }
+    // review fold (Decisions 38, known failures): a check here that did not confirm the list stays on the Ctrl+P line.
+    const lastBad = (typeof _doorLastListCheck !== 'undefined' && _doorLastListCheck && _doorLastListCheck.state !== 'match') ? _doorLastListCheck : null;
+    const stronger = (waiting.length ? ' CHANGES ON THIS COMPUTER HAVE NOT REACHED THE KITCHEN (' + waiting.join('; ') + ').' : '')
+      + (lastBad ? ' THE LAST CHECK HERE (' + doorPaperTime(lastBad.at) + ') DID NOT CONFIRM THE LIST: ' + String(lastBad.reason || 'not confirmed') + '.' : '');
+    const w = 'RESIDENT LIST NOT CHECKED FOR THIS PRINT.' + stronger + ' ' + lastWords + ' To check it, print from Print Sheet.';
+    const sw = 'RESIDENT LIST NOT CHECKED FOR THIS PRINT.' + (waiting.length ? ' CHANGES HERE NOT IN THE KITCHEN.' : '') + (lastBad ? ' LAST CHECK DID NOT CONFIRM THE LIST.' : '') + ' ' + lastWords + ' Use Print Sheet to check.';
+    return { ok: false, full: w, short: sw };
+  }
+  const reason = String(check.reason || 'the list could not be confirmed');
+  return { ok: false,
+    full: 'LIST NOT CONFIRMED: ' + reason + '. ' + lastWords + ' Confirm rooms with the shift lead before serving.',
+    // review fold: the instruction travels on the short form too (label page tops, workbook footers), with a compact
+    // reason per state so service, check and Generated stay within the 240 characters a footer takes.
+    short: 'LIST NOT CONFIRMED: ' + doorPaperShortReason(check) + '. ' + lastWords + ' Confirm rooms with the shift lead before serving.' };
+}
+// The short reason, by state, whole words only (second review fold): the full reason is on the sheet's own line.
+function doorPaperShortReason(check) {
+  const r = String((check && check.reason) || '');
+  switch (check && check.state) {
+    case 'waiting': return (typeof DOOR_LIST_NOT_GENERATED !== 'undefined' && r.indexOf(DOOR_LIST_NOT_GENERATED) >= 0) ? 'changes here not generated yet' : 'changes here not in the kitchen yet';
+    case 'differs': return 'the kitchen list has changed';
+    case 'noKey': return 'no key on this computer';
+    case 'public': return 'read from the public copy, which can lag';
+    case 'missing': return 'no resident list in the kitchen yet';
+    case 'empty': return 'the kitchen list has no residents';
+    case 'failed': return r.length <= 50 ? r : (/could not run/.test(r) ? 'the list check could not run' : 'couldn\u2019t read the kitchen list');
+  }
+  if (r.length <= 50) return r || 'not confirmed';
+  const cut = r.slice(0, 50); return cut.slice(0, Math.max(cut.lastIndexOf(' '), 20)) + '\u2026';
+}
+function doorPaperServiceWords(period, week, day) {
+  if (!period || !week || !day) return '';
+  const d = (typeof nextDateForSlot === 'function') ? nextDateForSlot(Number(week), day) : null;
+  const when = d ? d.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+  const dayWord = String(day).charAt(0) + String(day).slice(1, 3).toLowerCase();
+  return 'For ' + (when ? when + ' ' : '') + String(period).toLowerCase() + ' (Wk ' + Number(week) + ' ' + dayWord + ')';
+}
+// Decisions 36 (Jason, 2026-12-16): "Generated" and the time the copy was made, for printed and downloaded copies
+// alike; the service it is for leads. The run's verb still words the asks ("Download this unconfirmed copy").
+function doorPaperPrintedWords(run) {
+  return 'Generated ' + doorPaperTime(run && run.at ? run.at : new Date().toISOString());
+}
+// One line for one service (or none, for the lists with no meal): service · list check · generated.
+// opts.scope is passed to doorPaperListWords. service words are also returned alone so a screen print can set them first
+// and larger (the service is the prominent part; the generated time is secondary).
+function doorPaperLine(service, run, opts) {
+  const lw = doorPaperListWords(run ? run.check : null, opts);
+  const sw = service && service.period ? doorPaperServiceWords(service.period, service.week, service.day) : '';
+  const rest = [lw.full, doorPaperPrintedWords(run)].join(' · ');
+  const parts = [sw, lw.full, doorPaperPrintedWords(run)].filter(Boolean);
+  const shortParts = [sw, lw.short, doorPaperPrintedWords(run)].filter(Boolean);
+  return { ok: lw.ok, text: parts.join(' · '), footer: shortParts.join(' · '), service: sw, rest };
+}
+// Before a print or download: check, then ask when it is not a match. Returns the check to print with, or null when
+// the person went back, took the kitchen list to review, or chose to send first (the sheet is rebuilt to look over).
+async function doorPaperBeforeOutput(verb) {
+  const check = await doorCheckKitchenList();
+  if (check.state === 'match') return check;
+  const ask = (typeof doorAsk === 'function') ? doorAsk : null;
+  if (!ask) return check;
+  const lines = ['The kitchen list could not be confirmed: ' + check.reason + '.', doorPaperListWords(check).full];
+  const unconfirmed = verb === 'Downloaded' ? 'Download this unconfirmed copy' : 'Print this unconfirmed copy';
+  if (check.state === 'differs') {
+    // Name what taking it changes for anaphylactic rooms, before the choice.
+    const mine = new Set((anaphRooms || []).map(String)), theirs = new Set(((check.kitchen && check.kitchen.anaphRooms) || []).map(String));
+    const added = [...theirs].filter(x => !mine.has(x)), removed = [...mine].filter(x => !theirs.has(x));
+    if (added.length || removed.length) lines.push('Taking it changes the anaphylactic rooms: ' + [added.length ? 'adds ' + added.join(', ') : '', removed.length ? 'removes ' + removed.join(', ') : ''].filter(Boolean).join('; ') + '.');
+    const a = await ask({ title: 'The kitchen list has changed', lines, goLabel: 'Take the kitchen list and review', altLabel: unconfirmed, cancelLabel: 'Go back' });
+    if (a === 'alt') return check;
+    if (a !== true) return null;
+    const t = doorAdoptCheckedList(check);
+    if (typeof renderPlatingPreview === 'function') { try { renderPlatingPreview(); } catch (e) {} }
+    if (typeof showToast === 'function') showToast(t.taken ? 'Took the kitchen list. Look over the sheet, then print or download again.' : 'Did not take the kitchen list: ' + t.why + '.');
+    return null;
+  }
+  if (check.state === 'waiting') {
+    // Changes entered but not generated are not sent by a send: they need Generate first.
+    if (String(check.reason).indexOf(DOOR_LIST_NOT_GENERATED) >= 0) {
+      lines.push('Changes entered here are not generated yet: Generate them first, then print or download again.');
+      const g = await ask({ title: 'Changes here are not generated yet', lines, goLabel: unconfirmed, cancelLabel: 'Go back' });
+      return g === true ? check : null;
+    }
+    const a = await ask({ title: 'Changes here have not reached the kitchen', lines, goLabel: 'Send first', altLabel: unconfirmed, cancelLabel: 'Go back' });
+    if (a === 'alt') return check;
+    if (a !== true) return null;
+    let sent = null;
+    try { if (typeof publishToGitHub === 'function') sent = await publishToGitHub(true); } catch (e) { sent = { failed: true }; }
+    if (typeof renderPlatingPreview === 'function') { try { renderPlatingPreview(); } catch (e) {} }
+    const went = sent && !sent.skipped && !sent.failed && sent.ok !== false;
+    if (typeof showToast === 'function') showToast(went ? 'Sent. Look over the sheet, then print or download again: the list is checked again then.'
+      : (typeof doorStatusWords === 'function' ? doorStatusWords('notSent', { why: (sent && (sent.message || sent.reason)) || 'the send did not go through', next: 'Nothing was printed.' }) : 'Nothing was printed.'));
+    return null;
+  }
+  const a = await ask({ title: 'The kitchen list is not confirmed', lines, goLabel: unconfirmed, cancelLabel: 'Go back', danger: true });
+  return a === true ? check : null;
+}
+// The plating screen print: the line in the head of one table around the whole sheet, so every page repeats it.
+function doorPaperWrapHTML(innerHtml, service) {
+  const line = doorPaperLine(service, _doorPaperRun);
+  const cls = 'door-paper-line' + (line.ok ? '' : ' door-paper-line-not');
+  const words = line.service ? '<span class="door-paper-service">' + escapeHtml(line.service) + '</span> · ' + escapeHtml(line.rest) : escapeHtml(line.text);
+  return '<table class="door-paper-wrap"><thead><tr><td><div class="' + cls + '">' + words + '</div></td></tr></thead><tbody><tr><td>' + innerHtml + '</td></tr></tbody></table>';
+}
+// Workbooks: an OOXML footer on every sheet (xlsx-js-style drops print XML, so it goes in after writing), in order
+// after pageSetup or pageMargins; Excel codes need & doubled. Every sheet must take it, or the download stops.
+async function doorXlsxWithFooters(wb, footers, extra) {
+  const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const zip = await JSZip.loadAsync(buf);
+  const paths = Object.keys(zip.files).filter(p => /^xl\/worksheets\/sheet\d+\.xml$/.test(p))
+    .sort((a, b) => Number(a.match(/(\d+)\.xml$/)[1]) - Number(b.match(/(\d+)\.xml$/)[1]));
+  const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  for (let i = 0; i < paths.length; i++) {
+    let xml = await zip.file(paths[i]).async('string');
+    if (extra && extra.labels) xml = xml.replace(/<pageMargins([^/]*)\/>/, '<printOptions horizontalCentered="1"/><pageMargins$1/><pageSetup paperSize="1" scale="95" orientation="portrait"/>');
+    const text = String(Array.isArray(footers) ? (footers[i] || footers[footers.length - 1] || '') : (footers || ''));
+    if (text) {
+      const hf = '<headerFooter><oddFooter>' + xmlEsc('&L&8' + text.slice(0, 240).replace(/&/g, '&&')) + '</oddFooter></headerFooter>';
+      const before = xml;
+      if (/<pageSetup[^>]*\/>/.test(xml)) xml = xml.replace(/(<pageSetup[^>]*\/>)/, '$1' + hf);
+      else if (/<pageMargins[^>]*\/>/.test(xml)) xml = xml.replace(/(<pageMargins[^>]*\/>)/, '$1' + hf);
+      // A sheet with no margins of its own (the special lists): Excel default margins, then the footer, before anything
+      // the schema puts after them (drawings, tables, extensions) or the end of the sheet.
+      else xml = xml.replace(/(<rowBreaks|<colBreaks|<customProperties|<cellWatches|<ignoredErrors|<smartTags|<drawing |<legacyDrawing |<tableParts|<extLst|<\/worksheet>)/, '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' + hf + '$1');
+      if (xml === before) throw new Error('The footer could not be added to ' + paths[i] + ': no download was made.');
+    }
+    zip.file(paths[i], xml);
+  }
+  return await zip.generateAsync({ type: 'blob' });
+}
+function doorSaveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);   // some browsers read the address after the click returns
+}
+// The footer text for each sheet of a plating workbook, in sheet order.
+function doorPaperFootersFor(services) {
+  return services.map(s => doorPaperLine(s, _doorPaperRun).footer);
+}
 function doorResidentListSheetWords() {
   const st = doorResidentListState();
   if (st.state === 'none') return 'NO RESIDENT LIST ON THIS COMPUTER: these counts are not real. Do not plate from this sheet.';
@@ -37076,6 +37383,8 @@ function renderPlatingPreview() {
     const pd = computePlatingData(psPeriod, psWeek, psDay);
     if (!pd) throw new Error('Meal data unavailable');
     preview.innerHTML = doorNoResidentListNoticeHTML() + buildPlatingHtml(pd, false);
+    // B30b: the paper line in the head of one table around the whole sheet, so every printed page repeats it.
+    if (typeof doorPaperWrapHTML === 'function') preview.innerHTML = doorPaperWrapHTML(preview.innerHTML, { period: psPeriod, week: psWeek, day: psDay });
     if (printHeader) printHeader.innerHTML = `<div class="ph-org">CONC Rexdale</div><div class="ph-detail">Week ${Number(psWeek)} ${escapeHtml(pd.dayLabel)} ${escapeHtml(pd.periodLabel)} — ${escapeHtml(pd.mealName)}</div>`;
   } catch (e) {
     // Browser print continues after listener errors. Replace any old ready plate before returning.
@@ -37161,23 +37470,40 @@ function closeLabelModal() {
   document.getElementById('labels-modal')?.classList.remove('open');
 }
 
-function printPlatingPreview() {
+async function printPlatingPreview() {
   const readiness = doorPlatingReadiness([{period:psPeriod, week:psWeek, day:psDay}]);
   renderPlatingPreview(); // Never print an old rendered plate after resident/menu edits.
   if (!readiness.ready) { doorReportPlatingError(typeof doorCreatePlatingReadinessError === 'function'
     ? doorCreatePlatingReadinessError(readiness, 'Print NOT READY.')
     : new Error('Print NOT READY.\n' + doorPlatingReadinessText(readiness))); return; }
   if (typeof document !== 'undefined') document.getElementById('door-plating-readiness-feedback')?.remove();
-  window.print();
+  // B30b: check the kitchen list first. The run is the one-print token: the beforeprint render reads it, so a checked
+  // print keeps its checked words; a print that did not come through here (Ctrl+P) says it was not checked.
+  let check = null;
+  if (typeof doorPaperBeforeOutput === 'function') { check = await doorPaperBeforeOutput('Printed'); if (!check) return; }
+  _doorPaperRun = check ? { check, verb: 'Printed', at: new Date().toISOString() } : null;
+  try { renderPlatingPreview(); window.print(); }
+  finally { _doorPaperRun = null; }
 }
 
 // Ctrl+P uses the same current preview. Its warning is inside the printable table, not a hidden toolbar.
 window.addEventListener('beforeprint', function() {
   if (!document.body.classList.contains('printing-labels')) renderPlatingPreview();
 });
+window.addEventListener('afterprint', function() {   // B30b: the next print (Ctrl+P) is unchecked until it comes through Print Sheet
+  if (typeof _doorPaperRun !== 'undefined' && _doorPaperRun && !document.body.classList.contains('printing-labels')) _doorPaperRun = null;
+  if (typeof renderPlatingPreview === 'function' && !document.body.classList.contains('printing-labels')) { try { renderPlatingPreview(); } catch (e) {} }
+});
 
-function printLabels() {
+async function printLabels() {
   closeLabelModal();
+  // B30b: check first; the list check and print time go in each label page top margin, never on a label.
+  let labelCheck = null;
+  if (typeof doorPaperBeforeOutput === 'function') { labelCheck = await doorPaperBeforeOutput('Printed'); if (!labelCheck) return; }
+  { const line = labelCheck ? doorPaperLine(null, { check: labelCheck, verb: 'Printed', at: new Date().toISOString() }).footer : '';
+    let st = document.getElementById('door-label-paper-line');
+    if (!st) { st = document.createElement('style'); st.id = 'door-label-paper-line'; document.head.appendChild(st); }
+    st.textContent = line ? '@page avery-5160 { @top-center { content: ' + JSON.stringify(line).replace(/</g, '\\3C ') + '; font-family: Arial, sans-serif; font-size: 7pt; color: #000; } }' : ''; }
   const restricted = REGISTRY_LIST
     .filter(r => (r.tags && !r.tags.every(t => t === 'Regular')) || doorIsAnaphResident(r))   // an anaphylactic resident on Regular (2026-10-18)
     .sort((a, b) => {

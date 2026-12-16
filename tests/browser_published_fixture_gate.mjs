@@ -42,6 +42,10 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Every filesystem read in the browser gates and the helpers they import, by its argument as written (whitespace
 // folded), with why it is not a live published file. A new read fails BF-1 until it is added here, with its reason.
 const ALLOWED_READS = {
+  "readFileSync(XLSX_JS, 'utf8')": 'B30b: the pinned workbook library from node_modules, served for the CDN',
+  "readFileSync(JSZIP_JS, 'utf8')": 'B30b: the pinned zip library from node_modules, served for the CDN',
+  'readFileSync(wbFile)': 'B30b: the workbook the page just downloaded (invented residents)',
+  'readFileSync(zipFile)': 'B30b: the zip the page just downloaded (invented residents)',
   "readFileSync('index.html')": 'the app under test',
   "readFileSync(new URL('index.html', ROOT), 'utf8')": 'the app under test',
   "readFileSync(path.join(ROOT, 'index.html'), 'utf8')": 'the app under test',
