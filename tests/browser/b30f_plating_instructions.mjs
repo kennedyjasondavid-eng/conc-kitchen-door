@@ -2,8 +2,8 @@
 // what to do at the pass.
 //   1. A "Plating instructions" column heading over every section's rows, the Regular Meal notes and the anaphylactic
 //      section, on the sheet and in the workbook.
-//   2. One vocabulary: the dietary instructions are short and bold ("No dairy", "No gluten", "Not spicy", "No tomato, potato
-//      or pepper"), the same words on a section row and on a Regular Meal notes row.
+//   2. One vocabulary: the dietary instructions are short and bold ("No dairy", "No gluten", "Not spicy", "No nightshades
+//      (e.g. tomato, potato, pepper, eggplant)": Jason, 2026-12-16, the restriction's name with illustrative examples), the same words on a section row and on a Regular Meal notes row.
 //   3. Other instructions stay apart, in italics, on their own line: "Extra veg, less starch" and the lead's own note.
 //   4. Meaning kept, nothing added: the soft note stays "Soft"; a diabetic room on a meal that is not starchy reads
 //      "Diabetic" (never "Extra veg, less starch"); every conflict note DOOR knows has a plating word or prints as written.
@@ -12,7 +12,7 @@
 //      pdftotext; reported, not counted, without it).
 //   7. Display only: the note words routing and the other outputs read (doorSectionLineNotes, the row's conflictNote and
 //      serviceNote) are what they were, and every room sits where it sat.
-// Invented residents and menu only; nothing is sent. Authored to fail on the D30b branch head ae90b84 (B30f's base).
+// Invented residents and menu only; nothing is sent. Authored to fail on the D30b branch head ae90b84 (B30f's base); after D30b merged, on DOOR main 7c00e3e.
 import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os'; import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 const req = createRequire(import.meta.url);
@@ -111,7 +111,7 @@ check('1b the workbook carries the heading over each section and the Regular Mea
 check('2a a No Dairy room on the vegan plate reads "No dairy", bold', R.R201 && R.R201.instr === 'No dairy' && R.R201.bold, R.R201);
 check('2b two needs read as one line: "No dairy, not spicy"', R.R207 && R.R207.instr === 'No dairy, not spicy', R.R207);
 check('2c a section No Nightshades and a Regular Meal No Nightshades read the same words',
-  R.R203 && R.R203.instr === 'No tomato, potato or pepper' && R.R603 && R.R603.instr.replace(/^Warning: /, '') === 'No tomato, potato or pepper', { sect: R.R203, reg: R.R603 });
+  R.R203 && R.R203.instr === 'No nightshades (e.g. tomato, potato, pepper, eggplant)' && R.R603 && R.R603.instr.replace(/^Warning: /, '') === 'No nightshades (e.g. tomato, potato, pepper, eggplant)', { sect: R.R203, reg: R.R603 });
 check('2d a section No Spicy and a Regular Meal No Spicy read the same words ("Not spicy")',
   R.R302 && /^Not spicy$/.test(R.R302.instr) && R.R600 && R.R600.instr === 'Not spicy', { sect: R.R302, reg: R.R600 });
 check('2e gluten-free reads "No gluten"', R.R401 && /^No gluten/.test(R.R401.instr), R.R401);
@@ -119,9 +119,9 @@ const wb201 = mon.cells.find((c) => c.k.startsWith('C') && mon.cells.some((d) =>
 check('2f the workbook row reads "No dairy", bold', wb201 && wb201.v === 'No dairy' && wb201.bold, wb201);
 
 check('2h an allergy and a preference on one Regular Meal row: the allergy stands apart ("Warning: … · Not spicy")',
-  R.R700 && R.R700.instr === 'Warning: No tomato, potato or pepper \u00B7 Not spicy', R.R700);
+  R.R700 && R.R700.instr === 'Warning: No nightshades (e.g. tomato, potato, pepper, eggplant) \u00B7 Not spicy', R.R700);
 check('2g an allergy on a Regular Meal row keeps its "Warning:" mark (an allergy apart from a preference)',
-  R.R603 && R.R603.instr === 'Warning: No tomato, potato or pepper' && R.R600 && R.R600.instr === 'Not spicy', { allergy: R.R603, other: R.R600 });
+  R.R603 && R.R603.instr === 'Warning: No nightshades (e.g. tomato, potato, pepper, eggplant)' && R.R600 && R.R600.instr === 'Not spicy', { allergy: R.R603, other: R.R600 });
 
 // 3 ── other instructions apart, in italics
 check('3a the lead note sits on its own line, in italics, apart from the dietary line', R.R205 && R.R205.other === 'Gate lead note: cut into small pieces' && R.R205.italic && !R.R205.instr, R.R205);
@@ -135,6 +135,10 @@ check('4c on a starchy meal the same room reads "Extra veg, less starch"', tue.r
 const words = await page.evaluate(() => (typeof doorConflictRows === 'function' ? doorConflictRows() : CONFLICT_MAP).map((r) => [r.note, typeof doorPlatingWord === 'function' ? doorPlatingWord(r.note) : null]));
 check('4d every conflict note DOOR knows has a plating word that keeps its meaning (a "No X" stays "No X")',
   words.every(([note, w]) => w && (w === note || /^(No |Not |NO |Soft)/.test(w))) && words.every(([note, w]) => !/cut|mince|puree|chop/i.test(w || '')), words);
+
+const cat = await page.evaluate(() => typeof doorPlatingWord === 'function' ? [doorPlatingWord('no tomato/potato/pepper'), doorPlatingWord('no broccoli/cauliflower/cabbage')] : []);
+check('4e the nightshade and brassica lines name the restriction, with examples marked illustrative (Jason, 2026-12-16)',
+  cat[0] === 'No nightshades (e.g. tomato, potato, pepper, eggplant)' && cat[1] === 'No brassicas (e.g. broccoli, cauliflower, cabbage, kale, Brussels sprouts)', cat);
 
 // 5 ── no unconfirmed allergen beside a room
 check('5 no room row repeats "not confirmed" (the box carries it)', !Object.values(R).some((r) => /not confirmed/i.test(r.text)), Object.entries(R).filter(([, r]) => /not confirmed/i.test(r.text)));
