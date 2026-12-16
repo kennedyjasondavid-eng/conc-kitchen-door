@@ -22394,6 +22394,21 @@ function getPersistedSwapForSlot(weekNum, dayName, period) {
   return null;
 }
 
+// D30c: what is not known about a saved special meal's allergens. null when every dish is answered (a linked recipe whose
+// label is checked, or a typed dish declared or ticked: doorTypedDishUnanswered, D30a's one owner); otherwise the dishes
+// nobody answered or whose label is not checked, or [] when the entry holds no dishes to check (a name only, as Rex's week
+// sheet saves it). Never read from the event name or the stored "verified" mark.
+function doorSpecialMealOpenAllergens(sm) {
+  const slots = sm && sm._meal && sm._meal._slots;
+  if (!slots || typeof slots !== 'object') return [];
+  const fs = typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : slots;
+  // A meal copy whose boxes hold no dish cannot be answered: as with no copy at all.
+  if (!Object.keys(fs || {}).some(id => { const x = fs[id]; return x && typeof x === 'object' && (x.recipeName || String(x.manual || '').trim()); })) return [];
+  const open = typeof doorMealTypedUnanswered === 'function' ? doorMealTypedUnanswered(slots) : [];
+  Object.keys(fs || {}).forEach(id => { const x = fs[id];
+    if (x && typeof x === 'object' && x.labelUnchecked === true) { const n = String(x.displayText || x.recipeName || x.manual || '').trim(); if (n && open.indexOf(n) < 0) open.push(n); } });
+  return open.length ? open : null;
+}
 function renderSpecialsBanner() {
   const meals = loadSpecialMeals();
   const keys = Object.keys(meals).sort();
@@ -22413,8 +22428,10 @@ function renderSpecialsBanner() {
     const md = getMealForDate(d);
     const dayDisplay = md.day.charAt(0) + md.day.slice(1).toLowerCase();
     const rotLabel = 'Wk ' + md.week + ' \xb7 ' + dayDisplay + ' ' + period;
-    // A8 review P3: a special meal made in Edit Menu carries its whole meal (_meal) and every flag, so it is not unverified.
-    const verifiedBadge = (sm.verified || sm._meal) ? '' : (' <span style="color:var(--amber-text);font-size:10px;">' + doorIcon('warning') + ' allergens unverified</span>');
+    // D30c (Jason, 2026-12-16: verification reflects actual allergen knowledge, never the event name or a complete meal
+    // object): the dishes of the saved meal nobody answered or whose label is not checked, from the plating sheet's owner.
+    const open = typeof doorSpecialMealOpenAllergens === 'function' ? doorSpecialMealOpenAllergens(sm) : null;
+    const verifiedBadge = open === null ? '' : (' <span style="color:var(--amber-text);font-size:10px;">' + doorIcon('warning') + ' ' + escapeHtml(open.length ? 'allergens not verified: ' + open.join(', ') : 'allergens not verified') + '</span>');
     return '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
       '<span style="font-weight:600;font-size:12px;">' + escapeHtml(date) + '</span>' +
       '<span style="font-size:11px;color:var(--forest-mid-text);font-weight:600;">' + escapeHtml(rotLabel) + '</span>' +
@@ -30136,7 +30153,7 @@ async function doorSaveJustOn(name, veg, flags) {
   const allergens = Object.keys(flags || {}).filter(k => flags[k] === true && /^(has|is)[A-Z]/.test(k));
   const eventName = String((typeof _doorEventName !== 'undefined' && _doorEventName) || '').trim().slice(0, 60);
   const entry = {
-    specialName: name, veg: veg || '', allergens, verified: !!eventName,   // A8 review P3: a special meal carries every flag
+    specialName: name, veg: veg || '', allergens,   // A8 review P3: a special meal carries every flag. D30c: no "verified" mark (it was the event name; the banner reads the dishes)
     notes: (eventName ? 'Special meal from Edit Menu: ' + eventName : 'One-date change from Edit Menu') + ' (Wk' + week + ' ' + dayLabel(day) + ' ' + period + ')',
     createdAt: new Date().toISOString(), site: getSelectedSite() || 'unknown',
     _flagsRaw: pnh({ ...flags }), _rotationSlot: mcMenuEditKey, _meal: meal
