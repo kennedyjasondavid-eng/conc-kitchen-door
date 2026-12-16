@@ -36916,8 +36916,8 @@ function doorResidentListWhenText(at) {
 const DOOR_LIST_CONFIRMED_KEY = 'concKitchenListConfirmed';
 // Bookkeeping that never changes a plate: the daily import stamp, history, the compliance answers and anything private.
 const DOOR_LIST_BOOKKEEPING = ['lastImported', 'history', 'docs', 'confirm', 'confirmBy', 'complianceDeadline', 'moderateNote'];
-let _doorPaperRun = null;
-const DOOR_LIST_NOT_GENERATED = 'changes are entered but not generated';   // the output being made now: { check, verb, at }; read by every builder, cleared after
+let _doorPaperRun = null;   // the output being made now: { check, verb, at }; read by every builder, cleared after
+const DOOR_LIST_NOT_GENERATED = 'changes are entered but not generated';   // the waiting reason that needs Generate, not a send
 
 function doorListProjection(residents, rooms) {
   const keep = (rec) => {
