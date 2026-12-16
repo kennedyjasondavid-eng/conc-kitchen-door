@@ -21,6 +21,8 @@ test('DG-2 green on screen, in print and in the Excel file; red still wins', () 
 test('DG-3 dark mode, the Excel breakfast row, the empty note and the total', () => {
   assert.match(html, /\[data-theme="dark"\] \.ps-notes-row \{[^}]*\}\n\s*\[data-theme="dark"\] \.ps-notes-row\.ps-diabetic \{ background:#2a5a1a/, 'dark green wins over the dark notes row');
   assert.match(html, /else if \(bfAmber\(r\.room\)\) \{ const _g = r\.diabetic \? '92D050'/, 'Excel: green beside an amber breakfast note');
-  assert.match(html, /noteCell\(note \|\| 'diabetic', bfNotes\[r\.room\]\)/, 'an empty note cell says diabetic');
+  // B30f (2026-12-16): the plating words say "Diabetic" when nothing else is said; without them, the old note.
+  assert.match(html, /noteCell\(r\.diabetic \? \(note \|\| 'diabetic'\) : note, bfNotes\[r\.room\]\)/, 'an empty note cell says diabetic');
+  assert.match(html, /if \(diab && !diet\.length && !other\.some\(Boolean\)\) other\.push\(doorPlatingOtherWord\('diabetic'\)\);/, 'the plating words say Diabetic when nothing else is said');
   assert.match(html, /const diabCount = registry\.filter\(r => hasCarbAccommodation\(r\)\)\.length;/, 'the total counts Low Carb too');
 });
