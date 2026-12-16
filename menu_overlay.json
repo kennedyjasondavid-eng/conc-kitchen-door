@@ -12254,7 +12254,7 @@
       "dinner_sides": "Potatoes",
       "dinner_flags": {
         "hasGluten": true,
-        "hasDairy": false,
+        "hasDairy": true,
         "hasEgg": false,
         "hasFish": false,
         "hasPeanuts": false,
@@ -12292,34 +12292,36 @@
       "dinner_mainAlt": "",
       "dinner_slots": {
         "main": {
-          "manual": "Beef and Vegetable Stew",
+          "recipeName": "Beef Stew",
           "flags": {
-            "hasDairy": false,
             "hasGluten": true,
+            "hasDairy": true,
+            "hasEgg": false,
+            "hasFish": false,
+            "hasPeanuts": false,
+            "hasSoy": false,
+            "hasTreeNuts": false,
+            "hasSesame": false,
+            "hasMustard": false,
+            "hasShellfish": false,
+            "hasSulphites": false,
             "hasPork": false,
-            "hasBeef": true,
+            "hasBeef": false,
             "hasChicken": false,
             "hasTurkey": false,
-            "hasFish": false,
-            "hasEgg": false,
-            "hasPeanuts": false,
             "isSpicy": false,
-            "isCarb": true,
-            "hasCoconut": false,
-            "hasMushroom": false,
-            "hasBrassicas": false,
-            "hasCorn": false,
-            "hasNightshades": true,
+            "isCarb": false,
+            "halalCertifiedMeat": false,
+            "hasProcessedMeat": false,
             "hasBeans": false,
-            "hasTreeNuts": false,
-            "hasShellfish": false,
-            "hasMustard": false,
-            "hasSulphites": false,
-            "hasSoy": false,
-            "hasSesame": false,
-            "halalCertifiedMeat": true,
-            "hasProcessedMeat": false
-          }
+            "hasMushroom": false,
+            "hasCoconut": false,
+            "hasNightshades": true,
+            "hasBrassicas": false,
+            "hasCorn": false
+          },
+          "recipeId": "beef-stew",
+          "displayText": "Beef and Vegetable Stew"
         },
         "veganalt": {
           "recipeName": "Vegan  Pie Filling",
@@ -12359,7 +12361,7 @@
         }
       },
       "allergens_breakfast": "gluten, dairy, egg",
-      "allergens_dinner": "gluten, beef",
+      "allergens_dinner": "gluten, dairy, beef",
       "lunch": "BBQ Chicken Leg, Roasted Yam, Broccoli",
       "lunch_veg": "BBQ Chik'n Tenders, Roasted Yam, Broccoli",
       "lunch_mainItem": "BBQ Chicken Leg",
@@ -12558,7 +12560,131 @@
         "by": "JK",
         "how": "Rex’s week sheet"
       },
-      "breakfast_gfAlt": "Vegetable frittata, GF bread, yoghurt, fresh fruit"
+      "breakfast_gfAlt": "Vegetable frittata, GF bread, yoghurt, fresh fruit",
+      "dinner_diabeticAlt": "",
+      "dinner_noDairyAlt": "",
+      "dinner_noEggAlt": "",
+      "dinner_blandAlt": "",
+      "dinner_anaphAlt": "",
+      "dinner_noProcessedAlt": "",
+      "dinner_original": {
+        "meal": {
+          "": "Beef and Vegetable Stew, Potatoes",
+          "_veg": "Vegan Pot Pie and Vegetable Medley, Potatoes",
+          "_flags": {
+            "hasGluten": true,
+            "hasDairy": false,
+            "hasEgg": false,
+            "hasFish": false,
+            "hasPeanuts": false,
+            "hasSoy": false,
+            "hasTreeNuts": false,
+            "hasSesame": false,
+            "hasMustard": false,
+            "hasShellfish": false,
+            "hasSulphites": false,
+            "hasPork": false,
+            "hasBeef": true,
+            "hasChicken": false,
+            "hasTurkey": false,
+            "isSpicy": false,
+            "isCarb": true,
+            "halalCertifiedMeat": true,
+            "hasProcessedMeat": false,
+            "hasBeans": false,
+            "hasMushroom": false,
+            "hasCoconut": false,
+            "hasNightshades": true,
+            "hasBrassicas": false,
+            "hasCorn": false
+          },
+          "_mainItem": "Beef and Vegetable Stew",
+          "_mainAlt": "",
+          "_sides": "Potatoes",
+          "_softAlt": "Roasted Chicken Leg, Rice and Stirfry veg",
+          "_noPorkAlt": "",
+          "_gfAlt": "Roasted Chicken Leg, Rice and Stirfry veg",
+          "_altMeals": [
+            {
+              "text": "Roasted Chicken Leg, Rice and Stirfry veg",
+              "type": "soft",
+              "flags": {}
+            }
+          ],
+          "_altMealsNone": false,
+          "_slots": {
+            "main": {
+              "manual": "Beef and Vegetable Stew",
+              "flags": {
+                "hasDairy": false,
+                "hasGluten": true,
+                "hasPork": false,
+                "hasBeef": true,
+                "hasChicken": false,
+                "hasTurkey": false,
+                "hasFish": false,
+                "hasEgg": false,
+                "hasPeanuts": false,
+                "isSpicy": false,
+                "isCarb": true,
+                "hasCoconut": false,
+                "hasMushroom": false,
+                "hasBrassicas": false,
+                "hasCorn": false,
+                "hasNightshades": true,
+                "hasBeans": false,
+                "hasTreeNuts": false,
+                "hasShellfish": false,
+                "hasMustard": false,
+                "hasSulphites": false,
+                "hasSoy": false,
+                "hasSesame": false,
+                "halalCertifiedMeat": true,
+                "hasProcessedMeat": false
+              }
+            },
+            "veganalt": {
+              "recipeName": "Vegan  Pie Filling",
+              "flags": {
+                "hasGluten": true,
+                "hasDairy": false,
+                "hasEgg": false,
+                "hasFish": false,
+                "hasPeanuts": false,
+                "hasSoy": false,
+                "hasTreeNuts": false,
+                "hasSesame": false,
+                "hasMustard": false,
+                "hasShellfish": false,
+                "hasSulphites": true,
+                "hasPork": false,
+                "hasBeef": false,
+                "hasChicken": false,
+                "hasTurkey": false,
+                "isSpicy": false,
+                "isCarb": false,
+                "halalCertifiedMeat": false,
+                "hasProcessedMeat": false,
+                "hasBeans": true,
+                "hasMushroom": false,
+                "hasCoconut": false,
+                "hasNightshades": true,
+                "hasBrassicas": false,
+                "hasCorn": true
+              },
+              "recipeId": "vegan-pie-filling",
+              "displayText": "Vegan Pot Pie and Vegetable Medley"
+            },
+            "starch": {
+              "manual": "Potatoes",
+              "flags": {}
+            }
+          }
+        },
+        "at": "2026-12-16T10:21:40.488Z",
+        "by": "JK",
+        "how": "Edit Menu"
+      }
     },
     "MONDAY": {
       "breakfast": "Pancakes, turkey bacon, fruit & yoghurt",
@@ -12966,7 +13092,7 @@
       "2|TUESDAY": 1795986055497,
       "4|FRIDAY": 1795292528469,
       "4|SUNDAY": 1796052836184,
-      "4|WEDNESDAY": 1795081678597,
+      "4|WEDNESDAY": 1797416500489,
       "2|FRIDAY": 1795650412859,
       "3|SATURDAY": 1796007515191,
       "3|THURSDAY": 1795017603184,
@@ -12989,14 +13115,14 @@
       "components": {
         "calendar": "sha256:3486f1d6cc49bff663c8008445fd8fbecf96ad5d6bd1eedac12e235e03f7b94a",
         "dated": "sha256:f7face0a19c18eb3a01a4482bc5143af4d499dc15f9c5f0246197bafc0291063",
-        "menu": "sha256:828fcfe672222fcb5cccef6690b915271818c5897a50daf2a5ea127c0e56bbe1",
+        "menu": "sha256:8c35e2b676f9959ffbb2e127870ced79aa9cef467bb383b6ca0cacb56a7ee56f",
         "recipe": "sha256:3818e10c6e6c5ea396d4a0e5f4568e470210c4bf07622ae961471cf540b06525",
         "registry": "sha256:5f8ab710add5107a07797b49e34d758b1bf87f7eda2f0d51bed94dc15af41d5e"
       },
-      "inputRevision": "sha256:6ed0862691dfc721275fd9e9a8f309dbfb8ee0012b3646d6ffddc2eeebc3c8b9",
+      "inputRevision": "sha256:3ffeccf4abdda552bb6130232e3630a04e6644b9d541e85e381aecb4bbf09d2a",
       "publication": {
         "epoch": "rexdale-f4-2026-11-09",
-        "sequence": 111
+        "sequence": 112
       },
       "schema": 1
     },
@@ -13010,6 +13136,7 @@
       "2|MONDAY": "Jason Kennedy",
       "2|TUESDAY": "JK",
       "4|SUNDAY": "Jason Kennedy",
+      "4|WEDNESDAY": "JK",
       "3|SATURDAY": "Jason Kennedy",
       "3|MONDAY": "Jason Kennedy",
       "3|TUESDAY": "JK",
