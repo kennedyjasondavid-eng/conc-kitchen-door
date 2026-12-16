@@ -63,11 +63,11 @@ meal('SATURDAY', { dinner: 'Gate Mac Bake', dinner_mainItem: 'Gate Mac Bake', di
   dinner_flags: { hasDairy: true, hasGluten: true }, dinner_slots: { main: { manual: 'Gate Mac Bake', flags: { hasDairy: true, hasGluten: true }, declared: true },
     veganalt: { manual: 'Gate Veg Curry', flags: {} } } });
 // FRIDAY: three dishes nobody answered on one plate, long names included.
-meal('FRIDAY', { dinner: 'Gate Fish Cakes, Roasted Root Vegetables With Maple And Thyme, Garden Salad, Braised Red Cabbage', dinner_mainItem: 'Gate Fish Cakes',
-  dinner_sides: 'Roasted Root Vegetables With Maple And Thyme, Garden Salad, Braised Red Cabbage', dinner_veg: 'Gate Chickpea Cakes',
+meal('FRIDAY', { dinner: 'Gate Fish Cakes, Roasted Root Vegetables With Maple And Thyme, Garden Salad, Braised Red Cabbage With Apples, Caraway, Brown Sugar, Cider Vinegar And A Little Extra Stock To Finish', dinner_mainItem: 'Gate Fish Cakes',
+  dinner_sides: 'Roasted Root Vegetables With Maple And Thyme, Garden Salad, Braised Red Cabbage With Apples, Caraway, Brown Sugar, Cider Vinegar And A Little Extra Stock To Finish', dinner_veg: 'Gate Chickpea Cakes',
   dinner_flags: { hasFish: true, hasEgg: true },
   dinner_slots: { main: { manual: 'Gate Fish Cakes', flags: { hasFish: true, hasEgg: true }, declared: true },
-    starch: { manual: 'Roasted Root Vegetables With Maple And Thyme', flags: {} }, vegside: { manual: 'Braised Red Cabbage', flags: {} },
+    starch: { manual: 'Roasted Root Vegetables With Maple And Thyme', flags: {} }, vegside: { manual: 'Braised Red Cabbage With Apples, Caraway, Brown Sugar, Cider Vinegar And A Little Extra Stock To Finish', flags: {} },
     xtra: { manual: 'Garden Salad', flags: {} },
     veganalt: { manual: 'Gate Chickpea Cakes', flags: { hasBeans: true, hasEgg: true }, declared: true } } });
 
@@ -173,17 +173,13 @@ check('5c the halal routing line still carries DAIRY', /DAIRY/.test(thu.halalLin
 const fri = await read('FRIDAY');
 const friReg = fri.checks.find((c) => /allergens not verified$/.test(c.head));
 check('6a three dishes nobody answered: one box, every name in full',
-  friReg && friReg.head === 'CHECK BEFORE SERVING: Roasted Root Vegetables With Maple And Thyme, Braised Red Cabbage, Garden Salad — allergens not verified', fri.checks);
+  friReg && friReg.head === 'CHECK BEFORE SERVING: Roasted Root Vegetables With Maple And Thyme, Braised Red Cabbage With Apples, Caraway, Brown Sugar, Cider Vinegar And A Little Extra Stock To Finish, Garden Salad — allergens not verified', fri.checks);
 const friVeg = fri.checks.find((c) => /not confirmed$/.test(c.head));
 const friVegWb = wbRow(fri, (v) => /not confirmed\n/.test(v));
 check('6b the vegan box lists each dish on its own line, and the workbook row is tall enough for all of them',
   friVeg && friVeg.dishes.length === 3 && friVegWb && friVegWb.v.split('\n').length === 4 && (friVegWb.hpt || 0) >= 4 * 13, { friVeg, friVegWb });
-// Review fold: a dish name longer than a workbook line wraps, and the row grows with it.
-await page.evaluate(() => { const m = JSON.parse(localStorage.getItem('concUploadedMenu')); const sl = m[1].FRIDAY.dinner_slots;
-  sl.vegside.manual = 'Braised Red Cabbage With Apples, Caraway, Brown Sugar, Cider Vinegar And A Little Extra Stock To Finish';
-  localStorage.setItem('concUploadedMenu', JSON.stringify(m)); });
-await page.reload(); await page.waitForFunction(() => typeof computePlatingData === 'function' && typeof XLSX !== 'undefined');
-const friLong = await read('FRIDAY');
+// Review fold: a dish name longer than a workbook line wraps, and the row grows with it (FRIDAY's vegetable side).
+const friLong = fri;
 const longWb = wbRow(friLong, (v) => /not confirmed\n/.test(v));
 check('6d a long dish line wraps and the workbook row is tall enough (each line counted on its own)',
   longWb && longWb.v.includes('Extra Stock To Finish: allergens not verified') && (longWb.hpt || 0) >= 5 * 13, longWb);
