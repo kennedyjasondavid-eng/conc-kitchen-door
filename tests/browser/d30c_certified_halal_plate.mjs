@@ -15,6 +15,11 @@
 //   8. A special meal for one date (certified roast beef, a halal side of its own) prints its halal plate on that date;
 //      the every-week meal is untouched.
 //   9. The routing file (what EXPO reads) counts the halal plate and its dishes for that meal.
+//  Review fold (independent review DO NOT SHIP at 0f361bb; Jason: "preserving existing routing and protections"):
+//  10. Only Halal residents who would eat the regular plate move to it: a Halal + No Dairy resident keeps the vegan plate.
+//  11. An anaphylactic Halal resident is never moved onto it (the anaphylactic check reads the meal, not its own dishes).
+//  12. Splitting a typed main into boxes on a certified meal invents no halal plate.
+//  13. A main nobody answered, on that plate, is named in its CHECK BEFORE SERVING box.
 // Invented residents and menu only; nothing is sent. Authored to fail on main ac04106.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 const req = createRequire(import.meta.url);
@@ -44,7 +49,12 @@ Object.assign(menu[2].FRIDAY, beef({ dinner: 'Gate Pork Chop, Gate Butter Rice',
   dinner_flags: { hasPork: true, hasDairy: true },
   dinner_slots: Object.assign(slots(couscous), { main: { manual: 'Gate Pork Chop', flags: { hasPork: true }, declared: true }, mainalt: { manual: 'Gate Halal Chicken', flags: { hasChicken: true }, declared: true } }) }));
 const res = (room, tags) => ({ room, tags, rawRestriction: tags.join(', '), section: tags[0] });
-const residents = [res('R101', ['Regular']), res('R301', ['Halal']), res('R302', ['Halal', 'GF']), res('R303', ['Halal', 'No Dairy'])];
+const residents = [res('R101', ['Regular']), res('R301', ['Halal']), res('R302', ['Halal', 'GF']), res('R303', ['Halal', 'No Dairy']),
+  Object.assign(res('R305', ['Halal', 'GF']), { isAnaph: true, anaphylactic: true })];
+Object.assign(menu[1].SUNDAY, beef({ dinner: 'Gate Beef Patty, Gate Butter Rice', dinner_mainItem: 'Gate Beef Patty',
+  dinner_slots: Object.assign(slots(couscous), { main: { manual: 'Gate Beef Patty', flags: { hasBeef: true } } }) }));
+Object.assign(menu[2].MONDAY, beef({ dinner: 'Gate Beef Stew', dinner_mainItem: 'Gate Beef Stew', dinner_sides: '',
+  dinner_slots: { main: { manual: 'Gate Beef Stew', flags: { hasBeef: true }, declared: true }, veganalt: { manual: 'Gate Bean Balls', flags: { hasBeans: true }, declared: true } } }));
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -55,7 +65,7 @@ await page.route(/^https?:/, (r) => r.abort());
 await page.addInitScript(({ m, residents }) => {
   if (sessionStorage.getItem('_d30c2c')) return; sessionStorage.setItem('_d30c2c', '1');
   localStorage.clear(); localStorage.setItem('concUploadedMenu', JSON.stringify(m)); localStorage.setItem('concMenuBase', '{}');
-  localStorage.setItem('concRegistryState', JSON.stringify({ residents, anaphRooms: [] })); localStorage.setItem('concRegistryProvenance', '2026-12-15T10:00:00Z');
+  localStorage.setItem('concRegistryState', JSON.stringify({ residents, anaphRooms: ['R305'] })); localStorage.setItem('concRegistryProvenance', '2026-12-15T10:00:00Z');
   localStorage.setItem('concAltFlagSweepV1', 'done'); localStorage.setItem('concFirstRunDone', '1'); localStorage.setItem('concOperatorName', 'QA');
   localStorage.setItem('concMealSwaps', '{}'); localStorage.setItem('concSpecialMeals', '{}');
   window.Chart = function () { return { destroy() {}, update() {} }; };
@@ -80,7 +90,9 @@ await page.evaluate(() => {
 try {
   const r1 = await page.evaluate(() => window.__read(1, 'MONDAY'));
   const halalLine1 = r1.rows.find((t) => /^Gate Beef Meatballs, Gate Halal Couscous \| CONTAINS:/.test(t));
-  check('1a halal residents are seated on a halal plate', r1.seats.R301 === 'halal' && r1.seats.R302 === 'halal' && r1.seats.R101 === 'regular', r1.seats);
+  check('1a halal residents who would eat the regular plate are seated on a halal plate', r1.seats.R301 === 'halal' && r1.seats.R302 === 'halal' && r1.seats.R101 === 'regular', r1.seats);
+  check('10 a Halal + No Dairy resident keeps the vegan plate, as before', r1.seats.R303 === 'vegan', r1.seats);
+  check('11 an anaphylactic Halal + GF resident is not moved onto the halal plate with wheat', r1.seats.R305 !== 'halal', r1.seats);
   check('1b the halal plate is the certified main with its own side, the replaced rice left off', !!halalLine1 && !/Butter Rice/.test(halalLine1), r1.rows);
   check('1c its CONTAINS reads the plate (BEEF, WHEAT), not the replaced rice DAIRY', !!halalLine1 && /BEEF/.test(halalLine1) && /WHEAT/.test(halalLine1) && !/DAIRY/.test(halalLine1) && !/DAIRY/.test(r1.halalStr || ''), { halalLine1, halalStr: r1.halalStr });
   check('1d the regular plate is unchanged', r1.rows.some((t) => /^Gate Beef Meatballs, Gate Butter Rice/.test(t)) && r1.rows.some((t) => /CONTAINS: DAIRY, BEEF/.test(t)), r1.rows.slice(0, 4));
@@ -133,7 +145,23 @@ try {
   check('8c the every-week meal is untouched', r8.weekSame, r8.weekSame);
 
   const r9 = await page.evaluate(() => { const rb = buildRoutingByMealJSON(); const m = (((rb.routing || {})['1'] || {}).MONDAY || {}).dinner || {}; return { halal: m.Halal, comp: m._components || null }; });
-  check('9 the routing file counts the halal plate and its own side for that meal', r9.halal === 3 && r9.comp && r9.comp['Gate Halal Couscous'] === 3 && r9.comp['Gate Butter Rice'] === 1, r9);
+  check('9 the routing file counts the halal plate and its own side for that meal', r9.halal === 2 && r9.comp && r9.comp['Gate Halal Couscous'] === 2, r9);
+
+  const r12 = await page.evaluate(async () => {
+    openMenuEdit(2, 'MONDAY', 'dinner');
+    MEAL_SLOT_STATE.main = { manual: 'Gate Beef Stew, Gate Rice Pilaf, Gate Garden Salad', flags: { hasBeef: true }, declared: true };
+    renderSlots(); updateSlotSummary();
+    const plan = doorSplitPlan('main'); if (plan) doorSplitApply(plan); renderSlots(); updateSlotSummary();
+    const split = !!(MEAL_SLOT_STATE.starch && MEAL_SLOT_STATE.starch.manual);
+    const lines = ['starch', 'vegside', 'xtra'].map((id) => (MEAL_SLOT_STATE[id] || {}).lines || null);
+    await Promise.race([saveMenuEdit(), new Promise((r) => setTimeout(r, 5000))]); if (mcMenuEditKey) closeMenuEdit(true);
+    const m = getMenuData()['2'].MONDAY;
+    return { split, lines, halal: m.dinner_halal || '', sheet: window.__read(2, 'MONDAY') };
+  });
+  check('12 splitting a typed main on a certified meal invents no halal plate', r12.split && !r12.lines.some((l) => l && l.halal) && !r12.halal && r12.sheet.seats.R301 === 'regular', r12);
+
+  const r13 = await page.evaluate(() => { const pd = computePlatingData('dinner', 1, 'SUNDAY'); return { seat: (pd.sections.find((x) => x.residents.some((r) => r.room === 'R301')) || {}).rule, halalDishes: ((pd.plateChecks || {}).halal || {}).dishes || null }; });
+  check('13 a main nobody answered, on the halal plate, is named in its CHECK BEFORE SERVING box', r13.seat && r13.seat.key === 'halal' && Array.isArray(r13.halalDishes) && r13.halalDishes.includes('Gate Beef Patty'), r13);
 } catch (e) {
   check('the gate ran', false, e && e.stack);
 }
