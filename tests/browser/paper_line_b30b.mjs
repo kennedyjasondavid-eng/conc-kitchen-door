@@ -131,10 +131,12 @@ try {
     for (const p of Object.keys(inner.files).filter((q) => /^xl\/worksheets\/sheet\d+\.xml$/.test(q))) {
       const x = await inner.file(p).async('string');
       if (!/<headerFooter><oddFooter>[^<]*List matches the kitchen copy[^<]*Downloaded /.test(x)) { allOk = false; bad.push(n + ' ' + p); }
+      const order = ['<sheetData', '<mergeCells', '<pageMargins', '<pageSetup', '<headerFooter', '<ignoredErrors'].map((t) => x.indexOf(t)).filter((i) => i >= 0);
+      if (order.some((v, i) => i && v < order[i - 1])) { allOk = false; bad.push(n + ' ' + p + ' element order'); }
       if (/^Labels /.test(n) && !/<printOptions horizontalCentered="1"\/><pageMargins[^>]*\/><pageSetup[^>]*\/><headerFooter>/.test(x)) { allOk = false; bad.push(n + ' print settings'); }
     }
   }
-  check('7 Download All: 14 files, every sheet footer carries the line, the Labels print settings kept', allOk, { n: names.length, bad: bad.slice(0, 5) });
+  check('7 Download All: 14 files, every sheet footer carries the line in schema order, the Labels print settings kept', allOk, { n: names.length, bad: bad.slice(0, 5) });
   // 8. The label print and the compliance print.
   await page.evaluate(() => printLabels());
   const lab = await page.evaluate(() => (document.getElementById('door-label-paper-line') || {}).textContent || '');
@@ -145,7 +147,9 @@ try {
   check('8 the compliance print opens its window and carries the line in its repeating head', /^List matches the kitchen copy · checked .* · Printed /.test(comp), comp);
   await pop.close();
   // 3. The kitchen list changed.
-  kitchen = { status: 200, body: { _meta: Object.assign({}, kitchenMeta, { registryModifiedAt: '2026-12-16T09:00:00Z' }), residents: base.concat([res('R905', { tags: ['Halal'], rawRestriction: 'Halal', section: 'Halal' })]), anaphRooms: [] } };
+  // The kitchen copy keeps local provenance, so a background pull (after the popup closes) skips it and the ask is
+  // the only way it arrives (review fold: the race made this step flaky).
+  kitchen = { status: 200, body: { _meta: Object.assign({}, kitchenMeta), residents: base.concat([res('R905', { tags: ['Halal'], rawRestriction: 'Halal', section: 'Halal' })]), anaphRooms: [] } };
   const before = await printedCount(page);
   let t = await printAndAnswer(page, 'Take the kitchen list and review');
   const after = await page.evaluate(() => ({ n: REGISTRY_LIST.length, has: !!REGISTRY_MAP['r905'] }));
@@ -163,6 +167,23 @@ try {
   t = await printAndAnswer(page, 'Go back');
   check('4 with changes waiting, nothing here is overwritten', (await page.evaluate(() => REGISTRY_LIST.length)) === kept, kept);
   await page.evaluate(() => localStorage.removeItem('concPublishOutbox'));
+  // 4. Waiting kinds: an interrupted send, and changes entered (in another tab) but not generated.
+  await page.evaluate(() => localStorage.setItem('concPublishTransaction', JSON.stringify({ status: 'pending' })));
+  st = await page.evaluate(async () => { const c = await doorCheckKitchenList(); return c.state + '|' + c.reason; });
+  check('4 a send cut off part way counts as waiting', /^waiting\|.*a send was cut off part way/.test(st), st);
+  await page.evaluate(() => { localStorage.removeItem('concPublishTransaction'); localStorage.setItem('concIntakeQueue', JSON.stringify([{ room: 'R901', type: 'update' }])); });
+  t = await printAndAnswer(page, 'Go back');
+  check('4 changes entered but not generated (another tab) ask for Generate first, not a send', /Changes here are not generated yet/.test(t) && /Generate them first/.test(t) && !/Send first/.test(t), t);
+  await page.evaluate(() => localStorage.removeItem('concIntakeQueue'));
+  // 3. Taking the kitchen list refuses a copy older than this computer list.
+  kitchen = { status: 200, body: { _meta: Object.assign({}, kitchenMeta, { registryModifiedAt: '2026-12-01T10:00:00Z' }), residents: base.slice(0, 3), anaphRooms: [] } };
+  await page.evaluate(() => localStorage.setItem('concRegistryProvenance', '2026-12-15T10:00:00Z'));
+  const nBefore = await page.evaluate(() => REGISTRY_LIST.length);
+  const refused = await page.evaluate(async () => { const c = await doorCheckKitchenList(); return { state: c.state, r: doorAdoptCheckedList(c), n: REGISTRY_LIST.length }; });
+  check('3 taking the kitchen list refuses a copy older than this computer list', refused.state === 'differs' && refused.r.taken === false && /newer than the kitchen copy/.test(refused.r.why) && refused.n === nBefore, refused);
+  // 3. A check that cannot run never blocks paper: it reads as not confirmed.
+  const thrown = await page.evaluate(async () => { const real = window.houseFlowCanonical; window.houseFlowCanonical = () => { throw new Error('x'); }; try { const c = await doorCheckKitchenList(); return c.state + '|' + c.reason; } finally { window.houseFlowCanonical = real; } });
+  check('3 a check that cannot run reads as not confirmed', thrown === 'failed|the list check could not run', thrown);
   // 5. The failures, each in its own words.
   const words = async (k) => { kitchen = k; await printAndAnswer(page, 'Print this unconfirmed copy'); return lastPrinted(page); };
   const fail = await words({ status: 500 });
