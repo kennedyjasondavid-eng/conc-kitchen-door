@@ -30362,8 +30362,26 @@ function doorPlatePartChangedSinceOpen(part) {
   const pick = s => (String(s).split('#').find(x => x.indexOf(part + ':') === 0) || '');
   return pick(o.pieces) !== pick(doorSaveAskSnapshot().pieces);
 }
+// The halal plate changed: its own dish (the halal main), or what is its own on the line (a side halal version, an extra
+// item). A shared side changing reaches the halal words only when the line is written whole (it has its own sides), so
+// an edit to a shared side leaves a halal dish wording as the supervisor wrote it.
 function doorHalalChangedSinceOpen() {
-  return doorPlatePartChangedSinceOpen('halalmain') || doorPlatePartChangedSinceOpen('halal');
+  if (doorPlatePartChangedSinceOpen('halalmain')) return true;
+  const o = _doorSaveAskAtOpen;
+  if (!o || o.key !== mcMenuEditKey || !o.dishes) return false;
+  const S = (typeof MEAL_SLOT_STATE !== 'undefined' && MEAL_SLOT_STATE) || {};
+  const own = (text, lines) => (text || '') + '|' + JSON.stringify(((lines || {}).halal) || null);
+  const ids = new Set([...Object.keys(o.dishes), ...Object.keys(S)]);
+  const ownAt = id => { const p = String(o.dishes[id] || '').split('|'); let l = null; try { l = JSON.parse(p[1] || '{}'); } catch (e) {} return own(p[0], l); };
+  const ownNow = id => own(_slotText(S[id]), S[id] && S[id].lines);
+  const isExtra = id => (typeof doorBaseSlotId === 'function' ? doorBaseSlotId(id) : id) === DOOR_LINE_EXTRAS.halal;
+  for (const id of ids) {
+    if (isExtra(id)) { if (String(o.dishes[id] || '').split('|')[0] !== _slotText(S[id])) return true; continue; }
+    const at = ownAt(id), now = ownNow(id);
+    if (at.slice(at.indexOf('|')) !== now.slice(now.indexOf('|'))) return true;   // a halal version added, changed or taken off
+  }
+  const wasWhole = !!(_doorWordsAtOpen && _doorWordsAtOpen.key === mcMenuEditKey && _doorWordsAtOpen.lines && _doorWordsAtOpen.lines.halal);
+  return (wasWhole || doorLineHasOwnSides(S, 'halal')) && doorPlatePartChangedSinceOpen('halal');
 }
 // What DOOR only read in from an older meal halal words and nobody has touched: the halal main box, a side halal
 // version, a halal extra item. Each is shown but never saved as a choice (F B4 finding 3). [{ id, text }]

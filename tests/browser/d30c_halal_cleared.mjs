@@ -7,7 +7,7 @@
 //   3. A new main that shares a word with the old one (Pork Adobo to Pork Curry) asks about the dishes the other plates
 //      still get; each plate is answered on its own: vegan kept, halal taken off.
 //   4. Every dish kept is the default (an answer of true keeps both), and a respelling asks nothing.
-//   5. Editing only a side asks nothing and leaves the halal words as written.
+//   5. Editing only a side asks nothing and leaves the halal words as written, the supervisor's own wording included.
 //   6. An older meal held only as words ("Gate Halal Beef, Gate Plain Rice, Gate Flatbread"), reopened and saved after an
 //      unrelated edit: nothing read in from the words is saved as a choice, and the words stay.
 //   7. The same meal with its halal main changed: one question names what the older words still say, and each is kept as
@@ -51,6 +51,11 @@ D(1, 'TUESDAY', { dinner: 'Pork Adobo, Steamed Rice', dinner_mainItem: 'Pork Ado
   dinner_halal: 'Halal Chicken Stew', dinner_mainAlt: 'Halal Chicken Stew', dinner_flags: { hasPork: true },
   dinner_slots: { main: { manual: 'Pork Adobo', flags: { hasPork: true }, declared: true }, starch: { manual: 'Steamed Rice', flags: {}, declared: true },
     mainalt: { manual: 'Halal Chicken Stew', flags: { hasChicken: true }, declared: true }, veganalt: { manual: 'Tofu Stew', flags: { hasSoy: true }, declared: true } } });
+// 5b: the supervisor's own halal wording, wider than the halal main's
+D(1, 'SUNDAY', { dinner: 'Gate Pork Ribs, Gate Corn', dinner_mainItem: 'Gate Pork Ribs', dinner_sides: 'Gate Corn', dinner_veg: 'Gate Tofu Ribs',
+  dinner_halal: 'Gate Halal Beef Ribs (Rex batch)', dinner_mainAlt: 'Gate Halal Beef Ribs', dinner_flags: { hasPork: true },
+  dinner_slots: { main: { manual: 'Gate Pork Ribs', flags: { hasPork: true }, declared: true }, starch: { manual: 'Gate Corn', flags: {}, declared: true },
+    mainalt: { manual: 'Gate Halal Beef Ribs', flags: { hasBeef: true }, declared: true }, veganalt: { manual: 'Gate Tofu Ribs', flags: { hasSoy: true }, declared: true } } });
 // 6 and 7: an older meal held only as words (no halal box; its halal line names its own sides)
 D(1, 'MONDAY', { dinner: 'Gate Pork Roast, Gate Pork Rice', dinner_mainItem: 'Gate Pork Roast', dinner_sides: 'Gate Pork Rice', dinner_veg: 'Gate Lentils',
   dinner_halal: 'Gate Halal Beef, Gate Plain Rice, Gate Flatbread', dinner_flags: { hasPork: true },
@@ -155,6 +160,15 @@ try {
     return { asks: window.__asks.map((q) => q.title), halal: m.dinner_halal };
   });
   check('5 a side edit asks nothing about the other plates and keeps the halal words', !r5.asks.some((t) => /Keep the vegan and halal|Keep these on the halal/.test(t)) && r5.halal === 'Halal Chicken Stew', r5);
+
+  const r5b = await page.evaluate(async () => {
+    window.__asks = []; window.__answer = () => true;
+    openMenuEdit(1, 'SUNDAY', 'dinner');
+    MEAL_SLOT_STATE.starch = { manual: 'Gate Corn Bread', flags: { hasGluten: true }, declared: true }; renderSlots(); updateSlotSummary();
+    await window.__save();
+    return window.__meal(1, 'SUNDAY').dinner_halal;
+  });
+  check('5b a shared side edit keeps the supervisor halal wording as written', r5b === 'Gate Halal Beef Ribs (Rex batch)', r5b);
 
   // 6 ── an older meal, reopened and saved after an unrelated edit
   const r6 = await page.evaluate(async () => {
