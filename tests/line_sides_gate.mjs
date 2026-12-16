@@ -104,7 +104,11 @@ test('Edit Menu keeps the versions: snapshot, open, Save (vegan and halal), the 
   // Re-pinned 2026-11-19 (Edit Menu redesign S2b): what Save writes for the meal moved into doorWriteEditorMeal.
   // Re-pinned 2026-11-20 (line words kept): Save writes the halal line through doorEditedHalalLine, which builds it with
   // buildHalalLine and keeps the stored words when none of its dishes changed.
-  assert.match(fnBlock('doorWriteEditorMeal'), /doorEditedHalalLine\(\)[\s\S]{0,160}\[period \+ '_halal'\] = _halalLine/);
+  // Re-pinned 2026-12-16 (D30c slice 2a): Save writes the halal words derived from the boxes (doorDerivedHalalWords), which
+  // uses doorEditedHalalLine for a line with its own sides; a halal version only read in is not saved as a choice.
+  assert.match(fnBlock('doorWriteEditorMeal'), /const _halalWords = typeof doorDerivedHalalWords === 'function' \? doorDerivedHalalWords\(flags\) : undefined;[\s\S]{0,240}target\[period \+ '_halal'\] = _halalWords;/);
+  assert.match(fnBlock('doorDerivedHalalWords'), /doorEditedHalalLine\(\)/);
+  assert.match(fnBlock('_buildSlotSnapshot'), /lines\.halal\._readIn\) \{ delete snap\[d\.id\]\.lines\.halal;/);
   assert.match(fnBlock('doorEditedHalalLine'), /const built = buildHalalLine\(\);/);
   assert.match(fnBlock('buildVegAltFlags'), /doorLinePieces\(MEAL_SLOT_STATE, 'vegan'\)/);
   assert.match(fnBlock('buildHalalAltFlags'), /doorLinePieces\(MEAL_SLOT_STATE, 'halal'/);

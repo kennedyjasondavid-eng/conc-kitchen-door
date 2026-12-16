@@ -22,8 +22,12 @@ test('S6b-2 what stays: the banner Make Permanent and Revert, the footer Put bac
   for (const kept of ['makeSwapPermanentFromBanner', 'revertSwapFromBanner', 'revertMenuEdit', 'doorSaveJustOn']) fn(kept);
 });
 
-test('S6b-3 a halal main changed since the meal opened replaces the stored halal line', () => {
-  assert.match(fn('doorWriteEditorMeal'), /else if \(typeof doorHalalMainChangedSinceOpen === 'function' && doorHalalMainChangedSinceOpen\(\) && buildMainAltItem\(\)\) target\[period \+ '_halal'\] = buildMainAltItem\(\);/, 'an emptied box keeps the stored line');
+// Re-pinned 2026-12-16 (D30c slice 2a, Jason, rulings index): a changed halal plate rewrites the halal words from the boxes,
+// and an emptied halal main box now clears them (it kept the stored line, which kept a replaced dish). Behaviour:
+// tests/browser/d30c_halal_cleared.mjs.
+test('S6b-3 a halal plate changed since the meal opened rewrites the stored halal line from its boxes', () => {
+  assert.match(fn('doorDerivedHalalWords'), /if \(!redundant && !doorHalalChangedSinceOpen\(\)\) return undefined;/, 'unchanged: the stored line stands');
+  assert.match(fn('doorDerivedHalalWords'), /if \(redundant \|\| !_slotText\(MEAL_SLOT_STATE\.mainalt\)\) return '';/, 'an emptied box clears it');
   assert.ok(!html.includes('tm-printing'), 'the Test Meal print class is gone');
-  assert.match(fn('doorHalalMainChangedSinceOpen'), /if \(!o \|\| o\.key !== mcMenuEditKey \|\| !o\.dishes\) return false;/, 'unknown: the stored line is kept');
+  assert.match(fn('doorPlatePartChangedSinceOpen'), /if \(!o \|\| o\.key !== mcMenuEditKey \|\| typeof o\.pieces !== 'string'\) return false;/, 'unknown: the stored line is kept');
 });

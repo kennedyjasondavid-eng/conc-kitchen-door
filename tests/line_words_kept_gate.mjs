@@ -103,14 +103,15 @@ test('LW-4 Save, the draft summary and the preview write the kept lines; the lin
   assert.match(fnBlock('saveMenuEdit'), /const veg {2}= doorEditedVegLine\(\);/);
   assert.match(fnBlock('doorDraftPlateFacts'), /doorWriteEditorMeal\(overlay\[week\]\[day\], period, doorEditedMealName\(\), doorEditedVegLine\(\), flags\);/);
   const w = fnBlock('doorWriteEditorMeal');
-  assert.match(w, /const _halalLine = \(typeof doorEditedHalalLine === 'function'\) \? doorEditedHalalLine\(\) : null;/);
+  assert.match(fnBlock('doorDerivedHalalWords'), /const full = typeof doorEditedHalalLine === 'function' \? doorEditedHalalLine\(\) : null;/);   // re-pinned 2026-12-16, D30c 2a
   assert.match(w, /target\[period \+ '_sides'\] {3}= \(typeof doorEditedSides === 'function'\) \? doorEditedSides\(\) : buildSides\(\);/);
   const u = fnBlock('updateSlotSummary');
   assert.match(u, /const veg = \(typeof doorEditedVegLine === 'function'\) \? doorEditedVegLine\(\) : buildVegAlt\(\);/);
   assert.match(u, /const halalLine = \(typeof doorEditedHalalLine === 'function'\) \? doorEditedHalalLine\(\) : null;/);
   assert.match(w, /target\[period \+ '_mainItem'\] = \(typeof doorEditedMainItem === 'function'\) \? doorEditedMainItem\(\) : buildMainItem\(\);/);
-  assert.match(w, /target\[period \+ '_mainAlt'\] = \(typeof doorEditedMainAlt === 'function'\) \? doorEditedMainAlt\(\) : buildMainAltItem\(\);/);
-  // review fold (P2): a halal line that lost its own sides is written as the dish alone
-  assert.match(w, /else if \(typeof doorHalalLostOwnSides === 'function' && doorHalalLostOwnSides\(\)\) target\[period \+ '_halal'\] = buildMainAltItem\(\) \|\| '';/);
+  assert.match(w, /target\[period \+ '_mainAlt'\] = \(_halalDrop \|\| !buildMainAltItem\(\)\) \? '' : \(typeof doorEditedMainAlt === 'function'\) \? doorEditedMainAlt\(\) : buildMainAltItem\(\);/);   // re-pinned 2026-12-16, D30c 2a
+  // review fold (P2): a halal line that lost its own sides is written as the dish alone. Re-pinned 2026-12-16 (D30c slice
+  // 2a): doorDerivedHalalWords builds the full line only while the halal plate has its own sides, else the dish alone.
+  assert.match(fnBlock('doorDerivedHalalWords'), /const full = typeof doorEditedHalalLine === 'function' \? doorEditedHalalLine\(\) : null;\s*return full \|\| doorEditedMainAlt\(\) \|\| '';/);
   assert.match(fnBlock('openMenuEdit'), /_doorWordsAtOpen\.lines = \{[\s\S]*halal: doorLineHasOwnSides\(MEAL_SLOT_STATE, 'halal'\)[\s\S]*_doorMenuDraftBaseline = \{key:mcMenuEditKey/);
 });
