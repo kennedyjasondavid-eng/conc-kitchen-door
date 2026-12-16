@@ -225,7 +225,7 @@ try {
     return { text: el ? el.textContent : '', html: el ? el.innerHTML : '' };
   });
   check('9 the banner names the event (escaped), with no "allergens unverified" or "(overwrite)"',
-    /QA <b>Party<\/b>:/.test(r4.text) && !/<b>Party/.test(r4.html) && !/unverified/.test(r4.text) && !/overwrite/.test(r4.text), r4);
+    /QA <b>Party<\/b>:/.test(r4.text) && !/<b>Party/.test(r4.html) && !/not verified|unverified/.test(r4.text) && !/overwrite/.test(r4.text), r4);
   // 10 (review fold): a picked date that already holds a swap or a special meal is refused, and the pick is cleared
   const r5 = await p.evaluate(async () => {
     closeMenuEdit(true); openMenuEdit(2, 'WEDNESDAY', 'dinner');
