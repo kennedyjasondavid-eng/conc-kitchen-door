@@ -28036,9 +28036,11 @@ function doorHalalOwnPlateMainId(slots) {
 }
 // The meal flags DOOR guesses from the meal words: only set, never clear (chicken or turkey in the meal name; a main
 // whose name starts "Halal" is halal-certified). doorPlateFacts and doorHalalPlateMainBox read the meal the same way.
+// Decisions 73 (Jason, 2026-12-16): an explicit stored answer wins over the dish name, a No included; the name only
+// fills an answer that is absent. Pork is never halal (doorPorkNeverHalal) whatever this says.
 function doorMealWordFlags(mealFlags, mealName, mainText) {
   const meal = String(mealName || '').toLowerCase(), main = String(mainText || '').toLowerCase();
-  if (!mealFlags.halalCertifiedMeat && /^halal\s/i.test(main)) mealFlags.halalCertifiedMeat = true;
+  if (mealFlags.halalCertifiedMeat === undefined && /^halal\s/i.test(main)) mealFlags.halalCertifiedMeat = true;
   if (!mealFlags.hasChicken && /\bchicken\b/.test(meal)) mealFlags.hasChicken = true;
   if (!mealFlags.hasTurkey && /\bturkey\b/.test(meal)) mealFlags.hasTurkey = true;
   return mealFlags;
@@ -36032,7 +36034,7 @@ function doorPlateFacts(dayData, period, opts) {
   // halal-certified meals not flagged) without overriding explicit user edits.
   if (typeof doorMealWordFlags === 'function') doorMealWordFlags(mealFlags, mealName, mealMainItem || dayData[period]);   // D30c 2c: one owner, read by doorHalalPlateMainBox too
   else {   // lifted without the helper: as before
-    if (!mealFlags.halalCertifiedMeat && /^halal\s/i.test(mealMainItem || dayData[period] || '')) mealFlags.halalCertifiedMeat = true;
+    if (mealFlags.halalCertifiedMeat === undefined && /^halal\s/i.test(mealMainItem || dayData[period] || '')) mealFlags.halalCertifiedMeat = true;   // Decisions 73
     if (!mealFlags.hasChicken && /\bchicken\b/.test(String(mealName || '').toLowerCase())) mealFlags.hasChicken = true;
     if (!mealFlags.hasTurkey && /\bturkey\b/.test(String(mealName || '').toLowerCase())) mealFlags.hasTurkey = true;
   }

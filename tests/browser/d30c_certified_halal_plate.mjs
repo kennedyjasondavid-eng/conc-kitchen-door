@@ -21,6 +21,9 @@
 //  12. Splitting a typed main into boxes on a certified meal invents no halal plate.
 //  13. A main nobody answered, on that plate, is named in its CHECK BEFORE SERVING box.
 //  14. A main whose own name says pork, on that plate, is never hidden: the halal plate says PORK (S2b).
+//  15. Decisions 73 (Jason, 2026-12-16): a stored "not halal-certified" answer wins over a main named "Halal ...": halal
+//      residents get the halal plate (here not named), not the regular plate. With no stored answer the name still fills
+//      it, as before.
 // Invented residents and menu only; nothing is sent. Authored to fail on main ac04106.
 import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 const req = createRequire(import.meta.url);
@@ -54,6 +57,11 @@ const residents = [res('R101', ['Regular']), res('R301', ['Halal']), res('R302',
   Object.assign(res('R305', ['Halal', 'GF']), { isAnaph: true, anaphylactic: true })];
 Object.assign(menu[1].SUNDAY, beef({ dinner: 'Gate Beef Patty, Gate Butter Rice', dinner_mainItem: 'Gate Beef Patty',
   dinner_slots: Object.assign(slots(couscous), { main: { manual: 'Gate Beef Patty', flags: { hasBeef: true } } }) }));
+Object.assign(menu[3].MONDAY, beef({ dinner: 'Halal Chicken Curry, Gate Butter Rice', dinner_mainItem: 'Halal Chicken Curry',
+  dinner_flags: { hasChicken: true, hasDairy: true, halalCertifiedMeat: false },
+  dinner_slots: Object.assign(slots(null), { main: { manual: 'Halal Chicken Curry', flags: { hasChicken: true }, declared: true } }) }));
+Object.assign(menu[3].TUESDAY, JSON.parse(JSON.stringify(menu[3].MONDAY)));
+delete menu[3].TUESDAY.dinner_flags.halalCertifiedMeat;
 Object.assign(menu[2].TUESDAY, beef({ dinner: 'Gate Pork and Beef Meatballs, Gate Butter Rice', dinner_mainItem: 'Gate Pork and Beef Meatballs',
   dinner_slots: Object.assign(slots(couscous), { main: { manual: 'Gate Pork and Beef Meatballs', flags: { hasBeef: true }, declared: true } }) }));
 Object.assign(menu[2].MONDAY, beef({ dinner: 'Gate Beef Stew', dinner_mainItem: 'Gate Beef Stew', dinner_sides: '',
@@ -167,6 +175,9 @@ try {
   check('13 a main nobody answered, on the halal plate, is named in its CHECK BEFORE SERVING box', r13.seat && r13.seat.key === 'halal' && Array.isArray(r13.halalDishes) && r13.halalDishes.includes('Gate Beef Patty'), r13);
   const r14 = await page.evaluate(() => window.__read(2, 'TUESDAY'));
   check('14 a main named pork on the halal plate is never hidden: the halal plate says PORK', r14.rows.some((t) => /^Gate Pork and Beef Meatballs, Gate Halal Couscous \| CONTAINS:.*PORK/.test(t)), r14.rows.filter((t) => /Meatballs/.test(t)));
+  const r15 = await page.evaluate(() => ({ no: window.__read(3, 'MONDAY'), absent: window.__read(3, 'TUESDAY') }));
+  check('15a a stored No wins over a main named Halal: halal residents get the halal plate, not the regular plate', r15.no.seats.R301 === 'halal' && r15.no.rows.some((t) => /not named/.test(t)), r15.no.seats);
+  check('15b with no stored answer the Halal name still fills it: halal residents eat the regular plate, as before', r15.absent.seats.R301 === 'regular', r15.absent.seats);
 } catch (e) {
   check('the gate ran', false, e && e.stack);
 }
