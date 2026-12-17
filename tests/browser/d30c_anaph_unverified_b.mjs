@@ -54,6 +54,12 @@ const gfMeal = (day, alts) => meal(day, { dinner: 'Gate Chicken Pie, Gate Peas',
   dinner_flags: { hasGluten: true, hasChicken: true, halalCertifiedMeat: true }, dinner_gfAlt: 'Gate GF Pasta Bake',
   dinner_slots: Object.assign({ main: { manual: 'Gate Chicken Pie', flags: { hasGluten: true }, declared: true }, vegside: { manual: 'Gate Peas', flags: {}, declared: true },
     veganalt: { manual: 'Gate Lentil Pie', flags: { hasGluten: true }, declared: true } }, alts ? { alts: { gfAlt: { items: [{ mode: 'own', manual: 'Gate GF Pasta Bake', flags: alts, declared: true }] } } } : {}) });
+// Wk2 MONDAY and TUESDAY (review fold P2): a house plate named exactly; its recipes are given checked labels in the page.
+const HOUSE = 'Plain Chicken Leg, Plain Rice (No Added Salt), Plain Carrot and Zucchini';
+for (const d of ['MONDAY', 'TUESDAY']) Object.assign(menu[2][d], { dinner: 'Gate Chicken Pie, Gate Peas', dinner_mainItem: 'Gate Chicken Pie', dinner_sides: 'Gate Peas', dinner_veg: 'Gate Lentil Pie',
+  dinner_flags: { hasGluten: true, hasChicken: true, halalCertifiedMeat: true }, dinner_gfAlt: HOUSE, dinner_anaphAlt: 'Gate Plain Fish', dinner_altMealsNone: true,
+  dinner_slots: { main: { manual: 'Gate Chicken Pie', flags: { hasGluten: true }, declared: true }, vegside: { manual: 'Gate Peas', flags: {}, declared: true },
+    veganalt: { manual: 'Gate Lentil Pie', flags: { hasGluten: true }, declared: true } } });
 gfMeal('FRIDAY', null); gfMeal('SATURDAY', { hasDairy: true, hasEgg: true }); gfMeal('SUNDAY', { hasDairy: true, hasSoy: true });
 const res = (room, extra) => Object.assign({ room, tags: ['Regular'], rawRestriction: 'Regular', section: 'Regular' }, extra || {});
 const residents = [res('R101'),
@@ -91,8 +97,8 @@ await page.addInitScript(({ menu, residents }) => {
 await page.goto(pathToFileURL(source).href);
 await page.waitForFunction(() => typeof computePlatingData === 'function' && typeof buildPlatingHtml === 'function' && typeof XLSX !== 'undefined');
 
-const read = (day) => page.evaluate((day) => {
-  const pd = computePlatingData('dinner', 1, day);
+const read = (day, week) => page.evaluate(([day, week]) => {
+  const pd = computePlatingData('dinner', week || 1, day);
   const box = document.createElement('table'); box.innerHTML = buildPlatingHtml(pd, false);
   const rows = [...box.querySelectorAll('tr')].map((tr) => ({ text: tr.textContent.replace(/\s+/g, ' ').trim(), cls: tr.className || '', room: ((tr.querySelectorAll('td')[1] || {}).textContent || '').trim() }));
   let cells = [];
@@ -102,7 +108,7 @@ const read = (day) => page.evaluate((day) => {
   pd.sections.forEach((s) => s.residents.forEach((r) => { seats[r.room] = s.rule.key; }));
   pd.anaphSect.forEach((r) => { seats[r.room] = 'ANAPHYLACTIC'; });
   return { rows, cells, seats, anaph: [...pd.conflictRooms] };
-}, day);
+}, [day, week]);
 // A resident's own row: the one whose room cell is that room (a roommate's row can name the room in its words).
 const rowOf = (rows, room) => rows.find((r) => r.room === room) || rows.find((r) => new RegExp('(^|[^0-9A-Z])' + room + '(?![0-9])').test(r.text) && !/Total|Room /.test(r.text));
 const un = (t) => /UNRESOLVED — Do not serve/.test(t || '');
@@ -153,6 +159,17 @@ try {
   check('9e recorded with soy: the conflict is not cleared but said — do not serve it, the supervisor confirms an alternative (seats unchanged)',
     u1 && /UNRESOLVED — Do not serve the Gate GF Pasta Bake \(soy\)\. Supervisor to confirm an alternative before service\./.test(u1.text) && sun.seats.R601A === 'gf', { u1, seat: sun.seats.R601A });
   check('9f and for the roommate, naming the room it protects', u2 && /Do not serve the Gate GF Pasta Bake \(soy\)\. Supervisor to confirm an alternative before service \(Room R601A, anaphylactic roommate\)\./.test(u2.text), u2);
+  // A house plate: its recipes known without soy (Wk2 MON), then the chicken leg's label checked with soy (Wk2 TUE).
+  const house = async (soy) => { await page.evaluate((soy) => {
+    const set = (name, id, allergens) => { const r = DOOR_RECIPE_DATA.find((x) => x.recipeName === name); const rec = { recipeName: name, recipeId: id, allergens };
+      if (r) Object.assign(r, rec, { labelUnchecked: false }); else DOOR_RECIPE_DATA.push(rec); };
+    set('Plain Chicken Leg', 'gate-h1', soy ? ['Soy'] : ['None']); set('Plain Rice (No Added Salt)', 'gate-h2', ['None']); set('Plain Carrot and Zucchini', 'gate-h3', ['None']);
+  }, soy); return read(soy ? 'TUESDAY' : 'MONDAY', 2); };
+  const known = await page.evaluate(() => { const f = doorNamedPlateFacts('Plain Chicken Leg, Plain Rice (No Added Salt), Plain Carrot and Zucchini'); return f.known; });
+  const h0 = await house(false); const h0a = rowOf(h0.rows, 'R601A'), h0b = rowOf(h0.rows, 'R601B');
+  const h1 = await house(true); const h1a = rowOf(h1.rows, 'R601A');
+  check('9h a house plate whose recipes are known without soy reads as recorded: no row', h0.seats.R601A === 'gf' && h0a && !un(h0a.text) && (!h0b || !un(h0b.text)), { h0a, h0b, seat: h0.seats.R601A });
+  check('9i the same house plate known with soy: the conflict words', h1a && /Do not serve the Plain Chicken Leg, Plain Rice \(No Added Salt\), Plain Carrot and Zucchini \(soy\)\. Supervisor to confirm an alternative before service\./.test(h1a.text), { h1a, known });
   check('9g the separate anaphylactic meal is untouched: the anaphylactic section is empty on these meals', !fri.anaph.length && !sun.anaph.length, { fri: fri.anaph, sun: sun.anaph });
   const tue = await read('TUESDAY');
   check('4 a meal whose dishes are all answered adds no row, and the anaphylactic resident is a count again', !tue.rows.some((r) => un(r.text)) && !rowOf(tue.rows, 'R401'), tue.rows.filter((r) => /R401|UNRESOLVED/.test(r.text)));

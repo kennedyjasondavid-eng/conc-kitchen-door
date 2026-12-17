@@ -21916,7 +21916,14 @@ function doorAnaphUnverifiedRows(sections, regularSection, regularNotes, plateCh
     const text = doorAltPlateStoredText(dayData, period, k).trim();
     if (!text) return null;
     const ans = ctx && ctx._altAnswers ? ctx._altAnswers[k] : null;
-    return { text, answered: ans && typeof ans === 'object' ? ans : null };
+    if (ans && typeof ans === 'object') return { text, answered: ans };
+    // Review fold (P2): a house plate named exactly, whose recipes' checked labels are known, says what it contains (the
+    // facts its CONTAINS line prints); unknown, it is not verified.
+    if (typeof doorTurnkeyPlateParts === 'function' && doorTurnkeyPlateParts(text) && typeof doorNamedPlateFacts === 'function') {
+      const f = doorNamedPlateFacts(text);
+      if (f && f.known) return { text, answered: f.flags || {} };
+    }
+    return { text, answered: null };
   };
   const texts = new Map();   // room -> [UNRESOLVED words]
   const add = (room, text) => { if (!text) return; if (!texts.has(room)) texts.set(room, []); if (texts.get(room).indexOf(text) < 0) texts.get(room).push(text); };
