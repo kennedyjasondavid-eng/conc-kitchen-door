@@ -107,6 +107,10 @@ try {
  // tests/browser/b30f_plating_instructions.mjs owns it, so the old cells are put back here and the identity checks still
  // read every other byte.
  await current.b.page.evaluate(()=>{window.doorPlatingSectionOpen=undefined;window.doorPlatingCellHTML=undefined;window.doorSectionPlatingCell=undefined;window.doorPlatingCellWords=undefined;});
+ // 2026-12-17 (D30c slice B): an anaphylactic resident on a plate with a typed dish nobody answered gets the UNRESOLVED
+ // row; tests/browser/d30c_anaph_unverified_b.mjs owns it, so it is switched off here and the identity checks still read
+ // every other byte.
+ await current.b.page.evaluate(()=>{window.doorAnaphUnverifiedRows=undefined;});
  const withSwap=await snapshot(current.b);
  await current.b.page.evaluate(()=>{window.doorYoghurtSwapFor=()=>false;});
  const after=await snapshot(current.b);

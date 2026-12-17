@@ -29847,9 +29847,16 @@ function slotToggleFlag(slotId, key) {
   if (typeof SLOT_FLAGS_EXPANDED !== 'undefined') SLOT_FLAGS_EXPANDED.add('slot:' + slotId);
   if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.add(slotId); DOOR_DISH_DONE.delete(slotId); }   // slice j: and so does its box
   // S3: setting the allergens of a typed dish by hand answers what it contains (an untick back to none stays answered).
-  if (!MEAL_SLOT_STATE[slotId].recipeName && MEAL_SLOT_STATE[slotId].manual) { MEAL_SLOT_STATE[slotId].declared = true; delete MEAL_SLOT_STATE[slotId]._carried; }
-  // D30c 2b review fold (P1): the tick pressed is the supervisor's; the other carried ones stay carried.
-  if (Array.isArray(MEAL_SLOT_STATE[slotId]._carriedTicks)) MEAL_SLOT_STATE[slotId]._carriedTicks = MEAL_SLOT_STATE[slotId]._carriedTicks.filter(k => k !== key);
+  // D30c 2b review folds: the tick pressed is the supervisor's and leaves the carried list. While ticks carried from the
+  // dish it replaced remain, pressing one does not answer the dish (they are not the supervisor's); it does once none is
+  // left, as before (_pressed keeps that for when they come off).
+  const _box = MEAL_SLOT_STATE[slotId];
+  if (Array.isArray(_box._carriedTicks)) _box._carriedTicks = _box._carriedTicks.filter(k => k !== key);
+  const _stillCarried = Array.isArray(_box._carriedTicks) && _box._carriedTicks.some(k => _box.flags && _box.flags[k] === true);
+  if (!_box.recipeName && _box.manual) {
+    if (_stillCarried) _box._pressed = true;
+    else { _box.declared = true; delete _box._carried; delete _box._pressed; }
+  }
   renderSlots(); updateSlotSummary();
   // Slice i review fold (P3-1): the cursor stays on the allergen just pressed, so a keyboard user goes on from there.
   const pill = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + slotId + '"] .slot-pill[data-flag="' + key + '"]') : null;
@@ -30400,6 +30407,9 @@ function doorStripCarried(id) {
   const next = Object.assign({}, x, { flags: f });
   delete next._carried;
   if (Array.isArray(next._carriedTicks)) next._carriedTicks = next._carriedTicks.filter(k => ticks.indexOf(k) < 0);
+  // Recheck fold (P1): a tick pressed while carried ones remained answers the dish once they are off (as pressing it
+  // with none carried would); with no tick pressed the dish stays unanswered.
+  if (next._pressed === true && !(next._carriedTicks || []).some(k => f[k] === true)) { next.declared = true; delete next._pressed; next._pressedDeclared = true; }
   MEAL_SLOT_STATE[id] = next;
 }
 // "Serve a different meal": what the every-week meal brought and nobody touched comes off, and is kept to give back.
@@ -30456,9 +30466,14 @@ function doorGiveInheritedBack() {
   Object.keys(st.carried || {}).forEach(id => {
     const x = MEAL_SLOT_STATE[id], c = st.carried[id];
     if (!x || x.recipeName || x.manual !== c.words || (x.declared === true && !Array.isArray(x._carriedTicks))) return;   // confirmed since: stays
-    const f = Object.assign({}, x.flags || {}); c.ticks.forEach(k => { f[k] = true; });
-    const back = Object.assign({}, x, { flags: f, _carriedTicks: [...new Set((x._carriedTicks || []).concat(c.ticks))] });
+    // Recheck fold (P2): a tick the supervisor pressed since stays theirs; only the others come back as carried.
+    const ticks = c.ticks.filter(k => !(x.flags && x.flags[k] === true));
+    if (!ticks.length) return;
+    const f = Object.assign({}, x.flags || {}); ticks.forEach(k => { f[k] = true; });
+    const back = Object.assign({}, x, { flags: f, _carriedTicks: [...new Set((x._carriedTicks || []).concat(ticks))] });
     if (c.mark) back._carried = true;
+    // The answer that came only from taking them off goes with them (they are carried again).
+    if (back._pressedDeclared === true) { delete back.declared; delete back._pressedDeclared; back._pressed = true; }
     MEAL_SLOT_STATE[id] = back;
   });
   const grid = st.grid.concat(mainBack ? (st.handMarks || []) : []);   // P1-1: a hand mark comes back only with its main

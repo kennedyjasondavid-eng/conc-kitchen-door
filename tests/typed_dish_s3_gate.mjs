@@ -63,7 +63,9 @@ test('S3-2 a dish typed now reads amber; one the meal opened with reads quietly;
 
 test('S3-3 the marker travels in the saved slots; a tick on a typed dish answers it; the Event Name is not a dish', () => {
   assert.match(fnBlock('_buildSlotSnapshot'), /if \(s\.declared === true\) snap\[d\.id\]\.declared = true;/);
-  assert.match(fnBlock('slotToggleFlag'), /MEAL_SLOT_STATE\[slotId\]\.declared = true;/);
+  // Re-pinned 2026-12-17 (D30c 2b, Jason): a tick pressed answers a typed dish once no tick carried from the dish it
+  // replaced remains on it (_carriedTicks); behaviour: tests/browser/d30c_change_or_replace.mjs 2k, 2m.
+  assert.match(fnBlock('slotToggleFlag'), /if \(_stillCarried\) _box\._pressed = true;\s*else \{ _box\.declared = true;/);
   assert.match(fnBlock('slotDeclareNothing'), /s\.declared = true;/);
   assert.ok(!/'extras'/.test(constBlock('DOOR_TYPED_DISH_IDS')), 'the Event Name is free text');
   assert.match(fnBlock('renderSlotCard'), /ns === 'slot' && hasValue && typeof doorTypedDishNoteHTML === 'function' \? doorTypedDishNoteHTML\(def, state\)/);
