@@ -21860,33 +21860,70 @@ function doorPlateCheckWords(c) {
 // already hold is in the anaphylactic section, not here. A plate whose dishes DOOR cannot read gives them every such dish
 // on the meal, as the label check does. One instruction per dish: a linked recipe whose label is not checked keeps its
 // own label note (these are typed dishes only).
-function doorAnaphUnverifiedText(r, plate, plateChecks) {
+// The anaphylactic resident's own requirement tags: the recorded anaphylactic allergen, else the tags the hold reads
+// (never a preference), else every tag.
+function doorAnaphRequirementTags(r) {
+  const anaphTags = Array.isArray(r.anaphTags) && r.anaphTags.length && typeof TAG_LABELS_MAP !== 'undefined' ? r.anaphTags.map(k => TAG_LABELS_MAP[k]).filter(Boolean) : null;
+  if (anaphTags && anaphTags.length) return anaphTags;
+  const holdTags = typeof ANAPH_TAG_TO_MEAL_FLAG !== 'undefined' ? (r.tags || []).filter(t => Object.prototype.hasOwnProperty.call(ANAPH_TAG_TO_MEAL_FLAG, t)) : [];
+  return holdTags.length ? holdTags : (r.tags || []);
+}
+// The allergen marks those tags stand for (what the anaphylactic hold looks for).
+function doorAnaphFlagsOf(r) {
+  const out = new Set();
+  doorAnaphRequirementTags(r).forEach(t => {
+    const f = typeof ANAPH_TAG_TO_MEAL_FLAG !== 'undefined' ? ANAPH_TAG_TO_MEAL_FLAG[t] : null;
+    if (Array.isArray(f)) f.forEach(k => out.add(k));
+    else if (typeof f === 'string') out.add(f);
+  });
+  return [...out];
+}
+// named (Jason, 2026-12-17): the plate the kitchen names for this section ({ text, answered }): answered is what its
+// items record (doorAltPlateAnswers) or null when nobody has. Not recorded, it is named as not verified; recorded with
+// the resident's allergen, the approved conflict words say not to serve it (the hold reads the main meal only, so the
+// row is the protection there); recorded without it, nothing is said.
+function doorAnaphUnverifiedText(r, plate, plateChecks, named) {
   if (!r || !plateChecks) return '';
   let dishes;
-  if (plate && plateChecks[plate]) dishes = plateChecks[plate].dishes || [];
+  if (named && named.text) dishes = [];   // they eat the named plate, not the regular dishes
+  else if (plate && plateChecks[plate]) dishes = plateChecks[plate].dishes || [];
   else { const seen = {}; dishes = []; Object.keys(plateChecks).forEach(k => (plateChecks[k].dishes || []).forEach(d => { const n = String(d).toLowerCase(); if (!seen[n]) { seen[n] = 1; dishes.push(d); } })); }
-  if (!dishes.length || typeof doorHalalUnresolvedRow !== 'function') return '';
-  // The requirement named is the resident's anaphylactic allergen when the registry records which one.
-  const anaphTags = Array.isArray(r.anaphTags) && r.anaphTags.length && typeof TAG_LABELS_MAP !== 'undefined' ? r.anaphTags.map(k => TAG_LABELS_MAP[k]).filter(Boolean) : null;
-  // Review fold (P2-2): with no recorded anaphylactic allergen, the tags the anaphylactic hold reads (never a preference
-  // such as not spicy), and every tag only when none of them is.
-  const holdTags = typeof ANAPH_TAG_TO_MEAL_FLAG !== 'undefined' ? (r.tags || []).filter(t => Object.prototype.hasOwnProperty.call(ANAPH_TAG_TO_MEAL_FLAG, t)) : [];
-  const who = anaphTags && anaphTags.length ? Object.assign({}, r, { tags: anaphTags }) : holdTags.length ? Object.assign({}, r, { tags: holdTags }) : r;
+  const own = dishes.map(name => ({ name, unanswered: true }));
+  const clashes = [];
+  if (named && named.text) {
+    if (!named.answered) own.push({ name: named.text, unanswered: true });
+    else {
+      const hit = doorAnaphFlagsOf(r).filter(k => named.answered[k] === true);
+      if (hit.length) { own.push({ name: named.text, flags: named.answered }); hit.forEach(k => clashes.push(k)); }
+    }
+  }
+  if (own.some(d => d.unanswered)) clashes.push('unanswered');
+  if (!clashes.length || typeof doorHalalUnresolvedRow !== 'function') return '';
+  const who = Object.assign({}, r, { tags: doorAnaphRequirementTags(r) });
   const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
-  return doorHalalUnresolvedRow(who, ['unanswered'], { own: dishes.map(name => ({ name, unanswered: true })), shared: [] }, rows).text;
+  return doorHalalUnresolvedRow(who, clashes, { own, shared: [] }, rows).text;
 }
-function doorAnaphUnverifiedRows(sections, regularSection, regularNotes, plateChecks, mealFlags, rooms, registry) {
+function doorAnaphUnverifiedRows(sections, regularSection, regularNotes, plateChecks, mealFlags, rooms, registry, dayData, period, ctx) {
   if (!plateChecks || typeof doorIsAnaphResident !== 'function') return;
   // Every seated resident and the section they eat from (residents the hold moved are not seated here).
   const seat = new Map();
   (sections || []).forEach(s => { if (s && s.rule) (s.residents || []).forEach(r => seat.set(r.room, s)); });
   const plateOf = s => (!s || s === regularSection || s.rule.key === 'regular') ? 'regular' : (typeof doorSectionLabelPlate === 'function' ? doorSectionLabelPlate(s, mealFlags) : null);
+  // The plate the kitchen names for a section, when it names one (never the separate anaphylactic meal: not a section here).
+  const namedOf = s => {
+    const k = s && s.rule && typeof DOOR_ALT_SECTION_PLATE !== 'undefined' ? DOOR_ALT_SECTION_PLATE[s.rule.key] : null;
+    if (!k || !dayData || typeof doorAltPlateStoredText !== 'function') return null;
+    const text = doorAltPlateStoredText(dayData, period, k).trim();
+    if (!text) return null;
+    const ans = ctx && ctx._altAnswers ? ctx._altAnswers[k] : null;
+    return { text, answered: ans && typeof ans === 'object' ? ans : null };
+  };
   const texts = new Map();   // room -> [UNRESOLVED words]
   const add = (room, text) => { if (!text) return; if (!texts.has(room)) texts.set(room, []); if (texts.get(room).indexOf(text) < 0) texts.get(room).push(text); };
   seat.forEach((s, room) => {
     const r = (s.residents || []).find(x => x.room === room);
     if (!r || !doorIsAnaphResident(r, rooms)) return;
-    add(room, doorAnaphUnverifiedText(r, plateOf(s), plateChecks));
+    add(room, doorAnaphUnverifiedText(r, plateOf(s), plateChecks, namedOf(s)));
     // Jason, 2026-12-17 (a): the shared-room protection. A roommate seated on a plate with an unverified dish gets the row
     // too, naming the room it protects, so they are never shown as having the allergy themselves. The dishes are those of
     // the roommate's own plate: a roommate on a plate whose dishes are all answered gets none.
@@ -21894,10 +21931,11 @@ function doorAnaphUnverifiedRows(sections, regularSection, regularNotes, plateCh
     findRoommates(room, registry || (typeof REGISTRY_LIST !== 'undefined' ? REGISTRY_LIST : [])).forEach(m => {
       const ms = seat.get(m.room);
       if (!ms) return;   // held, or not seated here. Recheck fold (P2): an anaphylactic roommate gets this one too, for the other's allergen
-      const t = doorAnaphUnverifiedText(r, plateOf(ms), plateChecks);
+      const t = doorAnaphUnverifiedText(r, plateOf(ms), plateChecks, namedOf(ms));
       if (!t) return;
       const who = ' of Room ' + room + ' (anaphylactic roommate).';
-      add(m.room, t.replace(/ requirements?\.$/, m0 => m0.slice(0, -1) + who).replace(/the resident\u2019s restrictions\.$/, 'the restrictions' + who));
+      add(m.room, t.replace(/ requirements?\.(?=( |$))/g, m0 => m0.slice(0, -1) + who).replace(/the resident\u2019s restrictions\.$/, 'the restrictions' + who)
+        .replace(/alternative before service\./, 'alternative before service (Room ' + room + ', anaphylactic roommate).'));
     });
   });
   let added = false;
@@ -37002,7 +37040,7 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
     });
     regularNotes.sort((a,b) => { const na=parseInt(a.room),nb=parseInt(b.room); return na!==nb?na-nb:a.room.localeCompare(b.room); });
   }
-  if (typeof doorAnaphUnverifiedRows === 'function') doorAnaphUnverifiedRows(sections, regularSection, regularNotes, facts.plateChecks, mealFlags, rooms, registry);
+  if (typeof doorAnaphUnverifiedRows === 'function') doorAnaphUnverifiedRows(sections, regularSection, regularNotes, facts.plateChecks, mealFlags, rooms, registry, dayData, period, ctx);
 
   const pd = {
     dayLabel, periodLabel, mealName, mealVeg, mealSoftAlt, mealFlags,

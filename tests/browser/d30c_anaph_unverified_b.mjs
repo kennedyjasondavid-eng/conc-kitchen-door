@@ -48,6 +48,13 @@ meal('WEDNESDAY', { dinner: 'Gate Teriyaki Chicken, Gate Slaw', dinner_mainItem:
 meal('THURSDAY', { dinner: 'Gate Hotpot, Gate Rice', dinner_mainItem: 'Gate Hotpot', dinner_sides: 'Gate Rice', dinner_veg: 'Gate Bean Curry, Gate Rice',
   dinner_flags: { hasBeans: true }, dinner_slots: { main: { manual: 'Gate Hotpot', flags: {} }, starch: { manual: 'Gate Rice', flags: {}, declared: true },
     veganalt: { manual: 'Gate Bean Curry', flags: { hasBeans: true }, declared: true } } });
+// FRIDAY, SATURDAY, SUNDAY (Jason, 2026-12-17): the kitchen names the gluten-free plate, Gate GF Pasta Bake. Friday nobody
+// has recorded what it contains; Saturday its item is recorded without soy; Sunday it is recorded with soy.
+const gfMeal = (day, alts) => meal(day, { dinner: 'Gate Chicken Pie, Gate Peas', dinner_mainItem: 'Gate Chicken Pie', dinner_sides: 'Gate Peas', dinner_veg: 'Gate Lentil Pie',
+  dinner_flags: { hasGluten: true, hasChicken: true, halalCertifiedMeat: true }, dinner_gfAlt: 'Gate GF Pasta Bake',
+  dinner_slots: Object.assign({ main: { manual: 'Gate Chicken Pie', flags: { hasGluten: true }, declared: true }, vegside: { manual: 'Gate Peas', flags: {}, declared: true },
+    veganalt: { manual: 'Gate Lentil Pie', flags: { hasGluten: true }, declared: true } }, alts ? { alts: { gfAlt: { items: [{ mode: 'own', manual: 'Gate GF Pasta Bake', flags: alts, declared: true }] } } } : {}) });
+gfMeal('FRIDAY', null); gfMeal('SATURDAY', { hasDairy: true, hasEgg: true }); gfMeal('SUNDAY', { hasDairy: true, hasSoy: true });
 const res = (room, extra) => Object.assign({ room, tags: ['Regular'], rawRestriction: 'Regular', section: 'Regular' }, extra || {});
 const residents = [res('R101'),
   res('R401', { tags: ['No Soy'], rawRestriction: 'Soy (anaphylactic)', isAnaph: true }),
@@ -57,8 +64,10 @@ const residents = [res('R101'),
   // Roommates (Jason, 2026-12-17 (a)): R501A soy anaphylactic on the regular plate; R501B on the regular plate too; R502A
   // fish anaphylactic, regular; R502B vegan (the control: on MONDAY the vegan plate's own dishes are answered except the cake).
   res('R501A', { tags: ['No Soy'], rawRestriction: 'Soy (anaphylactic)', isAnaph: true, anaphTags: ['noSoy'] }), res('R501B'),
-  res('R601A', { tags: ['No Soy'], rawRestriction: 'Soy (anaphylactic)', isAnaph: true, anaphTags: ['noSoy'] }),
-  res('R601B', { tags: ['No Sesame'], rawRestriction: 'Sesame (anaphylactic)', isAnaph: true, anaphTags: ['noSesame'] }),
+  res('R601A', { tags: ['GF', 'No Soy'], rawRestriction: 'Gluten free, Soy (anaphylactic)', isAnaph: true, anaphTags: ['noSoy'] }),
+  res('R601B', { tags: ['GF'], rawRestriction: 'Gluten free' }),
+  res('R602A', { tags: ['No Soy'], rawRestriction: 'Soy (anaphylactic)', isAnaph: true, anaphTags: ['noSoy'] }),
+  res('R602B', { tags: ['No Sesame'], rawRestriction: 'Sesame (anaphylactic)', isAnaph: true, anaphTags: ['noSesame'] }),
   res('R503A', { tags: ['No Fish'], rawRestriction: 'Fish (anaphylactic)', isAnaph: true }), res('R503B', { tags: ['Vegan'], rawRestriction: 'Vegan', section: 'Vegan' })];
 
 const browser = await chromium.launch();
@@ -74,7 +83,7 @@ await page.route(/^https?:/, (r) => {
 await page.addInitScript(({ menu, residents }) => {
   if (sessionStorage.getItem('d30cB')) return; sessionStorage.setItem('d30cB', '1');
   localStorage.clear(); localStorage.setItem('concUploadedMenu', JSON.stringify(menu)); localStorage.setItem('concMenuBase', '{}');
-  localStorage.setItem('concRegistryState', JSON.stringify({ residents, anaphRooms: ['R401', 'R402', 'R405', 'R501A', 'R503A', 'R601A', 'R601B'] }));
+  localStorage.setItem('concRegistryState', JSON.stringify({ residents, anaphRooms: ['R401', 'R402', 'R405', 'R501A', 'R503A', 'R602A', 'R602B', 'R601A'] }));
   localStorage.setItem('concRegistryProvenance', '2026-12-15T10:00:00Z');
   localStorage.setItem('concAltFlagSweepV1', '1'); localStorage.setItem('concFirstRunDone', '1'); localStorage.setItem('concOperatorName', 'QA Lead');
   window.Chart = function () { return { destroy() {}, update() {} }; };
@@ -119,9 +128,9 @@ try {
   check('8a a roommate on the same plate gets the row naming the room it protects, never as their own allergy',
     r501b && /ps-anaph-row/.test(r501b.cls) && /UNRESOLVED — Do not serve the Gate Mystery Stew or the Gate Cake until the supervisor confirms they meet the no soy requirement of Room R501A \(anaphylactic roommate\)\./.test(r501b.text), r501b);
   check('8b the counts and seats are unchanged: the roommate stays on the regular plate', mon.seats.R501B === 'regular' && mon.seats.R501A === 'regular', mon.seats);
-  const r601a = rowOf(mon.rows, 'R601A'), r601b = rowOf(mon.rows, 'R601B');
-  check('8g two anaphylactic roommates: each row names their own allergen and the other room\'s', r601a && /meet the no soy requirement\./.test(r601a.text) && /no sesame requirement of Room R601B \(anaphylactic roommate\)/.test(r601a.text)
-    && r601b && /meet the no sesame requirement\./.test(r601b.text) && /no soy requirement of Room R601A \(anaphylactic roommate\)/.test(r601b.text), { a: r601a && r601a.text, b: r601b && r601b.text });
+  const r601a = rowOf(mon.rows, 'R602A'), r601b = rowOf(mon.rows, 'R602B');
+  check('8g two anaphylactic roommates: each row names their own allergen and the other room\'s', r601a && /meet the no soy requirement\./.test(r601a.text) && /no sesame requirement of Room R602B \(anaphylactic roommate\)/.test(r601a.text)
+    && r601b && /meet the no sesame requirement\./.test(r601b.text) && /no soy requirement of Room R602A \(anaphylactic roommate\)/.test(r601b.text), { a: r601a && r601a.text, b: r601b && r601b.text });
   const tueB = await read('TUESDAY');
   check('8c control: with every dish answered the roommate gets no row', !rowOf(tueB.rows, 'R501B'), tueB.rows.filter((r) => /R501B/.test(r.text)));
   const r503b = rowOf(mon.rows, 'R503B');
@@ -131,6 +140,20 @@ try {
   check('8e control: a roommate on a fully answered plate (vegan) gets no row while their anaphylactic roommate on the regular plate does',
     !rowOf(thu.rows, 'R503B') || !un(rowOf(thu.rows, 'R503B').text), { b: rowOf(thu.rows, 'R503B'), a: rowOf(thu.rows, 'R503A') });
   check('8f and that anaphylactic roommate does get it', un((rowOf(thu.rows, 'R503A') || {}).text), rowOf(thu.rows, 'R503A'));
+  // 9 (Jason, 2026-12-17): the plate the kitchen names (R601A, soy anaphylactic, gluten free; R601B their roommate)
+  const fri = await read('FRIDAY'), sat = await read('SATURDAY'), sun = await read('SUNDAY');
+  const f1 = rowOf(fri.rows, 'R601A'), f2 = rowOf(fri.rows, 'R601B');
+  check('9a nothing recorded for the named gluten-free plate: R601A\'s row says not to serve it until it is confirmed to meet the no soy requirement',
+    f1 && /UNRESOLVED — Do not serve the Gate GF Pasta Bake until the supervisor confirms it meets the no soy requirement\./.test(f1.text) && fri.seats.R601A === 'gf', { f1, seat: fri.seats.R601A });
+  check('9b their roommate on the same plate gets it for Room R601A', f2 && /Do not serve the Gate GF Pasta Bake until the supervisor confirms it meets the no soy requirement of Room R601A \(anaphylactic roommate\)\./.test(f2.text), f2);
+  check('9c no plate-wide warning is added, and seats are unchanged', !fri.rows.some((r) => /CHECK BEFORE SERVING: Gate GF Pasta Bake/.test(r.text)) && fri.seats.R601B === 'gf', fri.rows.filter((r) => /GF Pasta/.test(r.text)).map((r) => r.text));
+  const s1 = rowOf(sat.rows, 'R601A'), s2 = rowOf(sat.rows, 'R601B');
+  check('9d recorded without soy: the rows go', s1 && !un(s1.text) && (!s2 || !un(s2.text)), { s1, s2 });
+  const u1 = rowOf(sun.rows, 'R601A'), u2 = rowOf(sun.rows, 'R601B');
+  check('9e recorded with soy: the conflict is not cleared but said — do not serve it, the supervisor confirms an alternative (seats unchanged)',
+    u1 && /UNRESOLVED — Do not serve the Gate GF Pasta Bake \(soy\)\. Supervisor to confirm an alternative before service\./.test(u1.text) && sun.seats.R601A === 'gf', { u1, seat: sun.seats.R601A });
+  check('9f and for the roommate, naming the room it protects', u2 && /Do not serve the Gate GF Pasta Bake \(soy\)\. Supervisor to confirm an alternative before service \(Room R601A, anaphylactic roommate\)\./.test(u2.text), u2);
+  check('9g the separate anaphylactic meal is untouched: the anaphylactic section is empty on these meals', !fri.anaph.length && !sun.anaph.length, { fri: fri.anaph, sun: sun.anaph });
   const tue = await read('TUESDAY');
   check('4 a meal whose dishes are all answered adds no row, and the anaphylactic resident is a count again', !tue.rows.some((r) => un(r.text)) && !rowOf(tue.rows, 'R401'), tue.rows.filter((r) => /R401|UNRESOLVED/.test(r.text)));
 
