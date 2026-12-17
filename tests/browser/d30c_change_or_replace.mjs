@@ -207,18 +207,39 @@ try {
   const on = (f) => Object.keys(f || {}).filter((k) => f[k] === true).sort();
   const parts = (e) => e && e._meal ? JSON.stringify([e.specialName, (e._meal._slots || {}).main, (e._meal._slots || {}).xtra, on(e._meal._flags), e._meal._anaphAlt || '', e._meal._gfAlt || '', e._meal._altMeals || [], !!e._meal._altMealsNone, e._meal._mainAlt || '']) : null;
   check('8a without the event name it is a one-date change, whole, and not a special meal', r8.ok1 === true && !r8.a.s['2026-12-25-dinner'] && parts(r8.a.w['2026-12-25-dinner']) === parts(r8.was), { a: Object.keys(r8.a.s).concat(Object.keys(r8.a.w)) });
+  const r8c = await page.evaluate(async (was) => {
+    // The files as published before each move, merged back in (another computer, or the next sync): never brought back.
+    doorApplyRemoteSpecials({ '2026-12-25-dinner': was }, null);
+    const sAfter = !!loadSpecialMeals()['2026-12-25-dinner'], wAfter = !!loadMealSwaps()['2026-12-25-dinner'];
+    return { sAfter, wAfter };
+  }, r8.was);
+  check('8c after the moves, merging the older published special meal back in leaves one copy, as a special meal', r8c.sAfter && !r8c.wAfter, r8c);
+  const r8d = await page.evaluate(async () => {
+    // A one-date change saved on a computer whose clock is ahead (createdAt after this computer now) moved to a special.
+    closeMenuEdit(true);
+    const w = loadMealSwaps(); const old = { specialName: 'Gate Fast Clock Meal', veg: '', allergens: [], _flagsRaw: {}, createdAt: '2026-12-18T09:00:00.000Z', _oneDate: true,
+      _meal: { '': 'Gate Fast Clock Meal', _flags: {}, _slots: { main: { manual: 'Gate Fast Clock Meal', flags: {}, declared: true } } } };
+    w['2026-12-30-dinner'] = old; saveMealSwaps(w, true);
+    doorOpenDatedMeal('2026-12-30-dinner'); doorSetEventName('Gate New Year Eve'); const ok = await window.__save();
+    doorApplyRemoteSwaps({ '2026-12-30-dinner': old }, null);
+    const stamp = REVERTED_SWAP_KEYS.toPublished()['2026-12-30-dinner'];
+    return { ok, special: !!loadSpecialMeals()['2026-12-30-dinner'], swapBack: !!loadMealSwaps()['2026-12-30-dinner'], stamp };
+  });
+  check('8d a move from a one-date change saved under a faster clock is stamped after it: the old copy never comes back', r8d.ok === true && r8d.special && !r8d.swapBack && r8d.stamp > '2026-12-18T09:00:00.000Z', r8d);
   check('8b with it again it is a special meal, whole, and not a one-date change', r8.ok2 === true && !r8.b.w['2026-12-25-dinner'] && parts(r8.b.s['2026-12-25-dinner']) === parts(r8.was), { b: Object.keys(r8.b.s).concat(Object.keys(r8.b.w)) });
 
   // 9 ── a save that fails changes nothing
   const r9 = await page.evaluate(async () => {
-    const before = JSON.stringify(window.__stores());
+    closeMenuEdit(true); doorOpenDatedMeal('2026-12-25-dinner');
+    const before = JSON.stringify(window.__stores()), marksBefore = JSON.stringify([REMOVED_SPECIAL_KEYS.toPublished(), REVERTED_SWAP_KEYS.toPublished()]);
     window.doorDatedSaveFault = () => { throw new Error('gate: storage full'); };
     doorSetEventName(''); const ok = await window.__save();
     delete window.doorDatedSaveFault;
     const after = JSON.stringify(window.__stores());
-    return { ok, same: before === after, open: mcMenuEditKey, dated: _doorDatedOpen && _doorDatedOpen.key };
+    const marksSame = marksBefore === JSON.stringify([REMOVED_SPECIAL_KEYS.toPublished(), REVERTED_SWAP_KEYS.toPublished()]);
+    return { ok, marksSame, same: before === after, open: mcMenuEditKey, dated: _doorDatedOpen && _doorDatedOpen.key };
   });
-  check('9 a failed move changes nothing: the meal is kept, in one store, and still open', r9.ok === false && r9.same && r9.dated === '2026-12-25-dinner', r9);
+  check('9 a failed move changes nothing: the meal is kept, in one store, its removal lists as they were, and still open', r9.ok === false && r9.same && r9.marksSame && r9.dated === '2026-12-25-dinner', r9);
 
   // 10 ── another date copies it
   const r10 = await page.evaluate(async () => {
@@ -242,15 +263,16 @@ try {
     const refused = doorJustOnTarget(mcMenuEditKey).refused || '';
     openMenuEdit(2, 'TUESDAY', 'dinner'); doorJustOnPickDate('2026-12-29');
     MEAL_SLOT_STATE.main = { manual: 'Gate Party Pizza', flags: { hasGluten: true, hasDairy: true }, declared: true }; renderSlots(); updateSlotSummary();
-    window.__answer = (q) => (/Save menu changes/.test(q.title) ? 'alt' : true);   // Discard changes
+    window.__answer = () => true;   // Save changes at the leave question: the draft is saved to its own date
     doorJustOnPickDate('2026-12-25');
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 2500));
     const ed = window.__ed();
     window.__answer = () => true;
     return { refused, ed, same: before === JSON.stringify(window.__stores().s['2026-12-25-dinner']), d29: window.__stores().w['2026-12-29-dinner'] || null };
   });
   check('11a a new one-date change for a date that holds a special meal is refused, saying how to open it', /already set/.test(r11.refused) && /Pick that date to open it/.test(r11.refused), r11.refused);
-  check('11b picking that date opens the saved meal; nothing typed for another date is written over it', r11.ed.dated === '2026-12-25-dinner' && r11.ed.slots.main === 'Gate Roast Turkey' && r11.same && !r11.d29, r11);
+  check('11b picking that date opens the saved meal; the work typed for Dec 29 is saved to Dec 29, never over Dec 25', r11.ed.dated === '2026-12-25-dinner' && r11.ed.slots.main === 'Gate Roast Turkey' && r11.same
+    && !!r11.d29 && /Gate Party Pizza/.test(JSON.stringify(r11.d29._meal || {})), { ed: r11.ed.dated, same: r11.same, d29: r11.d29 && r11.d29.specialName });
 
   // 12 ── a new one-date meal changes date: what was entered goes, the other date own meal fills the rest
   const r12 = await page.evaluate(() => {
@@ -279,6 +301,28 @@ try {
   // 13 ── back to Every week from Different brings the every-week meal back
   const r13 = await page.evaluate(() => { doorSetSaveWhen('week'); return window.__ed(); });
   check('13 Every week after Serve a different meal shows the every-week meal again, with the entered main', r13.when === 'week' && r13.mode === 'change' && r13.slots.mainalt === 'Gate Halal Beef Stew' && r13.kalt.anaphAlt === 'Gate Plain Turkey' && r13.slots.main === 'Gate Party Lasagna', r13);
+
+  // 12c, 2g (review fold P1-1) ── a meal mark goes with the main it describes
+  const r12c = await page.evaluate(() => {
+    const tick = (k, v) => { const cb = document.getElementById('mc-edit-flag-' + k); cb.checked = v; updateSlotSummary(); };
+    closeMenuEdit(true); openMenuEdit(3, 'MONDAY', 'dinner'); doorJustOnPickDate('2027-01-04');
+    tick('halalCertifiedMeat', true); doorJustOnPickDate('2027-01-05');
+    const untouched = window.__ed();
+    closeMenuEdit(true); openMenuEdit(3, 'MONDAY', 'dinner'); doorJustOnPickDate('2027-01-04');
+    MEAL_SLOT_STATE.main = { manual: 'Gate Halal Beef Kebab', flags: { hasBeef: true }, declared: true }; renderSlots(); updateSlotSummary();
+    tick('halalCertifiedMeat', true); doorJustOnPickDate('2027-01-05');
+    const entered = window.__ed();
+    closeMenuEdit(true); openMenuEdit(3, 'MONDAY', 'dinner'); doorJustOnPickDate('2027-01-04');
+    tick('halalCertifiedMeat', true); doorSetDateMode('different'); const diff = window.__ed(); doorSetDateMode('change'); const back = window.__ed();
+    MEAL_SLOT_STATE.main = { manual: 'Gate Halal Beef Kebab', flags: { hasBeef: true }, declared: true }; renderSlots(); updateSlotSummary();
+    doorSetDateMode('different'); const typedThenDiff = window.__ed();
+    return { untouched, entered, diff, back, typedThenDiff };
+  });
+  check('12c a hand-set Halal-Certified mark on an untouched main stays behind when the date changes; with the main entered it goes with it',
+    !r12c.untouched.grid.halalCertifiedMeat && r12c.untouched.slots.main === 'Gate Pork Stew' && r12c.entered.grid.halalCertifiedMeat && r12c.entered.slots.main === 'Gate Halal Beef Kebab', { u: r12c.untouched.grid.halalCertifiedMeat, e: r12c.entered.grid.halalCertifiedMeat });
+  check('2g Serve a different meal takes a hand mark off with the main it was set against, and Change gives both back',
+    !r12c.diff.grid.halalCertifiedMeat && !r12c.diff.slots.main && r12c.back.grid.halalCertifiedMeat && r12c.back.slots.main === 'Gate Pork Chop', { d: r12c.diff.grid.halalCertifiedMeat, b: r12c.back.grid.halalCertifiedMeat });
+  check('2h a mark set while an entered main is in the box stays with it in Serve a different meal', r12c.typedThenDiff.grid.halalCertifiedMeat && r12c.typedThenDiff.slots.main === 'Gate Halal Beef Kebab', r12c.typedThenDiff.grid.halalCertifiedMeat);
 
   // 14 ── More: the every-week meal on Dec 26
   const r14 = await page.evaluate(async () => {
@@ -310,6 +354,30 @@ try {
   check('15a an older dated meal held only as words opens with its words', r15.words.dated === '2026-12-31-dinner' && /Gate Old Words Meal/.test(JSON.stringify(r15.words.slots)), r15.words);
   check('15b an older one-date change saved again in place keeps its halal main held only in its field', r15.ok === true && r15.entry && r15.entry._meal._mainAlt === 'Gate Halal Old Chicken' && /Gate Fruit Cup/.test(JSON.stringify(r15.entry._meal._slots)),
     r15.entry && r15.entry._meal);
+
+  // 14b ── the same for a one-date change: the existing Revert
+  const r14b = await page.evaluate(async () => {
+    closeMenuEdit(true); doorOpenDatedMeal('2026-12-31-dinner');
+    await doorDatedServeEveryWeek();
+    return { gone: !loadMealSwaps()['2026-12-31-dinner'], reverted: REVERTED_SWAP_KEYS.has('2026-12-31-dinner'), dated: _doorDatedOpen ? _doorDatedOpen.key : null };
+  });
+  check('14b Serve the every-week meal on a one-date change reverts it, and the revert is recorded', r14b.gone && r14b.reverted && !r14b.dated, r14b);
+
+  // 16 (review fold P2-1) ── the cook-time check: a saved dated meal own dishes on its date are known; on a copy they are checked
+  const r16 = await page.evaluate(() => {
+    closeMenuEdit(true);
+    const w = loadMealSwaps();
+    w['2027-01-06-dinner'] = { specialName: 'Gate Long Braise', veg: '', allergens: [], _flagsRaw: {}, createdAt: '2026-12-10T10:00:00.000Z', _oneDate: true,
+      _meal: { '': 'Gate Long Braise', _flags: {}, _slots: { main: { recipeName: 'Gate Long Braise', recipeId: 'gate-r9', flags: {} } } } };
+    saveMealSwaps(w, true);
+    _doorHubLeads = { state: 'ok', at: Date.now() + 3600000, board: '2026-12-16T10:00:00.000Z', leads: { 'gate-r9': 14 } };
+    doorOpenDatedMeal('2027-01-06-dinner');
+    const own = doorLeadState(doorJustOnTarget(mcMenuEditKey)).check;
+    doorJustOnPickDate('2026-12-23');
+    const copy = doorLeadState(doorJustOnTarget(mcMenuEditKey)).check;
+    return { own: own && own.late.map((x) => x.dish), copy: copy && copy.late.map((x) => x.dish), key: doorJustOnTarget(mcMenuEditKey).key };
+  });
+  check('16 on its own date the saved dishes are known; copied to Dec 23 the 14-day braise is late and asked about', r16.own && r16.own.length === 0 && r16.copy && r16.copy.indexOf('Gate Long Braise') >= 0 && r16.key === '2026-12-23-dinner', r16);
 } catch (e) {
   errors.push('gate: ' + (e && e.stack || e));
   check('the scenario ran to the end', false, String(e && e.message || e).slice(0, 200));

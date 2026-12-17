@@ -30221,10 +30221,11 @@ function doorJustOnPickDate(iso) {
     if (dated) {
       doorApplyCarry(carry, true);
       _doorDatedOpen = dated; DOOR_INHERITED = null;   // a copy of the saved meal: it has nothing inherited
+      doorDatedCopyChrome(dated);
     } else {
       if (carry) doorApplyCarry(carry, false);
       if (mode === 'different') { _doorSaveWhen = 'date'; _doorDateMode = 'different'; doorTakeInheritedOff(); }
-      if (carry) { const [fw, fd, fp] = String(fromKey).split('-'); _doorCarriedFrom = 'Wk' + fw + ' ' + (typeof dayLabel === 'function' ? dayLabel(fd) : fd) + ' ' + fp; }
+      if (carry && Object.keys(carry.slots || {}).length) { const [fw, fd, fp] = String(fromKey).split('-'); _doorCarriedFrom = 'Wk' + fw + ' ' + (typeof dayLabel === 'function' ? dayLabel(fd) : fd) + ' ' + fp; }
     }
   }
   _doorEventName = eventName;
@@ -30314,6 +30315,9 @@ function doorEditorRedraw(kalt, plates) {
   if (typeof doorProwRefresh === 'function') doorProwRefresh();
   if (typeof doorRefreshSaveBar === 'function') doorRefreshSaveBar();
 }
+// Review fold P1-1: a meal mark (Spicy, Carb-swap, Halal-Certified Meat, Processed Meat) is a declaration about the main
+// dish. It goes with the main only: it is never left on, or carried to, a main nobody set it against.
+function doorMealMarkKeys() { return (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).filter(d => d.mealLevel).map(d => d.key); }
 function doorPlateRecord(st, k) { return { items: st.plates && st.plates[k], hpOpen: st.hpOpen && st.hpOpen[k], hpAck: st.hpAck && st.hpAck[k] }; }
 // "Serve a different meal": what the every-week meal brought and nobody touched comes off, and is kept to give back.
 function doorTakeInheritedOff() {
@@ -30334,14 +30338,15 @@ function doorTakeInheritedOff() {
     else keep[k] = doorPlateRecord(cur, k);
   });
   Object.keys(inh.grid || {}).forEach(k => { if (inh.grid[k] && cur.grid[k]) st.grid.push(k); });
+  st.handMarks = st.slots.main ? doorMealMarkKeys().filter(k => cur.grid[k] && !inh.grid[k]) : [];   // P1-1: set against the main taken off
   if (doorSameValue(cur.alt, inh.alt) && (inh.alt.none || (inh.alt.meals || []).some(a => a && String(a.text || '').trim()))) {
     st.alt = inh.alt;
     ALT_MEALS = [{ text: '', type: 'plain', flags: {} }]; ALT_MEALS_NONE = false;
   }
   DOOR_DIFF_STASH = st;
   doorEditorRedraw(kalt, keep);
-  st.grid.forEach(k => { const cb = document.getElementById('mc-edit-flag-' + k); if (cb) cb.checked = false; });
-  if (st.grid.length && typeof updateSlotSummary === 'function') { updateSlotSummary(); if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal(); }
+  st.grid.concat(st.handMarks).forEach(k => { const cb = document.getElementById('mc-edit-flag-' + k); if (cb) cb.checked = false; });
+  if ((st.grid.length || st.handMarks.length) && typeof updateSlotSummary === 'function') { updateSlotSummary(); if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal(); }
 }
 // "Change this meal": the every-week meal comes back where nothing was entered since.
 function doorGiveInheritedBack() {
@@ -30350,11 +30355,13 @@ function doorGiveInheritedBack() {
   if (!st) return;
   if (typeof _commitLiveSlotInputs === 'function') _commitLiveSlotInputs();
   const cur = doorEditorStateCapture();
+  let mainBack = false;
   Object.keys(st.slots).forEach(id => {
     if (SLOT_HELD[id]) return;
     const at = doorFreeSlotKey(id);
-    if (at) MEAL_SLOT_STATE[at] = JSON.parse(JSON.stringify(st.slots[id]));
+    if (at) { MEAL_SLOT_STATE[at] = JSON.parse(JSON.stringify(st.slots[id])); if (at === 'main') mainBack = true; }
   });
+  const grid = st.grid.concat(mainBack ? (st.handMarks || []) : []);   // P1-1: a hand mark comes back only with its main
   if (st.noPork && MEAL_SLOT_STATE.noporkalt) _noPorkAltVisible = true;
   const kalt = Object.assign({}, cur.kalt), plates = {};
   Object.keys(cur.kalt).forEach(k => {
@@ -30363,8 +30370,8 @@ function doorGiveInheritedBack() {
   });
   if (st.alt && doorAltMealsBlank()) { ALT_MEALS = JSON.parse(JSON.stringify(st.alt.meals)); ALT_MEALS_NONE = !!st.alt.none; }
   doorEditorRedraw(kalt, plates);
-  st.grid.forEach(k => { const cb = document.getElementById('mc-edit-flag-' + k); if (cb && !cb.checked) cb.checked = true; });
-  if (st.grid.length && typeof updateSlotSummary === 'function') { updateSlotSummary(); if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal(); }
+  grid.forEach(k => { const cb = document.getElementById('mc-edit-flag-' + k); if (cb && !cb.checked) cb.checked = true; });
+  if (grid.length && typeof updateSlotSummary === 'function') { updateSlotSummary(); if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal(); }
 }
 function doorSetDateMode(mode) {
   if (mode !== 'change' && mode !== 'different') return;
@@ -30387,7 +30394,8 @@ function doorEnteredWork() {
   Object.keys(cur.slots).forEach(id => { if (cur.slots[id] != null && (cur.held[id] || !doorSameValue(cur.slots[id], inh.slots[id]))) out.slots[id] = cur.slots[id]; });
   Object.keys(cur.held).forEach(id => { if (cur.held[id]) out.held[id] = cur.held[id]; });
   Object.keys(cur.kalt).forEach(k => { if (cur.kalt[k] && cur.kalt[k] !== inh.kalt[k]) { out.kalt[k] = cur.kalt[k]; out.plates[k] = doorPlateRecord(cur, k); } });
-  Object.keys(cur.grid).forEach(k => { if (cur.grid[k] && !inh.grid[k]) out.grid.push(k); });
+  const marks = doorMealMarkKeys();
+  Object.keys(cur.grid).forEach(k => { if (cur.grid[k] && !inh.grid[k] && (marks.indexOf(k) < 0 || out.slots.main)) out.grid.push(k); });   // P1-1
   if (!doorSameValue(cur.alt, inh.alt) && (cur.alt.none || (cur.alt.meals || []).some(a => a && String(a.text || '').trim()))) out.alt = cur.alt;
   out.noPork = !!(out.slots.noporkalt && cur.noPork);
   const any = Object.keys(out.slots).length || Object.keys(out.held).length || Object.keys(out.kalt).length || out.grid.length || out.alt;
@@ -30396,6 +30404,7 @@ function doorEnteredWork() {
 // Puts entered work (or, for a copy of a saved dated meal, the whole meal) into the meal now open.
 function doorApplyCarry(c, whole) {
   if (!c) return;
+  if (whole) { Object.keys(DOOR_HP_OPEN || {}).forEach(k => { delete DOOR_HP_OPEN[k]; }); Object.keys(DOOR_HP_ACK || {}).forEach(k => { delete DOOR_HP_ACK[k]; }); }   // review fold P3-2
   if (whole) { MEAL_SLOT_STATE = JSON.parse(JSON.stringify(c.slots || {})); }
   else Object.keys(c.slots).forEach(id => { MEAL_SLOT_STATE[id] = JSON.parse(JSON.stringify(c.slots[id])); });
   SLOT_HELD = Object.assign(whole ? {} : SLOT_HELD, JSON.parse(JSON.stringify(c.held || {})));
@@ -30443,6 +30452,15 @@ function doorOpenDatedMeal(key) {
   const slot = doorSlotOfDate(iso);
   if (!slot) { if (typeof showToast === 'function') showToast('DOOR could not read that date.', 'error'); return false; }
   return openMenuEdit(slot.week, slot.day, period, { dated: { key, kind: found.kind, entry: found.entry, label: doorDateLabel(iso), dayData: doorDatedDayData(found.entry, period) } });
+}
+// Review fold P3-1: a copy of a saved dated meal opened on another slot shows no every-week controls (Put back the first
+// version, Undo the last save) and none for the saved date (it stays as saved); the heading says it is a copy.
+function doorDatedCopyChrome(dated) {
+  if (typeof document === 'undefined') return;
+  ['mc-menu-revert-btn', 'mc-menu-undo-save-btn', 'mc-menu-dated-back-btn'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = 'none'; });
+  const more = document.getElementById('mc-menu-more'); if (more) { more.style.display = 'none'; more.open = false; }
+  const ctx = document.getElementById('mc-menu-edit-context');
+  if (ctx && dated) ctx.textContent = ctx.textContent.replace(/ \u00b7 .*$/, '') + ' \u00b7 a copy of ' + dated.label;
 }
 // "Open the every-week meal" from a dated meal: the every-week meal opens (asking first when something is unsaved).
 function doorOpenEveryWeekFromDated() {
@@ -30559,8 +30577,9 @@ function doorLeadState(t) {
   if (!t || !t.key || h.state !== 'ok') return { h, check: null };
   let known = null;
   try { const [w, d, per] = String(mcMenuEditKey || '').split('-'); known = doorLeadKnownDishes(((getMenuData()[String(w)] || {})[d] || {})[per + '_slots'] || {});
-    // D30c 2b: a dish the saved dated meal already has was checked when it was saved, so it is not asked about again.
-    if (typeof _doorDatedOpen !== 'undefined' && _doorDatedOpen && _doorDatedOpen.dayData) doorLeadKnownDishes(_doorDatedOpen.dayData[per + '_slots'] || {}).forEach(k => known.add(k)); } catch (e) { known = null; }
+    // D30c 2b: a dish the saved dated meal already has was checked when it was saved, so it is not asked about again on
+    // that date (review fold P2-1: a copy to another date is checked).
+    if (typeof _doorDatedOpen !== 'undefined' && _doorDatedOpen && _doorDatedOpen.dayData && _doorDatedOpen.key === t.key) doorLeadKnownDishes(_doorDatedOpen.dayData[per + '_slots'] || {}).forEach(k => known.add(k)); } catch (e) { known = null; }
   return { h, check: doorLeadCheck(typeof MEAL_SLOT_STATE !== 'undefined' ? MEAL_SLOT_STATE : {}, t.key.slice(0, 10), doorLeadToday(), h.leads, known) };
 }
 function doorLeadPanelHTML(t) {
@@ -30667,21 +30686,30 @@ async function doorSaveJustOn(name, veg, flags) {
   if (moveFrom === 'special') delete meals[key];
   if (moveFrom === 'swap') delete swaps[key];
   const toSpecials = !!(eventName || moveFrom === 'special'), toSwaps = !!(!eventName || moveFrom === 'swap');
+  // The removal lists go with the stores (review fold P2-2, P2-3): a move stamps the store it leaves, at least 1 ms after
+  // the entry it removes (doorRemovalTimeAfter), and clears an old stamp on the store it enters; all of it is put back
+  // when any step fails, so the next sync never brings the old copy back beside the new one.
+  const _marks = { s: REMOVED_SPECIAL_KEYS.toPublished()[key], w: REVERTED_SWAP_KEYS.toPublished()[key] };
+  const _after = typeof doorRemovalTimeAfter === 'function' ? doorRemovalTimeAfter(dated && dated.entry) : undefined;
   try {
     if (toSpecials) saveSpecialMeals(meals, true);
     if (toSwaps) saveMealSwaps(swaps, true);
+    if (eventName && REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);   // saved again after a removal (as before)
+    if (!eventName && moveFrom === 'special' && REVERTED_SWAP_KEYS.has(key)) REVERTED_SWAP_KEYS.delete(key);
+    if (moveFrom === 'special') REMOVED_SPECIAL_KEYS.add(key, _after);
+    if (moveFrom === 'swap') REVERTED_SWAP_KEYS.add(key, _after);
     if (typeof doorDatedSaveFault === 'function') doorDatedSaveFault();   // a test seam: throws only when a gate sets it
   } catch (e) {
     try { if (_was.s == null) localStorage.removeItem('concSpecialMeals'); else localStorage.setItem('concSpecialMeals', _was.s);
       if (_was.w == null) localStorage.removeItem('concMealSwaps'); else localStorage.setItem('concMealSwaps', _was.w); } catch (e2) {}
+    [[REMOVED_SPECIAL_KEYS, _marks.s], [REVERTED_SWAP_KEYS, _marks.w]].forEach(([list, at]) => {
+      try { if (at) { if (list.toPublished()[key] !== at) list.add(key, at); } else if (list.has(key)) list.delete(key); } catch (e3) {}
+    });
     const why = 'Not saved: this computer could not store the meal for ' + label + ' (' + String((e && e.message) || e).slice(0, 80) + '). Nothing was changed.';
     showToast(why, 'error');
     if (typeof doorSetSaveStatus === 'function') doorSetSaveStatus(why, true);
     return false;
   }
-  if (eventName && REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);   // saved again after a removal (as before)
-  if (moveFrom === 'special') REMOVED_SPECIAL_KEYS.add(key, typeof doorRemovalTimeAfter === 'function' ? doorRemovalTimeAfter(dated.entry) : undefined);
-  if (moveFrom === 'swap') REVERTED_SWAP_KEYS.add(key);
   if (toSpecials) saveSpecialMeals(meals);   // sent once both are written
   if (toSwaps) saveMealSwaps(swaps);
   if (eventName) {
