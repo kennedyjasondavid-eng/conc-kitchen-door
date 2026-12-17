@@ -329,14 +329,15 @@ try {
     begin(); doorSetDateMode('different'); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); slotToggleFlag('main', 'hasMustard');
     const pressedFirst = { ticks: on(MEAL_SLOT_STATE.main), declared: MEAL_SLOT_STATE.main.declared === true };
     begin(); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); doorSetDateMode('different'); slotToggleFlag('main', 'hasSoy');
-    doorSetDateMode('change'); doorSetDateMode('different'); const retick = on(MEAL_SLOT_STATE.main);
+    doorSetDateMode('change'); const retickChange = { ticks: on(MEAL_SLOT_STATE.main), unanswered: doorTypedDishUnanswered(MEAL_SLOT_STATE.main, 'main') };
+    doorSetDateMode('different'); const retick = on(MEAL_SLOT_STATE.main);
     // Review fold (P2): held words typed, switched, then entered: the same box as switching first.
     begin(); SLOT_OFFERED.main = ['Gate Roast Turkey Crown']; slotAutoSave('main', 'Gate Roast Turkey');
     doorSetDateMode('different'); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); const held = on(MEAL_SLOT_STATE.main);
     closeMenuEdit(true); openMenuEdit(3, 'MONDAY', 'dinner'); doorJustOnPickDate('2027-01-04'); slotAutoSave('main', 'Gate Party Lasagna', 'enter'); const before = on(MEAL_SLOT_STATE.main);
     doorJustOnPickDate('2027-01-05'); const moved = { main: (MEAL_SLOT_STATE.main || {}).manual, ticks: on(MEAL_SLOT_STATE.main) };
     closeMenuEdit(true);
-    return { typed, carriedMark, a, aMark, back, backMark, b, confirmed, hand, handDeclared, handBack, held, before, moved, pressedChange, pressedDiff, pressedFirst, retick };
+    return { typed, carriedMark, a, aMark, back, backMark, b, confirmed, hand, handDeclared, handBack, held, before, moved, pressedChange, pressedDiff, pressedFirst, retick, retickChange };
   });
   check('2i the ticks a typed main kept from the Adobo come off in Serve a different meal; both orders give the same box; Change puts them back',
     r2i.carriedMark && r2i.typed.includes('hasSoy') && !r2i.a.includes('hasSoy') && !r2i.aMark && JSON.stringify(r2i.a) === JSON.stringify(r2i.b) && r2i.back.includes('hasSoy') && r2i.backMark, r2i);
@@ -346,6 +347,7 @@ try {
   check('2m pressing one tick while carried ones remain leaves the dish not answered; once they are off it is answered, the same as pressing it after switching',
     !r2i.pressedChange.declared && r2i.pressedChange.unanswered && JSON.stringify(r2i.pressedDiff) === JSON.stringify(r2i.pressedFirst) && r2i.pressedFirst.declared, { c: r2i.pressedChange, d: r2i.pressedDiff, f: r2i.pressedFirst });
   check('2n a tick pressed again after the carried ones came off survives Change and back', r2i.retick.includes('hasSoy'), r2i.retick);
+  check('2o back in Change, with the carried Pork on it again, the dish reads not answered (carried ticks never read as confirmed)', r2i.retickChange.ticks.includes('hasPork') && r2i.retickChange.unanswered, r2i.retickChange);
   check('2l held words entered after switching give the same box as switching first', JSON.stringify(r2i.held) === JSON.stringify(r2i.b), { held: r2i.held, b: r2i.b });
   check('12d a typed main carried to another date goes without the ticks it kept from its every-week dish', r2i.before.includes('hasPork') && r2i.moved.main === 'Gate Party Lasagna' && !r2i.moved.ticks.includes('hasPork'), { before: r2i.before, moved: r2i.moved });
 
