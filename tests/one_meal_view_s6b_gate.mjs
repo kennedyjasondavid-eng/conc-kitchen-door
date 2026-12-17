@@ -12,7 +12,9 @@ const fn = (name) => {
 };
 
 test('S6b-1 a meal cell opens the meal view; the old panel and Test Meal are retired, with their code', () => {
-  assert.match(fn('handleMealCellClick'), /if \(!slotSwapMode\) \{\s*openMenuEdit\(week, day, period\);/);
+  // Re-pinned 2026-12-17 (D30c slice 2b, Jason, rulings index): a cell that shows a dated meal opens that meal as itself;
+  // every other cell opens the meal view as before. Behaviour: tests/browser/d30c_change_or_replace.mjs (6c).
+  assert.match(fn('handleMealCellClick'), /if \(!slotSwapMode\) \{\s*if \(datedKey && typeof doorOpenDatedMeal === 'function' && doorDatedEntry\(datedKey\)\) \{ doorOpenDatedMeal\(datedKey\); return; \}[^\n]*\n\s*openMenuEdit\(week, day, period\);/);
   for (const gone of ['function openMealEdit(', 'function makePermanent(', 'function saveEditFlags(', 'function applyMealSwap(',
     'function revertMealSwap(', 'function openTestMeal(', 'function generateTestPlating(', 'id="mc-edit-panel"', 'id="mc-test-meal-panel"',
     'testMealActive', 'mcEditKey']) assert.ok(!html.includes(gone), gone + ' is gone');

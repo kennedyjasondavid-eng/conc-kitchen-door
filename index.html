@@ -30621,7 +30621,6 @@ async function doorSaveJustOn(name, veg, flags) {
   const overlay = JSON.parse(JSON.stringify(loadMenuBaseOverlay() || {}));
   if (!overlay[week]) overlay[week] = {};
   if (!overlay[week][day]) overlay[week][day] = {};
-  if (typeof doorAltPlatesSync === 'function') doorAltPlatesSync();   // F8 (Save only)
   // D30c 2b: a saved dated meal starts from its own copy (a field the editor leaves as stored keeps its value there, never
   // the every-week one); a different meal starts from nothing, so nothing the editor does not hold comes from the week.
   const dated = typeof _doorDatedOpen !== 'undefined' ? _doorDatedOpen : null;
@@ -30631,6 +30630,7 @@ async function doorSaveJustOn(name, veg, flags) {
     od[period] = ''; od[period + '_veg'] = ''; od[period + '_flags'] = {};
     if (dated) Object.keys(dated.dayData || {}).forEach(f => { if (f === period || f.indexOf(period + '_') === 0) od[f] = doorCopyValue(dated.dayData[f]); });
   }
+  if (typeof doorAltPlatesSync === 'function') doorAltPlatesSync();   // F8 (Save only)
   doorWriteEditorMeal(overlay[week][day], period, name, veg, flags);
   const was = getDoorPublishMenuOverlayOverride();
   let dayData = null;
@@ -30656,11 +30656,14 @@ async function doorSaveJustOn(name, veg, flags) {
   const moveFrom = inPlace && dated.kind !== (eventName ? 'special' : 'swap') ? dated.kind : null;
   if (eventName) entry.eventName = eventName; else entry._oneDate = true;   // S6a review fold: a one-date change from Edit Menu (no partner, may keep the meal name); EXPO ignores it
   const _was = { s: localStorage.getItem('concSpecialMeals'), w: localStorage.getItem('concMealSwaps') };
+  const meals = loadSpecialMeals(), swaps = loadMealSwaps();
+  if (eventName) meals[key] = entry; else swaps[key] = entry;
+  if (moveFrom === 'special') delete meals[key];
+  if (moveFrom === 'swap') delete swaps[key];
+  const toSpecials = !!(eventName || moveFrom === 'special'), toSwaps = !!(!eventName || moveFrom === 'swap');
   try {
-    if (eventName) { const m = loadSpecialMeals(); m[key] = entry; saveSpecialMeals(m, true); }
-    else { const w = loadMealSwaps(); w[key] = entry; saveMealSwaps(w, true); }
-    if (moveFrom === 'special') { const m = loadSpecialMeals(); delete m[key]; saveSpecialMeals(m, true); }
-    if (moveFrom === 'swap') { const w = loadMealSwaps(); delete w[key]; saveMealSwaps(w, true); }
+    if (toSpecials) saveSpecialMeals(meals, true);
+    if (toSwaps) saveMealSwaps(swaps, true);
     if (typeof doorDatedSaveFault === 'function') doorDatedSaveFault();   // a test seam: throws only when a gate sets it
   } catch (e) {
     try { if (_was.s == null) localStorage.removeItem('concSpecialMeals'); else localStorage.setItem('concSpecialMeals', _was.s);
@@ -30673,8 +30676,8 @@ async function doorSaveJustOn(name, veg, flags) {
   if (eventName && REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);   // saved again after a removal (as before)
   if (moveFrom === 'special') REMOVED_SPECIAL_KEYS.add(key, typeof doorRemovalTimeAfter === 'function' ? doorRemovalTimeAfter(dated.entry) : undefined);
   if (moveFrom === 'swap') REVERTED_SWAP_KEYS.add(key);
-  if (eventName || moveFrom === 'special') saveSpecialMeals(loadSpecialMeals());
-  if (!eventName || moveFrom === 'swap') saveMealSwaps(loadMealSwaps());
+  if (toSpecials) saveSpecialMeals(meals);   // sent once both are written
+  if (toSwaps) saveMealSwaps(swaps);
   if (eventName) {
     // A special meal: special_meals.json, read by the plating sheet, EXPO and HUB as "Special meal for <date>".
     // D30c review (Jason, 2026-12-16): the log keeps what was not known when this was saved, read as the upcoming list
@@ -32162,7 +32165,7 @@ function openMenuEdit(week, day, period, opts) {
   const revertBtn = document.getElementById('mc-menu-revert-btn');
   // B3: the first-version restore sits under the more menu; Undo the last save is offered when this meal has a saved change.
   const moreEl = document.getElementById('mc-menu-more');
-  const hasFirst = !_dated && !!(existing || (savedOriginal && typeof savedOriginal === 'object'));
+  const hasFirst = !!(existing || (savedOriginal && typeof savedOriginal === 'object'));
   if (revertBtn) revertBtn.style.display = hasFirst ? 'inline-flex' : 'none';
   // D30c 2b: under a dated meal, More offers only putting the every-week meal back on that date.
   const datedBackBtn = document.getElementById('mc-menu-dated-back-btn');
