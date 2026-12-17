@@ -307,6 +307,28 @@ try {
   check('12b Different stays different on Jan 5: Tuesday own dishes, plates and marks are cleared too', r12.diff.mode === 'different' && r12.diff.slots.main === 'Gate Party Lasagna'
     && !r12.diff.slots.mainalt && !r12.diff.slots.starch && r12.diff.kalt.anaphAlt === '' && !r12.diff.grid.isSpicy, r12.diff);
 
+  // 2i–2k, 12d (Jason, 2026-12-17) ── ticks a typed dish kept from the dish it replaced are the every-week dish's
+  const r2i = await page.evaluate(() => {
+    const on = (x) => Object.keys((x && x.flags) || {}).filter((k) => x.flags[k] === true).sort();
+    const begin = () => { closeMenuEdit(true); openMenuEdit(1, 'FRIDAY', 'dinner'); doorJustOnPickDate('2027-01-22'); };
+    begin(); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); const typed = on(MEAL_SLOT_STATE.main), carriedMark = MEAL_SLOT_STATE.main._carried === true;
+    doorSetDateMode('different'); const a = on(MEAL_SLOT_STATE.main), aMark = !!MEAL_SLOT_STATE.main._carried;
+    doorSetDateMode('change'); const back = on(MEAL_SLOT_STATE.main), backMark = MEAL_SLOT_STATE.main._carried === true;
+    begin(); doorSetDateMode('different'); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); const b = on(MEAL_SLOT_STATE.main);
+    begin(); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); MEAL_SLOT_STATE.main.declared = true; delete MEAL_SLOT_STATE.main._carried; doorSetDateMode('different'); const confirmed = on(MEAL_SLOT_STATE.main);
+    begin(); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); MEAL_SLOT_STATE.main.flags = Object.assign({}, MEAL_SLOT_STATE.main.flags, { hasMustard: true }); renderSlots(); updateSlotSummary();
+    doorSetDateMode('different'); const hand = on(MEAL_SLOT_STATE.main);
+    closeMenuEdit(true); openMenuEdit(3, 'MONDAY', 'dinner'); doorJustOnPickDate('2027-01-04'); slotAutoSave('main', 'Gate Party Lasagna', 'enter'); const before = on(MEAL_SLOT_STATE.main);
+    doorJustOnPickDate('2027-01-05'); const moved = { main: (MEAL_SLOT_STATE.main || {}).manual, ticks: on(MEAL_SLOT_STATE.main) };
+    closeMenuEdit(true);
+    return { typed, carriedMark, a, aMark, back, backMark, b, confirmed, hand, before, moved };
+  });
+  check('2i the ticks a typed main kept from the Adobo come off in Serve a different meal; both orders give the same box; Change puts them back',
+    r2i.carriedMark && r2i.typed.includes('hasSoy') && !r2i.a.includes('hasSoy') && !r2i.aMark && JSON.stringify(r2i.a) === JSON.stringify(r2i.b) && r2i.back.includes('hasSoy') && r2i.backMark, r2i);
+  check('2j a typed dish someone confirmed keeps its ticks', r2i.confirmed.includes('hasSoy'), r2i.confirmed);
+  check('2k a tick put on the typed dish since stays; the kept ones go', r2i.hand.includes('hasMustard') && !r2i.hand.includes('hasSoy'), r2i.hand);
+  check('12d a typed main carried to another date goes without the ticks it kept from its every-week dish', r2i.before.includes('hasPork') && r2i.moved.main === 'Gate Party Lasagna' && !r2i.moved.ticks.includes('hasPork'), { before: r2i.before, moved: r2i.moved });
+
   // 13 ── back to Every week from Different brings the every-week meal back
   const r13 = await page.evaluate(() => { doorSetSaveWhen('week'); return window.__ed(); });
   check('13 Every week after Serve a different meal shows the every-week meal again, with the entered main', r13.when === 'week' && r13.mode === 'change' && r13.slots.mainalt === 'Gate Halal Beef Stew' && r13.kalt.anaphAlt === 'Gate Plain Turkey' && r13.slots.main === 'Gate Party Lasagna', r13);
@@ -387,6 +409,26 @@ try {
     return { own: own && own.late.map((x) => x.dish), copy: copy && copy.late.map((x) => x.dish), key: doorJustOnTarget(mcMenuEditKey).key };
   });
   check('16 on its own date the saved dishes are known; copied to Dec 23 the 14-day braise is late and asked about', r16.own && r16.own.length === 0 && r16.copy && r16.copy.indexOf('Gate Long Braise') >= 0 && r16.key === '2026-12-23-dinner', r16);
+
+  // 17 (Jason, 2026-12-17) ── Undo Last: a true undo for a new one-date change; none after an edit in place
+  const r17 = await page.evaluate(async () => {
+    closeMenuEdit(true); window.__asks = []; window.__answer = () => true;
+    openMenuEdit(2, 'MONDAY', 'dinner'); doorJustOnPickDate('2026-12-28');
+    MEAL_SLOT_STATE.main = { manual: 'Gate Boxing Day Ham', flags: { hasPork: true }, declared: true }; renderSlots(); updateSlotSummary();
+    await window.__save(); closeMenuEdit(true);
+    const made = !!loadMealSwaps()['2026-12-28-dinner'];
+    await revertLastChange(); const undone = !loadMealSwaps()['2026-12-28-dinner'];
+    openMenuEdit(2, 'MONDAY', 'dinner'); doorJustOnPickDate('2026-12-28');
+    MEAL_SLOT_STATE.main = { manual: 'Gate Boxing Day Ham', flags: { hasPork: true }, declared: true }; renderSlots(); updateSlotSummary();
+    await window.__save(); closeMenuEdit(true);
+    doorOpenDatedMeal('2026-12-28-dinner'); MEAL_SLOT_STATE.xtra = { manual: 'Gate Mince Pie', flags: { hasGluten: true }, declared: true }; renderSlots(); updateSlotSummary();
+    await window.__save(); closeMenuEdit(true);
+    const before = JSON.stringify(loadMealSwaps()['2026-12-28-dinner']); window.__asks = [];
+    await revertLastChange();
+    return { made, undone, asked: window.__asks.map((q) => q.title + ': ' + (q.lines || []).join(' ')), kept: JSON.stringify(loadMealSwaps()['2026-12-28-dinner']) === before };
+  });
+  check('17a Undo Last still undoes a new one-date change', r17.made && r17.undone, r17);
+  check('17b after an edit in place Undo Last says it cannot undo it, names Open and More, and changes nothing', r17.kept && r17.asked.length === 1 && /Can.t undo this change/.test(r17.asked[0]) && /Serve the every-week meal on/.test(r17.asked[0]), r17);
 } catch (e) {
   errors.push('gate: ' + (e && e.stack || e));
   check('the scenario ran to the end', false, String(e && e.message || e).slice(0, 200));

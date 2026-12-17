@@ -30321,6 +30321,16 @@ function doorEditorRedraw(kalt, plates) {
 // dish. It goes with the main only: it is never left on, or carried to, a main nobody set it against.
 function doorMealMarkKeys() { return (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).filter(d => d.mealLevel).map(d => d.key); }
 function doorPlateRecord(st, k) { return { items: st.plates && st.plates[k], hpOpen: st.hpOpen && st.hpOpen[k], hpAck: st.hpAck && st.hpAck[k] }; }
+// D30c 2b (Jason, 2026-12-17): the allergen ticks a typed box still carries from the every-week dish it was typed over
+// (its _carried mark, set when new words replace a dish and cleared when someone confirms the dish): the ticks the
+// inherited box held at open that the box still holds. A tick put on since, or on a dish someone confirmed, is the
+// supervisor's and stays. Inherited ticks are never a protection to rely on: the dish reads as not answered instead.
+function doorCarriedTicksOf(id, slot, inh) {
+  if (!slot || slot._carried !== true || slot.declared === true || slot.recipeName) return [];
+  const was = (inh && inh.slots && inh.slots[id] && inh.slots[id].flags) || {};
+  const f = slot.flags || {};
+  return Object.keys(f).filter(k => f[k] === true && was[k] === true);
+}
 // "Serve a different meal": what the every-week meal brought and nobody touched comes off, and is kept to give back.
 function doorTakeInheritedOff() {
   const inh = DOOR_INHERITED;
@@ -30332,6 +30342,16 @@ function doorTakeInheritedOff() {
     if (inh.slots[id] == null || SLOT_HELD[id] || !doorSameValue(cur.slots[id], inh.slots[id])) return;
     st.slots[id] = inh.slots[id];
     delete MEAL_SLOT_STATE[id];
+  });
+  // The ticks a typed dish kept from the every-week dish it replaced come off too (both orders give the same meal).
+  st.carried = {};
+  Object.keys(MEAL_SLOT_STATE).forEach(id => {
+    const x = MEAL_SLOT_STATE[id], ticks = doorCarriedTicksOf(id, x, inh);
+    if (!ticks.length) return;
+    st.carried[id] = { ticks, words: x.manual };
+    const f = Object.assign({}, x.flags || {}); ticks.forEach(k => { delete f[k]; });
+    MEAL_SLOT_STATE[id] = Object.assign({}, x, { flags: f });
+    delete MEAL_SLOT_STATE[id]._carried;
   });
   if (st.slots.noporkalt && inh.noPork) { st.noPork = true; _noPorkAltVisible = false; }
   const kalt = Object.assign({}, cur.kalt), keep = {};
@@ -30362,6 +30382,13 @@ function doorGiveInheritedBack() {
     if (SLOT_HELD[id]) return;
     const at = doorFreeSlotKey(id);
     if (at) { MEAL_SLOT_STATE[at] = JSON.parse(JSON.stringify(st.slots[id])); if (at === 'main') mainBack = true; }
+  });
+  // The carried ticks come back on a typed dish still unanswered under the same words.
+  Object.keys(st.carried || {}).forEach(id => {
+    const x = MEAL_SLOT_STATE[id], c = st.carried[id];
+    if (!x || x.declared === true || x.recipeName || x.manual !== c.words) return;
+    const f = Object.assign({}, x.flags || {}); c.ticks.forEach(k => { f[k] = true; });
+    MEAL_SLOT_STATE[id] = Object.assign({}, x, { flags: f, _carried: true });
   });
   const grid = st.grid.concat(mainBack ? (st.handMarks || []) : []);   // P1-1: a hand mark comes back only with its main
   if (st.noPork && MEAL_SLOT_STATE.noporkalt) _noPorkAltVisible = true;
@@ -30394,6 +30421,13 @@ function doorEnteredWork() {
   const cur = doorEditorStateCapture();
   const out = { slots: {}, held: {}, kalt: {}, plates: {}, grid: [], alt: null, noPork: false };
   Object.keys(cur.slots).forEach(id => { if (cur.slots[id] != null && (cur.held[id] || !doorSameValue(cur.slots[id], inh.slots[id]))) out.slots[id] = cur.slots[id]; });
+  // A typed dish goes without the ticks it kept from this meal's every-week dish: they were about that dish.
+  Object.keys(out.slots).forEach(id => {
+    const ticks = doorCarriedTicksOf(id, out.slots[id], inh);
+    if (!ticks.length) return;
+    const x = JSON.parse(JSON.stringify(out.slots[id])); ticks.forEach(k => { delete x.flags[k]; }); delete x._carried;
+    out.slots[id] = x;
+  });
   Object.keys(cur.held).forEach(id => { if (cur.held[id]) out.held[id] = cur.held[id]; });
   Object.keys(cur.kalt).forEach(k => { if (cur.kalt[k] && cur.kalt[k] !== inh.kalt[k]) { out.kalt[k] = cur.kalt[k]; out.plates[k] = doorPlateRecord(cur, k); } });
   const marks = doorMealMarkKeys();
@@ -30719,10 +30753,10 @@ async function doorSaveJustOn(name, veg, flags) {
     // D30c review (Jason, 2026-12-16): the log keeps what was not known when this was saved, read as the upcoming list
     // reads it, so the history never says more than was true then (it carried the ticks, which hid every warning).
     const _open = typeof doorSpecialMealOpenAllergens === 'function' ? doorSpecialMealOpenAllergens(entry, period) : null;
-    appendChangeLog({ type: 'special_meal', week, day, period, date: key.slice(0, 10), specialName: name, eventName, flags, openAtSave: _open === null ? [] : _open, ...(_open && !_open.length ? { noDishesAtSave: true } : {}) });
+    appendChangeLog({ type: 'special_meal', week, day, period, date: key.slice(0, 10), specialName: name, eventName, flags, ...(inPlace ? { edited: true } : {}), openAtSave: _open === null ? [] : _open, ...(_open && !_open.length ? { noDishesAtSave: true } : {}) });
     msg = 'Saved as a special meal (' + eventName + ') for ' + label + ' only: the week grid shows it on ' + label + '. The every-week meal is unchanged; remove it from Upcoming Special Meals to take it back.';
   } else {
-    appendChangeLog({ type: 'one_date', week, day, period, date: key.slice(0, 10), newName: name, flags });
+    appendChangeLog({ type: 'one_date', week, day, period, date: key.slice(0, 10), newName: name, flags, ...(inPlace ? { edited: true } : {}) });   // D30c 2b: edited, Undo Last cannot undo it
     msg = 'Saved for ' + label + ' only: the week grid shows it on ' + label + '. The every-week meal is unchanged; revert the ' + label + ' change from Active Swaps to take it back.';
   }
   closeMenuEdit(true);
@@ -32516,6 +32550,15 @@ async function revertLastChange() {
   if (!log.length) { await doorAsk({ title: 'Nothing to undo', lines: ['There are no menu changes on this computer to undo.'], cancelLabel: 'Close', goLabel: 'OK' }); return; }
 
   const last = log[0];
+  // D30c 2b (Jason, 2026-12-17): a save that changed a dated meal already saved keeps no copy of the meal before it, so
+  // Undo Last cannot put it back. It says so and does nothing: taking the whole meal off is More, Serve the every-week
+  // meal on <date>, in the meal itself.
+  if ((last.type === 'special_meal' || last.type === 'one_date') && last.edited) {
+    const d = last.date ? new Date(last.date + 'T12:00:00') : null;
+    const when = d && !isNaN(d) ? formatShortDate(d) : (last.date || 'that date');
+    await doorAsk({ title: 'Can\u2019t undo this change', lines: ['Undo Last can\u2019t put back the ' + when + ' ' + (last.period || '') + ' meal as it was before this edit. Open ' + when + ' to change it, or use More \u2192 Serve the every-week meal on ' + when + ' to take it off.'], cancelLabel: 'Close', goLabel: 'OK' });
+    return;
+  }
   let description = '';
 
   if (last.type === 'permanent_edit') {
