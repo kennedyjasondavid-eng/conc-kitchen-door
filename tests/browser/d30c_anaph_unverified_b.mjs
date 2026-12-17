@@ -57,6 +57,8 @@ const residents = [res('R101'),
   // Roommates (Jason, 2026-12-17 (a)): R501A soy anaphylactic on the regular plate; R501B on the regular plate too; R502A
   // fish anaphylactic, regular; R502B vegan (the control: on MONDAY the vegan plate's own dishes are answered except the cake).
   res('R501A', { tags: ['No Soy'], rawRestriction: 'Soy (anaphylactic)', isAnaph: true, anaphTags: ['noSoy'] }), res('R501B'),
+  res('R601A', { tags: ['No Soy'], rawRestriction: 'Soy (anaphylactic)', isAnaph: true, anaphTags: ['noSoy'] }),
+  res('R601B', { tags: ['No Sesame'], rawRestriction: 'Sesame (anaphylactic)', isAnaph: true, anaphTags: ['noSesame'] }),
   res('R503A', { tags: ['No Fish'], rawRestriction: 'Fish (anaphylactic)', isAnaph: true }), res('R503B', { tags: ['Vegan'], rawRestriction: 'Vegan', section: 'Vegan' })];
 
 const browser = await chromium.launch();
@@ -72,7 +74,7 @@ await page.route(/^https?:/, (r) => {
 await page.addInitScript(({ menu, residents }) => {
   if (sessionStorage.getItem('d30cB')) return; sessionStorage.setItem('d30cB', '1');
   localStorage.clear(); localStorage.setItem('concUploadedMenu', JSON.stringify(menu)); localStorage.setItem('concMenuBase', '{}');
-  localStorage.setItem('concRegistryState', JSON.stringify({ residents, anaphRooms: ['R401', 'R402', 'R405', 'R501A', 'R503A'] }));
+  localStorage.setItem('concRegistryState', JSON.stringify({ residents, anaphRooms: ['R401', 'R402', 'R405', 'R501A', 'R503A', 'R601A', 'R601B'] }));
   localStorage.setItem('concRegistryProvenance', '2026-12-15T10:00:00Z');
   localStorage.setItem('concAltFlagSweepV1', '1'); localStorage.setItem('concFirstRunDone', '1'); localStorage.setItem('concOperatorName', 'QA Lead');
   window.Chart = function () { return { destroy() {}, update() {} }; };
@@ -83,7 +85,7 @@ await page.waitForFunction(() => typeof computePlatingData === 'function' && typ
 const read = (day) => page.evaluate((day) => {
   const pd = computePlatingData('dinner', 1, day);
   const box = document.createElement('table'); box.innerHTML = buildPlatingHtml(pd, false);
-  const rows = [...box.querySelectorAll('tr')].map((tr) => ({ text: tr.textContent.replace(/\s+/g, ' ').trim(), cls: tr.className || '' }));
+  const rows = [...box.querySelectorAll('tr')].map((tr) => ({ text: tr.textContent.replace(/\s+/g, ' ').trim(), cls: tr.className || '', room: ((tr.querySelectorAll('td')[1] || {}).textContent || '').trim() }));
   let cells = [];
   try { const b = buildDaySheet('dinner', 1, day, pd); const ws = b && b.ws ? b.ws : b;
     cells = Object.keys(ws).filter((k) => /^[A-C]\d+$/.test(k)).map((k) => ({ k, v: String(ws[k].v || ''), red: !!(ws[k].s && ws[k].s.fill && /F2DCDC/i.test(JSON.stringify(ws[k].s.fill))) })); } catch (e) { cells = [{ k: 'err', v: e.message }]; }
@@ -92,7 +94,8 @@ const read = (day) => page.evaluate((day) => {
   pd.anaphSect.forEach((r) => { seats[r.room] = 'ANAPHYLACTIC'; });
   return { rows, cells, seats, anaph: [...pd.conflictRooms] };
 }, day);
-const rowOf = (rows, room) => rows.find((r) => new RegExp('(^|[^0-9A-Z])' + room + '(?![0-9])').test(r.text) && !/Total/.test(r.text));
+// A resident's own row: the one whose room cell is that room (a roommate's row can name the room in its words).
+const rowOf = (rows, room) => rows.find((r) => r.room === room) || rows.find((r) => new RegExp('(^|[^0-9A-Z])' + room + '(?![0-9])').test(r.text) && !/Total|Room /.test(r.text));
 const un = (t) => /UNRESOLVED — Do not serve/.test(t || '');
 
 try {
@@ -116,6 +119,9 @@ try {
   check('8a a roommate on the same plate gets the row naming the room it protects, never as their own allergy',
     r501b && /ps-anaph-row/.test(r501b.cls) && /UNRESOLVED — Do not serve the Gate Mystery Stew or the Gate Cake until the supervisor confirms they meet the no soy requirement of Room R501A \(anaphylactic roommate\)\./.test(r501b.text), r501b);
   check('8b the counts and seats are unchanged: the roommate stays on the regular plate', mon.seats.R501B === 'regular' && mon.seats.R501A === 'regular', mon.seats);
+  const r601a = rowOf(mon.rows, 'R601A'), r601b = rowOf(mon.rows, 'R601B');
+  check('8g two anaphylactic roommates: each row names their own allergen and the other room\'s', r601a && /meet the no soy requirement\./.test(r601a.text) && /no sesame requirement of Room R601B \(anaphylactic roommate\)/.test(r601a.text)
+    && r601b && /meet the no sesame requirement\./.test(r601b.text) && /no soy requirement of Room R601A \(anaphylactic roommate\)/.test(r601b.text), { a: r601a && r601a.text, b: r601b && r601b.text });
   const tueB = await read('TUESDAY');
   check('8c control: with every dish answered the roommate gets no row', !rowOf(tueB.rows, 'R501B'), tueB.rows.filter((r) => /R501B/.test(r.text)));
   const r503b = rowOf(mon.rows, 'R503B');

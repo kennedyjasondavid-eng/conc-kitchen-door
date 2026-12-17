@@ -21893,7 +21893,7 @@ function doorAnaphUnverifiedRows(sections, regularSection, regularNotes, plateCh
     if (typeof findRoommates !== 'function') return;
     findRoommates(room, registry || (typeof REGISTRY_LIST !== 'undefined' ? REGISTRY_LIST : [])).forEach(m => {
       const ms = seat.get(m.room);
-      if (!ms || doorIsAnaphResident(m, rooms)) return;   // held, not seated here, or anaphylactic (their own row)
+      if (!ms) return;   // held, or not seated here. Recheck fold (P2): an anaphylactic roommate gets this one too, for the other's allergen
       const t = doorAnaphUnverifiedText(r, plateOf(ms), plateChecks);
       if (!t) return;
       const who = ' of Room ' + room + ' (anaphylactic roommate).';
