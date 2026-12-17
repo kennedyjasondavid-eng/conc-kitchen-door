@@ -21875,29 +21875,46 @@ function doorAnaphUnverifiedText(r, plate, plateChecks) {
   const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
   return doorHalalUnresolvedRow(who, ['unanswered'], { own: dishes.map(name => ({ name, unanswered: true })), shared: [] }, rows).text;
 }
-function doorAnaphUnverifiedRows(sections, regularSection, regularNotes, plateChecks, mealFlags, rooms) {
+function doorAnaphUnverifiedRows(sections, regularSection, regularNotes, plateChecks, mealFlags, rooms, registry) {
   if (!plateChecks || typeof doorIsAnaphResident !== 'function') return;
-  (sections || []).forEach(s => {
-    if (!s || s === regularSection || !s.rule || s.rule.key === 'regular') return;
-    const plate = typeof doorSectionLabelPlate === 'function' ? doorSectionLabelPlate(s, mealFlags) : null;
-    (s.residents || []).forEach(r => {
-      if (!doorIsAnaphResident(r, rooms)) return;
-      const text = doorAnaphUnverifiedText(r, plate, plateChecks);
-      if (!text) return;
-      s.unresolved = s.unresolved || {};
-      const had = s.unresolved[r.room];
-      s.unresolved[r.room] = had ? { text: had.text + ' ' + text.replace(/^UNRESOLVED \u2014 /, ''), covers: had.covers || [] } : { text, covers: [] };
+  // Every seated resident and the section they eat from (residents the hold moved are not seated here).
+  const seat = new Map();
+  (sections || []).forEach(s => { if (s && s.rule) (s.residents || []).forEach(r => seat.set(r.room, s)); });
+  const plateOf = s => (!s || s === regularSection || s.rule.key === 'regular') ? 'regular' : (typeof doorSectionLabelPlate === 'function' ? doorSectionLabelPlate(s, mealFlags) : null);
+  const texts = new Map();   // room -> [UNRESOLVED words]
+  const add = (room, text) => { if (!text) return; if (!texts.has(room)) texts.set(room, []); if (texts.get(room).indexOf(text) < 0) texts.get(room).push(text); };
+  seat.forEach((s, room) => {
+    const r = (s.residents || []).find(x => x.room === room);
+    if (!r || !doorIsAnaphResident(r, rooms)) return;
+    add(room, doorAnaphUnverifiedText(r, plateOf(s), plateChecks));
+    // Jason, 2026-12-17 (a): the shared-room protection. A roommate seated on a plate with an unverified dish gets the row
+    // too, naming the room it protects, so they are never shown as having the allergy themselves. The dishes are those of
+    // the roommate's own plate: a roommate on a plate whose dishes are all answered gets none.
+    if (typeof findRoommates !== 'function') return;
+    findRoommates(room, registry || (typeof REGISTRY_LIST !== 'undefined' ? REGISTRY_LIST : [])).forEach(m => {
+      const ms = seat.get(m.room);
+      if (!ms || doorIsAnaphResident(m, rooms)) return;   // held, not seated here, or anaphylactic (their own row)
+      const t = doorAnaphUnverifiedText(r, plateOf(ms), plateChecks);
+      if (!t) return;
+      const who = ' of Room ' + room + ' (anaphylactic roommate).';
+      add(m.room, t.replace(/ requirements?\.$/, m0 => m0.slice(0, -1) + who).replace(/the resident\u2019s restrictions\.$/, 'the restrictions' + who));
     });
   });
-  if (!regularSection || !Array.isArray(regularNotes)) return;
   let added = false;
-  (regularSection.residents || []).forEach(r => {
-    if (!doorIsAnaphResident(r, rooms)) return;
-    const text = doorAnaphUnverifiedText(r, 'regular', plateChecks);
-    if (!text) return;
-    let row = regularNotes.find(x => x.room === r.room);
+  texts.forEach((list, room) => {
+    const text = list.length > 1 ? list[0] + ' ' + list.slice(1).map(t => t.replace(/^UNRESOLVED \u2014 /, '')).join(' ') : list[0];
+    const s = seat.get(room);
+    const r = (s.residents || []).find(x => x.room === room);
+    if (s !== regularSection && s.rule.key !== 'regular') {   // a listed section: its own row
+      s.unresolved = s.unresolved || {};
+      const had = s.unresolved[room];
+      s.unresolved[room] = had ? { text: had.text + ' ' + text.replace(/^UNRESOLVED \u2014 /, ''), covers: had.covers || [] } : { text, covers: [] };
+      return;
+    }
+    if (!Array.isArray(regularNotes)) return;
+    let row = regularNotes.find(x => x.room === room);
     if (!row) {   // counted on the regular plate only until now: listed by room
-      row = { room: r.room, rawRestriction: r.rawRestriction || '', tags: r.tags || [], conflictNote: '', serviceNote: '', diabetic: typeof hasCarbAccommodation === 'function' && hasCarbAccommodation(r) };
+      row = { room, rawRestriction: r.rawRestriction || '', tags: r.tags || [], conflictNote: '', serviceNote: '', diabetic: typeof hasCarbAccommodation === 'function' && hasCarbAccommodation(r) };
       if (typeof doorPlatingCellWords === 'function') row.cell = doorPlatingCellWords([], []);
       regularNotes.push(row); added = true;
     }
@@ -36985,7 +37002,7 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
     });
     regularNotes.sort((a,b) => { const na=parseInt(a.room),nb=parseInt(b.room); return na!==nb?na-nb:a.room.localeCompare(b.room); });
   }
-  if (typeof doorAnaphUnverifiedRows === 'function') doorAnaphUnverifiedRows(sections, regularSection, regularNotes, facts.plateChecks, mealFlags, rooms);
+  if (typeof doorAnaphUnverifiedRows === 'function') doorAnaphUnverifiedRows(sections, regularSection, regularNotes, facts.plateChecks, mealFlags, rooms, registry);
 
   const pd = {
     dayLabel, periodLabel, mealName, mealVeg, mealSoftAlt, mealFlags,
