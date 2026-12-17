@@ -230,7 +230,7 @@ test('review fold P3: presence is read on the plate the companion joins; vegan a
 test('wiring: a pick and an exact-name link offer; opening a meal does not; the handlers are allowed; the line shows under the box', () => {
   const sel = (html.match(/function slotSelect\(slotId, recipeName\) \{[\s\S]*?\n\}/) || [''])[0];
   const auto = (html.match(/function slotAutoSave\(slotId, val, how\) \{[\s\S]*?\n\}/) || [''])[0];
-  const open = (html.match(/function openMenuEdit\(week, day, period\) \{[\s\S]*?\n\}/) || [''])[0];
+  const open = (html.match(/function openMenuEdit\(week, day, period(?:, opts)?\) \{[\s\S]*?\n\}/) || [''])[0];   // D30c 2b: opts (a dated meal)
   assert.ok(/doorServedWithOnLink\(slotId, recipe, sameRecipe\)/.test(sel), 'slotSelect offers');
   assert.ok(/doorServedWithOnLink\(slotId, match, sameRecipe\)/.test(auto), 'slotAutoSave (Enter on an exact name) offers');
   assert.ok(open && !/doorServedWith/.test(open), 'openMenuEdit offers nothing');

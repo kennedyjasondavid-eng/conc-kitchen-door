@@ -231,20 +231,22 @@ try {
     closeMenuEdit(true); openMenuEdit(2, 'WEDNESDAY', 'dinner');
     window.showToast = (m) => { window.__toast = m; };
     doorJustOnPickDate('2026-12-25');   // holds the special meal from 9
-    const special = { key: mcMenuEditKey, when: _doorSaveWhen, date: _doorJustOnDate, toast: window.__toast || '' };
+    const special = { key: mcMenuEditKey, when: _doorSaveWhen, date: _doorJustOnDate, toast: window.__toast || '', dated: _doorDatedOpen && _doorDatedOpen.key };
     const sw = loadMealSwaps(); sw['2026-12-22-dinner'] = { specialName: 'QA Swap', veg: '', allergens: [], createdAt: new Date().toISOString(), _oneDate: true };
     saveMealSwaps(sw);
     window.__toast = '';
     doorJustOnPickDate('2026-12-22');
-    const swap = { key: mcMenuEditKey, when: _doorSaveWhen, date: _doorJustOnDate, toast: window.__toast || '' };
+    const swap = { key: mcMenuEditKey, when: _doorSaveWhen, date: _doorJustOnDate, toast: window.__toast || '', dated: _doorDatedOpen && _doorDatedOpen.key };
     doorJustOnPickDate('');
     const cleared = { date: _doorJustOnDate };
     return { special, swap, cleared };
   });
-  check('10a a date holding a special meal is refused, said out loud, and the pick cleared',
-    r5.special.when === 'week' && r5.special.date === null && /special meal/i.test(r5.special.toast), r5.special);
-  check('10b a date holding a one-date change is refused the same way', r5.swap.when === 'week' && r5.swap.date === null && /one-date change/i.test(r5.swap.toast), r5.swap);
-  check('10c clearing the date field clears the pick', r5.cleared.date === null, r5.cleared);
+  // D30c 2b (Jason, 2026-12-17, rulings index): a date that holds another dated meal opens that meal as itself (never
+  // written over), and clearing the date field of a saved dated meal keeps its own date. Was: refused, the pick cleared.
+  check('10a a date holding a special meal opens it, on its own date',
+    r5.special.key === '1-FRIDAY-dinner' && r5.special.when === 'date' && r5.special.date === '2026-12-25' && r5.special.dated === '2026-12-25-dinner', r5.special);
+  check('10b a date holding a one-date change opens it the same way', r5.swap.key === '1-TUESDAY-dinner' && r5.swap.when === 'date' && r5.swap.date === '2026-12-22' && r5.swap.dated === '2026-12-22-dinner', r5.swap);
+  check('10c clearing the date field of a saved dated meal keeps its date', r5.cleared.date === '2026-12-22', r5.cleared);
   // 6. a past date, breakfast
   const c = await p.evaluate(() => {
     openMenuEdit(2, 'WEDNESDAY', 'dinner');
