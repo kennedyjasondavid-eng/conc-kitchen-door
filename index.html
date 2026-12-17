@@ -30474,7 +30474,7 @@ function doorGiveInheritedBack() {
     if (c.mark) back._carried = true;
     // Second recheck fold (P2): with carried ticks back on it, a typed dish not confirmed is not answered (a tick pressed
     // stays pressed): carried ticks never read as confirmed.
-    if (Array.isArray(back._carriedTicks)) { delete back.declared; delete back._pressedDeclared; back._pressed = true; }
+    if (Array.isArray(back._carriedTicks) && (back.declared === true || back._pressed === true)) { delete back.declared; delete back._pressedDeclared; back._pressed = true; }   // third recheck: only an answer that was there
     MEAL_SLOT_STATE[id] = back;
   });
   const grid = st.grid.concat(mainBack ? (st.handMarks || []) : []);   // P1-1: a hand mark comes back only with its main
