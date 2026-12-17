@@ -30217,11 +30217,13 @@ function doorJustOnPickDate(iso) {
     const mode = typeof _doorDateMode !== 'undefined' ? _doorDateMode : 'change';
     const carry = dated ? doorEditorStateCapture() : (typeof doorEnteredWork === 'function' ? doorEnteredWork() : null);
     if (typeof _doorMenuDraftBaseline !== 'undefined') _doorMenuDraftBaseline = null;   // carried, so openMenuEdit asks nothing
-    openMenuEdit(slot.week, slot.day, period);
+    // Recheck fold (P3): back on the saved date from a copy, the meal opens as itself again (its heading and More).
+    const home = !!(dated && dkey === dated.key);
+    if (home) doorOpenDatedMeal(dkey); else openMenuEdit(slot.week, slot.day, period);
     if (dated) {
       doorApplyCarry(carry, true);
       _doorDatedOpen = dated; DOOR_INHERITED = null;   // a copy of the saved meal: it has nothing inherited
-      doorDatedCopyChrome(dated);
+      if (!home) doorDatedCopyChrome(dated);
     } else {
       if (carry) doorApplyCarry(carry, false);
       if (mode === 'different') { _doorSaveWhen = 'date'; _doorDateMode = 'different'; doorTakeInheritedOff(); }

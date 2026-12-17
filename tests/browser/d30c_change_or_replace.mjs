@@ -255,6 +255,15 @@ try {
   check('10c saved to Dec 26; Dec 25 stays as saved; Saturday every week unchanged', r10.ok === true && /Gate Trifle/.test(JSON.stringify((r10.d26 || {})._meal)) && /Gate Trifle/.test(JSON.stringify(r10.d25._meal)) && r10.satEvery === menu[1].SATURDAY.dinner,
     { d26: !!r10.d26, sat: r10.satEvery });
 
+  const r10e = await page.evaluate(() => {
+    // Recheck fold (P3): from a copy on another slot back to the saved date, the meal is itself again.
+    closeMenuEdit(true); doorOpenDatedMeal('2026-12-25-dinner'); doorJustOnPickDate('2026-12-27'); const away = window.__ed();
+    const ctxAway = document.getElementById('mc-menu-edit-context').textContent;
+    doorJustOnPickDate('2026-12-25'); const home = window.__ed();
+    return { away: { more: away.more, row: away.row, ctx: ctxAway }, home: { key: home.key, more: home.more, ctx: document.getElementById('mc-menu-edit-context').textContent, row: home.row } };
+  });
+  check('10e back on its own date the copy is the saved meal again: its heading, More and the in-place line', /a copy of/.test(r10e.away.ctx) && !r10e.away.more && r10e.home.key === '1-FRIDAY-dinner'
+    && /Dec.* 25 only/.test(r10e.home.ctx) && /Serve the every-week meal on/.test(r10e.home.more) && /Save changes it on/.test(r10e.home.row), r10e);
   // 11 ── a date holding another dated meal is opened, never written over
   const r11 = await page.evaluate(async () => {
     closeMenuEdit(true);
