@@ -91,7 +91,10 @@ try {
             if (!x || x._splitFrom !== id) return;
             if (/^platextras/.test(k)) bad.push([key, k, 'moved into Also on the plate']);
             if (!doorTypedDishUnanswered(x, k)) bad.push([key, k, 'moved part answered']);
-            if (id === 'main') [['vegan', '_veg'], ['halal', '_halal']].forEach(([line, f]) => {
+            // Re-pinned 2026-12-16 (D30c 2c, review fold P1-3): a meal that makes no halal plate and has no halal words has
+            // no halal line to keep a part off; marking it "not on the halal plate" there would make a halal plate of its own.
+            const noHalalLine = !doorHalalPlateMade(day[per + '_flags'] || {}) && !String(day[per + '_halal'] || '').trim();
+            if (id === 'main') [['vegan', '_veg'], ['halal', '_halal']].filter(([line]) => !(line === 'halal' && noHalalLine)).forEach(([line, f]) => {
               const gets = !(x.lines && x.lines[line] && x.lines[line].mode === 'none');
               if (gets && !doorNameHoldsWhole(day[per + f] || '', x.manual)) bad.push([key, k, line + ' plate gets a part its line does not name']);
             });
@@ -120,9 +123,11 @@ try {
       const ticks = Object.keys(stored.lunch_flags).every((k) => !!now.lunch_flags[k] === !!stored.lunch_flags[k]);
       return { r, asked: window._asked, words, ticks, vegSays, main: (slots.main || {}).manual, xtra: slots.xtra, veganalt: (slots.veganalt || {}).manual, vegextras: slots.vegextras || null };
     }, ANSWER.toString());
-    check(width + ' 2 Wk3 SUN lunch: the sandwich stays, Fruit and Chips to Also served (vegan plate yes, halal plate no), nothing added to the vegan extras; words and ticks as stored',
+    // Re-pinned 2026-12-16 (D30c 2c, review fold P1-3): Coronation Chicken is halal-certified with no halal words, so halal
+    // residents eat the regular plate, Fruit and Chips included; the split marks nothing for the halal plate.
+    check(width + ' 2 Wk3 SUN lunch: the sandwich stays, Fruit and Chips to Also served (vegan plate yes; a certified meal with no halal line marks nothing for halal), nothing added to the vegan extras; words and ticks as stored',
       cor.r === true && cor.words && cor.ticks && cor.main === 'Coronation Chicken Salad Sandwich' && cor.xtra && cor.xtra.manual === 'Fruit and Chips'
-      && cor.xtra.lines && cor.xtra.lines.halal && cor.xtra.lines.halal.mode === 'none' && !(cor.xtra.lines.vegan) && cor.veganalt === 'Roasted Vegetable Sandwich' && !cor.vegextras
+      && !(cor.xtra.lines && cor.xtra.lines.halal) && !(cor.xtra.lines && cor.xtra.lines.vegan) && cor.veganalt === 'Roasted Vegetable Sandwich' && !cor.vegextras
       && /already a side the vegan plate gets/.test(cor.vegSays), cor);
 
     // 3 Keep as one

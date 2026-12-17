@@ -247,7 +247,9 @@ test('P1-5d a plate item with its own vegan version reaches the vegan plate CONT
   const vegShared = c.getVegAltSlotAllergenStr(Object.assign(out(SAT.lunch_slots), { platextras: { manual: 'Sesame Crunch', flags: { hasSesame: true } } }));
   assert.match(vegShared, /SESAME/, 'served on every plate when no line says otherwise');
   // the halal plate reader lists the box too
-  assert.match(fn('doorPlateFacts'), /getVegAltSlotAllergenStr\(halalSlots, \['mainalt', 'starch', 'vegside', 'xtra', 'platextras'\], 'halal'\)/);
+  // Re-pinned 2026-12-16 (D30c 2c): the halal plate main box is hm (the halal main box, or the certified regular main when
+  // the halal plate has dishes of its own); the plate items still reach the halal CONTAINS.
+  assert.match(fn('doorPlateFacts'), /getVegAltSlotAllergenStr\(halalSlots, \[hm, 'starch', 'vegside', 'xtra', 'platextras'\], 'halal'\)/);
   // the item words never reach the vegan line
   c.open(TEXT, slots);
   assert.doesNotMatch(c.buildVegAlt(), /Seitan|Fajita/);
