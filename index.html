@@ -30182,7 +30182,7 @@ function doorToggleWholeMeal() {
 function doorSetSaveWhen(val) {
   if (val !== 'date' && typeof _doorDatedOpen !== 'undefined' && _doorDatedOpen) return;   // D30c 2b: Open the every-week meal instead
   // D30c 2b: back to Every week, the every-week meal comes back where nothing was entered (as Change this meal).
-  if (val !== 'date' && typeof _doorDateMode !== 'undefined' && _doorDateMode === 'different') { doorGiveInheritedBack(); _doorDateMode = 'change'; }
+  if (val !== 'date' && typeof _doorDateMode !== 'undefined' && _doorDateMode === 'different') { _doorDateMode = 'change'; doorGiveInheritedBack(); }
   if (val !== 'date') { _doorJustOnLater = 0; _doorJustOnDate = null; }
   const t = doorJustOnTarget(mcMenuEditKey);
   _doorSaveWhen = val === 'date' && !t.refused ? 'date' : 'week';
@@ -30223,7 +30223,7 @@ function doorJustOnPickDate(iso) {
       _doorDatedOpen = dated; DOOR_INHERITED = null;   // a copy of the saved meal: it has nothing inherited
     } else {
       if (carry) doorApplyCarry(carry, false);
-      if (mode === 'different') { _doorSaveWhen = 'date'; doorTakeInheritedOff(); _doorDateMode = 'different'; }
+      if (mode === 'different') { _doorSaveWhen = 'date'; _doorDateMode = 'different'; doorTakeInheritedOff(); }
       if (carry) { const [fw, fd, fp] = String(fromKey).split('-'); _doorCarriedFrom = 'Wk' + fw + ' ' + (typeof dayLabel === 'function' ? dayLabel(fd) : fd) + ' ' + fp; }
     }
   }
@@ -30369,8 +30369,8 @@ function doorGiveInheritedBack() {
 function doorSetDateMode(mode) {
   if (mode !== 'change' && mode !== 'different') return;
   if (_doorSaveWhen !== 'date' || _doorDatedOpen || mode === _doorDateMode) return;
+  _doorDateMode = mode;   // first: the preview drawn while switching reads this mode
   if (mode === 'different') doorTakeInheritedOff(); else doorGiveInheritedBack();
-  _doorDateMode = mode;
   doorRenderWhenChoice();
   if (typeof doorRefreshSaveBar === 'function') doorRefreshSaveBar();
 }
@@ -30460,6 +30460,18 @@ async function doorDatedServeEveryWeek() {
   if (doorDatedEntry(key)) return;   // kept (the question was answered Keep it)
   closeMenuEdit(true);
   if (w && d && p && typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(Number(w), d, p, 'The every-week meal is served on ' + dated.label + '.');
+}
+// The day a dated Save (and its preview) writes the editor over: a saved dated meal starts from its own copy (a field the
+// editor leaves as stored keeps its value there, never the every-week one); a different meal starts from nothing, so
+// nothing the editor does not hold comes from the week. Change this meal starts from the every-week meal, as before.
+function doorDatedSaveBase(od, period) {
+  if (typeof _doorSaveWhen === 'undefined' || _doorSaveWhen !== 'date') return od;
+  const dated = typeof _doorDatedOpen !== 'undefined' ? _doorDatedOpen : null;
+  if (!dated && !(typeof _doorDateMode !== 'undefined' && _doorDateMode === 'different')) return od;
+  doorEmptyDishParts(od, period);
+  od[period] = ''; od[period + '_veg'] = ''; od[period + '_flags'] = {};
+  if (dated) Object.keys(dated.dayData || {}).forEach(f => { if (f === period || f.indexOf(period + '_') === 0) od[f] = doorCopyValue(dated.dayData[f]); });
+  return od;
 }
 // The stored meal the questions of Save compare against: a saved dated meal is its own; a different meal starts from
 // nothing, so nothing it inherited is asked about as coming off; otherwise the every-week meal.
@@ -30621,15 +30633,9 @@ async function doorSaveJustOn(name, veg, flags) {
   const overlay = JSON.parse(JSON.stringify(loadMenuBaseOverlay() || {}));
   if (!overlay[week]) overlay[week] = {};
   if (!overlay[week][day]) overlay[week][day] = {};
-  // D30c 2b: a saved dated meal starts from its own copy (a field the editor leaves as stored keeps its value there, never
-  // the every-week one); a different meal starts from nothing, so nothing the editor does not hold comes from the week.
+  // D30c 2b: the day this is written over (doorDatedSaveBase).
   const dated = typeof _doorDatedOpen !== 'undefined' ? _doorDatedOpen : null;
-  if (dated || (typeof _doorDateMode !== 'undefined' && _doorDateMode === 'different')) {
-    const od = overlay[week][day];
-    doorEmptyDishParts(od, period);
-    od[period] = ''; od[period + '_veg'] = ''; od[period + '_flags'] = {};
-    if (dated) Object.keys(dated.dayData || {}).forEach(f => { if (f === period || f.indexOf(period + '_') === 0) od[f] = doorCopyValue(dated.dayData[f]); });
-  }
+  doorDatedSaveBase(overlay[week][day], period);
   if (typeof doorAltPlatesSync === 'function') doorAltPlatesSync();   // F8 (Save only)
   doorWriteEditorMeal(overlay[week][day], period, name, veg, flags);
   const was = getDoorPublishMenuOverlayOverride();
@@ -31604,6 +31610,7 @@ function doorDraftPlateFacts(flags, opts) {
   const overlay = JSON.parse(JSON.stringify(loadMenuBaseOverlay() || {}));
   if (!overlay[week]) overlay[week] = {};
   if (!overlay[week][day]) overlay[week][day] = {};
+  if (typeof doorDatedSaveBase === 'function') doorDatedSaveBase(overlay[week][day], period);   // D30c 2b: as the dated Save
   doorWriteEditorMeal(overlay[week][day], period, doorEditedMealName(), doorEditedVegLine(), flags);
   const was = getDoorPublishMenuOverlayOverride();
   let dayData = null;

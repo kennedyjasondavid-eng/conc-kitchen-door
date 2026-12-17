@@ -115,8 +115,14 @@ try {
     const cb = document.getElementById('mc-edit-flag-hasSesame'); cb.checked = true; updateSlotSummary();
     doorSetEventName('Gate Christmas Dinner');
     doorSetDateMode('different');
-    return window.__ed();
+    const out = window.__ed();
+    const wc = document.querySelector('.door-what-changes, #mc-what-changes'); out.preview = wc ? wc.textContent : '';
+    out.askedOff = (window.__DOOR_ASKED_OFF__ || []).slice();
+    out.summary = window.__DOOR_PLATE_SUMMARY__ ? window.__DOOR_PLATE_SUMMARY__.allergenStr || '' : null;
+    return out;
   });
+  check('2f the preview reads the different meal: Save asks nothing of the every-week ticks, and the plate is the new dishes', r2.askedOff.length === 0 && !/Save will ask about/.test(r2.preview)
+    && r2.summary !== null && !/Soy|Coconut|Spicy/i.test(r2.summary), { askedOff: r2.askedOff, summary: r2.summary, preview: r2.preview.slice(0, 400) });
   check('2a the entered main, added dish, hand tick and event name stay', r2.slots.main === 'Gate Roast Turkey' && r2.slots.xtra === 'Gate Yule Log' && r2.grid.hasSesame && r2.event === 'Gate Christmas Dinner', r2);
   check('2b the every-week dishes nobody touched come off (halal, vegan, side, plate item)', !r2.slots.mainalt && !r2.slots.veganalt && !r2.slots.starch && !r2.slots.platextras, r2.slots);
   check('2c the kitchen plates come off, the anaphylactic meal included', r2.kalt.anaphAlt === '' && r2.kalt.gfAlt === '', r2.kalt);
