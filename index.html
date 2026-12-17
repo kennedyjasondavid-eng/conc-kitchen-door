@@ -3134,6 +3134,7 @@ function updateCODEXBadge() {
           <summary class="btn btn-ghost btn-sm" aria-label="More choices for this meal" title="More" style="list-style:none;cursor:pointer;">&#x22EF;</summary>
           <div style="position:absolute;right:0;bottom:calc(100% + 6px);z-index:60;background:var(--paper);border:1px solid var(--border);border-radius:8px;padding:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);min-width:220px;">
             <button class="btn btn-ghost btn-sm" onclick="this.closest('details').open=false;revertMenuEdit()" id="mc-menu-revert-btn" style="width:100%;justify-content:flex-start;">Put back the first version</button>
+            <button class="btn btn-ghost btn-sm" onclick="this.closest('details').open=false;doorDatedServeEveryWeek()" id="mc-menu-dated-back-btn" style="display:none;width:100%;justify-content:flex-start;"></button>
           </div>
         </details>
         <button class="btn btn-ghost btn-sm" id="mc-check-btn" onclick="doorShowCheck()" aria-controls="mc-check">Check plates</button>
@@ -19988,7 +19989,7 @@ function renderMenuConfig() {
         + (datedHere ? ' (' + (datedHere.kind === 'special' ? 'special meal' : 'this date only') + ')' : '')
         + (slotSwapMode ? '. Choose to swap' : '. Open the meal'));
       const _open = () => {
-        _mcFocusSlot = _slot; handleMealCellClick(mcWeek, dayName, period);
+        _mcFocusSlot = _slot; handleMealCellClick(mcWeek, dayName, period, datedHere ? datedHere.key : null);
         // D10b: when the meal opens, focus moves to its title, so the next Tab is inside the meal (Close is next to it).
         const _t = (mcMenuEditKey === _slot) ? document.getElementById('mc-menu-edit-title') : null;
         if (_t) { _t.tabIndex = -1; _t.focus(); }
@@ -22740,8 +22741,9 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   });
 }
 var _mcFocusSlot = null;   // D10b: the week grid cell to give focus back to
-function handleMealCellClick(week, day, period) {
+function handleMealCellClick(week, day, period, datedKey) {
   if (!slotSwapMode) {
+    if (datedKey && typeof doorOpenDatedMeal === 'function' && doorDatedEntry(datedKey)) { doorOpenDatedMeal(datedKey); return; }   // D30c 2b
     openMenuEdit(week, day, period);
     return;
   }
@@ -29982,7 +29984,7 @@ function doorCarriedTicks(editKey, flags, slotFlags, detected) {
   const parts = String(editKey || '').split('-');
   if (parts.length !== 3) return none;
   const [week, day, period] = parts;
-  const saved = (((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {};
+  const saved = typeof doorSaveStoredDay === 'function' ? doorSaveStoredDay(editKey) : ((((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {});   // D30c 2b
   const st = s => (s ? (s.displayText || s.recipeName || s.manual || '') : '');
   const oldSlot = (saved[period + '_slots'] || {}).main || null;
   const newSlot = (typeof MEAL_SLOT_STATE !== 'undefined' && MEAL_SLOT_STATE) ? MEAL_SLOT_STATE.main : null;
@@ -30073,10 +30075,11 @@ function doorJustOnTarget(editKey) {
   if (typeof _doorJustOnLater !== 'undefined' && _doorJustOnLater) d.setDate(d.getDate() + _doorJustOnLater);
   const key = doorDateKey(d) + '-' + period;
   const label = d.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
-  const sm = (typeof loadSpecialMeals === 'function' ? loadSpecialMeals() : {})[key];
-  if (sm && sm.specialName) return { key, label, refused: 'A special meal (' + sm.specialName + ') is already set for ' + label + '.' };
-  const sw = loadMealSwaps()[key];
-  if (sw && sw.specialName) return { key, label, refused: 'A one-date change (' + sw.specialName + ') is already set for ' + label + '. Revert it from Active Swaps first.' };
+  const own = typeof _doorDatedOpen !== 'undefined' && _doorDatedOpen && _doorDatedOpen.key === key;   // D30c 2b: changed in place
+  const sm = own ? null : (typeof loadSpecialMeals === 'function' ? loadSpecialMeals() : {})[key];
+  if (sm && sm.specialName) return { key, label, refused: 'A special meal (' + sm.specialName + ') is already set for ' + label + '. Pick that date to open it.' };
+  const sw = own ? null : loadMealSwaps()[key];
+  if (sw && sw.specialName) return { key, label, refused: 'A one-date change (' + sw.specialName + ') is already set for ' + label + '. Pick that date to open it.' };
   return { key, label, week, day, period };
 }
 function doorRenderWhenChoice() {
@@ -30084,6 +30087,7 @@ function doorRenderWhenChoice() {
   if (!el) return;
   if (!mcMenuEditKey) { el.innerHTML = ''; return; }
   const t = doorJustOnTarget(mcMenuEditKey);
+  const _dated = typeof _doorDatedOpen !== 'undefined' ? _doorDatedOpen : null;   // D30c 2b
   const btn = (val, text, disabled) => '<button type="button" class="btn btn-sm ' + (_doorSaveWhen === val ? 'btn-primary' : 'btn-ghost') + '" aria-pressed="' + (_doorSaveWhen === val) + '"'
     + (disabled ? ' disabled' : ' onclick="doorSetSaveWhen(\'' + val + '\')"') + ' style="margin-right:6px;">' + escapeHtml(text) + '</button>';
   const period = String(mcMenuEditKey).split('-')[2];
@@ -30104,16 +30108,31 @@ function doorRenderWhenChoice() {
     + '<button type="button" class="btn btn-ghost btn-sm door-when-toggle" aria-expanded="' + _whenOpen + '" aria-controls="mc-when-body" onclick="doorToggleWhen()">' + (_whenOpen ? 'Done' : 'Change when') + '</button></div>';
   el.innerHTML = (_doorSaveWhen === 'date' ? '' : _whenLine) + '<div class="door-when-body" id="mc-when-body"' + (_whenOpen ? '' : ' hidden') + '>'
     + (_doorSaveWhen === 'date' ? '<div style="font-size:12px;color:var(--text-2, var(--muted));margin:4px 0;">This change is for:</div>' : '<div style="margin-top:4px;"></div>')
-    + btn('week', 'Every week', false) + btn('date', t.label ? 'Just on ' + t.label : 'Just on one date', !!t.refused) + other
+    + (_dated ? '<button type="button" class="btn btn-sm btn-ghost door-when-everyweek" onclick="doorOpenEveryWeekFromDated()" style="margin-right:6px;">Open the every-week meal</button>' : btn('week', 'Every week', false))
+    + btn('date', t.label ? 'Just on ' + t.label : 'Just on one date', !!t.refused) + other
     + (t.refused ? ''   // review fold P3-3: the line already says why
-      : _doorSaveWhen === 'date' ? '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Only ' + escapeHtml(t.label) + ' changes. The every-week meal stays as it is.</div>'
+      : _doorSaveWhen === 'date' ? (_dated ? doorDatedLineHTML(t) : '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Only ' + escapeHtml(t.label) + ' changes. The every-week meal stays as it is.</div>'
+        + doorDateModeHTML(t)
         + (typeof _doorCarriedFrom !== 'undefined' && _doorCarriedFrom ? '<div class="door-when-carried" style="font-size:11px;color:var(--info-ink, #1d4ed8);margin-top:4px;">The dishes you entered on ' + escapeHtml(_doorCarriedFrom)
-          + ' are carried to ' + escapeHtml(t.label) + '; ' + escapeHtml(_doorCarriedFrom) + ' itself is unchanged. The other plates are this meal’s own.</div>' : '')
+          + ' are carried to ' + escapeHtml(t.label) + '; ' + escapeHtml(_doorCarriedFrom) + ' itself is unchanged. The other plates are this meal’s own.</div>' : ''))
         + event + (typeof doorLeadPanelHTML === 'function' ? doorLeadPanelHTML(t) : '') : '') + '</div>';
   if (_hadFocus) {   // review fold P3-2: a press inside the row keeps the cursor in it after the redraw
     const back = el.querySelector('.door-when-body:not([hidden]) button[aria-pressed="true"]') || el.querySelector('.door-when-toggle') || el.querySelector('button:not([disabled])');
     if (back && back.focus) back.focus();
   }
+}
+// D30c 2b: the choice for a new one-date meal, and the line of a saved dated meal (in place, or copied to another date).
+function doorDateModeHTML(t) {
+  const b = (mode, text) => '<button type="button" class="btn btn-sm ' + (_doorDateMode === mode ? 'btn-primary' : 'btn-ghost') + ' door-date-mode-' + mode + '" aria-pressed="' + (_doorDateMode === mode)
+    + '" onclick="doorSetDateMode(\'' + mode + '\')" style="margin-right:6px;">' + escapeHtml(text) + '</button>';
+  return '<div class="door-date-mode" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;color:var(--text-2, var(--muted));">'
+    + '<span style="margin-right:4px;">On ' + escapeHtml(t.label) + ':</span>' + b('change', 'Change this meal') + b('different', 'Serve a different meal') + '</div>';
+}
+function doorDatedLineHTML(t) {
+  const d = _doorDatedOpen;
+  if (t.key !== d.key) return '<div class="door-when-carried door-when-copy" style="font-size:11px;color:var(--info-ink, #1d4ed8);margin-top:4px;">Copying to ' + escapeHtml(t.label) + '. ' + escapeHtml(d.label) + ' will stay as saved.</div>';
+  return '<div class="door-when-dated" style="font-size:11px;color:var(--muted);margin-top:4px;">' + (d.kind === 'special' ? 'The special meal' : 'The one-date change') + ' saved for ' + escapeHtml(d.label)
+    + '. Save changes it on ' + escapeHtml(d.label) + ' only; the every-week meal stays as it is.</div>';
 }
 // Slice k: whether the cook opened the When row and the whole meal (reset when a meal opens).
 var DOOR_WHEN_OPEN = false, DOOR_WHOLE_MEAL_OPEN = false;
@@ -30161,6 +30180,9 @@ function doorToggleWholeMeal() {
   if (b && b.focus) b.focus();
 }
 function doorSetSaveWhen(val) {
+  if (val !== 'date' && typeof _doorDatedOpen !== 'undefined' && _doorDatedOpen) return;   // D30c 2b: Open the every-week meal instead
+  // D30c 2b: back to Every week, the every-week meal comes back where nothing was entered (as Change this meal).
+  if (val !== 'date' && typeof _doorDateMode !== 'undefined' && _doorDateMode === 'different') { doorGiveInheritedBack(); _doorDateMode = 'change'; }
   if (val !== 'date') { _doorJustOnLater = 0; _doorJustOnDate = null; }
   const t = doorJustOnTarget(mcMenuEditKey);
   _doorSaveWhen = val === 'date' && !t.refused ? 'date' : 'week';
@@ -30174,27 +30196,35 @@ function doorSetSaveWhen(val) {
 var _doorCarriedFrom = '';
 function doorJustOnPickDate(iso) {
   const period = String(mcMenuEditKey || '').split('-')[2];
-  const back = (why) => { _doorJustOnDate = null; _doorJustOnLater = 0; if (why) showToast(why, 'error'); doorRenderWhenChoice(); if (typeof updateSlotSummary === 'function') updateSlotSummary(); };
+  // D30c 2b: a saved dated meal keeps its own date when a pick is refused or cleared (never the next date of the slot).
+  const back = (why) => { _doorJustOnDate = (typeof _doorDatedOpen !== 'undefined' && _doorDatedOpen) ? String(_doorDatedOpen.key).slice(0, 10) : null; _doorJustOnLater = 0; if (why) showToast(why, 'error'); doorRenderWhenChoice(); if (typeof updateSlotSummary === 'function') updateSlotSummary(); };
   if (period !== 'lunch' && period !== 'dinner') { back('A one-date change is not available for breakfast.'); return; }
   const slot = iso ? doorSlotOfDate(iso) : null;
   if (!slot) { back(iso ? 'DOOR could not read that date.' : ''); return; }
   if (doorDateKey(doorIsoNoon(iso)) < doorDateKey(new Date())) { back('That date has passed.'); return; }
   const key = slot.week + '-' + slot.day + '-' + period;
   const eventName = typeof _doorEventName !== 'undefined' ? _doorEventName : '';
+  // D30c 2b (Jason, 2026-12-17): a date that holds another saved dated meal opens it; nothing is written over it.
+  const dkey = doorDateKey(doorIsoNoon(iso)) + '-' + period;
+  const dated = typeof _doorDatedOpen !== 'undefined' ? _doorDatedOpen : null;
+  if (typeof doorDatedEntry === 'function' && doorDatedEntry(dkey) && !(dated && dated.key === dkey)) { doorOpenDatedMeal(dkey); return; }
   if (mcMenuEditKey !== key) {
     // The event name is not a change to the meal for this check; the dish boxes are.
     _doorEventName = '';
-    const dirty = typeof doorMenuDraftIsDirty === 'function' && doorMenuDraftIsDirty();
     const fromKey = mcMenuEditKey;
-    const carry = dirty ? JSON.parse(JSON.stringify({ slots: MEAL_SLOT_STATE, held: typeof SLOT_HELD !== 'undefined' ? SLOT_HELD : {} })) : null;
+    // D30c 2b: what was entered goes to the other date and its own meal fills the rest (Different keeps it different);
+    // a saved dated meal is copied whole.
+    const mode = typeof _doorDateMode !== 'undefined' ? _doorDateMode : 'change';
+    const carry = dated ? doorEditorStateCapture() : (typeof doorEnteredWork === 'function' ? doorEnteredWork() : null);
     if (typeof _doorMenuDraftBaseline !== 'undefined') _doorMenuDraftBaseline = null;   // carried, so openMenuEdit asks nothing
     openMenuEdit(slot.week, slot.day, period);
-    if (carry) {
-      MEAL_SLOT_STATE = carry.slots;
-      if (typeof SLOT_HELD !== 'undefined') SLOT_HELD = carry.held;
-      const [fw, fd, fp] = String(fromKey).split('-');
-      _doorCarriedFrom = 'Wk' + fw + ' ' + (typeof dayLabel === 'function' ? dayLabel(fd) : fd) + ' ' + fp;
-      if (typeof renderSlots === 'function') renderSlots();
+    if (dated) {
+      doorApplyCarry(carry, true);
+      _doorDatedOpen = dated; DOOR_INHERITED = null;   // a copy of the saved meal: it has nothing inherited
+    } else {
+      if (carry) doorApplyCarry(carry, false);
+      if (mode === 'different') { _doorSaveWhen = 'date'; doorTakeInheritedOff(); _doorDateMode = 'different'; }
+      if (carry) { const [fw, fd, fp] = String(fromKey).split('-'); _doorCarriedFrom = 'Wk' + fw + ' ' + (typeof dayLabel === 'function' ? dayLabel(fd) : fd) + ' ' + fp; }
     }
   }
   _doorEventName = eventName;
@@ -30210,6 +30240,236 @@ function doorJustOnPickDate(iso) {
 function doorSetEventName(val) {
   _doorEventName = String(val || '').slice(0, 60);
   if (typeof doorRefreshSaveBar === 'function') doorRefreshSaveBar();   // the document listener ran before this handler
+}
+// D30c slice 2b (Jason, 2026-12-17, rulings index): changing a meal for one date, or serving a different meal.
+// "Change this meal" (the default) is the quick path: the every-week meal with the changes typed. "Serve a different
+// meal" takes off what the editor inherited from the every-week meal and nobody touched: its dishes and links, the plate
+// ticks no dish names, the meal marks (Halal-Certified Meat included), the kitchen plates and the soft plate with its
+// "no soft plate needed" answer. What was entered stays, a box emptied on purpose stays empty, and switching back gives
+// the untouched boxes back. Residents needs, the protections and the house rules for plates not made are not in the
+// meal, so nothing here changes them. A saved dated meal opens as itself (opts.dated of openMenuEdit) and Save updates
+// it in place; another date copies it and the saved date stays as it was. A date that holds another dated meal opens
+// that meal, never written over.
+var _doorDateMode = 'change';    // 'change' | 'different': a new one-date meal
+var _doorDatedOpen = null;       // the saved dated meal open in the editor: { key, kind, entry, label, dayData }
+var DOOR_INHERITED = null;       // the every-week meal as the editor held it at open
+var DOOR_DIFF_STASH = null;      // what "Serve a different meal" took off, given back by "Change this meal"
+function doorDatedOpenState(dated, closing) {
+  _doorDateMode = 'change'; DOOR_DIFF_STASH = null; _doorDatedOpen = null; DOOR_INHERITED = null;
+  if (closing) return;
+  if (dated) {
+    _doorDatedOpen = dated;
+    _doorSaveWhen = 'date'; _doorJustOnDate = String(dated.key).slice(0, 10);
+    _doorEventName = String((dated.entry && dated.entry.eventName) || '').slice(0, 60);
+    return;
+  }
+}
+// The editor as one value: the dish boxes, held words, the soft plate, the kitchen plates and their items, the marks and
+// plate ticks of the grid, and the no-pork box shown.
+function doorEditorStateCapture() {
+  if (typeof document === 'undefined') return null;
+  const grid = {};
+  const g = document.getElementById('mc-edit-flag-grid');
+  if (g) g.querySelectorAll('input[type="checkbox"][id^="mc-edit-flag-"]').forEach(cb => { grid[cb.id.slice('mc-edit-flag-'.length)] = !!cb.checked; });
+  return JSON.parse(JSON.stringify({
+    slots: MEAL_SLOT_STATE || {}, held: SLOT_HELD || {},
+    alt: { meals: ALT_MEALS || [], none: !!ALT_MEALS_NONE },
+    kalt: typeof doorKitchenAltInputValues === 'function' ? doorKitchenAltInputValues() : {},
+    plates: typeof ALT_PLATE_ITEMS !== 'undefined' ? ALT_PLATE_ITEMS : {},
+    hpOpen: typeof DOOR_HP_OPEN !== 'undefined' ? DOOR_HP_OPEN : {}, hpAck: typeof DOOR_HP_ACK !== 'undefined' ? DOOR_HP_ACK : {},
+    grid, noPork: !!_noPorkAltVisible
+  }));
+}
+function doorSameValue(a, b) { return doorStableJSON(a == null ? null : a) === doorStableJSON(b == null ? null : b); }
+function doorAltMealsBlank() { return !ALT_MEALS_NONE && !(ALT_MEALS || []).some(a => a && String(a.text || '').trim()); }
+// A free key for a list item given back (platextras, platextras_2, ...), so an item typed since is never written over.
+function doorFreeSlotKey(id) {
+  if (!MEAL_SLOT_STATE[id]) return id;
+  const base = typeof doorListItemBase === 'function' ? doorListItemBase(id) : null;
+  if (!base) return null;
+  if (!MEAL_SLOT_STATE[base]) return base;
+  for (let n = 2; n < 60; n++) if (!MEAL_SLOT_STATE[base + '_' + n]) return base + '_' + n;
+  return null;
+}
+// Draws the editor again from its state. kalt: the kitchen plate words to draw (all of them); plates: the plate items,
+// house plate records and answers to put back for those plates, keyed by plate.
+function doorEditorRedraw(kalt, plates) {
+  const period = String(mcMenuEditKey || '').split('-')[2];
+  if (kalt && typeof doorFillKitchenAltInputs === 'function') {
+    const fake = {};
+    Object.keys(kalt).forEach(k => { fake[period + '_' + k] = kalt[k]; });
+    doorFillKitchenAltInputs(fake, period);
+    Object.keys(plates || {}).forEach(k => {
+      const p = plates[k];
+      if (p.items) ALT_PLATE_ITEMS[k] = JSON.parse(JSON.stringify(p.items));
+      if (p.hpOpen) DOOR_HP_OPEN[k] = p.hpOpen;
+      if (p.hpAck) DOOR_HP_ACK[k] = p.hpAck;
+      if (typeof doorRenderAltPlate === 'function') { try { doorRenderAltPlate(k); } catch (e) {} }
+    });
+  }
+  if (typeof renderSlots === 'function') renderSlots();
+  if (typeof renderAltMealsSection === 'function') renderAltMealsSection();
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+  if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal();
+  if (typeof doorProwRefresh === 'function') doorProwRefresh();
+  if (typeof doorRefreshSaveBar === 'function') doorRefreshSaveBar();
+}
+function doorPlateRecord(st, k) { return { items: st.plates && st.plates[k], hpOpen: st.hpOpen && st.hpOpen[k], hpAck: st.hpAck && st.hpAck[k] }; }
+// "Serve a different meal": what the every-week meal brought and nobody touched comes off, and is kept to give back.
+function doorTakeInheritedOff() {
+  const inh = DOOR_INHERITED;
+  if (!inh) return;
+  if (typeof _commitLiveSlotInputs === 'function') _commitLiveSlotInputs();
+  const cur = doorEditorStateCapture();
+  const st = { slots: {}, kalt: {}, plates: {}, grid: [], alt: null, noPork: false };
+  Object.keys(inh.slots || {}).forEach(id => {
+    if (inh.slots[id] == null || SLOT_HELD[id] || !doorSameValue(cur.slots[id], inh.slots[id])) return;
+    st.slots[id] = inh.slots[id];
+    delete MEAL_SLOT_STATE[id];
+  });
+  if (st.slots.noporkalt && inh.noPork) { st.noPork = true; _noPorkAltVisible = false; }
+  const kalt = Object.assign({}, cur.kalt), keep = {};
+  Object.keys(cur.kalt).forEach(k => {
+    if (inh.kalt[k] && cur.kalt[k] === inh.kalt[k]) { st.kalt[k] = inh.kalt[k]; st.plates[k] = doorPlateRecord(inh, k); kalt[k] = ''; }
+    else keep[k] = doorPlateRecord(cur, k);
+  });
+  Object.keys(inh.grid || {}).forEach(k => { if (inh.grid[k] && cur.grid[k]) st.grid.push(k); });
+  if (doorSameValue(cur.alt, inh.alt) && (inh.alt.none || (inh.alt.meals || []).some(a => a && String(a.text || '').trim()))) {
+    st.alt = inh.alt;
+    ALT_MEALS = [{ text: '', type: 'plain', flags: {} }]; ALT_MEALS_NONE = false;
+  }
+  DOOR_DIFF_STASH = st;
+  doorEditorRedraw(kalt, keep);
+  st.grid.forEach(k => { const cb = document.getElementById('mc-edit-flag-' + k); if (cb) cb.checked = false; });
+  if (st.grid.length && typeof updateSlotSummary === 'function') { updateSlotSummary(); if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal(); }
+}
+// "Change this meal": the every-week meal comes back where nothing was entered since.
+function doorGiveInheritedBack() {
+  const st = DOOR_DIFF_STASH;
+  DOOR_DIFF_STASH = null;
+  if (!st) return;
+  if (typeof _commitLiveSlotInputs === 'function') _commitLiveSlotInputs();
+  const cur = doorEditorStateCapture();
+  Object.keys(st.slots).forEach(id => {
+    if (SLOT_HELD[id]) return;
+    const at = doorFreeSlotKey(id);
+    if (at) MEAL_SLOT_STATE[at] = JSON.parse(JSON.stringify(st.slots[id]));
+  });
+  if (st.noPork && MEAL_SLOT_STATE.noporkalt) _noPorkAltVisible = true;
+  const kalt = Object.assign({}, cur.kalt), plates = {};
+  Object.keys(cur.kalt).forEach(k => {
+    if (st.kalt[k] && !cur.kalt[k]) { kalt[k] = st.kalt[k]; plates[k] = st.plates[k]; }
+    else plates[k] = doorPlateRecord(cur, k);
+  });
+  if (st.alt && doorAltMealsBlank()) { ALT_MEALS = JSON.parse(JSON.stringify(st.alt.meals)); ALT_MEALS_NONE = !!st.alt.none; }
+  doorEditorRedraw(kalt, plates);
+  st.grid.forEach(k => { const cb = document.getElementById('mc-edit-flag-' + k); if (cb && !cb.checked) cb.checked = true; });
+  if (st.grid.length && typeof updateSlotSummary === 'function') { updateSlotSummary(); if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal(); }
+}
+function doorSetDateMode(mode) {
+  if (mode !== 'change' && mode !== 'different') return;
+  if (_doorSaveWhen !== 'date' || _doorDatedOpen || mode === _doorDateMode) return;
+  if (mode === 'different') doorTakeInheritedOff(); else doorGiveInheritedBack();
+  _doorDateMode = mode;
+  doorRenderWhenChoice();
+  if (typeof doorRefreshSaveBar === 'function') doorRefreshSaveBar();
+}
+// What was entered on this meal (against what it inherited), to carry to another date: boxes set or emptied, kitchen
+// plates typed, marks and plate ticks put on by hand, and the soft plate when it was changed. An emptied box, a mark
+// taken off and a plate emptied were about the dish this meal inherited, so they stay with it (Jason, 2026-12-17: a
+// declaration about a discarded dish is never moved onto another).
+function doorEnteredWork() {
+  const inh = DOOR_INHERITED;
+  if (!inh) return null;
+  if (typeof _commitLiveSlotInputs === 'function') _commitLiveSlotInputs();
+  const cur = doorEditorStateCapture();
+  const out = { slots: {}, held: {}, kalt: {}, plates: {}, grid: [], alt: null, noPork: false };
+  Object.keys(cur.slots).forEach(id => { if (cur.slots[id] != null && (cur.held[id] || !doorSameValue(cur.slots[id], inh.slots[id]))) out.slots[id] = cur.slots[id]; });
+  Object.keys(cur.held).forEach(id => { if (cur.held[id]) out.held[id] = cur.held[id]; });
+  Object.keys(cur.kalt).forEach(k => { if (cur.kalt[k] && cur.kalt[k] !== inh.kalt[k]) { out.kalt[k] = cur.kalt[k]; out.plates[k] = doorPlateRecord(cur, k); } });
+  Object.keys(cur.grid).forEach(k => { if (cur.grid[k] && !inh.grid[k]) out.grid.push(k); });
+  if (!doorSameValue(cur.alt, inh.alt) && (cur.alt.none || (cur.alt.meals || []).some(a => a && String(a.text || '').trim()))) out.alt = cur.alt;
+  out.noPork = !!(out.slots.noporkalt && cur.noPork);
+  const any = Object.keys(out.slots).length || Object.keys(out.held).length || Object.keys(out.kalt).length || out.grid.length || out.alt;
+  return any ? out : null;
+}
+// Puts entered work (or, for a copy of a saved dated meal, the whole meal) into the meal now open.
+function doorApplyCarry(c, whole) {
+  if (!c) return;
+  if (whole) { MEAL_SLOT_STATE = JSON.parse(JSON.stringify(c.slots || {})); }
+  else Object.keys(c.slots).forEach(id => { MEAL_SLOT_STATE[id] = JSON.parse(JSON.stringify(c.slots[id])); });
+  SLOT_HELD = Object.assign(whole ? {} : SLOT_HELD, JSON.parse(JSON.stringify(c.held || {})));
+  if (c.noPork) _noPorkAltVisible = true;
+  const now = doorKitchenAltInputValues();
+  const kalt = whole ? Object.assign({}, c.kalt) : Object.assign({}, now, c.kalt);
+  const plates = {};
+  Object.keys(kalt).forEach(k => { if (whole || c.kalt[k]) plates[k] = whole ? doorPlateRecord(c, k) : c.plates[k]; });
+  if (c.alt) { ALT_MEALS = JSON.parse(JSON.stringify(c.alt.meals)); ALT_MEALS_NONE = !!c.alt.none; }
+  doorEditorRedraw(kalt, plates);
+  const g = document.getElementById('mc-edit-flag-grid');
+  if (whole && g) g.querySelectorAll('input[type="checkbox"][id^="mc-edit-flag-"]').forEach(cb => { cb.checked = !!c.grid[cb.id.slice('mc-edit-flag-'.length)]; });
+  else (c.grid || []).forEach(k => { const cb = document.getElementById('mc-edit-flag-' + k); if (cb) cb.checked = true; });
+  if (typeof updateSlotSummary === 'function') updateSlotSummary();
+  if (typeof doorRefreshWholeMeal === 'function') doorRefreshWholeMeal();
+}
+// The dated meal saved for a date key (YYYY-MM-DD-period): a special meal is read before a one-date change, as the
+// plating sheet, EXPO and HUB read them.
+function doorDatedEntry(key) {
+  const sm = (typeof loadSpecialMeals === 'function' ? loadSpecialMeals() : {})[key];
+  if (sm && sm.specialName) return { kind: 'special', entry: sm };
+  const sw = (typeof loadMealSwaps === 'function' ? loadMealSwaps() : {})[key];
+  if (sw && sw.specialName) return { kind: 'swap', entry: sw };
+  return null;
+}
+// The saved dated meal as a menu day, for the editor: its own copy of the meal (_meal) when it is whole, else its words.
+function doorDatedDayData(entry, period) {
+  const d = {};
+  const m = entry && entry._meal && typeof entry._meal === 'object' && !Array.isArray(entry._meal) ? entry._meal : null;
+  if (m && m[''] === entry.specialName) { Object.keys(m).forEach(s => { d[period + s] = doorCopyValue(m[s]); }); return d; }
+  d[period] = entry.specialName;
+  d[period + '_veg'] = entry.veg || '';
+  d[period + '_flags'] = Object.assign({}, entry._flagsRaw || (entry.allergens || []).reduce((o, k) => { o[k] = true; return o; }, {}));
+  return d;
+}
+function doorDateLabel(iso) {
+  const d = doorIsoNoon(iso);
+  return d ? d.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' }) : String(iso || '');
+}
+// Opens the dated meal saved for key as itself.
+function doorOpenDatedMeal(key) {
+  const found = doorDatedEntry(key);
+  if (!found) return false;
+  const iso = String(key).slice(0, 10), period = String(key).slice(11);
+  const slot = doorSlotOfDate(iso);
+  if (!slot) { if (typeof showToast === 'function') showToast('DOOR could not read that date.', 'error'); return false; }
+  return openMenuEdit(slot.week, slot.day, period, { dated: { key, kind: found.kind, entry: found.entry, label: doorDateLabel(iso), dayData: doorDatedDayData(found.entry, period) } });
+}
+// "Open the every-week meal" from a dated meal: the every-week meal opens (asking first when something is unsaved).
+function doorOpenEveryWeekFromDated() {
+  const [w, d, p] = String(mcMenuEditKey || '').split('-');
+  if (!w || !d || !p) return;
+  openMenuEdit(Number(w), d, p);
+}
+// "Serve the every-week meal on <date>" (More): the existing Remove or Revert takes the dated meal off its date.
+async function doorDatedServeEveryWeek() {
+  const dated = _doorDatedOpen;
+  if (!dated) return;
+  const key = dated.key, [w, d, p] = String(mcMenuEditKey || '').split('-');
+  if (dated.kind === 'special') await removeSpecialMeal(key);
+  else revertSwapFromBanner(key);
+  if (doorDatedEntry(key)) return;   // kept (the question was answered Keep it)
+  closeMenuEdit(true);
+  if (w && d && p && typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(Number(w), d, p, 'The every-week meal is served on ' + dated.label + '.');
+}
+// The stored meal the questions of Save compare against: a saved dated meal is its own; a different meal starts from
+// nothing, so nothing it inherited is asked about as coming off; otherwise the every-week meal.
+function doorSaveStoredDay(editKey) {
+  const [week, day, period] = String(editKey || '').split('-');
+  if (typeof _doorSaveWhen !== 'undefined' && _doorSaveWhen === 'date' && editKey === mcMenuEditKey) {
+    if (_doorDatedOpen) return _doorDatedOpen.dayData || {};
+    if (_doorDateMode === 'different') return {};
+  }
+  return (((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {};
 }
 // A7 (HOUSE walkthrough fix plan §3 A7, W4; 2026-11-29): lead time is checked where the change is made. At "Just on
 // <date>" DOOR reads the last board EXPO published (hub_schedule.json, HUB Pages, anonymous) for RECIPE_LEADS: the days
@@ -30286,7 +30546,9 @@ function doorLeadState(t) {
   const h = _doorHubLeads || { state: 'idle' };
   if (!t || !t.key || h.state !== 'ok') return { h, check: null };
   let known = null;
-  try { const [w, d, per] = String(mcMenuEditKey || '').split('-'); known = doorLeadKnownDishes(((getMenuData()[String(w)] || {})[d] || {})[per + '_slots'] || {}); } catch (e) { known = null; }
+  try { const [w, d, per] = String(mcMenuEditKey || '').split('-'); known = doorLeadKnownDishes(((getMenuData()[String(w)] || {})[d] || {})[per + '_slots'] || {});
+    // D30c 2b: a dish the saved dated meal already has was checked when it was saved, so it is not asked about again.
+    if (typeof _doorDatedOpen !== 'undefined' && _doorDatedOpen && _doorDatedOpen.dayData) doorLeadKnownDishes(_doorDatedOpen.dayData[per + '_slots'] || {}).forEach(k => known.add(k)); } catch (e) { known = null; }
   return { h, check: doorLeadCheck(typeof MEAL_SLOT_STATE !== 'undefined' ? MEAL_SLOT_STATE : {}, t.key.slice(0, 10), doorLeadToday(), h.leads, known) };
 }
 function doorLeadPanelHTML(t) {
@@ -30360,6 +30622,15 @@ async function doorSaveJustOn(name, veg, flags) {
   if (!overlay[week]) overlay[week] = {};
   if (!overlay[week][day]) overlay[week][day] = {};
   if (typeof doorAltPlatesSync === 'function') doorAltPlatesSync();   // F8 (Save only)
+  // D30c 2b: a saved dated meal starts from its own copy (a field the editor leaves as stored keeps its value there, never
+  // the every-week one); a different meal starts from nothing, so nothing the editor does not hold comes from the week.
+  const dated = typeof _doorDatedOpen !== 'undefined' ? _doorDatedOpen : null;
+  if (dated || (typeof _doorDateMode !== 'undefined' && _doorDateMode === 'different')) {
+    const od = overlay[week][day];
+    doorEmptyDishParts(od, period);
+    od[period] = ''; od[period + '_veg'] = ''; od[period + '_flags'] = {};
+    if (dated) Object.keys(dated.dayData || {}).forEach(f => { if (f === period || f.indexOf(period + '_') === 0) od[f] = doorCopyValue(dated.dayData[f]); });
+  }
   doorWriteEditorMeal(overlay[week][day], period, name, veg, flags);
   const was = getDoorPublishMenuOverlayOverride();
   let dayData = null;
@@ -30378,23 +30649,40 @@ async function doorSaveJustOn(name, veg, flags) {
     _flagsRaw: pnh({ ...flags }), _rotationSlot: mcMenuEditKey, _meal: meal
   };
   let msg;
+  // D30c 2b: the dated meal open now is changed in place. With an event name added or taken off it moves between the two
+  // stores whole; both are written on this computer first, and anything that fails puts both back as they were, so a
+  // meal is never lost and never left in both. They are sent once both are written.
+  const inPlace = !!(dated && dated.key === key);
+  const moveFrom = inPlace && dated.kind !== (eventName ? 'special' : 'swap') ? dated.kind : null;
+  if (eventName) entry.eventName = eventName; else entry._oneDate = true;   // S6a review fold: a one-date change from Edit Menu (no partner, may keep the meal name); EXPO ignores it
+  const _was = { s: localStorage.getItem('concSpecialMeals'), w: localStorage.getItem('concMealSwaps') };
+  try {
+    if (eventName) { const m = loadSpecialMeals(); m[key] = entry; saveSpecialMeals(m, true); }
+    else { const w = loadMealSwaps(); w[key] = entry; saveMealSwaps(w, true); }
+    if (moveFrom === 'special') { const m = loadSpecialMeals(); delete m[key]; saveSpecialMeals(m, true); }
+    if (moveFrom === 'swap') { const w = loadMealSwaps(); delete w[key]; saveMealSwaps(w, true); }
+    if (typeof doorDatedSaveFault === 'function') doorDatedSaveFault();   // a test seam: throws only when a gate sets it
+  } catch (e) {
+    try { if (_was.s == null) localStorage.removeItem('concSpecialMeals'); else localStorage.setItem('concSpecialMeals', _was.s);
+      if (_was.w == null) localStorage.removeItem('concMealSwaps'); else localStorage.setItem('concMealSwaps', _was.w); } catch (e2) {}
+    const why = 'Not saved: this computer could not store the meal for ' + label + ' (' + String((e && e.message) || e).slice(0, 80) + '). Nothing was changed.';
+    showToast(why, 'error');
+    if (typeof doorSetSaveStatus === 'function') doorSetSaveStatus(why, true);
+    return false;
+  }
+  if (eventName && REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);   // saved again after a removal (as before)
+  if (moveFrom === 'special') REMOVED_SPECIAL_KEYS.add(key, typeof doorRemovalTimeAfter === 'function' ? doorRemovalTimeAfter(dated.entry) : undefined);
+  if (moveFrom === 'swap') REVERTED_SWAP_KEYS.add(key);
+  if (eventName || moveFrom === 'special') saveSpecialMeals(loadSpecialMeals());
+  if (!eventName || moveFrom === 'swap') saveMealSwaps(loadMealSwaps());
   if (eventName) {
     // A special meal: special_meals.json, read by the plating sheet, EXPO and HUB as "Special meal for <date>".
-    entry.eventName = eventName;
-    const meals = loadSpecialMeals();
-    meals[key] = entry;
-    if (REMOVED_SPECIAL_KEYS.has(key)) REMOVED_SPECIAL_KEYS.delete(key);   // saved again after a removal (as before)
-    saveSpecialMeals(meals);
     // D30c review (Jason, 2026-12-16): the log keeps what was not known when this was saved, read as the upcoming list
     // reads it, so the history never says more than was true then (it carried the ticks, which hid every warning).
     const _open = typeof doorSpecialMealOpenAllergens === 'function' ? doorSpecialMealOpenAllergens(entry, period) : null;
     appendChangeLog({ type: 'special_meal', week, day, period, date: key.slice(0, 10), specialName: name, eventName, flags, openAtSave: _open === null ? [] : _open, ...(_open && !_open.length ? { noDishesAtSave: true } : {}) });
     msg = 'Saved as a special meal (' + eventName + ') for ' + label + ' only: the week grid shows it on ' + label + '. The every-week meal is unchanged; remove it from Upcoming Special Meals to take it back.';
   } else {
-    entry._oneDate = true;   // S6a review fold: a one-date change from Edit Menu (no partner, may keep the meal name); EXPO ignores it
-    const swaps = loadMealSwaps();
-    swaps[key] = entry;
-    saveMealSwaps(swaps);
     appendChangeLog({ type: 'one_date', week, day, period, date: key.slice(0, 10), newName: name, flags });
     msg = 'Saved for ' + label + ' only: the week grid shows it on ' + label + '. The every-week meal is unchanged; revert the ' + label + ' change from Active Swaps to take it back.';
   }
@@ -30403,7 +30691,7 @@ async function doorSaveJustOn(name, veg, flags) {
   if (typeof renderTodayMealContext === 'function') renderTodayMealContext();
   showToast(msg);
   publishAndSync(eventName ? 'special meal saved' : 'one-date change saved');
-  if (typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(week, day, period, msg);
+  if (typeof doorStayOnSavedMeal === 'function') doorStayOnSavedMeal(week, day, period, msg, key);   // D30c 2b: it opens as itself
   return true;
 }
 // S5c (D3, Jason 2026-11-19: "Follow lean"): Save asks only what it must. Halal when the meat changed, an allergen
@@ -30457,7 +30745,7 @@ function doorAllergenRemovals(editKey, flags) {
   const parts = String(editKey || '').split('-');
   if (parts.length !== 3) return [];
   const [week, day, period] = parts;
-  const saved = (((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {};
+  const saved = typeof doorSaveStoredDay === 'function' ? doorSaveStoredDay(editKey) : ((((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {});   // D30c 2b
   const stored = saved[period + '_flags'] || {};
   return Object.keys(stored).filter(k => stored[k] === true && !flags[k] && k !== 'halalCertifiedMeat' && !DOOR_MEAT_MARKS.includes(k)).sort();
 }
@@ -30529,7 +30817,7 @@ function doorMealMarkRemovals(editKey, flags) {
   const parts = String(editKey || '').split('-');
   if (parts.length !== 3) return [];
   const [week, day, period] = parts;
-  const saved = (((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {};
+  const saved = typeof doorSaveStoredDay === 'function' ? doorSaveStoredDay(editKey) : ((((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[week] || {})[day] || {});   // D30c 2b
   const stored = saved[period + '_flags'] || {};
   return (typeof FLAG_DEFS !== 'undefined' ? FLAG_DEFS : []).filter(d => d.mealLevel && stored[d.key] === true && !(flags || {})[d.key]).map(d => d.key);
 }
@@ -30962,7 +31250,7 @@ async function saveMenuEdit() {
   // A different main still asks about the old dish Carb-swap (W3a, take-off default) when no box on the plate carries it.
   if (!_carried.sameDish && _carried.newMain) {
     const _parts = String(editKey || '').split('-');
-    const _st = ((((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[_parts[0]] || {})[_parts[1]] || {})[_parts[2] + '_flags'] || {};
+    const _st = (typeof doorSaveStoredDay === 'function' ? doorSaveStoredDay(editKey) : ((((typeof getMenuData === 'function' ? getMenuData() : {}) || {})[_parts[0]] || {})[_parts[1]] || {}))[_parts[2] + '_flags'] || {};   // D30c 2b
     if (_st.isCarb === true && flags.isCarb && !slotFlags.isCarb && _offTicks.indexOf('isCarb') < 0) { _offTicks.push('isCarb'); _offTicks.sort(); }
   }
   if (_offTicks.length) {
@@ -31751,12 +32039,13 @@ function doorSetSaveStatus(text, refused) {
 }
 // S5a: after a save the meal stays open; the line says when it was saved and whether it was sent.
 var _doorReopenAfterSave = false;
-function doorStayOnSavedMeal(week, day, period, message) {
+function doorStayOnSavedMeal(week, day, period, message, datedKey) {
   if (typeof openMenuEdit !== 'function') return;
   _doorReopenAfterSave = true;   // review fold P3-3: the page keeps its place
   // S5c review fold (P2): words held out of the save stay in their box, with their note, after the meal reopens.
   const _held = typeof SLOT_HELD !== 'undefined' ? Object.assign({}, SLOT_HELD) : {};
-  try { openMenuEdit(week, day, period); } finally { _doorReopenAfterSave = false; }
+  // D30c 2b: a dated meal just saved opens again as itself.
+  try { if (datedKey && typeof doorOpenDatedMeal === 'function' && doorDatedEntry(datedKey)) doorOpenDatedMeal(datedKey); else openMenuEdit(week, day, period); } finally { _doorReopenAfterSave = false; }
   if (Object.keys(_held).some(id => _held[id]) && typeof renderSlots === 'function') {
     Object.keys(_held).forEach(id => { if (_held[id]) SLOT_HELD[id] = _held[id]; });
     renderSlots(); updateSlotSummary();
@@ -31783,6 +32072,7 @@ function closeMenuEdit(savedOrDiscarded) {
   if (panel) { panel.style.display = 'none'; if (panel.classList) panel.classList.remove('mc-open'); }
   if (typeof document !== 'undefined' && document.body && document.body.classList) document.body.classList.remove('mc-meal-open');
   mcMenuEditKey = null;
+  if (typeof doorDatedOpenState === 'function') doorDatedOpenState(null, true);   // D30c 2b
   _noPorkAltVisible = false; // v30
 }
 
@@ -31841,13 +32131,15 @@ function doorSlotsMatchText(slots, text) {
   for (const d of fromSlots) if (!fromText.has(d)) return false;
   return true;
 }
-function openMenuEdit(week, day, period) {
-  if (typeof doorMenuDraftIsDirty === 'function' && doorMenuDraftIsDirty()) { doorMenuDraftLeave(() => openMenuEdit(week, day, period)); return; }
+function openMenuEdit(week, day, period, opts) {
+  if (typeof doorMenuDraftIsDirty === 'function' && doorMenuDraftIsDirty()) { doorMenuDraftLeave(() => openMenuEdit(week, day, period, opts)); return; }
   const wkData = getMenuData()[String(week)];
-  const dayData = (wkData && wkData[day]) || {};
+  // D30c 2b (Jason, 2026-12-17): a saved dated meal opens as itself, from its own copy of the meal (opts.dated).
+  const _dated = opts && opts.dated ? opts.dated : null;
+  const dayData = _dated ? _dated.dayData : ((wkData && wkData[day]) || {});
   // F1a, F1: this page reads and saves lists; only a list box in a shape it cannot read keeps the meal from opening.
   if (typeof doorRefuseNewerMeal === 'function' && doorRefuseNewerMeal([[dayData, period]], 'Edit Menu')) return false;
-  const existing = getMenuEdit(week, day, period);
+  const existing = _dated ? null : getMenuEdit(week, day, period);
 
   mcMenuEditKey = week + '-' + day + '-' + period;
   const panel = document.getElementById('mc-menu-edit-panel');
@@ -31859,7 +32151,7 @@ function openMenuEdit(week, day, period) {
   const periodDisplay = period.charAt(0).toUpperCase() + period.slice(1);
   const ctx = document.getElementById('mc-menu-edit-context');
   const title = document.getElementById('mc-menu-edit-title');
-  if (ctx) ctx.textContent = 'Week ' + week + ' \u2014 ' + dayDisplay + ' ' + periodDisplay;
+  if (ctx) ctx.textContent = 'Week ' + week + ' \u2014 ' + dayDisplay + ' ' + periodDisplay + (_dated ? ' \u00b7 ' + _dated.label + ' only' : '');
   if (title) title.textContent = existing ? existing.name + ' (edited)' : (dayData[period] || '\u2014');
   // D1: cleared here, filled below once we know which branch populated the slots.
   const legacyEl = document.getElementById('mc-menu-edit-legacy');
@@ -31870,11 +32162,14 @@ function openMenuEdit(week, day, period) {
   const revertBtn = document.getElementById('mc-menu-revert-btn');
   // B3: the first-version restore sits under the more menu; Undo the last save is offered when this meal has a saved change.
   const moreEl = document.getElementById('mc-menu-more');
-  const hasFirst = !!(existing || (savedOriginal && typeof savedOriginal === 'object'));
+  const hasFirst = !_dated && !!(existing || (savedOriginal && typeof savedOriginal === 'object'));
   if (revertBtn) revertBtn.style.display = hasFirst ? 'inline-flex' : 'none';
-  if (moreEl) { moreEl.style.display = hasFirst ? 'inline-block' : 'none'; moreEl.open = false; }
+  // D30c 2b: under a dated meal, More offers only putting the every-week meal back on that date.
+  const datedBackBtn = document.getElementById('mc-menu-dated-back-btn');
+  if (datedBackBtn) { datedBackBtn.style.display = _dated ? 'inline-flex' : 'none'; datedBackBtn.textContent = _dated ? 'Serve the every-week meal on ' + _dated.label : ''; }
+  if (moreEl) { moreEl.style.display = (hasFirst || _dated) ? 'inline-block' : 'none'; moreEl.open = false; }
   const undoSaveBtn = document.getElementById('mc-menu-undo-save-btn');
-  if (undoSaveBtn) undoSaveBtn.style.display = (typeof doorLastSaveFor === 'function' && doorLastSaveFor(week, day, period)) ? 'inline-flex' : 'none';
+  if (undoSaveBtn) undoSaveBtn.style.display = (!_dated && typeof doorLastSaveFor === 'function' && doorLastSaveFor(week, day, period)) ? 'inline-flex' : 'none';
 
   // Initialise slots
   initSlotState();
@@ -31976,6 +32271,7 @@ function openMenuEdit(week, day, period) {
   if (!(typeof _doorReopenAfterSave !== 'undefined' && _doorReopenAfterSave)) { DOOR_WHEN_OPEN = false; DOOR_WHOLE_MEAL_OPEN = false; DOOR_WHEN_SHUT = false; DOOR_WHOLE_MEAL_SHUT = false; }   // slice k
   _doorJustOnDate = null; _doorEventName = ''; if (typeof _doorCarriedFrom !== 'undefined') _doorCarriedFrom = '';   // A8: and on the next date, with no event name
   _doorJustOnLater = 0;   // A7: and on the next date
+  if (typeof doorDatedOpenState === 'function') doorDatedOpenState(_dated);   // D30c 2b: the mode, the inherited boxes, a dated meal
   if (typeof doorRenderWhenChoice === 'function') doorRenderWhenChoice();
   // S5c (D3): the meat each main box named and the dishes when the meal opened; Save asks about halal only when the meat changed.
   if (typeof _doorSaveAskAtOpen !== 'undefined') _doorSaveAskAtOpen = doorSaveAskSnapshot();
@@ -31987,6 +32283,8 @@ function openMenuEdit(week, day, period) {
     if (doorEveryBoxOn()) doorApplyEveryBox(true, { keepOpen: typeof _doorReopenAfterSave !== 'undefined' && !!_doorReopenAfterSave });
     else { const _eb = document.getElementById('mc-show-every-box'); if (_eb) _eb.setAttribute('aria-pressed', 'false'); }
   }
+  // D30c 2b: the every-week meal as the editor holds it once open (the ticks its dishes and words give included).
+  if (!_dated && typeof doorEditorStateCapture === 'function') DOOR_INHERITED = doorEditorStateCapture();
   if (typeof doorMenuDraftSignature === 'function') _doorMenuDraftBaseline = {key:mcMenuEditKey, signature:doorMenuDraftSignature()};
   if (typeof doorSetSaveStatus === 'function') doorSetSaveStatus('');
   if (typeof doorRefreshSaveBar === 'function') doorRefreshSaveBar();   // S5a
