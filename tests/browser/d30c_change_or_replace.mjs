@@ -315,18 +315,25 @@ try {
     doorSetDateMode('different'); const a = on(MEAL_SLOT_STATE.main), aMark = !!MEAL_SLOT_STATE.main._carried;
     doorSetDateMode('change'); const back = on(MEAL_SLOT_STATE.main), backMark = MEAL_SLOT_STATE.main._carried === true;
     begin(); doorSetDateMode('different'); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); const b = on(MEAL_SLOT_STATE.main);
-    begin(); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); MEAL_SLOT_STATE.main.declared = true; delete MEAL_SLOT_STATE.main._carried; doorSetDateMode('different'); const confirmed = on(MEAL_SLOT_STATE.main);
-    begin(); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); MEAL_SLOT_STATE.main.flags = Object.assign({}, MEAL_SLOT_STATE.main.flags, { hasMustard: true }); renderSlots(); updateSlotSummary();
-    doorSetDateMode('different'); const hand = on(MEAL_SLOT_STATE.main);
+    begin(); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); MEAL_SLOT_STATE.main.declared = true; delete MEAL_SLOT_STATE.main._carried; delete MEAL_SLOT_STATE.main._carriedTicks; /* as doorDishConfirmYes does */ doorSetDateMode('different'); const confirmed = on(MEAL_SLOT_STATE.main);
+    // Review fold (P1): ticked by hand through the box's own allergen button, the way staff tick it.
+    begin(); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); slotToggleFlag('main', 'hasMustard');
+    doorSetDateMode('different'); const hand = on(MEAL_SLOT_STATE.main), handDeclared = MEAL_SLOT_STATE.main.declared === true;
+    doorSetDateMode('change'); const handBack = on(MEAL_SLOT_STATE.main);
+    // Review fold (P2): held words typed, switched, then entered: the same box as switching first.
+    begin(); SLOT_OFFERED.main = ['Gate Roast Turkey Crown']; slotAutoSave('main', 'Gate Roast Turkey');
+    doorSetDateMode('different'); slotAutoSave('main', 'Gate Roast Turkey', 'enter'); const held = on(MEAL_SLOT_STATE.main);
     closeMenuEdit(true); openMenuEdit(3, 'MONDAY', 'dinner'); doorJustOnPickDate('2027-01-04'); slotAutoSave('main', 'Gate Party Lasagna', 'enter'); const before = on(MEAL_SLOT_STATE.main);
     doorJustOnPickDate('2027-01-05'); const moved = { main: (MEAL_SLOT_STATE.main || {}).manual, ticks: on(MEAL_SLOT_STATE.main) };
     closeMenuEdit(true);
-    return { typed, carriedMark, a, aMark, back, backMark, b, confirmed, hand, before, moved };
+    return { typed, carriedMark, a, aMark, back, backMark, b, confirmed, hand, handDeclared, handBack, held, before, moved };
   });
   check('2i the ticks a typed main kept from the Adobo come off in Serve a different meal; both orders give the same box; Change puts them back',
     r2i.carriedMark && r2i.typed.includes('hasSoy') && !r2i.a.includes('hasSoy') && !r2i.aMark && JSON.stringify(r2i.a) === JSON.stringify(r2i.b) && r2i.back.includes('hasSoy') && r2i.backMark, r2i);
   check('2j a typed dish someone confirmed keeps its ticks', r2i.confirmed.includes('hasSoy'), r2i.confirmed);
-  check('2k a tick put on the typed dish since stays; the kept ones go', r2i.hand.includes('hasMustard') && !r2i.hand.includes('hasSoy'), r2i.hand);
+  check('2k a tick pressed on the typed dish stays and the kept ones still go (pressing one never confirms the rest); Change puts them back',
+    r2i.hand.includes('hasMustard') && !r2i.hand.includes('hasSoy') && !r2i.hand.includes('hasPork') && r2i.handBack.includes('hasSoy') && r2i.handBack.includes('hasMustard'), { hand: r2i.hand, back: r2i.handBack });
+  check('2l held words entered after switching give the same box as switching first', JSON.stringify(r2i.held) === JSON.stringify(r2i.b), { held: r2i.held, b: r2i.b });
   check('12d a typed main carried to another date goes without the ticks it kept from its every-week dish', r2i.before.includes('hasPork') && r2i.moved.main === 'Gate Party Lasagna' && !r2i.moved.ticks.includes('hasPork'), { before: r2i.before, moved: r2i.moved });
 
   // 13 ── back to Every week from Different brings the every-week meal back
@@ -425,9 +432,18 @@ try {
     await window.__save(); closeMenuEdit(true);
     const before = JSON.stringify(loadMealSwaps()['2026-12-28-dinner']); window.__asks = [];
     await revertLastChange();
-    return { made, undone, asked: window.__asks.map((q) => q.title + ': ' + (q.lines || []).join(' ')), kept: JSON.stringify(loadMealSwaps()['2026-12-28-dinner']) === before };
+    const asked17 = window.__asks.map((q) => q.title + ': ' + (q.lines || []).join(' '));
+    // the same for a special meal edited in place (review fold P3)
+    doorOpenDatedMeal('2026-12-25-dinner'); MEAL_SLOT_STATE.xtra = { manual: 'Gate Christmas Pudding', flags: { hasGluten: true, hasDairy: true }, declared: true }; renderSlots(); updateSlotSummary();
+    await window.__save(); closeMenuEdit(true);
+    const sBefore = JSON.stringify(loadSpecialMeals()['2026-12-25-dinner']); window.__asks = [];
+    await revertLastChange();
+    const special = { kept: JSON.stringify(loadSpecialMeals()['2026-12-25-dinner']) === sBefore, asked: window.__asks.map((q) => q.title) };
+    window.__asks = asked17.map((t) => ({ title: t }));
+    return { special, made, undone, asked: window.__asks.map((q) => q.title + ': ' + (q.lines || []).join(' ')), kept: JSON.stringify(loadMealSwaps()['2026-12-28-dinner']) === before };
   });
   check('17a Undo Last still undoes a new one-date change', r17.made && r17.undone, r17);
+  check('17c a special meal edited in place: Undo Last says it cannot undo it and changes nothing', r17.special.kept && r17.special.asked.length === 1 && /Can.t undo/.test(r17.special.asked[0]), r17.special);
   check('17b after an edit in place Undo Last says it cannot undo it, names Open and More, and changes nothing', r17.kept && r17.asked.length === 1 && /Can.t undo this change/.test(r17.asked[0]) && /Serve the every-week meal on/.test(r17.asked[0]), r17);
 } catch (e) {
   errors.push('gate: ' + (e && e.stack || e));

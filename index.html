@@ -3266,7 +3266,7 @@ function updateCODEXBadge() {
       <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:10px 0;border-top:1px solid var(--border);" onclick="toggleChangeLog()">
         <div style="font-size:13px;font-weight:700;"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"/></svg> Change Log <span id="mc-log-count" style="font-size:12px;font-weight:400;color:var(--muted);"></span></div>
         <div style="display:flex;align-items:center;gap:8px;">
-          <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();revertLastChange()" title="Undo the most recent saved edit or special meal" style="font-size:12px;"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg> Undo Last</button>
+          <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();revertLastChange()" title="Undo the most recent saved change, when DOOR can put back what was there before" style="font-size:12px;"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg> Undo Last</button>
           <span id="mc-log-chevron" style="color:var(--muted);font-size:13px;"><svg class="door-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="width:1em;height:1em;vertical-align:-.15em;flex-shrink:0"><path d="m6 9 6 6 6-6"/></svg></span>
         </div>
       </div>
@@ -21514,7 +21514,7 @@ function doorWalkGoSort() {
 function doorWalkAnswerSlot(slot, id, kind, recipe, ticks) {
   if (!slot || slot.recipeName || !String(slot.manual || '').trim() || !doorTypedDishUnanswered(slot, id) || slot.labelUnchecked === true) return null;
   const s = JSON.parse(JSON.stringify(slot));
-  delete s._carried;
+  delete s._carried; delete s._carriedTicks;   // D30c 2b: answered, so nothing it holds is carried any more
   if (kind === 'recipe') {
     if (!recipe) return null;
     const words = String(s.manual).trim();
@@ -21868,7 +21868,10 @@ function doorAnaphUnverifiedText(r, plate, plateChecks) {
   if (!dishes.length || typeof doorHalalUnresolvedRow !== 'function') return '';
   // The requirement named is the resident's anaphylactic allergen when the registry records which one.
   const anaphTags = Array.isArray(r.anaphTags) && r.anaphTags.length && typeof TAG_LABELS_MAP !== 'undefined' ? r.anaphTags.map(k => TAG_LABELS_MAP[k]).filter(Boolean) : null;
-  const who = anaphTags && anaphTags.length ? Object.assign({}, r, { tags: anaphTags }) : r;
+  // Review fold (P2-2): with no recorded anaphylactic allergen, the tags the anaphylactic hold reads (never a preference
+  // such as not spicy), and every tag only when none of them is.
+  const holdTags = typeof ANAPH_TAG_TO_MEAL_FLAG !== 'undefined' ? (r.tags || []).filter(t => Object.prototype.hasOwnProperty.call(ANAPH_TAG_TO_MEAL_FLAG, t)) : [];
+  const who = anaphTags && anaphTags.length ? Object.assign({}, r, { tags: anaphTags }) : holdTags.length ? Object.assign({}, r, { tags: holdTags }) : r;
   const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
   return doorHalalUnresolvedRow(who, ['unanswered'], { own: dishes.map(name => ({ name, unanswered: true })), shared: [] }, rows).text;
 }
@@ -27518,7 +27521,7 @@ function doorDishConfirmYes(id) {
   const s = MEAL_SLOT_STATE[id];
   if (!s || s.recipeName || !s.manual || DOOR_CONFIRM_ASK !== id || doorDishSortHolds(id) || !doorDishOldUnanswered(id)) { DOOR_CONFIRM_ASK = null; return; }   // review P3-2
   s.declared = true;   // the ticks it holds are the dish own (T2); nothing else in the box changes
-  delete s._carried;
+  delete s._carried; delete s._carriedTicks;   // D30c 2b: confirmed
   DOOR_CONFIRM_ASK = null;
   DOOR_DISH_OPEN.delete(id);
   renderSlots(); updateSlotSummary();
@@ -29845,6 +29848,8 @@ function slotToggleFlag(slotId, key) {
   if (typeof DOOR_DISH_OPEN !== 'undefined') { DOOR_DISH_OPEN.add(slotId); DOOR_DISH_DONE.delete(slotId); }   // slice j: and so does its box
   // S3: setting the allergens of a typed dish by hand answers what it contains (an untick back to none stays answered).
   if (!MEAL_SLOT_STATE[slotId].recipeName && MEAL_SLOT_STATE[slotId].manual) { MEAL_SLOT_STATE[slotId].declared = true; delete MEAL_SLOT_STATE[slotId]._carried; }
+  // D30c 2b review fold (P1): the tick pressed is the supervisor's; the other carried ones stay carried.
+  if (Array.isArray(MEAL_SLOT_STATE[slotId]._carriedTicks)) MEAL_SLOT_STATE[slotId]._carriedTicks = MEAL_SLOT_STATE[slotId]._carriedTicks.filter(k => k !== key);
   renderSlots(); updateSlotSummary();
   // Slice i review fold (P3-1): the cursor stays on the allergen just pressed, so a keyboard user goes on from there.
   const pill = typeof document !== 'undefined' ? document.querySelector('[data-slot="' + slotId + '"] .slot-pill[data-flag="' + key + '"]') : null;
@@ -30378,10 +30383,24 @@ function doorPlateRecord(st, k) { return { items: st.plates && st.plates[k], hpO
 // inherited box held at open that the box still holds. A tick put on since, or on a dish someone confirmed, is the
 // supervisor's and stays. Inherited ticks are never a protection to rely on: the dish reads as not answered instead.
 function doorCarriedTicksOf(id, slot, inh) {
-  if (!slot || slot._carried !== true || slot.declared === true || slot.recipeName) return [];
+  if (!slot || slot.recipeName) return [];
+  // Review fold (P1): the per-tick list when the box has one (a tick pressed since is not on it, confirming clears it);
+  // else the box-wide mark, as before.
+  const list = Array.isArray(slot._carriedTicks) ? slot._carriedTicks : (slot._carried === true && slot.declared !== true ? null : []);
+  if (Array.isArray(list) && !list.length) return [];
   const was = (inh && inh.slots && inh.slots[id] && inh.slots[id].flags) || {};
   const f = slot.flags || {};
-  return Object.keys(f).filter(k => f[k] === true && was[k] === true);
+  return Object.keys(f).filter(k => f[k] === true && was[k] === true && (!list || list.indexOf(k) >= 0));
+}
+// Takes the carried every-week ticks off one box now (typed in Serve a different meal).
+function doorStripCarried(id) {
+  const x = MEAL_SLOT_STATE[id], ticks = doorCarriedTicksOf(id, x, DOOR_INHERITED);
+  if (!ticks.length) return;
+  const f = Object.assign({}, x.flags || {}); ticks.forEach(k => { delete f[k]; });
+  const next = Object.assign({}, x, { flags: f });
+  delete next._carried;
+  if (Array.isArray(next._carriedTicks)) next._carriedTicks = next._carriedTicks.filter(k => ticks.indexOf(k) < 0);
+  MEAL_SLOT_STATE[id] = next;
 }
 // "Serve a different meal": what the every-week meal brought and nobody touched comes off, and is kept to give back.
 function doorTakeInheritedOff() {
@@ -30400,10 +30419,8 @@ function doorTakeInheritedOff() {
   Object.keys(MEAL_SLOT_STATE).forEach(id => {
     const x = MEAL_SLOT_STATE[id], ticks = doorCarriedTicksOf(id, x, inh);
     if (!ticks.length) return;
-    st.carried[id] = { ticks, words: x.manual };
-    const f = Object.assign({}, x.flags || {}); ticks.forEach(k => { delete f[k]; });
-    MEAL_SLOT_STATE[id] = Object.assign({}, x, { flags: f });
-    delete MEAL_SLOT_STATE[id]._carried;
+    st.carried[id] = { ticks, words: x.manual, mark: x._carried === true };
+    doorStripCarried(id);
   });
   if (st.slots.noporkalt && inh.noPork) { st.noPork = true; _noPorkAltVisible = false; }
   const kalt = Object.assign({}, cur.kalt), keep = {};
@@ -30438,9 +30455,11 @@ function doorGiveInheritedBack() {
   // The carried ticks come back on a typed dish still unanswered under the same words.
   Object.keys(st.carried || {}).forEach(id => {
     const x = MEAL_SLOT_STATE[id], c = st.carried[id];
-    if (!x || x.declared === true || x.recipeName || x.manual !== c.words) return;
+    if (!x || x.recipeName || x.manual !== c.words || (x.declared === true && !Array.isArray(x._carriedTicks))) return;   // confirmed since: stays
     const f = Object.assign({}, x.flags || {}); c.ticks.forEach(k => { f[k] = true; });
-    MEAL_SLOT_STATE[id] = Object.assign({}, x, { flags: f, _carried: true });
+    const back = Object.assign({}, x, { flags: f, _carriedTicks: [...new Set((x._carriedTicks || []).concat(c.ticks))] });
+    if (c.mark) back._carried = true;
+    MEAL_SLOT_STATE[id] = back;
   });
   const grid = st.grid.concat(mainBack ? (st.handMarks || []) : []);   // P1-1: a hand mark comes back only with its main
   if (st.noPork && MEAL_SLOT_STATE.noporkalt) _noPorkAltVisible = true;
@@ -30478,6 +30497,7 @@ function doorEnteredWork() {
     const ticks = doorCarriedTicksOf(id, out.slots[id], inh);
     if (!ticks.length) return;
     const x = JSON.parse(JSON.stringify(out.slots[id])); ticks.forEach(k => { delete x.flags[k]; }); delete x._carried;
+    if (Array.isArray(x._carriedTicks)) x._carriedTicks = x._carriedTicks.filter(k => ticks.indexOf(k) < 0);
     out.slots[id] = x;
   });
   Object.keys(cur.held).forEach(id => { if (cur.held[id]) out.held[id] = cur.held[id]; });
@@ -33577,7 +33597,14 @@ function slotAutoSave(slotId, val, how) {
     MEAL_SLOT_STATE[slotId] = { manual: val, flags: _drop.flags };
     // S3 review fold (P2): new words keep the old dish allergen ticks (never dropped without a person) but they do not
     // answer what the new dish contains.
-    if (current && (current.manual || current.recipeName) && Object.keys(_drop.flags).some(k => _drop.flags[k] === true)) MEAL_SLOT_STATE[slotId]._carried = true;
+    if (current && (current.manual || current.recipeName) && Object.keys(_drop.flags).some(k => _drop.flags[k] === true)) {
+      MEAL_SLOT_STATE[slotId]._carried = true;
+      // D30c 2b review fold (P1): which ticks came from the dish replaced, one by one; a tick pressed since leaves the list,
+      // and only confirming the dish clears it (doorDishConfirmYes, the answer walk).
+      MEAL_SLOT_STATE[slotId]._carriedTicks = Object.keys(_drop.flags).filter(k => _drop.flags[k] === true);
+    }
+    // Review fold (P2): typed in Serve a different meal, the box keeps none of the every-week dish's ticks (either order).
+    if (typeof _doorDateMode !== 'undefined' && _doorDateMode === 'different' && typeof _doorSaveWhen !== 'undefined' && _doorSaveWhen === 'date' && typeof doorStripCarried === 'function') doorStripCarried(slotId);
     if (_drop.dropped.length && typeof doorClearGridMarks === 'function') doorClearGridMarks(_drop.dropped);
     if (typeof doorSharedSideOnChange === 'function') doorSharedSideOnChange(slotId, MEAL_SLOT_STATE[slotId], current, null, false);
   }

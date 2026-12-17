@@ -32,9 +32,10 @@ for (const w of [1, 2, 3, 4]) { menu[w] = {}; for (const d of ['SUNDAY', 'MONDAY
 } }
 const meal = (day, o) => Object.assign(menu[1][day], { dinner_anaphAlt: 'Gate Plain Fish', dinner_altMealsNone: true }, o);
 // MONDAY: a typed main and a typed dessert nobody answered; the dessert is on the vegan plate too.
-meal('MONDAY', { dinner: 'Gate Mystery Stew, Gate Rice, Gate Cake', dinner_mainItem: 'Gate Mystery Stew', dinner_sides: 'Gate Rice, Gate Cake', dinner_veg: 'Gate Bean Stew, Gate Rice, Gate Cake',
-  dinner_flags: { hasBeans: true }, dinner_slots: { main: { manual: 'Gate Mystery Stew', flags: {} }, starch: { manual: 'Gate Rice', flags: {}, declared: true },
-    xtra: { manual: 'Gate Cake', flags: {} }, veganalt: { manual: 'Gate Bean Stew', flags: { hasBeans: true }, declared: true } } });
+meal('MONDAY', { dinner: 'Gate Mystery Stew, Gate Rice, Gate Creamed Corn, Gate Cake', dinner_mainItem: 'Gate Mystery Stew', dinner_sides: 'Gate Rice, Gate Creamed Corn, Gate Cake', dinner_veg: 'Gate Bean Stew, Gate Rice, Gate Cake',
+  dinner_flags: { hasBeans: true, hasDairy: true, hasCorn: true }, dinner_slots: { main: { manual: 'Gate Mystery Stew', flags: {} }, starch: { manual: 'Gate Rice', flags: {}, declared: true },
+    xtra: { manual: 'Gate Cake', flags: {} }, vegside: { manual: 'Gate Creamed Corn', flags: { hasDairy: true, hasCorn: true }, declared: true },
+    veganalt: { manual: 'Gate Bean Stew', flags: { hasBeans: true }, declared: true } } });
 // TUESDAY: every dish answered.
 meal('TUESDAY', { dinner: 'Gate Lentil Soup, Gate Bread', dinner_mainItem: 'Gate Lentil Soup', dinner_sides: 'Gate Bread', dinner_veg: 'Gate Lentil Soup, Gate Bread',
   dinner_flags: { hasGluten: true }, dinner_slots: { main: { manual: 'Gate Lentil Soup', flags: {}, declared: true }, starch: { manual: 'Gate Bread', flags: { hasGluten: true }, declared: true } } });
@@ -47,7 +48,8 @@ const res = (room, extra) => Object.assign({ room, tags: ['Regular'], rawRestric
 const residents = [res('R101'),
   res('R401', { tags: ['No Soy'], rawRestriction: 'Soy (anaphylactic)', isAnaph: true }),
   res('R402', { tags: ['Vegan', 'No Sesame'], rawRestriction: 'Vegan, Sesame (anaphylactic)', section: 'Vegan', isAnaph: true }),
-  res('R403', { tags: ['No Soy'], rawRestriction: 'No Soy' })];
+  res('R403', { tags: ['No Dairy'], rawRestriction: 'No Dairy' }),
+  res('R405', { tags: ['No Sesame', 'No Spicy'], rawRestriction: 'Sesame (anaphylactic), No Spicy', isAnaph: true })];
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/Toronto' });
@@ -62,7 +64,7 @@ await page.route(/^https?:/, (r) => {
 await page.addInitScript(({ menu, residents }) => {
   if (sessionStorage.getItem('d30cB')) return; sessionStorage.setItem('d30cB', '1');
   localStorage.clear(); localStorage.setItem('concUploadedMenu', JSON.stringify(menu)); localStorage.setItem('concMenuBase', '{}');
-  localStorage.setItem('concRegistryState', JSON.stringify({ residents, anaphRooms: ['R401', 'R402'] }));
+  localStorage.setItem('concRegistryState', JSON.stringify({ residents, anaphRooms: ['R401', 'R402', 'R405'] }));
   localStorage.setItem('concRegistryProvenance', '2026-12-15T10:00:00Z');
   localStorage.setItem('concAltFlagSweepV1', '1'); localStorage.setItem('concFirstRunDone', '1'); localStorage.setItem('concOperatorName', 'QA Lead');
   window.Chart = function () { return { destroy() {}, update() {} }; };
@@ -94,7 +96,9 @@ try {
   check('1b the workbook row says the same, in a red cell', !!c401 && c401.red, mon.cells.filter((c) => /UNRESOLVED|R401/.test(c.v)));
   check('2 the vegan-plate anaphylactic resident\'s row names only the vegan plate\'s unanswered dish (the cake), with the no sesame requirement',
     r402 && un(r402.text) && /Do not serve the Gate Cake until the supervisor confirms it meets the no sesame requirement\./.test(r402.text) && !/Mystery Stew/.test(r402.text), r402);
-  check('3a an allergen-restricted resident who is not anaphylactic gets no UNRESOLVED row', !r403 || !un(r403.text), r403);
+  check('3a an allergen-restricted resident who is not anaphylactic keeps their row (the corn\'s dairy) and gets no UNRESOLVED words', r403 && /dairy/i.test(r403.text) && !un(r403.text), r403);
+  const r405 = rowOf(mon.rows, 'R405');
+  check('3c the requirement named is the anaphylactic allergen\'s, never a preference (no sesame, not "not spicy")', r405 && /meet the no sesame requirement\./.test(r405.text) && !/spicy requirement/i.test(r405.text), r405);
   check('3b a plain resident stays a count', !r101, r101);
   check('7a the regular plate\'s CHECK BEFORE SERVING box is unchanged', mon.rows.some((r) => /CHECK BEFORE SERVING: Gate Mystery Stew, Gate Cake — allergens not verified/.test(r.text)), mon.rows.filter((r) => /CHECK/.test(r.text)));
   check('7b each instruction once: the R401 row names each dish once', r401 && (r401.text.match(/Gate Mystery Stew/g) || []).length === 1, r401);
