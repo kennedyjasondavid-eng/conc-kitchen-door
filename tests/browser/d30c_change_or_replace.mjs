@@ -437,30 +437,42 @@ try {
   check('16 on its own date the saved dishes are known; copied to Dec 23 the 14-day braise is late and asked about', r16.own && r16.own.length === 0 && r16.copy && r16.copy.indexOf('Gate Long Braise') >= 0 && r16.key === '2026-12-23-dinner', r16);
 
   // 17 (Jason, 2026-12-17) ── Undo Last: a true undo for a new one-date change; none after an edit in place
-  const r17 = await page.evaluate(async () => {
+  // The page clock is frozen and a change-log entry's id is the time it was saved, so the clock moves on a minute between
+  // saves here (two entries with one id are one entry to the log), as a real kitchen's saves are apart.
+  const tick = () => page.clock.fastForward(60000);
+  await tick();
+  const r17a = await page.evaluate(async () => {
     closeMenuEdit(true); window.__asks = []; window.__answer = () => true;
     openMenuEdit(2, 'MONDAY', 'dinner'); doorJustOnPickDate('2026-12-28');
     MEAL_SLOT_STATE.main = { manual: 'Gate Boxing Day Ham', flags: { hasPork: true }, declared: true }; renderSlots(); updateSlotSummary();
     await window.__save(); closeMenuEdit(true);
     const made = !!loadMealSwaps()['2026-12-28-dinner'];
     await revertLastChange(); const undone = !loadMealSwaps()['2026-12-28-dinner'];
+    return { made, undone };
+  });
+  await tick();
+  await page.evaluate(async () => {
     openMenuEdit(2, 'MONDAY', 'dinner'); doorJustOnPickDate('2026-12-28');
     MEAL_SLOT_STATE.main = { manual: 'Gate Boxing Day Ham', flags: { hasPork: true }, declared: true }; renderSlots(); updateSlotSummary();
     await window.__save(); closeMenuEdit(true);
+  });
+  await tick();
+  const r17b = await page.evaluate(async () => {
     doorOpenDatedMeal('2026-12-28-dinner'); MEAL_SLOT_STATE.xtra = { manual: 'Gate Mince Pie', flags: { hasGluten: true }, declared: true }; renderSlots(); updateSlotSummary();
     await window.__save(); closeMenuEdit(true);
     const before = JSON.stringify(loadMealSwaps()['2026-12-28-dinner']); window.__asks = [];
     await revertLastChange();
-    const asked17 = window.__asks.map((q) => q.title + ': ' + (q.lines || []).join(' '));
-    // the same for a special meal edited in place (review fold P3)
+    return { asked: window.__asks.map((q) => q.title + ': ' + (q.lines || []).join(' ')), kept: JSON.stringify(loadMealSwaps()['2026-12-28-dinner']) === before };
+  });
+  await tick();
+  const r17c = await page.evaluate(async () => {
     doorOpenDatedMeal('2026-12-25-dinner'); MEAL_SLOT_STATE.xtra = { manual: 'Gate Christmas Pudding', flags: { hasGluten: true, hasDairy: true }, declared: true }; renderSlots(); updateSlotSummary();
     await window.__save(); closeMenuEdit(true);
     const sBefore = JSON.stringify(loadSpecialMeals()['2026-12-25-dinner']); window.__asks = [];
     await revertLastChange();
-    const special = { kept: JSON.stringify(loadSpecialMeals()['2026-12-25-dinner']) === sBefore, asked: window.__asks.map((q) => q.title) };
-    window.__asks = asked17.map((t) => ({ title: t }));
-    return { special, made, undone, asked: window.__asks.map((q) => q.title + ': ' + (q.lines || []).join(' ')), kept: JSON.stringify(loadMealSwaps()['2026-12-28-dinner']) === before };
+    return { kept: JSON.stringify(loadSpecialMeals()['2026-12-25-dinner']) === sBefore, asked: window.__asks.map((q) => q.title) };
   });
+  const r17 = { made: r17a.made, undone: r17a.undone, asked: r17b.asked, kept: r17b.kept, special: r17c };
   check('17a Undo Last still undoes a new one-date change', r17.made && r17.undone, r17);
   check('17c a special meal edited in place: Undo Last says it cannot undo it and changes nothing', r17.special.kept && r17.special.asked.length === 1 && /Can.t undo/.test(r17.special.asked[0]), r17.special);
   check('17b after an edit in place Undo Last says it cannot undo it, names Open and More, and changes nothing', r17.kept && r17.asked.length === 1 && /Can.t undo this change/.test(r17.asked[0]) && /Serve the every-week meal on/.test(r17.asked[0]), r17);
