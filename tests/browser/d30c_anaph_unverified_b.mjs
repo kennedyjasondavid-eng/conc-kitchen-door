@@ -156,8 +156,10 @@ try {
   const s1 = rowOf(sat.rows, 'R601A'), s2 = rowOf(sat.rows, 'R601B');
   check('9d recorded without soy: the rows go', s1 && !un(s1.text) && (!s2 || !un(s2.text)), { s1, s2 });
   const u1 = rowOf(sun.rows, 'R601A'), u2 = rowOf(sun.rows, 'R601B');
-  check('9e recorded with soy: the conflict is not cleared but said — do not serve it, the supervisor confirms an alternative (seats unchanged)',
-    u1 && /UNRESOLVED — Do not serve the Gate GF Pasta Bake \(soy\)\. Supervisor to confirm an alternative before service\./.test(u1.text) && sun.seats.R601A === 'gf', { u1, seat: sun.seats.R601A });
+  // O24 (Jason, 2026-12-19): a plate that RECORDS the resident's anaphylactic allergen now holds them off it as well; the
+  // approved conflict words are unchanged. (Slice B's "seats unchanged" stays true for an unverified plate, 9c.)
+  check('9e recorded with soy: the conflict is not cleared but said — do not serve it, the supervisor confirms an alternative (held off the plate, O24)',
+    u1 && /UNRESOLVED — Do not serve the Gate GF Pasta Bake \(soy\)\. Supervisor to confirm an alternative before service\./.test(u1.text) && sun.seats.R601A === 'ANAPHYLACTIC', { u1, seat: sun.seats.R601A });
   check('9f and for the roommate, naming the room it protects', u2 && /Do not serve the Gate GF Pasta Bake \(soy\)\. Supervisor to confirm an alternative before service \(Room R601A, anaphylactic roommate\)\./.test(u2.text), u2);
   // A house plate: its recipes known without soy (Wk2 MON), then the chicken leg's label checked with soy (Wk2 TUE).
   const house = async (soy) => { await page.evaluate((soy) => {
@@ -170,7 +172,8 @@ try {
   const h1 = await house(true); const h1a = rowOf(h1.rows, 'R601A');
   check('9h a house plate whose recipes are known without soy reads as recorded: no row', h0.seats.R601A === 'gf' && h0a && !un(h0a.text) && (!h0b || !un(h0b.text)), { h0a, h0b, seat: h0.seats.R601A });
   check('9i the same house plate known with soy: the conflict words', h1a && /Do not serve the Plain Chicken Leg, Plain Rice \(No Added Salt\), Plain Carrot and Zucchini \(soy\)\. Supervisor to confirm an alternative before service\./.test(h1a.text), { h1a, known });
-  check('9g the separate anaphylactic meal is untouched: the anaphylactic section is empty on these meals', !fri.anaph.length && !sun.anaph.length, { fri: fri.anaph, sun: sun.anaph });
+  check('9g the separate anaphylactic meal is untouched where nothing is recorded (Friday); a recorded conflict holds the resident and their roommate on that plate (Sunday, O24)',
+    !fri.anaph.length && sun.anaph.slice().sort().join(',') === 'R601A,R601B', { fri: fri.anaph, sun: sun.anaph });
   const tue = await read('TUESDAY');
   check('4 a meal whose dishes are all answered adds no row, and the anaphylactic resident is a count again', !tue.rows.some((r) => un(r.text)) && !rowOf(tue.rows, 'R401'), tue.rows.filter((r) => /R401|UNRESOLVED/.test(r.text)));
 
