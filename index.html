@@ -21903,6 +21903,136 @@ function doorAnaphUnverifiedText(r, plate, plateChecks, named) {
   const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
   return doorHalalUnresolvedRow(who, clashes, { own, shared: [] }, rows).text;
 }
+// O24 (Jason, 2026-12-19, as food-safety owner): an anaphylactic resident whose own plate RECORDS their allergen is held
+// off that plate (the anaphylactic section, as a regular-meal clash is) AND their row carries a red stop until a
+// supervisor confirms an alternative; naming the separate meal or acknowledging a warning does not establish it. The hold
+// on the regular meal's ticks (getAnaphConflictRooms) is unchanged and runs first; this reads the plate each remaining
+// resident is actually seated on (doorSectionAllergenStr, what its CONTAINS line prints), so a vegan or halal plate whose
+// own dish records sesame now holds a sesame-anaphylactic resident it used to leave there under a plain "No sesame".
+// A roommate is held only when the plate they are seated on records the anaphylactic resident's allergen (the food would
+// reach the room). Unanswered dishes are not recorded conflicts: they keep slice B's UNRESOLVED row and seat.
+// plateOf(section, resident) -> { flags, name } : what the plate this resident is seated on is recorded to contain (name:
+// the plate's words, when the reader knows them). Returns Map room -> { section, role, name, hits: [{ of, flags }] }.
+// An anaphylactic resident keeps the anaphylactic role when held for a roommate's allergen (review fold, r1 #3).
+function doorAnaphPlateHolds(sections, plateOf, registry, rooms) {
+  const out = new Map();
+  if (typeof doorIsAnaphResident !== 'function' || typeof doorAnaphFlagsOf !== 'function' || typeof plateOf !== 'function') return out;
+  const seat = new Map();
+  (sections || []).forEach(s => { if (s && s.rule && s.rule.key !== 'regular') (s.residents || []).forEach(r => seat.set(r.room, { s, r })); });
+  if (!seat.size) return out;
+  const read = new Map();
+  const plateFor = at => { if (!read.has(at.r.room)) { let p = null; try { p = plateOf(at.s, at.r); } catch (e) { p = null; } read.set(at.r.room, p && p.flags ? p : { flags: {} }); } return read.get(at.r.room); };
+  const reg = Array.isArray(registry) ? registry : [];
+  reg.filter(a => doorIsAnaphResident(a, rooms)).forEach(a => {
+    const need = doorAnaphFlagsOf(a);
+    if (!need.length) return;
+    const check = (room, own) => {
+      const at = seat.get(room);
+      if (!at) return;
+      const p = plateFor(at);
+      const hit = need.filter(k => p.flags[k] === true);
+      if (!hit.length) return;
+      const e = out.get(room) || { section: at.s, role: doorIsAnaphResident(at.r, rooms) ? 'anaphylactic' : 'roommate', name: p.name || '', hits: [] };
+      if (own) e.role = 'anaphylactic';
+      e.hits.push({ of: a.room, flags: hit });
+      out.set(room, e);
+    };
+    check(a.room, true);
+    if (typeof findRoommates === 'function') findRoommates(a.room, reg).forEach(m => { if (m.room !== a.room) check(m.room, false); });
+  });
+  return out;
+}
+// O24: what the plate a resident is seated on is RECORDED to contain, as flags ({ flags, name }). The section's CONTAINS line
+// less what is carried forward as a precaution (doorSectionContainsShown), and three plates that line does not read (review
+// fold, r1 #1, #2, #7): the no-pork plate's own dish box; the soft or plain plate this resident is picked for when the meal
+// has several; and the halal plate's recorded dishes when its typed main is unanswered (the line is then empty).
+function doorAnaphBoxFlags(box) {
+  const f = {};
+  if (!box || typeof box !== 'object') return f;
+  Object.keys(box.flags || {}).forEach(k => { if (box.flags[k] === true) f[k] = true; });
+  if (box.recipeName && typeof doorAllergenStrFlags === 'function') {
+    const data = (typeof DOOR_RECIPE_DATA !== 'undefined' && DOOR_RECIPE_DATA) || (typeof DOOR_RECIPE_DATA_FALLBACK !== 'undefined' && DOOR_RECIPE_DATA_FALLBACK) || [];
+    const rec = (box.recipeId && data.find(x => x && x.recipeId && String(x.recipeId) === String(box.recipeId))) || data.find(x => x && x.recipeName === box.recipeName);
+    if (rec && Array.isArray(rec.allergens)) Object.assign(f, doorAllergenStrFlags(rec.allergens.filter(a => a && a !== 'None').map(a => String(a).split('(')[0].trim()).join(', ')));
+  }
+  return f;
+}
+function doorAnaphPlateRecorded(s, r, pd, dayData, period) {
+  if (!s || !s.rule || typeof doorAllergenStrFlags !== 'function') return null;
+  const at = s.rule.altType, ctx = (pd && pd.ctx) || {};
+  const slots = dayData && dayData[period + '_slots'];
+  const flat = slots && typeof doorSlotsFlat === 'function' ? doorSlotsFlat(slots) : (slots || {});
+  if (at === 'nopork_alt') {
+    const box = flat && flat.noporkalt;
+    return { flags: doorAnaphBoxFlags(box), name: box ? String(box.displayText || box.recipeName || box.manual || '').trim() : '' };
+  }
+  if (s.rule.key === 'soft' && Array.isArray(ctx.altMeals) && ctx.altMeals.length > 1) {
+    const isSoft = ((r && r.tags) || []).includes('Soft Meals');
+    const pick = ctx.altMeals.find(a => a && (isSoft ? a.type === 'soft' : a.type === 'plain')) || ctx.altMeals[0];
+    if (!pick) return null;
+    const live = typeof doorTurnkeyAltLabel === 'function' ? doorTurnkeyAltLabel(pick) : null;
+    return { flags: live !== null && live !== undefined ? doorAllergenStrFlags(live) : doorAnaphBoxFlags(pick), name: String(pick.text || '').trim() };
+  }
+  if (at === 'halal_alt' && !ctx.halalAllergenStr && slots && typeof getVegAltSlotAllergenStr === 'function') {
+    const hm = typeof doorHalalPlateMainBox === 'function' ? doorHalalPlateMainBox(dayData, period) : 'mainalt';
+    return { flags: doorAllergenStrFlags(getVegAltSlotAllergenStr(slots, [hm].concat(typeof DOOR_LINE_SIDE_IDS !== 'undefined' ? DOOR_LINE_SIDE_IDS : []), 'halal')) };
+  }
+  if (typeof doorSectionAllergenStr !== 'function') return null;
+  const full = doorSectionAllergenStr(s, pd);
+  const shown = typeof doorSectionContainsShown === 'function' ? doorSectionContainsShown(s, pd, full) : full;
+  return { flags: shown ? doorAllergenStrFlags(shown) : {} };
+}
+// O24: the red stop words of a held row, in the approved R302 words (doorHalalUnresolvedRow): the dishes of the plate that
+// record the allergen when DOOR can tell which, else the plate as the sheet names it. A roommate's words name the room.
+function doorAnaphPlateHoldText(r, hold, dayData, period, ctx, registry) {
+  if (!r || !hold || typeof doorHalalUnresolvedRow !== 'function') return '';
+  const s = hold.section, at = s && s.rule && s.rule.altType;
+  const line = at === 'vegan_alt' ? 'vegan' : at === 'halal_alt' ? 'halal' : null;
+  let dishes = [];
+  const slots = dayData && dayData[period + '_slots'];
+  if (line && slots && typeof doorLinePieces === 'function') {
+    const main = line === 'halal' ? (typeof doorHalalPlateMainBox === 'function' ? doorHalalPlateMainBox(dayData, period) : 'mainalt') : 'veganalt';
+    const sides = typeof DOOR_LINE_SIDE_IDS !== 'undefined' ? DOOR_LINE_SIDE_IDS : [];
+    try {
+      dishes = (doorLinePieces(slots, line, [main].concat(sides)) || []).filter(x => x && (x.displayText || x.recipeName || x.manual)).map(x => {
+        const f = typeof getVegAltSlotAllergenStr === 'function' ? doorAllergenStrFlags(getVegAltSlotAllergenStr({ xtra: x }, ['xtra'], line)) : {};
+        Object.keys(x.flags || {}).forEach(k => { if (x.flags[k] === true) f[k] = true; });
+        return { name: String(x.displayText || x.recipeName || x.manual).trim(), flags: f };
+      });
+    } catch (e) { dishes = []; }
+  }
+  const plateName = () => {
+    if (hold.name) return String(hold.name).trim();
+    let t = '';
+    try { t = typeof getAltMeal === 'function' ? String(getAltMeal(at, ctx) || '').trim() : ''; } catch (e) { t = ''; }
+    const label = s && s.rule ? String(s.rule.label || '').toLowerCase() : '';
+    return t ? t : (label ? label + ' plate' : 'plate');
+  };
+  const rows = typeof doorConflictRows === 'function' ? doorConflictRows() : (typeof CONFLICT_MAP !== 'undefined' ? CONFLICT_MAP : []);
+  const texts = hold.hits.map(h => {
+    let own = dishes.filter(d => h.flags.some(k => d.flags[k]));
+    if (!own.length) { const f = {}; h.flags.forEach(k => { f[k] = true; }); own = [{ name: plateName(), flags: f }]; }   // carried, or a named plate
+    const who = h.of === r.room ? r : ((registry || []).find(x => x.room === h.of) || r);
+    const t = doorHalalUnresolvedRow(Object.assign({}, who, { tags: typeof doorAnaphRequirementTags === 'function' ? doorAnaphRequirementTags(who) : (who.tags || []) }), h.flags, { own, shared: [] }, rows).text;
+    return h.of === r.room ? t : t.replace(/alternative before service\./, 'alternative before service (Room ' + h.of + ', anaphylactic roommate).');
+  });
+  const uniq = [...new Set(texts)];
+  return uniq.length > 1 ? uniq[0] + ' ' + uniq.slice(1).map(t => t.replace(/^UNRESOLVED \u2014 /, '')).join(' ') : (uniq[0] || '');
+}
+// O24: a held row's words, one owner for the sheet and the workbook: who, the plate they are held off, then the stop.
+function doorAnaphPlateHoldRowWords(r) {
+  const h = r && r._plateHold;
+  if (!h) return '';
+  const who = r._role === 'anaphylactic' ? 'ANAPHYLACTIC' : 'Room (' + (r._anaph_room || '') + ')';
+  return who + ' \u00B7 Held off the ' + String(h.plate || '').toLowerCase() + ' plate \u00B7 ' + h.text;
+}
+// O24: the allergens a held resident's own plate records (for the banner and the section header), as display labels.
+function doorAnaphPlateHoldAllergens(r) {
+  const h = r && r._plateHold;
+  if (!h || !Array.isArray(h.flags) || typeof getAnaphDisplayAllergens !== 'function') return [];
+  const f = {}; h.flags.forEach(k => { f[k] = true; });
+  return [...new Set(getAnaphDisplayAllergens(r, f))];
+}
 function doorAnaphUnverifiedRows(sections, regularSection, regularNotes, plateChecks, mealFlags, rooms, registry, dayData, period, ctx) {
   if (!plateChecks || typeof doorIsAnaphResident !== 'function') return;
   // Every seated resident and the section they eat from (residents the hold moved are not seated here).
@@ -36827,7 +36957,17 @@ function doorSeatsForFacts(facts, registry, rooms) {
   const conflictRooms = getAnaphConflictRooms(facts.mealFlags, empty, registry, rooms);
   const pool = [];
   registry.forEach(r => { if (conflictRooms.has(r.room)) seats[r.room] = 'Anaphylactic Alternative'; else pool.push(r); });
-  computeSections(facts.mealFlags, pool).forEach(sec => sec.residents.forEach(r => { seats[r.room] = sec.rule.label; }));
+  const sections = computeSections(facts.mealFlags, pool);
+  sections.forEach(sec => sec.residents.forEach(r => { seats[r.room] = sec.rule.label; }));
+  // O24: seated as the plating sheet seats them: a resident whose own plate records their anaphylactic allergen is held.
+  // (The plates a kitchen names and answers item by item, the no-pork dish box and halal sides under an unanswered halal
+  // main are read by the sheet only: these facts do not carry them.)
+  if (typeof doorAnaphPlateHolds === 'function' && typeof doorSectionAllergenStr === 'function') {
+    const ctx = Object.assign({ altMeals: facts.mealAltMeals || [], halalAllergenStr: facts.halalAllergenStr, _gfAlt: facts.mealGfAlt, mealFlags: facts.mealFlags, noPorkAllergenStr: null }, facts.mealKitchenAlts || {});
+    const mini = { allergenStr: facts.allergenStr || '', vegAllergenStr: facts.vegAllergenStr, ctx, mealFlags: facts.mealFlags, plateChecks: facts.plateChecks };
+    doorAnaphPlateHolds(sections, (sec, r) => typeof doorAnaphPlateRecorded === 'function' ? doorAnaphPlateRecorded(sec, r, mini, null, null) : null, registry, rooms)
+      .forEach((h, room) => { seats[room] = 'Anaphylactic Alternative'; });
+  }
   return seats;
 }
 // S5b: what an every-week change does, before (the stored meal, with no dated meal) against after (the draft).
@@ -37004,13 +37144,33 @@ function computePlatingData(period, weekNum, dayName, registry = REGISTRY_LIST, 
   // Compute dynamic sections — using routingRegistry (anaph residents excluded)
   const sections = computeSections(mealFlags, routingRegistry);
   const regularSection = sections.find(s => s.rule.key === 'regular');
+  const ctx = {_period: period, mealName, mealVeg, allergenStr, softAlt: mealSoftAlt, altMeals: mealAltMeals, altMealsNone: mealAltMealsNone, noPorkAlt: mealNoPorkAlt, mainAlt: mealMainAlt, mainItem: mealMainItem, sides: mealSides, mealFlags, _gfAlt: mealGfAlt, _altAnswers: typeof doorAltPlateAnswers === 'function' ? doorAltPlateAnswers(dayData, period) : {}, halalAllergenStr, noPorkAllergenStr: null, mealHalal: mealHalal, ...mealKitchenAlts};
+  // D30c 2c: a certified meal whose halal plate has dishes of its own: the plate as served, read from its boxes.
+  if (typeof doorHalalPlateMade === 'function' && doorHalalPlateMade(mealFlags) === 'own') ctx.halalPlate = doorHalalOwnPlateWords(dayData[period + '_slots']);
+  // O24: a resident whose own plate records their anaphylactic allergen leaves that plate for the anaphylactic section,
+  // counted there once, with a red stop on their row (doorAnaphPlateHolds). Read before any count is taken.
+  if (typeof doorAnaphPlateHolds === 'function' && typeof doorSectionAllergenStr === 'function') {
+    // What the plate is RECORDED to contain (doorAnaphPlateRecorded): its CONTAINS line without what DOOR carries forward
+    // as a precaution (D30b's "not confirmed", missing evidence, not a recorded conflict: the regular meal's hold covers it).
+    // Residents the regular meal already holds keep that hold, its separate meal and their row as before (Decisions 76 (d)).
+    const _mini = { allergenStr, vegAllergenStr, ctx, mealFlags, periodLabel, plateChecks: facts.plateChecks };
+    const holds = doorAnaphPlateHolds(sections, (s, r) => typeof doorAnaphPlateRecorded === 'function' ? doorAnaphPlateRecorded(s, r, _mini, dayData, period) : null, registry, rooms);
+    holds.forEach((h, room) => {
+      const i = h.section.residents.findIndex(x => x.room === room);
+      if (i < 0) return;
+      const r = h.section.residents.splice(i, 1)[0];
+      const other = h.hits.find(x => x.of !== room);
+      anaphSect.push({ ...r, _role: h.role, _anaph_room: !h.hits.some(x => x.of === room) && other ? other.of : '',
+        _plateHold: { plate: h.section.rule.label, flags: [...new Set(h.hits.flatMap(x => x.flags))], only: true,
+          text: (typeof doorAnaphPlateHoldText === 'function' ? doorAnaphPlateHoldText(r, h, dayData, period, ctx, registry) : '') || 'UNRESOLVED \u2014 Do not serve this plate. Supervisor to confirm an alternative before service.' } });
+      conflictRooms.add(room);
+    });
+    if (holds.size) anaphSect.sort(sortR);
+  }
   const regCount = regularSection ? regularSection.residents.length : 0;
   const halalCount = sections.filter(s=>s.rule.key==='halal').reduce((sum,s)=>sum+s.residents.length,0);
   const veganCount = sections.filter(s=>s.rule.key==='vegan').reduce((sum,s)=>sum+s.residents.length,0);
   const diabCount = registry.filter(r => hasCarbAccommodation(r)).length;   // review fold 2026-12-07: Low Carb rows are green too
-  const ctx = {_period: period, mealName, mealVeg, allergenStr, softAlt: mealSoftAlt, altMeals: mealAltMeals, altMealsNone: mealAltMealsNone, noPorkAlt: mealNoPorkAlt, mainAlt: mealMainAlt, mainItem: mealMainItem, sides: mealSides, mealFlags, _gfAlt: mealGfAlt, _altAnswers: typeof doorAltPlateAnswers === 'function' ? doorAltPlateAnswers(dayData, period) : {}, halalAllergenStr, noPorkAllergenStr: null, mealHalal: mealHalal, ...mealKitchenAlts};
-  // D30c 2c: a certified meal whose halal plate has dishes of its own: the plate as served, read from its boxes.
-  if (typeof doorHalalPlateMade === 'function' && doorHalalPlateMade(mealFlags) === 'own') ctx.halalPlate = doorHalalOwnPlateWords(dayData[period + '_slots']);
 
   // v31: Regular-with-notes — find Regular residents with active conflicts or service notes
   const regularNotes = [];
@@ -37120,8 +37280,13 @@ function doorDatedMealLine(dated) {
 function doorAssessAnaphAlternative(pd) {
   const residents = pd && pd.anaphSect || [];
   const dish = String(pd && pd.ctx && pd.ctx.anaphAlt || '').trim();
-  return { state: !residents.length ? 'not-required' : dish ? 'named' : 'missing', dish,
-    rooms: residents.map(r => r.room),
+  // O24: residents held only because their own plate records their allergen do not make the sheet NOT READY when no
+  // separate meal is named (no new download block, Jason 2026-12-19); their red row is the stop ('plate-hold').
+  const needsMeal = residents.filter(r => !(r._plateHold && r._plateHold.only));
+  return { state: !residents.length ? 'not-required' : dish ? 'named' : needsMeal.length ? 'missing' : 'plate-hold', dish,
+    // O24 (mixed service): the rooms the separate meal is for; a room held off its own plate carries its own stop and is
+    // not settled by naming the meal, so it is not listed as waiting for one.
+    rooms: (needsMeal.length ? needsMeal : residents).map(r => r.room),
     allergens: [...new Set(residents.filter(r => r._role === 'anaphylactic')
       .flatMap(r => getAnaphDisplayAllergens(r, pd.mealFlags)))] };
 }
@@ -37131,23 +37296,40 @@ function doorAnaphBannerWords(pd) {
   const sect = (pd && pd.anaphSect) || [];
   if (!sect.length) return null;
   const flags = (pd && pd.mealFlags) || {};
-  const own = r => r._role === 'anaphylactic' && typeof getAnaphDisplayAllergens === 'function' ? [...new Set(getAnaphDisplayAllergens(r, flags))] : [];
+  const own = r => r._role !== 'anaphylactic' ? [] : r._plateHold && r._plateHold.only && typeof doorAnaphPlateHoldAllergens === 'function' ? doorAnaphPlateHoldAllergens(r)
+    : typeof getAnaphDisplayAllergens === 'function' ? [...new Set(getAnaphDisplayAllergens(r, flags))] : [];
   const base = r => typeof getRoomBase === 'function' ? getRoomBase(r.room) : r.room;
   const rooms = sect.map(r => {
     const algs = own(r);
     if (algs.length) return 'Room ' + r.room + ' (' + algs.join(', ') + ')';
     // Held because of the room: name whose roommate it is (an anaphylactic roommate with no allergen in this meal too).
     const mate = sect.find(m => m !== r && base(m) === base(r) && own(m).length);
-    return 'Room ' + r.room + ' (roommate' + (mate ? ' of ' + mate.room : '') + ')';
+    const of = mate ? mate.room : (r._anaph_room || '');   // O24 fold: held for a roommate who is not in this section
+    return 'Room ' + r.room + ' (roommate' + (of ? ' of ' + of : '') + ')';
   });
   const alt = typeof doorAnaphAlternativeLine === 'function' ? doorAnaphAlternativeLine(pd) : '';
+  // O24: a room held because its own plate records the allergen: that plate is named, and no meal is said to replace it.
+  const held = sect.filter(r => r._plateHold && r._plateHold.only), meal = sect.filter(r => !(r._plateHold && r._plateHold.only));
+  const plateWords = held.length ? 'The plate they are seated on records an anaphylactic allergen \u2014 Do not serve it to '
+    + held.map(r => 'Room ' + r.room + ' (' + String(r._plateHold.plate || '').toLowerCase() + (r._anaph_room ? ', Room ' + r._anaph_room + '\u2019s allergen' : '') + ')').join('; ')
+    + '. Supervisor to confirm an alternative before service' : '';
+  if (held.length && !meal.length) return { head: 'ANAPHYLACTIC ALERT \u2014 ' + rooms.join('; '), sub: plateWords };
+  if (held.length) return { head: 'ANAPHYLACTIC ALERT \u2014 ' + rooms.join('; '),   // review fold r1 #5: "They get" names only the meal's rooms
+    sub: 'Today\u2019s meal contains allergen \u2014 Do not deliver it to Room' + (meal.length > 1 ? 's ' : ' ') + meal.map(r => r.room).join(', ') + (alt ? '. They get: ' + alt : '') + '. ' + plateWords };
   return { head: 'ANAPHYLACTIC ALERT \u2014 ' + rooms.join('; '),
     sub: 'Today\u2019s meal contains allergen \u2014 Do not deliver it to these rooms' + (alt ? '. They get: ' + alt : '') };
 }
 function doorAnaphAlternativeLine(pd) {
   const a = doorAssessAnaphAlternative(pd);
-  return a.state === 'missing' ? 'UNRESOLVED — name the separate anaphylactic meal; do not serve the standard meal'
-    : a.dish + ' — prepared separately';
+  if (a.state === 'missing') return 'UNRESOLVED — name the separate anaphylactic meal; do not serve the standard meal';
+  if (a.state === 'plate-hold') return 'UNRESOLVED — no separate meal named. Supervisor to confirm an alternative before service';
+  // O24 (review fold r2): the named separate meal is for the rooms the regular meal holds; it is not confirmed for a room
+  // held off its own plate, so it is never printed as their meal.
+  const sect = (pd && pd.anaphSect) || [];
+  const meal = sect.filter(r => !r._plateHold).map(r => r.room);
+  if (sect.length && !meal.length) return 'UNRESOLVED — Supervisor to confirm an alternative before service (' + a.dish + ', the separate meal named, is not confirmed for these rooms)';
+  if (meal.length < sect.length) return a.dish + ' — prepared separately, for Room' + (meal.length > 1 ? 's ' : ' ') + meal.join(', ');
+  return a.dish + ' — prepared separately';
 }
 // Definition integrity only: do not present the generic lunch fallback as a finished breakfast plate.
 function doorBreakfastDefinitionGap(pd) {
@@ -37355,11 +37537,13 @@ function buildDaySheet(period, weekNum, dayName, providedPd) {
   // Anaphylactic section
   if (anaphSect.length) {
     const allergens = [...new Set(anaphSect.filter(r=>r._role==='anaphylactic').flatMap(r=>getAnaphDisplayAllergens(r)))].join(', ');
-    addMerged('Anaphylactic Alternative ('+allergens+')', F.whB, '993333', B.thick, 16);
-    addMerged(doorAnaphAlternativeLine(pd)+'  |  '+allergens.toUpperCase(), F.stdB, 'FCE4D6', B.thin, 22);
+    addMerged('Anaphylactic Alternative'+(allergens ? ' ('+allergens+')' : ''), F.whB, '993333', B.thick, 16);
+    addMerged(doorAnaphAlternativeLine(pd)+(allergens ? '  |  '+allergens.toUpperCase() : ''), F.stdB, 'FCE4D6', B.thin, 22);
     addColHead();   // B30f
     anaphSect.forEach(r => {
-      if (r._role==='anaphylactic') {
+      if (r._plateHold) {   // O24: held off their own plate; the red stop is on the row
+        addRow(xCell(r.rawRestriction,F.anaph,'F2DCDC',B.anaph), xCell(r.room,F.anaph,'F2DCDC',B.anaph,A.center), xCell(bfText((typeof doorAnaphPlateHoldRowWords === 'function' ? doorAnaphPlateHoldRowWords(r) : r._plateHold.text), r.room),F.noteRed,'F2DCDC',B.anaph,A.center), 28);
+      } else if (r._role==='anaphylactic') {
         addRow(xCell(r.rawRestriction,F.anaph,'F2DCDC',B.anaph), xCell(r.room,F.anaph,'F2DCDC',B.anaph,A.center), xCell(bfText('ANAPHYLACTIC', r.room),F.noteRed,'F2DCDC',B.anaph,A.center), 14);
       } else {
         addRow(xCell(r.rawRestriction,F.amber,'FFF3E0',B.amber), xCell(r.room,F.amber,'FFF3E0',B.amber,A.center), xCell(bfText('Room ('+r._anaph_room+')', r.room),F.noteAmb,'FFF3E0',B.amber,A.center), 14);
@@ -38436,10 +38620,12 @@ function buildPlatingHtml(pd, isTest) {
 
   if (anaphSect.length) {
     const alg = [...new Set(anaphSect.filter(r=>r._role==='anaphylactic').flatMap(r=>getAnaphDisplayAllergens(r)))].join(', ');
-    h += sectOpen(`<tr><td colspan="3" class="ps-anaph-hdr">${doorIcon("warning")}  Anaphylactic Alternative (${escapeHtml(alg)})</td></tr>`
-      + `<tr><td colspan="3" class="ps-meal">${escapeHtml(doorAnaphAlternativeLine(pd))}  |  ${escapeHtml(alg.toUpperCase())}</td></tr>`);   // B30f
+    h += sectOpen(`<tr><td colspan="3" class="ps-anaph-hdr">${doorIcon("warning")}  Anaphylactic Alternative${alg ? ' (' + escapeHtml(alg) + ')' : ''}</td></tr>`
+      + `<tr><td colspan="3" class="ps-meal">${escapeHtml(doorAnaphAlternativeLine(pd))}${alg ? '  |  ' + escapeHtml(alg.toUpperCase()) : ''}</td></tr>`);   // B30f
     anaphSect.forEach(r => {
-      if (r._role==='anaphylactic') {
+      if (r._plateHold) {   // O24: held off their own plate; the red stop is on the row
+        h += `<tr class="ps-anaph-row"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${doorIcon("warning")} ${noteCell((typeof doorAnaphPlateHoldRowWords === 'function' ? doorAnaphPlateHoldRowWords(r) : r._plateHold.text), bfNotes[r.room])}</td></tr>`;
+      } else if (r._role==='anaphylactic') {
         h += `<tr class="ps-anaph-row"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${doorIcon("warning")} ${noteCell('ANAPHYLACTIC', bfNotes[r.room])}</td></tr>`;
       } else {
         h += `<tr class="ps-roommate-row"><td>${escapeHtml(r.rawRestriction)}</td><td>${escapeHtml(r.room)}</td><td>${doorIcon("warning")} ${noteCell('Room (' + r._anaph_room + ')', bfNotes[r.room])}</td></tr>`;
