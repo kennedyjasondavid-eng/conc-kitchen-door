@@ -56,6 +56,7 @@ Object.assign(menu[3].TUESDAY, { dinner_altMealsNone: false, dinner_altMeals: [{
 meal(3, 'WEDNESDAY', { hal: null });                     // halal main unanswered; the halal side version records sesame
 menu[3].WEDNESDAY.dinner_slots.vegside.lines = { halal: { mode: 'swap', manual: 'Gate Sesame Slaw', flags: { hasSesame: true }, declared: true } };
 meal(3, 'THURSDAY', { reg: { hasSoy: true }, veg: Object.assign({ hasSoy: true }, SES) });   // mixed: soy on the regular meal, sesame on the vegan plate
+meal(3, 'FRIDAY', { reg: { hasSoy: true }, veg: Object.assign({ hasSoy: true }, SES), anaphAlt: '' });   // mixed, separate meal not named
 
 const res = (room, extra) => Object.assign({ room, tags: ['Regular'], rawRestriction: 'Regular', section: 'Regular' }, extra || {});
 const residents = [res('R100'),
@@ -114,7 +115,7 @@ const read = (week, day) => page.evaluate(([week, day]) => {
   const counted = pd.regCount + pd.anaphSect.length + pd.sections.filter((s) => s.rule.key !== 'regular').reduce((n, s) => n + s.residents.length, 0);
   const preview = doorSeatsForFacts(doorPlateFactsFor(week, day, 'dinner'), REGISTRY_LIST, anaphRooms);
   const ready = doorPlatingReadiness([{ period: 'dinner', week, day }]);
-  return { rows, cells, seats, times, counted, total: REGISTRY_LIST.length, preview, ready: { ready: ready.ready, kinds: ready.issues.map((i) => i.kind) },
+  return { rows, cells, seats, times, counted, total: REGISTRY_LIST.length, preview, ready: { ready: ready.ready, kinds: ready.issues.map((i) => i.kind), issues: ready.issues },
     vegTotal: (rows.find((r) => /^Vegan \/ Vegetarian Total/.test(r.text)) || {}).text || '' };
 }, [week, day]);
 const rowOf = (m, room) => m.rows.find((r) => r.room === room);
@@ -182,6 +183,11 @@ try {
   check('4i mixed: the regular meal holds the soy rooms with the named meal, and R202 is held by its plate and stopped; "They get" names only the soy rooms',
     heldAndStopped(mx, 'R202', 'Gate Tofu Stir-fry', 'sesame') && /Do not deliver it to Rooms [^.]*R703A[^.]*\. They get: Gate Plain Plate — prepared separately, for Rooms [^.]*R703A/.test(mxSub)
     && !/They get:[^.]*R202/.test(mxSub) && /The plate they are seated on records an anaphylactic allergen — Do not serve it to Room R202/.test(mxSub) && once(mx), { mxSub, r202: rowOf(mx, 'R202') });
+  const mu = await read(3, 'FRIDAY');
+  const mIssue = (mu.ready.issues || []).find((i) => i.kind === 'anaph-missing') || {};
+  check('4j mixed, separate meal not named: still NOT READY for the rooms the meal holds; the plate-held room keeps its own stop and is not listed as waiting for the meal',
+    mu.ready.ready === false && (mIssue.rooms || []).includes('R703A') && !(mIssue.rooms || []).includes('R202') && heldAndStopped(mu, 'R202', 'Gate Tofu Stir-fry', 'sesame')
+    && mu.rows.some((r) => /DRAFT \/ NOT FOR SERVICE — Separate anaphylactic meal not named\. Rooms [^.]*R703A/.test(r.text)) && !mu.rows.some((r) => /DRAFT[^.]*Rooms [^.]*R202/.test(r.text)) && once(mu), { ready: mu.ready, rows: mu.rows.filter((r) => /DRAFT/.test(r.text)).map((r) => r.text) });
   check('4h accounted for once on each of those meals', once(np) && once(sf) && once(hs), [np, sf, hs].map((m) => ({ c: m.counted, t: m.total })));
   // 5. Controls kept.
   const s0 = await read(1, 'SUNDAY');

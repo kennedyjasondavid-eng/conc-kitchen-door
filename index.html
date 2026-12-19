@@ -37284,7 +37284,9 @@ function doorAssessAnaphAlternative(pd) {
   // separate meal is named (no new download block, Jason 2026-12-19); their red row is the stop ('plate-hold').
   const needsMeal = residents.filter(r => !(r._plateHold && r._plateHold.only));
   return { state: !residents.length ? 'not-required' : dish ? 'named' : needsMeal.length ? 'missing' : 'plate-hold', dish,
-    rooms: residents.map(r => r.room),
+    // O24 (mixed service): the rooms the separate meal is for; a room held off its own plate carries its own stop and is
+    // not settled by naming the meal, so it is not listed as waiting for one.
+    rooms: (needsMeal.length ? needsMeal : residents).map(r => r.room),
     allergens: [...new Set(residents.filter(r => r._role === 'anaphylactic')
       .flatMap(r => getAnaphDisplayAllergens(r, pd.mealFlags)))] };
 }
